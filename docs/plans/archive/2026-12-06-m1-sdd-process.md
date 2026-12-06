@@ -229,6 +229,6 @@ This supersedes the ADR instructions and checks in Review Focus and Task 1
 Steps 2 and 4.
 
 The spec trigger now includes development process changes in `16d1a18`. This
-supersedes the old spec-trigger check in Task 2 Step 4. Do not use the old grep
-commands as current acceptance checks. See
+supersedes the old spec-trigger instructions and check in Task 2 Steps 1 and 4.
+Do not use the old grep commands as current acceptance checks. See
 `docs/specs/2026-12-06-merge-based-adr-approval-design.md`.
