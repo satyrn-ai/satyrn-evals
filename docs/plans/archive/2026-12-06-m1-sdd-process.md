@@ -198,3 +198,6 @@ findings about archive-link repair and closure-field locations.
 
 The implementation plan is complete. M1.1 remains in flight until its pull
 request merges.
+
+Later decision: M5.3 uses `0.1a5`, the normalized form of `0.1alpha5` in issue
+#1. This supersedes the version in Task 3 Step 1. See commit `67d1ebf`.
