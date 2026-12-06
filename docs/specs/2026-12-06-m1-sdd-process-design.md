@@ -46,11 +46,32 @@ Issue 9. This rule applies to every project document, including the README,
 roadmap, backlog, specs, plans, research, ADRs, glossary, and contributor
 guides.
 
+### Skill source
+
+An external link alone needs no repository storage. It depends on network
+access and an unchanged upstream file. It also lets different agents use
+different skill revisions.
+
+A Git submodule pins a revision. It adds clone and update steps for a small
+set of documentation files.
+
+A vendored skill gives every agent the same local instructions. It works
+without network access and changes only through a reviewed commit. The user
+selected this approach. It needs an explicit upstream update when we want a
+new skill version.
+
+M1 will add the complete skill under `skills/simple-english/`. Include
+`SKILL.md`, its reference files, and the upstream MIT license. Do not copy the
+upstream plugin hooks, prompts, or output styles. Add `UPSTREAM.md` with the
+source URL, upstream version, commit SHA, and import date. Keep project rules
+in `AGENTS.md`, not in the vendored skill.
+
 Before an agent writes or edits documentation, it must read and obey the
-[`simple-english` skill](https://github.com/AminBlg/SimpleEnglish/tree/main/skills/simple-english)
-in Strict mode. The [official ASD-STE100 standard](https://www.asd-ste100.org/)
-supplies the approved dictionary. No tool can guarantee compliance or
-certification.
+local [`simple-english` skill](../../skills/simple-english/SKILL.md) in Strict
+mode. The [official ASD-STE100 standard](https://www.asd-ste100.org/) supplies
+the approved dictionary. No tool can guarantee compliance or certification.
+The [upstream SimpleEnglish repository](https://github.com/AminBlg/SimpleEnglish)
+is a provenance reference, not the operative source.
 
 The language rules must not change code, identifiers, commands, file paths,
 quoted errors, or verbatim evidence. `AGENTS.md` must state this requirement
@@ -155,6 +176,8 @@ the decision. Keep exploratory observations distinct from decision-making runs.
 - `BACKLOG.md` with reopen conditions.
 - `docs/glossary.md` with the initial process terms.
 - `docs/adr/README.md` and an ADR template.
+- `skills/simple-english/` with the complete vendored skill, its license, and
+  its upstream provenance.
 - `AGENTS.md` with links, repository-specific contributor instructions, and
   the mandatory ASD-STE100 documentation rule.
 - A short retrospective task after the first two or three cycles.
@@ -162,6 +185,7 @@ the decision. Keep exploratory observations distinct from decision-making runs.
 ## Approval requested
 
 Approve the small adapted rule set, the archive behavior, and the conditional
-spec and plan rules. ADR inclusion and mandatory ASD-STE100 documentation are
-already decided. After approval, turn this design into an implementation plan
-and create the M1 records, including `AGENTS.md`, in this worktree.
+spec and plan rules. ADR inclusion, mandatory ASD-STE100 documentation, and
+the vendored skill source are already decided. After approval, turn this
+design into an implementation plan and create the M1 records, including
+`AGENTS.md` and the local skill, in this worktree.
