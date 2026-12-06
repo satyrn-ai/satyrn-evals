@@ -8,7 +8,7 @@ This file is the contributor instruction index. Read the
 - [SDD rules](docs/sdd.md): Phases, feature cycles, evidence, and closure.
 - [Roadmap](ROADMAP.md): Scheduled work and current state.
 - [Backlog](BACKLOG.md): Deferred work and reopen conditions.
-- [Glossary](docs/GLOSSARY.md): New or potentially ambiguous project terms.
+- [Glossary](GLOSSARY.md): New or potentially ambiguous project terms.
 - [Architecture decision records](docs/adr/README.md): Cross-cycle decisions.
 - [Open-weight model policy](docs/adr/0001-use-open-weight-models.md): Model
   limits for eval, development, and review.
@@ -25,6 +25,22 @@ it from that repository. Do not continue until it is available.
 
 Use the Superpowers brainstorm, spec, plan, and implement workflow described
 in the [SDD rules](docs/sdd.md).
+
+## Glossary maintenance
+
+Keep the single project glossary at `GLOSSARY.md` in the repository root.
+Surface conflicts with existing definitions and propose precise terms for vague
+or overloaded words. Use concrete cases to test boundaries. Compare terms with
+current code and records, and surface contradictions. Update the glossary as
+soon as a term is resolved.
+
+Keep definitions to one or two sentences. Add only new or potentially ambiguous
+project terms. Do not duplicate a term that its primary record already defines
+clearly. List aliases that readers must not use when this prevents confusion.
+Bold other glossary terms in a definition.
+
+Do not add implementation details, specs, plans, or implementation decisions to
+the glossary. Keep those in their primary records.
 
 ## Documentation language
 

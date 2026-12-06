@@ -10,6 +10,9 @@ supersedes the ADR status and template rules in this design.
 Update: [Testing Value Gate](2026-12-06-testing-value-gate-design.md) defines
 the test policy used by this design.
 
+Update: [Glossary maintenance](2026-12-06-glossary-maintenance-design.md) moves
+the glossary to the repository root and defines terminology upkeep.
+
 ## Intent
 
 Define a small spec-driven development process for satyrn-evals. The process
@@ -106,7 +109,7 @@ decision records. This approach also makes the roadmap depend on GitHub.
 | GitHub milestone | A user-visible release or delivery boundary |
 | `docs/research/` | Investigations, eval screens, and verdicts |
 | `docs/adr/` | Decisions that affect several cycles |
-| `docs/GLOSSARY.md` | Canonical project terms |
+| `GLOSSARY.md` | Canonical project terms |
 
 A scheduled issue links to its roadmap cycle. A cycle links to its pull
 request and supporting records. An issue does not need a duplicate backlog
@@ -171,7 +174,7 @@ the decision. Keep exploratory observations distinct from decision-making runs.
 - `docs/sdd.md` with the agreed rules.
 - `ROADMAP.md` with current state and initial bounded cycles.
 - `BACKLOG.md` with reopen conditions.
-- `docs/GLOSSARY.md` with the initial process terms.
+- `GLOSSARY.md` with the initial process terms.
 - `docs/adr/README.md` and an ADR template.
 - `AGENTS.md` with links, repository-specific contributor instructions, the
   mandatory ASD-STE100 documentation rule, and the skill installation

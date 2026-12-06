@@ -42,7 +42,7 @@
 **Files:**
 - Create: `docs/adr/README.md`
 - Create: `docs/adr/template.md`
-- Create: `docs/GLOSSARY.md`
+- Create: `GLOSSARY.md`
 
 **Interfaces:**
 - Consumes: The ADR policy and glossary requirement in the approved spec.
@@ -77,7 +77,7 @@ Expected: Every command succeeds. The ADR guide also requires two-way links for 
 - [x] **Step 5: Commit**
 
 ```bash
-git add docs/adr/README.md docs/adr/template.md docs/GLOSSARY.md
+git add docs/adr/README.md docs/adr/template.md GLOSSARY.md
 git commit -m "docs(process): add ADR and glossary records"
 ```
 
@@ -89,7 +89,7 @@ git commit -m "docs(process): add ADR and glossary records"
 - Create: `README.md`
 
 **Interfaces:**
-- Consumes: `docs/GLOSSARY.md` and `docs/adr/README.md` from Task 1.
+- Consumes: `GLOSSARY.md` and `docs/adr/README.md` from Task 1.
 - Produces: The process, documentation-language, and tracking rules used by the roadmap and backlog.
 
 - [x] **Step 1: Write the SDD rules**
@@ -106,7 +106,7 @@ Link the ADR guide and glossary. Include cycle closure, evidence, and retrospect
 
 - [x] **Step 2: Write `AGENTS.md`**
 
-Link `docs/sdd.md`, `ROADMAP.md`, `BACKLOG.md`, `docs/GLOSSARY.md`, and `docs/adr/README.md`. Tell agents to read the SDD rules before they change a roadmap, spec, or plan.
+Link `docs/sdd.md`, `ROADMAP.md`, `BACKLOG.md`, `GLOSSARY.md`, and `docs/adr/README.md`. Tell agents to read the SDD rules before they change a roadmap, spec, or plan.
 
 State that all project documentation uses ASD-STE100 Issue 9. Link the upstream `simple-english` skill. Require Strict mode. If the skill is unavailable, tell the agent to ask the user to install it. Do not install or copy it without consent. State that no tool guarantees compliance or certification.
 
@@ -202,7 +202,7 @@ request merges.
 Later decision: M5.3 uses `0.1a5`, the normalized form of `0.1alpha5` in issue
 #1. This supersedes the version in Task 3 Step 1. See commit `67d1ebf`.
 
-Later decision: `docs/GLOSSARY.md` keeps only new or potentially ambiguous
+Later decision: `GLOSSARY.md` keeps only new or potentially ambiguous
 terms. The ADR definition moved to `docs/adr/README.md`. The feature cycle and
 phase definitions moved to `docs/sdd.md`. See commit `6024054`.
 
@@ -220,7 +220,7 @@ the public `rochecompaan/pi-config` source. This supersedes the local-copy
 approach in `6024054`.
 
 Later decision: remove Exploratory screen and Preregistration from
-`docs/GLOSSARY.md` because `docs/sdd.md` already defines them clearly.
+`GLOSSARY.md` because `docs/sdd.md` already defines them clearly.
 
 Later approved process change: merging an ADR pull request approves the ADR.
 The ADR guide and template remove explicit status fields. The new template uses
@@ -236,3 +236,7 @@ Do not use the old grep commands as current acceptance checks. See
 Later approved process change: add the Testing Value Gate from the user's
 global `AGENTS.md` to the project instructions. See
 `docs/specs/2026-12-06-testing-value-gate-design.md`.
+
+Later approved process change: move the glossary to the repository root and
+extract the glossary-maintenance rules from Matt Pocock's domain modeling
+skill. See `docs/specs/2026-12-06-glossary-maintenance-design.md`.
