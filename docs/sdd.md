@@ -16,10 +16,10 @@ Each record has one purpose:
 | GitHub issue | Discussion, request, or problem report |
 | GitHub pull request | Implementation and review for one feature cycle |
 | GitHub milestone | A user-visible release or delivery boundary |
-| `docs/specs/` | Designs for product behavior, public contracts, and development process changes |
+| `docs/specs/` | Designs for product behavior and public contracts |
 | `docs/plans/` | Implementation plans for work that needs them |
 | `docs/research/` | Investigations, eval screens, and verdicts |
-| [Architecture decision records](adr/README.md) | Decisions that affect several cycles |
+| [Architecture decision records](adr/README.md) | Cross-cycle and development process decisions |
 | [Glossary](../GLOSSARY.md) | New or potentially ambiguous project terms |
 
 A scheduled issue links to its roadmap cycle. A cycle links to its pull
@@ -52,8 +52,9 @@ implement workflow:
 
 1. Brainstorm at a level that matches the work. Retrieve existing decisions
    and evidence. Get human approval before implementation.
-2. Write a spec when product behavior, a public contract, or the development
-   process changes. Put it in `docs/specs/YYYY-MM-DD-<topic>-design.md`.
+2. Write a spec when product behavior or a public contract changes. Put it in
+   `docs/specs/YYYY-MM-DD-<topic>-design.md`. Write an ADR when the
+   development process changes. Put it in `docs/adr/NNNN-short-title.md`.
 3. Write a plan when the work has dependent steps, substantial risk, external
    effects, or an uncertain implementation path. Put it in
    `docs/plans/YYYY-MM-DD-<topic>.md`.

@@ -4,14 +4,17 @@
 - Date: 2026-12-06
 - Issue: [satyrn-evals#1](https://github.com/satyrn-ai/satyrn-evals/issues/1)
 
-Update: [Merge-based ADR approval](2026-12-06-merge-based-adr-approval-design.md)
+Update: Development process changes require ADRs, not specs. See the
+[SDD rules](../sdd.md) and [ADR guide](../adr/README.md).
+
+Update: [Merge-based ADR approval](../adr/0003-merge-adr-approval.md)
 supersedes the ADR status and template rules in this design.
 
-Update: [Testing Value Gate](2026-12-06-testing-value-gate-design.md) defines
-the test policy used by this design.
+Update: [Testing Value Gate](../adr/0004-testing-value-gate.md) defines the
+test policy for this design.
 
-Update: [Glossary maintenance](2026-12-06-glossary-maintenance-design.md) moves
-the glossary to the repository root and defines terminology upkeep.
+Update: [Glossary maintenance](../adr/0005-maintain-root-glossary.md) moves the
+glossary to the repository root and defines terminology upkeep.
 
 ## Intent
 

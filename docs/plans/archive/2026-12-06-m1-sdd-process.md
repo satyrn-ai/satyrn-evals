@@ -226,18 +226,21 @@ Later approved process change: merging an ADR pull request approves the ADR.
 The ADR guide and template remove explicit status fields. The new template uses
 Decision, Context & Rationale, Options Considered, and Impact & Next Steps.
 This supersedes the ADR instructions and checks in Review Focus and Task 1
-Steps 2 and 4. See
-`docs/specs/2026-12-06-merge-based-adr-approval-design.md`.
+Steps 2 and 4. See `docs/adr/0003-merge-adr-approval.md`.
 
-The spec trigger now includes development process changes in `16d1a18`. This
-supersedes the old spec-trigger instructions and check in Task 2 Steps 1 and 4.
-Do not use the old grep commands as current acceptance checks. See
-`docs/sdd.md`.
+Later correction: development process changes require an ADR, not a spec.
+This supersedes the spec-trigger change in `16d1a18` and the old spec-trigger
+instructions and check in Task 2 Steps 1 and 4. See `docs/sdd.md` and
+`docs/adr/README.md`. Do not use the old grep commands as current acceptance
+checks.
+
+The process-only designs became ADRs. The PR review loop decision is
+`docs/adr/0002-reference-pr-review-loop.md`.
 
 Later approved process change: add the Testing Value Gate from the user's
 global `AGENTS.md` to the project instructions. See
-`docs/specs/2026-12-06-testing-value-gate-design.md`.
+`docs/adr/0004-testing-value-gate.md`.
 
 Later approved process change: move the glossary to the repository root and
 extract the glossary-maintenance rules from Matt Pocock's domain modeling
-skill. See `docs/specs/2026-12-06-glossary-maintenance-design.md`.
+skill. See `docs/adr/0005-maintain-root-glossary.md`.
