@@ -223,5 +223,12 @@ Later decision: remove Exploratory screen and Preregistration from
 `docs/GLOSSARY.md` because `docs/sdd.md` already defines them clearly.
 
 Later approved process change: merging an ADR pull request approves the ADR.
-The ADR guide and template remove explicit status fields. See
+The ADR guide and template remove explicit status fields. The new template uses
+Decision, Context & Rationale, Options Considered, and Impact & Next Steps.
+This supersedes the ADR instructions and checks in Review Focus and Task 1
+Steps 2 and 4.
+
+The spec trigger now includes development process changes in `16d1a18`. This
+supersedes the old spec-trigger check in Task 2 Step 4. Do not use the old grep
+commands as current acceptance checks. See
 `docs/specs/2026-12-06-merge-based-adr-approval-design.md`.
