@@ -52,7 +52,7 @@ Next: [M2.1](#phase-2-documentation-site) starts after M1.1 closes.
 | --- | --- | --- | --- |
 | M5.1 | The smallest useful executable eval change and its behavior evidence. | Release automation and package publication. | proposed. Start after M4.2. |
 | M5.2 | PyPI trusted-publishing automation, artifact installation smoke checks, and release instructions. | Publishing a release and adding eval features. | proposed. Start after M5.1. |
-| M5.3 | Publication of `0.1.0a5` to PyPI, its release tag, and installation evidence from the published artifact. | New features and claims beyond the release checks. | proposed. Start after M5.2. |
+| M5.3 | Publication of `0.1a5` to PyPI, its release tag, and installation evidence from the published artifact. This is the normalized form of `0.1alpha5` in issue #1. | New features and claims beyond the release checks. | proposed. Start after M5.2. |
 
 ## Phase 6: Ongoing development
 
