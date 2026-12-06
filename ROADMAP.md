@@ -24,7 +24,7 @@ Next: [M2.1](#phase-2-documentation-site) starts after M1.1 closes.
 
 | Cycle | Ships | Excludes | Status |
 | --- | --- | --- | --- |
-| M1.1 | Infrastructure: SDD rules, roadmap, backlog, glossary, ADR guidance, contributor instructions, and the ASD-STE100 documentation requirement. | Documentation site, eval implementation, and a vendored language skill. | in flight. Implementation is complete. Review and merge are pending. [Spec](docs/specs/2026-12-06-m1-sdd-process-design.md) and [plan](docs/plans/archive/2026-12-06-m1-sdd-process.md) and [review-loop spec](docs/specs/2026-12-06-pr-review-loop-design.md). |
+| M1.1 | Infrastructure: SDD rules, roadmap, backlog, glossary, ADR guidance, the open-weight model decision, contributor instructions, and the ASD-STE100 documentation requirement. | Documentation site, eval implementation, and a vendored language skill. | in flight. Implementation is complete. Review and merge are pending. [Spec](docs/specs/2026-12-06-m1-sdd-process-design.md) and [plan](docs/plans/archive/2026-12-06-m1-sdd-process.md) and [review-loop spec](docs/specs/2026-12-06-pr-review-loop-design.md) and [open-weight ADR](docs/adr/0001-use-open-weight-models.md). |
 
 ## Phase 2: Documentation site
 
@@ -37,7 +37,7 @@ Next: [M2.1](#phase-2-documentation-site) starts after M1.1 closes.
 | Cycle | Ships | Excludes | Status |
 | --- | --- | --- | --- |
 | M3.1 | The project vision: why, what, how, and who. Publish it through the documentation site. | The eval framework decision and implementation. | proposed. Start after M2.1. |
-| M3.2 | A research verdict on Harbor, Pydantic Evals, another option, or no framework. Record the cross-cycle decision in an ADR. | Framework implementation and unsupported comparative claims. | proposed. Start after M3.1. |
+| M3.2 | A research verdict on Harbor, Pydantic Evals, another option, or no framework. Record the cross-cycle decision in an ADR. | Changing the open-weight model policy. Framework implementation and unsupported comparative claims. | proposed. Start after M3.1. |
 
 ## Phase 4: Prior-art research
 

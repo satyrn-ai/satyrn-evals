@@ -10,6 +10,8 @@ This file is the contributor instruction index. Read the
 - [Backlog](BACKLOG.md): Deferred work and reopen conditions.
 - [Glossary](docs/GLOSSARY.md): New or potentially ambiguous project terms.
 - [Architecture decision records](docs/adr/README.md): Cross-cycle decisions.
+- [Open-weight model policy](docs/adr/0001-use-open-weight-models.md): Model
+  limits for eval, development, and review.
 
 Keep each record within its stated purpose. Do not copy project state into
 several records. Link the related records instead.
@@ -47,6 +49,8 @@ verbatim evidence to satisfy the language rules.
 
 ## Work rules
 
+- Use only models permitted by the
+  [open-weight model ADR](docs/adr/0001-use-open-weight-models.md).
 - Give each feature cycle one bounded result and one reviewable pull request.
 - Get human approval before implementation.
 - Use proportionate brainstorming and review for every cycle.
