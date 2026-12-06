@@ -1,7 +1,7 @@
 # Use open-weight models
 
 - Status: accepted
-- Date: 2026-11-30
+- Date: 2026-12-06
 - Links: [Research and eval evidence rules](../sdd.md#research-and-eval-evidence), [Current roadmap](../../ROADMAP.md)
 
 ## Context
@@ -9,6 +9,9 @@
 Satyrn Evals evaluates a model harness and fine-tuned models. Restrictions on
 output use or competing-model training can conflict with this work. Satyrn
 does not accept that terms-of-service risk.
+
+The project owner approved adoption for satyrn-evals in
+[PR #4](https://github.com/satyrn-ai/satyrn-evals/pull/4) on 2026-12-06.
 
 This record adapts the accepted decision in satyrn-agent
 `docs/adr/0001-use-open-weight-models.md` and PR #47 from 2026-11-30.
