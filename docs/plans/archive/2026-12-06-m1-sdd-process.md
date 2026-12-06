@@ -201,3 +201,7 @@ request merges.
 
 Later decision: M5.3 uses `0.1a5`, the normalized form of `0.1alpha5` in issue
 #1. This supersedes the version in Task 3 Step 1. See commit `67d1ebf`.
+
+Later decision: `docs/GLOSSARY.md` keeps only new or potentially ambiguous
+terms. The ADR definition moved to `docs/adr/README.md`. The feature cycle and
+phase definitions moved to `docs/sdd.md`. See commit `6024054`.
