@@ -1,0 +1,137 @@
+# Spec-driven development
+
+This file defines how satyrn-evals plans, tracks, documents, and reviews work.
+Use the [glossary](glossary.md) for canonical terms. Obey the
+[documentation language rules](../AGENTS.md#documentation-language) for every
+project document.
+
+## Records and tracking
+
+Each record has one purpose:
+
+| Record | Purpose |
+| --- | --- |
+| `ROADMAP.md` | Current phases, cycle state, and evidence links |
+| `BACKLOG.md` | Deferred work with a meaningful reopen condition |
+| GitHub issue | Discussion, request, or problem report |
+| GitHub pull request | Implementation and review for one feature cycle |
+| GitHub milestone | A user-visible release or delivery boundary |
+| `docs/specs/` | Designs for product behavior and public contracts |
+| `docs/plans/` | Implementation plans for work that needs them |
+| `docs/research/` | Investigations, eval screens, and verdicts |
+| [Architecture decision records](adr/README.md) | Decisions that affect several cycles |
+| [Glossary](glossary.md) | Canonical project terms |
+
+A scheduled issue links to its roadmap cycle. A cycle links to its pull
+request and supporting records. Do not duplicate an issue in the backlog. Do
+not create a GitHub milestone for an individual feature cycle.
+
+## Phases and feature cycles
+
+A phase contains related feature cycles. A feature cycle delivers one bounded
+result. The result can be a product change, research verdict, infrastructure
+change, or housekeeping outcome. One cycle must fit one reviewable pull
+request.
+
+Use these cycle statuses:
+
+- `proposed`: The cycle is an initial outcome proposal.
+- `in flight`: The cycle is open and under active work.
+- `held`: The cycle cannot proceed until its named condition changes.
+- `closed`: The cycle has a reviewed outcome, including a negative outcome.
+
+The roadmap `Now` section names work in flight, held work, parked work, and
+the next work. Link each statement to its cycle or backlog entry. Keep the
+statements short.
+
+## Feature-cycle workflow
+
+Every feature cycle uses this workflow:
+
+1. Brainstorm at a level that matches the work. Retrieve existing decisions
+   and evidence. Get human approval before implementation.
+2. Write a spec when product behavior or a public contract changes. Put it in
+   `docs/specs/YYYY-MM-DD-<topic>-design.md`.
+3. Write a plan when the work has dependent steps, substantial risk, external
+   effects, or an uncertain implementation path. Put it in
+   `docs/plans/YYYY-MM-DD-<topic>.md`.
+4. Implement one bounded cycle and update its documentation.
+5. Review the result and evidence before cycle closure.
+
+Small housekeeping work needs no spec or plan. It still needs proportionate
+brainstorming, human approval before implementation, and review. The roadmap
+row and pull request can carry its record.
+
+## Research and eval evidence
+
+Store research notes and verdicts in
+`docs/research/YYYY-MM-DD-<topic>.md`. Link them from the relevant roadmap
+row, spec, plan, or ADR.
+
+An exploratory screen needs a short research note. Record what ran, what it
+showed, and the run count. It needs no spec, plan, or preregistration. Do not
+use an exploratory screen for a comparative claim or product decision.
+
+A run that decides a product change or comparative claim needs
+preregistration before the run. Record the arms, run count, measurements, and
+decision rule. Do not change these values afterward to obtain a preferred
+result.
+
+For each applicable eval record, capture:
+
+- Dataset or suite name, version, source, and license.
+- Model, provider, worker revision, prompts, and relevant settings.
+- Harness and grader revisions.
+- Run count, seeds when applicable, and environment.
+- Baseline, comparison arms, metrics, and decision rule.
+- Links to raw run artifacts and their retention location.
+- Cost and latency when they affect the decision.
+
+Keep exploratory observations separate from supported comparative claims.
+Before adding suites or transcripts, make sure that the dataset license
+permits redistribution. Review the sensitive-content requirements too.
+
+## Decisions and terms
+
+Use an [architecture decision record](adr/README.md) for a decision that
+affects several cycles. Keep feature-local decisions in research documents
+and specs. Link ADRs to their supporting research and roadmap rows.
+
+Add or update a [glossary](glossary.md) entry when a cycle introduces a term.
+Use the canonical meaning in every project document.
+
+## Archive and backlog behavior
+
+Keep each closed cycle row in `ROADMAP.md` with its close date and evidence
+links. Do not archive rows one at a time. If a complete phase is closed and
+the main roadmap becomes too long, move that phase to a linked historical
+roadmap file under `docs/roadmap/`.
+
+Write the result in a completed plan. Mark the plan `closed` or `superseded`
+and move it to `docs/plans/archive/`. Keep research and ADRs in their normal
+locations.
+
+Remove a resolved backlog entry after a roadmap row or research document
+records its outcome. Remove retired and superseded entries too. Do not keep
+an entry without a meaningful reopen condition.
+
+## Close a feature cycle
+
+Before cycle closure:
+
+1. Update the cycle status and the roadmap `Now` section.
+2. Link the merged pull request and evidence.
+3. Update the documentation and glossary terms introduced by the cycle.
+4. Write the plan result and archive the plan when a plan exists.
+5. Remove backlog entries that the cycle resolved.
+6. Make sure that every claim has supporting evidence.
+7. Run the project checks that apply to the change.
+
+Cycle closure does not publish a package or prove release readiness. A
+release cycle must define and complete its own publication checks.
+
+## Process retrospective
+
+Hold a process retrospective after the first three closed cycles. Review
+roadmap accuracy, cycle size, document usefulness, evidence links, and process
+overhead. Record decisions and adjust the process through a reviewed change.
