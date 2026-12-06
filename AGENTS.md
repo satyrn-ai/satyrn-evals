@@ -55,7 +55,7 @@ verbatim evidence to satisfy the language rules.
 - Get human approval before implementation.
 - Use proportionate brainstorming and review for every cycle.
 - Before human review, use the
-  [PR review loop](.agents/skills/pr-review-loop/SKILL.md). Use it again after
+  [PR review loop](https://github.com/rochecompaan/pi-config/tree/main/skills/pr-review-loop). Use it again after
   pushing changes to a reviewed pull request.
 - Write specs and plans only when the SDD rules require them.
 - Update the roadmap, documentation, glossary, and evidence links at closure.

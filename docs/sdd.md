@@ -59,7 +59,7 @@ implement workflow:
    `docs/plans/YYYY-MM-DD-<topic>.md`.
 4. Implement one bounded cycle and update its documentation.
 5. Review the result and evidence before cycle closure. Before human review,
-   use the [PR review loop](../.agents/skills/pr-review-loop/SKILL.md). Use it
+   use the [PR review loop](https://github.com/rochecompaan/pi-config/tree/main/skills/pr-review-loop). Use it
    again after pushing changes to a reviewed pull request. Record every
    finding and its outcome in the pull request description.
 

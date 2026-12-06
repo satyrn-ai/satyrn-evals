@@ -214,3 +214,7 @@ Later approved additions in PR #4:
 - The README and glossary refinements in `0ea25fb` and `6024054`.
 
 The project owner approved these additions in the PR discussion.
+
+Later decision: replace the vendored PR review loop with a direct reference to
+the public `rochecompaan/pi-config` source. This supersedes the local-copy
+approach in `6024054`.
