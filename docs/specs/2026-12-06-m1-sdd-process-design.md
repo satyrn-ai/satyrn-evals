@@ -165,7 +165,7 @@ the decision. Keep exploratory observations distinct from decision-making runs.
 - `docs/sdd.md` with the agreed rules.
 - `ROADMAP.md` with current state and initial bounded cycles.
 - `BACKLOG.md` with reopen conditions.
-- `docs/glossary.md` with the initial process terms.
+- `docs/GLOSSARY.md` with the initial process terms.
 - `docs/adr/README.md` and an ADR template.
 - `AGENTS.md` with links, repository-specific contributor instructions, the
   mandatory ASD-STE100 documentation rule, and the skill installation

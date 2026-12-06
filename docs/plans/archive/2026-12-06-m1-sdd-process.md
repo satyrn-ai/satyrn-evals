@@ -42,7 +42,7 @@
 **Files:**
 - Create: `docs/adr/README.md`
 - Create: `docs/adr/template.md`
-- Create: `docs/glossary.md`
+- Create: `docs/GLOSSARY.md`
 
 **Interfaces:**
 - Consumes: The ADR policy and glossary requirement in the approved spec.
@@ -77,7 +77,7 @@ Expected: Every command succeeds. The ADR guide also requires two-way links for 
 - [x] **Step 5: Commit**
 
 ```bash
-git add docs/adr/README.md docs/adr/template.md docs/glossary.md
+git add docs/adr/README.md docs/adr/template.md docs/GLOSSARY.md
 git commit -m "docs(process): add ADR and glossary records"
 ```
 
@@ -89,7 +89,7 @@ git commit -m "docs(process): add ADR and glossary records"
 - Create: `README.md`
 
 **Interfaces:**
-- Consumes: `docs/glossary.md` and `docs/adr/README.md` from Task 1.
+- Consumes: `docs/GLOSSARY.md` and `docs/adr/README.md` from Task 1.
 - Produces: The process, documentation-language, and tracking rules used by the roadmap and backlog.
 
 - [x] **Step 1: Write the SDD rules**
@@ -106,7 +106,7 @@ Link the ADR guide and glossary. Include cycle closure, evidence, and retrospect
 
 - [x] **Step 2: Write `AGENTS.md`**
 
-Link `docs/sdd.md`, `ROADMAP.md`, `BACKLOG.md`, `docs/glossary.md`, and `docs/adr/README.md`. Tell agents to read the SDD rules before they change a roadmap, spec, or plan.
+Link `docs/sdd.md`, `ROADMAP.md`, `BACKLOG.md`, `docs/GLOSSARY.md`, and `docs/adr/README.md`. Tell agents to read the SDD rules before they change a roadmap, spec, or plan.
 
 State that all project documentation uses ASD-STE100 Issue 9. Link the upstream `simple-english` skill. Require Strict mode. If the skill is unavailable, tell the agent to ask the user to install it. Do not install or copy it without consent. State that no tool guarantees compliance or certification.
 
