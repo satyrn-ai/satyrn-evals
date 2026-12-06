@@ -102,14 +102,18 @@ Use the canonical meaning in every project document.
 
 ## Archive and backlog behavior
 
-Keep each closed cycle row in `ROADMAP.md` with its close date and evidence
-links. Do not archive rows one at a time. If a complete phase is closed and
-the main roadmap becomes too long, move that phase to a linked historical
-roadmap file under `docs/roadmap/`.
+Keep each closed cycle row in `ROADMAP.md` with its evidence links. Record the
+close date in the cycle Status cell. Do not archive rows one at a time. If a
+complete phase is closed and the main roadmap becomes too long, move that
+phase to a linked historical roadmap file under `docs/roadmap/`.
 
-Write the result in a completed plan. Mark the plan `closed` or `superseded`
-and move it to `docs/plans/archive/`. Keep research and ADRs in their normal
-locations.
+Give each plan a `- Status: active` line at creation. At closure, change the
+status to `closed` or `superseded` and add a `## Result` section. Move the
+completed plan to `docs/plans/archive/`. Keep research and ADRs in their
+normal locations.
+
+Update every link that points to a moved file. Make sure that the relative
+links inside it still resolve.
 
 Remove a resolved backlog entry after a roadmap row or research document
 records its outcome. Remove retired and superseded entries too. Do not keep
