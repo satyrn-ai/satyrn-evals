@@ -1,7 +1,7 @@
 # Spec-driven development
 
 This file defines how satyrn-evals plans, tracks, documents, and reviews work.
-Use the [glossary](glossary.md) for canonical terms. Obey the
+Use the [glossary](GLOSSARY.md) for new or potentially ambiguous terms. Obey the
 [documentation language rules](../AGENTS.md#documentation-language) for every
 project document.
 
@@ -20,7 +20,7 @@ Each record has one purpose:
 | `docs/plans/` | Implementation plans for work that needs them |
 | `docs/research/` | Investigations, eval screens, and verdicts |
 | [Architecture decision records](adr/README.md) | Decisions that affect several cycles |
-| [Glossary](glossary.md) | Canonical project terms |
+| [Glossary](GLOSSARY.md) | New or potentially ambiguous project terms |
 
 A scheduled issue links to its roadmap cycle. A cycle links to its pull
 request and supporting records. Do not duplicate an issue in the backlog. Do
@@ -56,7 +56,10 @@ Every feature cycle uses this workflow:
    effects, or an uncertain implementation path. Put it in
    `docs/plans/YYYY-MM-DD-<topic>.md`.
 4. Implement one bounded cycle and update its documentation.
-5. Review the result and evidence before cycle closure.
+5. Review the result and evidence before cycle closure. Before human review,
+   use the [PR review loop](../.agents/skills/pr-review-loop/SKILL.md). Use it
+   again after pushing changes to a reviewed pull request. Record every
+   finding and its outcome in the pull request description.
 
 Small housekeeping work needs no spec or plan. It still needs proportionate
 brainstorming, human approval before implementation, and review. The roadmap
@@ -97,8 +100,9 @@ Use an [architecture decision record](adr/README.md) for a decision that
 affects several cycles. Keep feature-local decisions in research documents
 and specs. Link ADRs to their supporting research and roadmap rows.
 
-Add or update a [glossary](glossary.md) entry when a cycle introduces a term.
-Use the canonical meaning in every project document.
+Add or update a [glossary](GLOSSARY.md) entry when a cycle introduces a new
+or potentially ambiguous term. Use the project-specific meaning in every
+project document.
 
 ## Archive and backlog behavior
 

@@ -1,7 +1,7 @@
 # Satyrn Evals roadmap
 
 Scope: [Issue #1](https://github.com/satyrn-ai/satyrn-evals/issues/1).
-Process: [SDD rules](docs/sdd.md). Terms: [Glossary](docs/glossary.md).
+Process: [SDD rules](docs/sdd.md). Terms: [Glossary](docs/GLOSSARY.md).
 
 Cycle rows are initial outcome proposals. Brainstorm each phase and split or
 add bounded cycles before implementation. Each cycle fits one reviewable pull
@@ -24,7 +24,7 @@ Next: [M2.1](#phase-2-documentation-site) starts after M1.1 closes.
 
 | Cycle | Ships | Excludes | Status |
 | --- | --- | --- | --- |
-| M1.1 | Infrastructure: SDD rules, roadmap, backlog, glossary, ADR guidance, contributor instructions, and the ASD-STE100 documentation requirement. | Documentation site, eval implementation, and a vendored language skill. | in flight. Implementation is complete. Review and merge are pending. [Spec](docs/specs/2026-12-06-m1-sdd-process-design.md) and [plan](docs/plans/archive/2026-12-06-m1-sdd-process.md). |
+| M1.1 | Infrastructure: SDD rules, roadmap, backlog, glossary, ADR guidance, contributor instructions, and the ASD-STE100 documentation requirement. | Documentation site, eval implementation, and a vendored language skill. | in flight. Implementation is complete. Review and merge are pending. [Spec](docs/specs/2026-12-06-m1-sdd-process-design.md) and [plan](docs/plans/archive/2026-12-06-m1-sdd-process.md) and [review-loop spec](docs/specs/2026-12-06-pr-review-loop-design.md). |
 
 ## Phase 2: Documentation site
 

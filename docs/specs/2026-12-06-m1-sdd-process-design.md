@@ -100,7 +100,7 @@ decision records. This approach also makes the roadmap depend on GitHub.
 | GitHub milestone | A user-visible release or delivery boundary |
 | `docs/research/` | Investigations, eval screens, and verdicts |
 | `docs/adr/` | Decisions that affect several cycles |
-| `docs/glossary.md` | Canonical project terms |
+| `docs/GLOSSARY.md` | Canonical project terms |
 
 A scheduled issue links to its roadmap cycle. A cycle links to its pull
 request and supporting records. An issue does not need a duplicate backlog

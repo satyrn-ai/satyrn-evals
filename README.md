@@ -11,6 +11,6 @@ framework, package, or supported user workflow.
 - [Development process](docs/sdd.md)
 - [Current roadmap](ROADMAP.md)
 - [Deferred work](BACKLOG.md)
-- [Glossary](docs/glossary.md)
+- [Glossary](docs/GLOSSARY.md)
 - [Architecture decision records](docs/adr/README.md)
 - [Contributor instructions](AGENTS.md)

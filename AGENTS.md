@@ -8,7 +8,7 @@ This file is the contributor instruction index. Read the
 - [SDD rules](docs/sdd.md): Phases, feature cycles, evidence, and closure.
 - [Roadmap](ROADMAP.md): Scheduled work and current state.
 - [Backlog](BACKLOG.md): Deferred work and reopen conditions.
-- [Glossary](docs/glossary.md): Canonical project terms.
+- [Glossary](docs/GLOSSARY.md): New or potentially ambiguous project terms.
 - [Architecture decision records](docs/adr/README.md): Cross-cycle decisions.
 
 Keep each record within its stated purpose. Do not copy project state into
@@ -40,6 +40,9 @@ verbatim evidence to satisfy the language rules.
 - Give each feature cycle one bounded result and one reviewable pull request.
 - Get human approval before implementation.
 - Use proportionate brainstorming and review for every cycle.
+- Before human review, use the
+  [PR review loop](.agents/skills/pr-review-loop/SKILL.md). Use it again after
+  pushing changes to a reviewed pull request.
 - Write specs and plans only when the SDD rules require them.
 - Update the roadmap, documentation, glossary, and evidence links at closure.
 - Keep closed cycle rows. Archive only a complete closed phase when needed.
