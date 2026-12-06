@@ -226,12 +226,13 @@ Later approved process change: merging an ADR pull request approves the ADR.
 The ADR guide and template remove explicit status fields. The new template uses
 Decision, Context & Rationale, Options Considered, and Impact & Next Steps.
 This supersedes the ADR instructions and checks in Review Focus and Task 1
-Steps 2 and 4.
+Steps 2 and 4. See
+`docs/specs/2026-12-06-merge-based-adr-approval-design.md`.
 
 The spec trigger now includes development process changes in `16d1a18`. This
 supersedes the old spec-trigger instructions and check in Task 2 Steps 1 and 4.
 Do not use the old grep commands as current acceptance checks. See
-`docs/specs/2026-12-06-merge-based-adr-approval-design.md`.
+`docs/sdd.md`.
 
 Later approved process change: add the Testing Value Gate from the user's
 global `AGENTS.md` to the project instructions. See
