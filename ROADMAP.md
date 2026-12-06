@@ -10,8 +10,8 @@ boundaries.
 
 ## Now
 
-In flight: [M1.1](#phase-1-process-and-roadmap) awaits a merged pull request
-after implementation and review.
+In flight: [M1.1](#phase-1-process-and-roadmap) implementation is complete.
+Review and merge are pending.
 
 Held: None.
 
@@ -24,7 +24,7 @@ Next: [M2.1](#phase-2-documentation-site) starts after M1.1 closes.
 
 | Cycle | Ships | Excludes | Status |
 | --- | --- | --- | --- |
-| M1.1 | Infrastructure: SDD rules, roadmap, backlog, glossary, ADR guidance, contributor instructions, and the ASD-STE100 documentation requirement. | Documentation site, eval implementation, and a vendored language skill. | in flight. Implementation and review are complete. Closure awaits a merged pull request. [Spec](docs/specs/2026-12-06-m1-sdd-process-design.md) and [plan](docs/plans/archive/2026-12-06-m1-sdd-process.md). |
+| M1.1 | Infrastructure: SDD rules, roadmap, backlog, glossary, ADR guidance, contributor instructions, and the ASD-STE100 documentation requirement. | Documentation site, eval implementation, and a vendored language skill. | in flight. Implementation is complete. Review and merge are pending. [Spec](docs/specs/2026-12-06-m1-sdd-process-design.md) and [plan](docs/plans/archive/2026-12-06-m1-sdd-process.md). |
 
 ## Phase 2: Documentation site
 
