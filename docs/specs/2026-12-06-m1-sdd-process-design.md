@@ -48,34 +48,25 @@ guides.
 
 ### Skill source
 
-An external link alone needs no repository storage. It depends on network
-access and an unchanged upstream file. It also lets different agents use
-different skill revisions.
+Use the upstream [`simple-english` skill](https://github.com/AminBlg/SimpleEnglish/tree/main/skills/simple-english)
+through each agent's normal skill system. Do not vendor the skill or add it as
+a submodule. The user rejected a repository copy because satyrn-evals would
+then need to maintain that copy. Each user controls the installed skill
+version and its updates.
 
-A Git submodule pins a revision. It adds clone and update steps for a small
-set of documentation files.
+Before an agent writes or edits documentation, it must make sure that the
+skill is installed and available. If the skill is unavailable, the agent must
+ask the user to install it from the upstream repository. The agent must not
+install or copy the skill without the user's consent.
 
-A vendored skill gives every agent the same local instructions. It works
-without network access and changes only through a reviewed commit. The user
-selected this approach. It needs an explicit upstream update when we want a
-new skill version.
-
-M1 will add the complete skill under `skills/simple-english/`. Include
-`SKILL.md`, its reference files, and the upstream MIT license. Do not copy the
-upstream plugin hooks, prompts, or output styles. Add `UPSTREAM.md` with the
-source URL, upstream version, commit SHA, and import date. Keep project rules
-in `AGENTS.md`, not in the vendored skill.
-
-Before an agent writes or edits documentation, it must read and obey the
-local [`simple-english` skill](../../skills/simple-english/SKILL.md) in Strict
+After the skill becomes available, the agent must read and obey it in Strict
 mode. The [official ASD-STE100 standard](https://www.asd-ste100.org/) supplies
 the approved dictionary. No tool can guarantee compliance or certification.
-The [upstream SimpleEnglish repository](https://github.com/AminBlg/SimpleEnglish)
-is a provenance reference, not the operative source.
 
 The language rules must not change code, identifiers, commands, file paths,
-quoted errors, or verbatim evidence. `AGENTS.md` must state this requirement
-and link to the skill and the official standard.
+quoted errors, or verbatim evidence. `AGENTS.md` must state this requirement,
+link to the skill and the official standard, and give the installation
+instruction.
 
 ## Approaches
 
@@ -176,16 +167,15 @@ the decision. Keep exploratory observations distinct from decision-making runs.
 - `BACKLOG.md` with reopen conditions.
 - `docs/glossary.md` with the initial process terms.
 - `docs/adr/README.md` and an ADR template.
-- `skills/simple-english/` with the complete vendored skill, its license, and
-  its upstream provenance.
-- `AGENTS.md` with links, repository-specific contributor instructions, and
-  the mandatory ASD-STE100 documentation rule.
+- `AGENTS.md` with links, repository-specific contributor instructions, the
+  mandatory ASD-STE100 documentation rule, and the skill installation
+  instruction.
 - A short retrospective task after the first two or three cycles.
 
 ## Approval requested
 
 Approve the small adapted rule set, the archive behavior, and the conditional
 spec and plan rules. ADR inclusion, mandatory ASD-STE100 documentation, and
-the vendored skill source are already decided. After approval, turn this
+the external skill reference are already decided. After approval, turn this
 design into an implementation plan and create the M1 records, including
-`AGENTS.md` and the local skill, in this worktree.
+`AGENTS.md`, in this worktree. Do not add the skill to the repository.
