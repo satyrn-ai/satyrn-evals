@@ -14,6 +14,16 @@ This file is the contributor instruction index. Read the
 Keep each record within its stated purpose. Do not copy project state into
 several records. Link the related records instead.
 
+## Required agent workflow
+
+Before you start work, state whether
+[Superpowers](https://github.com/obra/superpowers) is installed and available
+in your coding agent. If it is unavailable, stop and ask the user to install
+it from that repository. Do not continue until it is available.
+
+Use the Superpowers brainstorm, spec, plan, and implement workflow described
+in the [SDD rules](docs/sdd.md).
+
 ## Documentation language
 
 Use ASD-STE100 Simplified Technical English, Issue 9, for all project

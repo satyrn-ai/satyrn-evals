@@ -46,7 +46,9 @@ statements short.
 
 ## Feature-cycle workflow
 
-Every feature cycle uses this workflow:
+Every feature cycle uses the
+[Superpowers](https://github.com/obra/superpowers) brainstorm, spec, plan, and
+implement workflow:
 
 1. Brainstorm at a level that matches the work. Retrieve existing decisions
    and evidence. Get human approval before implementation.
