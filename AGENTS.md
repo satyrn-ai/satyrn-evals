@@ -61,11 +61,42 @@ verbatim evidence to satisfy the language rules.
 - Update the roadmap, documentation, glossary, and evidence links at closure.
 - Keep closed cycle rows. Archive only a complete closed phase when needed.
 
+## Testing Value Gate
+
+Use automated tests by default for production behavior changes, bug fixes,
+reusable logic, parsing and validation, API contracts, error handling,
+security-sensitive behavior, and regressions.
+
+Before writing a new test, apply this Testing Value Gate:
+
+- Will this test prove behavior rather than restate implementation or
+  configuration?
+- Can it fail for a meaningful regression?
+- Will future maintainers benefit from rerunning it?
+- Is the behavior reusable or risky enough to justify test maintenance?
+
+If the answer is no, do not write a new automated test. Use direct
+verification instead.
+
+Do not write new tests merely to assert:
+
+- GitHub Actions workflow YAML content
+- Dependency or requirements versions
+- Package lock contents
+- Static configuration values
+- Documentation text
+- One-off script structure
+
+For those cases, use the appropriate command instead, such as linting, syntax
+checks, dry runs, builds, or existing test suites.
+
+When skipping a new test, briefly state the verification used instead.
+
 ## Verification
 
 The repository has no project test or build configuration yet. Use direct
 document review, local link checks, and `git diff --check` for documentation
 changes. Do not add automated tests for document text or static configuration.
 
-When later work adds project checks, record the commands in this file and run
+When later work adds project checks, record the commands in this file and use
 the checks that apply to each change.

@@ -7,6 +7,9 @@
 Update: [Merge-based ADR approval](2026-12-06-merge-based-adr-approval-design.md)
 supersedes the ADR status and template rules in this design.
 
+Update: [Testing Value Gate](2026-12-06-testing-value-gate-design.md) defines
+the test policy used by this design.
+
 ## Intent
 
 Define a small spec-driven development process for satyrn-evals. The process
