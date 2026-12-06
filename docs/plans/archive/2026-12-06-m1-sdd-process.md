@@ -1,5 +1,7 @@
 # M1 SDD Process Implementation Plan
 
+- Status: closed
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Create the M1 process records that define how satyrn-evals plans, tracks, documents, and reviews work.
@@ -8,7 +10,7 @@
 
 **Tech Stack:** Markdown, Git, GitHub, ASD-STE100 Issue 9, and the upstream `simple-english` agent skill.
 
-**Spec:** [M1 SDD process design](../specs/2026-12-06-m1-sdd-process-design.md)
+**Spec:** [M1 SDD process design](../../specs/2026-12-06-m1-sdd-process-design.md)
 
 ## Global Constraints
 
@@ -182,3 +184,17 @@ Expected: No whitespace errors. Only the intended roadmap and backlog changes re
 git add ROADMAP.md BACKLOG.md
 git commit -m "docs(process): add roadmap and backlog"
 ```
+
+## Result
+
+Closed on 2026-12-06. Created the ADR guide and template, glossary, SDD rules,
+contributor instructions, README, roadmap, and backlog. Added ten initial
+cycles and kept M99 in the backlog with its reopen condition.
+
+Direct checks passed for required records, roadmap shape, local file links,
+heading anchors, Strict-mode word rules, em dashes, and Git whitespace. A fresh
+reviewer found no Critical issues. Commit `42b5c73` fixed the two Important
+findings about archive-link repair and closure-field locations.
+
+The implementation plan is complete. M1.1 remains in flight until its pull
+request merges.

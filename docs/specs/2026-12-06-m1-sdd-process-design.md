@@ -180,5 +180,5 @@ plans, lightweight ADRs, mandatory ASD-STE100 documentation, and an external
 `simple-english` skill reference. Do not add the skill to the repository.
 
 Implement this design with the
-[M1 implementation plan](../plans/2026-12-06-m1-sdd-process.md). Create the
+[M1 implementation plan](../plans/archive/2026-12-06-m1-sdd-process.md). Create the
 M1 records, including `AGENTS.md`, in this worktree.
