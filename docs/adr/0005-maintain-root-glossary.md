@@ -35,8 +35,7 @@ multi-context rules and their maintenance cost.
 ## Impact & Next Steps
 
 The glossary moved from `docs/GLOSSARY.md` to `GLOSSARY.md`, and all live paths
-were updated. Make sure that `GLOSSARY.md` exists at the root and
-`docs/GLOSSARY.md` does not. Make sure that local links resolve and no old path
-remains. Make sure that `AGENTS.md` contains the glossary-maintenance rules.
+were updated. Make sure that `GLOSSARY.md` exists at the root. Make sure that
+local links resolve and `AGENTS.md` contains the glossary-maintenance rules.
 Use `git diff --check`. Do not add automated tests for this static process
 change.
