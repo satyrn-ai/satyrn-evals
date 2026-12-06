@@ -58,7 +58,7 @@ Use `docs/adr/NNNN-short-title.md` for real ADRs. Require a status, date, and re
 
 Define ADR, feature cycle, phase, exploratory screen, preregistration, and reopen condition. Use one meaning for each term. Keep the definitions short and consistent with the approved spec.
 
-- [ ] **Step 4: Verify the records**
+- [ ] **Step 4: Do a check of the records**
 
 Run:
 
@@ -112,7 +112,7 @@ State that all project documentation uses ASD-STE100 Issue 9. Link the upstream 
 
 Give a short repository introduction. Explain that the project is establishing its process and eval direction. Link the SDD rules, roadmap, backlog, glossary, ADR guide, and contributor instructions. Do not claim that an eval framework or package exists.
 
-- [ ] **Step 4: Verify the process rules**
+- [ ] **Step 4: Do a check of the process rules**
 
 Run:
 
@@ -164,7 +164,10 @@ Expected: `OK: all local Markdown links and anchors resolve`.
 
 - [ ] **Step 4: Review against the approved spec**
 
-Confirm that every deliverable exists and every global constraint has a record. Confirm that M99 has no roadmap cycle. Confirm that every roadmap cycle has all four required cells. Confirm that the roadmap separates cycle closure from release publication. Run:
+Make sure that every deliverable exists and every global constraint has a
+record. Make sure that M99 has no roadmap cycle. Make sure that every roadmap
+cycle has all four required cells. Make sure that the roadmap separates cycle
+closure from release publication. Run:
 
 ```bash
 git diff --check

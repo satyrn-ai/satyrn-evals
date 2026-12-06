@@ -27,8 +27,8 @@ not an ADR.
 2. Change the old ADR to the `superseded` status and add a link to the new ADR.
 3. Keep both ADRs as historical records.
 
-The two-way links let a reader follow the decision history. Do not erase the
-old decision or its consequences.
+The two-way links let a reader move between the old and new decisions. Do not
+erase the old decision or its consequences.
 
 ## Review
 

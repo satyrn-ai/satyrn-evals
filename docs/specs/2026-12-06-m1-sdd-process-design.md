@@ -50,8 +50,8 @@ guides.
 
 Use the upstream [`simple-english` skill](https://github.com/AminBlg/SimpleEnglish/tree/main/skills/simple-english)
 through each agent's normal skill system. Do not vendor the skill or add it as
-a submodule. The user rejected a repository copy because satyrn-evals would
-then need to maintain that copy. Each user controls the installed skill
+a submodule. The user rejected a repository copy because that copy creates an
+unwanted maintenance obligation. Each user controls the installed skill
 version and its updates.
 
 Before an agent writes or edits documentation, it must make sure that the
@@ -74,7 +74,7 @@ instruction.
 
 This keeps the full source process and its detailed evidence rules. It also
 imports fixed names, commands, caps, and contradictory summary wording. A new
-project would need to separate the portable rules from the local overrides.
+project must separate the portable rules from the local overrides.
 
 ### Adapt a small rule set
 
