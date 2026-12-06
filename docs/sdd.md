@@ -118,6 +118,10 @@ status to `closed` or `superseded` and add a `## Result` section. Move the
 completed plan to `docs/plans/archive/`. Keep research and ADRs in their
 normal locations.
 
+If an in-flight cycle adds approved work after its plan closes, record the
+addition and its approval in the archived plan Result. Keep the cycle in
+flight until its pull request merges.
+
 Update every link that points to a moved file. Make sure that the relative
 links inside it still resolve.
 

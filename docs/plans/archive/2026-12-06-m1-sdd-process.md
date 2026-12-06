@@ -205,3 +205,12 @@ Later decision: M5.3 uses `0.1a5`, the normalized form of `0.1alpha5` in issue
 Later decision: `docs/GLOSSARY.md` keeps only new or potentially ambiguous
 terms. The ADR definition moved to `docs/adr/README.md`. The feature cycle and
 phase definitions moved to `docs/sdd.md`. See commit `6024054`.
+
+Later approved additions in PR #4:
+
+- The vendored PR review loop and its workflow in `6024054`.
+- The explicit Superpowers requirement in `c417e3e`.
+- The open-weight model ADR in `3619e1c`.
+- The README and glossary refinements in `0ea25fb` and `6024054`.
+
+The project owner approved these additions in the PR discussion.
