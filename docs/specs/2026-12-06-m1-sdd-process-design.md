@@ -1,6 +1,6 @@
 # M1 SDD process design
 
-- Status: proposed
+- Status: approved
 - Date: 2026-12-06
 - Issue: [satyrn-evals#1](https://github.com/satyrn-ai/satyrn-evals/issues/1)
 
@@ -172,10 +172,13 @@ the decision. Keep exploratory observations distinct from decision-making runs.
   instruction.
 - A short retrospective task after the first two or three cycles.
 
-## Approval requested
+## Approval
 
-Approve the small adapted rule set, the archive behavior, and the conditional
-spec and plan rules. ADR inclusion, mandatory ASD-STE100 documentation, and
-the external skill reference are already decided. After approval, turn this
-design into an implementation plan and create the M1 records, including
-`AGENTS.md`, in this worktree. Do not add the skill to the repository.
+The user approved this design on 2026-12-06. The approved choices are the
+small adapted rule set, the stated archive behavior, conditional specs and
+plans, lightweight ADRs, mandatory ASD-STE100 documentation, and an external
+`simple-english` skill reference. Do not add the skill to the repository.
+
+Implement this design with the
+[M1 implementation plan](../plans/2026-12-06-m1-sdd-process.md). Create the
+M1 records, including `AGENTS.md`, in this worktree.
