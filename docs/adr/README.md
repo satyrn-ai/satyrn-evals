@@ -11,27 +11,30 @@ Store each ADR as `docs/adr/NNNN-short-title.md`. Use four sequential digits
 and a short lowercase title with hyphens. Copy [the template](template.md) to
 start a new ADR.
 
-Every ADR has a status, a date, and links to related research, roadmap rows,
-and ADRs. The permitted statuses are:
+Put the proposal date in the document title. Link related research, roadmap
+rows, and ADRs when they exist. Do not create a numbered ADR before a real
+decision exists. The template is not an ADR.
 
-- `proposed`: The decision needs review.
-- `accepted`: The decision governs current work.
-- `superseded`: A later ADR replaced the decision.
+## Propose and approve
 
-Do not create a numbered ADR before a real decision exists. The template is
-not an ADR.
+An ADR in an open pull request is a proposal. Review the decision and its
+evidence in that pull request. Merging the pull request into `main` approves
+the ADR. Do not add a status field or a separate acceptance step.
+
+A closed, unmerged pull request is not an approved ADR. Keep rejected proposals
+in the pull request history.
 
 ## Replace a decision
 
-1. Create a new ADR with the `accepted` status and a link to the old ADR.
-2. Change the old ADR to the `superseded` status and add a link to the new ADR.
-3. Keep both ADRs as historical records.
+1. Open a pull request with a new ADR that links to the old ADR.
+2. In the same pull request, add a `## Superseded by` section to the old ADR
+   with a link to the new ADR.
+3. Merge the pull request to approve the replacement. Keep both ADRs as
+   historical records.
 
-The two-way links let a reader move between the old and new decisions. Do not
-erase the old decision or its consequences.
+Do not erase the old decision or its consequences.
 
-## Review
+## Evidence
 
-Get human approval before an ADR becomes `accepted`. Record evidence in a
-linked research document when the decision depends on eval results. Keep the
+Link a research document when the decision depends on eval results. Keep the
 ADR short and put detailed evidence in that research document.

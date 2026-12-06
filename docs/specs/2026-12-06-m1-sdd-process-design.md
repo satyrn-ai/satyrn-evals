@@ -4,6 +4,9 @@
 - Date: 2026-12-06
 - Issue: [satyrn-evals#1](https://github.com/satyrn-ai/satyrn-evals/issues/1)
 
+Update: [Merge-based ADR approval](2026-12-06-merge-based-adr-approval-design.md)
+supersedes the ADR status and template rules in this design.
+
 ## Intent
 
 Define a small spec-driven development process for satyrn-evals. The process

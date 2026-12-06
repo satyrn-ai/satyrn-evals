@@ -221,3 +221,7 @@ approach in `6024054`.
 
 Later decision: remove Exploratory screen and Preregistration from
 `docs/GLOSSARY.md` because `docs/sdd.md` already defines them clearly.
+
+Later approved process change: merging an ADR pull request approves the ADR.
+The ADR guide and template remove explicit status fields. See
+`docs/specs/2026-12-06-merge-based-adr-approval-design.md`.
