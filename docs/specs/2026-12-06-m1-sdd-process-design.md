@@ -39,6 +39,23 @@ The repository has no test or build configuration yet. M1 will use direct
 document review and link checks. This design does not add tests for document
 text or static configuration.
 
+## Documentation language
+
+All project documentation must use ASD-STE100 Simplified Technical English,
+Issue 9. This rule applies to every project document, including the README,
+roadmap, backlog, specs, plans, research, ADRs, glossary, and contributor
+guides.
+
+Before an agent writes or edits documentation, it must read and obey the
+[`simple-english` skill](https://github.com/AminBlg/SimpleEnglish/tree/main/skills/simple-english)
+in Strict mode. The [official ASD-STE100 standard](https://www.asd-ste100.org/)
+supplies the approved dictionary. No tool can guarantee compliance or
+certification.
+
+The language rules must not change code, identifiers, commands, file paths,
+quoted errors, or verbatim evidence. `AGENTS.md` must state this requirement
+and link to the skill and the official standard.
+
 ## Approaches
 
 ### Copy the Satyrn Pi documents
@@ -138,12 +155,13 @@ the decision. Keep exploratory observations distinct from decision-making runs.
 - `BACKLOG.md` with reopen conditions.
 - `docs/glossary.md` with the initial process terms.
 - `docs/adr/README.md` and an ADR template.
-- `AGENTS.md` with links and repository-specific contributor instructions.
+- `AGENTS.md` with links, repository-specific contributor instructions, and
+  the mandatory ASD-STE100 documentation rule.
 - A short retrospective task after the first two or three cycles.
 
 ## Approval requested
 
 Approve the small adapted rule set, the archive behavior, and the conditional
-spec and plan rules. ADR inclusion is already decided. After approval, turn
-this design into an implementation plan and create the M1 records in this
-worktree.
+spec and plan rules. ADR inclusion and mandatory ASD-STE100 documentation are
+already decided. After approval, turn this design into an implementation plan
+and create the M1 records, including `AGENTS.md`, in this worktree.
