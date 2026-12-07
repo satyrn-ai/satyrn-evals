@@ -59,8 +59,8 @@ text or static configuration.
 
 All project documentation must use ASD-STE100 Simplified Technical English,
 Issue 9. This rule applies to every project document, including the README,
-roadmap, backlog, specs, plans, research, ADRs, glossary, and contributor
-guides.
+roadmap, GitHub issues, pull requests, specs, plans, research, ADRs, glossary,
+and contributor guides.
 
 ### Skill source
 

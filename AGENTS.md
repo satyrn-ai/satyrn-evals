@@ -56,8 +56,8 @@ the glossary. Keep those in their primary records.
 ## Documentation language
 
 Use ASD-STE100 Simplified Technical English, Issue 9, for all project
-documentation. This includes the README, roadmap, backlog, specs, plans,
-research, ADRs, glossary, and contributor guides.
+documentation. This includes the README, roadmap, GitHub issues, pull requests,
+specs, plans, research, ADRs, glossary, and contributor guides.
 
 Before you write or edit documentation, make sure that the upstream
 [`simple-english` skill](https://github.com/AminBlg/SimpleEnglish/tree/main/skills/simple-english)
