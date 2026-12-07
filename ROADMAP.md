@@ -15,8 +15,8 @@ Review and merge are pending.
 
 Held: None.
 
-Parked: [M99](https://github.com/satyrn-ai/satyrn-evals/issues/5) waits for
-its reopen condition.
+Parked: [AgentClinic migration](https://github.com/satyrn-ai/satyrn-evals/issues/5)
+waits for its reopen condition.
 
 Next: [M2.1](#phase-2-documentation-site) starts after M1.1 closes.
 
