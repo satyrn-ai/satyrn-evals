@@ -32,6 +32,9 @@ in the [SDD rules](docs/sdd.md).
 
 At branch completion, use the Superpowers `finishing-a-development-branch`
 skill and use the [SDD closure checklist](docs/sdd.md#close-a-feature-cycle).
+Before human review, use the
+[PR review loop](https://github.com/rochecompaan/pi-config/tree/main/skills/pr-review-loop).
+Use it again after pushing changes to a reviewed pull request.
 
 ## Glossary maintenance
 
