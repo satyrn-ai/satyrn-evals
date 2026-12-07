@@ -13,7 +13,7 @@ Each record has one purpose:
 | --- | --- |
 | `ROADMAP.md` | Current phases, cycle state, and evidence links |
 | `docs/roadmap/archive.md` | Closed phases and their evidence links |
-| GitHub issue | Discussion, request, or problem report |
+| GitHub issue | Discussion, request, problem report, or unscheduled idea |
 | GitHub pull request | Implementation and review for one feature cycle |
 | GitHub milestone | A user-visible release or delivery boundary |
 | `docs/specs/` | Designs for product behavior and public contracts |
@@ -77,7 +77,8 @@ row and pull request can carry its record.
 
 Store research notes and verdicts in
 `docs/research/YYYY-MM-DD-<topic>.md`. Link them from the relevant roadmap
-row, spec, plan, or ADR.
+row, spec, plan, or ADR. If research finds promising unscheduled work, open a
+GitHub issue with a link to the research document.
 
 An exploratory screen needs a short research note. Record the inputs, what the
 run showed, and the run count. It needs no spec, plan, or preregistration. Do

@@ -96,7 +96,7 @@ state available only in GitHub.
 | --- | --- |
 | `ROADMAP.md` | Current phases, cycle state, and evidence links |
 | `docs/roadmap/archive.md` | Closed phases and their evidence links |
-| GitHub issue | Discussion, request, or problem report |
+| GitHub issue | Discussion, request, problem report, or unscheduled idea |
 | GitHub pull request | Implementation and review for one feature cycle |
 | GitHub milestone | A user-visible release or delivery boundary |
 | `docs/specs/` | Designs for product behavior and public contracts |
