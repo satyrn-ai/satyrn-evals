@@ -250,3 +250,7 @@ AgentClinic migration is issue #5. Keep cycle status only in the roadmap and
 use `docs/roadmap/archive.md` for closed phases. Research links promising work
 to backlog issues. See `docs/adr/0006-track-backlog-in-github-issues.md`.
 This supersedes the BACKLOG.md instructions and checks in Tasks 2 and 3.
+
+Later approved process change: keep the Testing Value Gate in a project-local
+skill and link it from `AGENTS.md`. Put the human AI-use policy in
+`CONTRIBUTING.md`. See `docs/adr/0004-testing-value-gate.md`.

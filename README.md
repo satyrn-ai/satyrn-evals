@@ -14,8 +14,12 @@ Install these skills in your coding agent before development or contribution:
   plan, and implement workflow.
 - [`simple-english`](https://github.com/AminBlg/SimpleEnglish/tree/main/skills/simple-english)
   for ASD-STE100 documentation in Strict mode.
+- [`pr-review-loop`](https://github.com/rochecompaan/pi-config/tree/main/skills/pr-review-loop)
+  for fresh review before human review and after changes to a reviewed pull
+  request.
 
-Read the [contributor instructions](AGENTS.md) before you start work.
+Read the [contributor instructions](AGENTS.md) and
+[contribution guide](CONTRIBUTING.md) before you start work.
 
 ## Project records
 
@@ -25,3 +29,4 @@ Read the [contributor instructions](AGENTS.md) before you start work.
 - [Glossary](GLOSSARY.md)
 - [Architecture decision records](docs/adr/README.md)
 - [Contributor instructions](AGENTS.md)
+- [Contribution guide](CONTRIBUTING.md)

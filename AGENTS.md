@@ -11,6 +11,7 @@ This file is the contributor instruction index. Read the
   issues and reopen conditions.
 - [Glossary](GLOSSARY.md): New or potentially ambiguous project terms.
 - [Architecture decision records](docs/adr/README.md): Cross-cycle decisions.
+- [Contribution guide](CONTRIBUTING.md): Human contribution and AI-use policy.
 - [Open-weight model policy](docs/adr/0001-use-open-weight-models.md): Model
   limits for eval, development, and review.
 
@@ -26,6 +27,11 @@ it from that repository. Do not continue until it is available.
 
 Use the Superpowers brainstorm, spec, plan, and implement workflow described
 in the [SDD rules](docs/sdd.md).
+
+## Branch completion
+
+At branch completion, use the Superpowers `finishing-a-development-branch`
+skill and use the [SDD closure checklist](docs/sdd.md#close-a-feature-cycle).
 
 ## Glossary maintenance
 
@@ -64,50 +70,11 @@ approved dictionary. No tool can guarantee compliance or certification.
 Do not change code, identifiers, commands, file paths, quoted errors, or
 verbatim evidence to satisfy the language rules.
 
-## Work rules
+## Testing
 
-- Use only models permitted by the
-  [open-weight model ADR](docs/adr/0001-use-open-weight-models.md).
-- Give each feature cycle one bounded result and one reviewable pull request.
-- Get human approval before implementation.
-- Use proportionate brainstorming and review for every cycle.
-- Before human review, use the
-  [PR review loop](https://github.com/rochecompaan/pi-config/tree/main/skills/pr-review-loop). Use it again after
-  pushing changes to a reviewed pull request.
-- Write specs and plans only when the SDD rules require them.
-- Update the roadmap, documentation, glossary, and evidence links at closure.
-- Keep closed cycle rows. Archive only a complete closed phase when needed.
-
-## Testing Value Gate
-
-Use automated tests by default for production behavior changes, bug fixes,
-reusable logic, parsing and validation, API contracts, error handling,
-security-sensitive behavior, and regressions.
-
-Before writing a new test, apply this Testing Value Gate:
-
-- Will this test prove behavior rather than restate implementation or
-  configuration?
-- Can it fail for a meaningful regression?
-- Will future maintainers benefit from rerunning it?
-- Is the behavior reusable or risky enough to justify test maintenance?
-
-If the answer is no, do not write a new automated test. Use direct
-verification instead.
-
-Do not write new tests merely to assert:
-
-- GitHub Actions workflow YAML content
-- Dependency or requirements versions
-- Package lock contents
-- Static configuration values
-- Documentation text
-- One-off script structure
-
-For those cases, use the appropriate command instead, such as linting, syntax
-checks, dry runs, builds, or existing test suites.
-
-When skipping a new test, briefly state the verification used instead.
+Use the project-local
+[Testing Value Gate](.agents/skills/testing-value-gate/SKILL.md) before adding
+a test or choosing direct verification.
 
 ## Verification
 
