@@ -1,6 +1,7 @@
 # Spec-driven development
 
-This file defines how satyrn-evals plans, tracks, documents, and reviews work.
+This file defines how Satyrn Evals plans, tracks, documents, and reviews work.
+If this file disagrees with a spec or plan, this file governs.
 Use the [glossary](glossary.md) for project-specific or potentially ambiguous
 terms. Obey the [documentation language rules](../AGENTS.md#documentation-language)
 for every project document.
@@ -36,14 +37,19 @@ request.
 Use these cycle statuses:
 
 - `proposed`: The cycle is an initial outcome proposal.
-- `in flight`: The cycle is open and under active work.
+- `in flight`: The cycle is open, and implementation, review, or merge is not
+  completed.
 - `held`: The cycle cannot proceed until its named condition changes.
 - `closed`: The cycle has a reviewed outcome, including a negative outcome.
 
 The roadmap `Now` section names work in flight, held work, and the next work.
 Link each statement to its cycle. Keep the statements short. Record cycle
-status only in `docs/roadmap.md`. Do not duplicate cycle status in another record or
-generate the roadmap from another file.
+status only in `docs/roadmap.md`. Do not duplicate cycle status in another
+record or generate the roadmap from another file.
+
+Put only the status value in the `Status` cell. Add the close date when
+`closed` or the wait condition when `held`. Put links to the issue, pull
+request, spec, plan, ADR, and evidence in the `Records` cell.
 
 ## Feature-cycle workflow
 
@@ -139,9 +145,9 @@ commit.
 
 Before you merge the pull request:
 
-1. Set the cycle status to `closed` with the merge date in `docs/roadmap.md`, and
-   update the `Now` section.
-2. Link the pull request URL and supporting evidence in the roadmap row.
+1. Set the cycle status to `closed` with the close date in `docs/roadmap.md`,
+   and update the `Now` section.
+2. Link the pull request URL and supporting evidence in the `Records` cell.
 3. Update the documentation and glossary terms introduced by the cycle.
 4. Write or update the plan `## Result` and move the completed plan to
    `docs/plans/archive/` when a plan exists.

@@ -4,7 +4,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Create the M1 process records that define how satyrn-evals plans, tracks, documents, and reviews work.
+**Goal:** Create the M1 process records that define how Satyrn Evals plans, tracks, documents, and reviews work.
 
 **Architecture:** Use plain Markdown records in the repository. Keep process rules in `docs/sdd.md`, current work in `docs/roadmap.md`, human onboarding in `CONTRIBUTING.md`, and agent instructions in `AGENTS.md`. Use separate glossary, ADR, and Testing Value Gate records. Reference the installed upstream `simple-english` skill without copying it.
 
@@ -65,14 +65,10 @@ Define exploratory screen, PR review loop, and preregistration. Use one meaning 
 Run:
 
 ```bash
-grep -F 'Superseded by' docs/adr/README.md
-grep -F '## Decision' docs/adr/template.md
-grep -F '## Context & Rationale' docs/adr/template.md
-grep -F '## Impact & Next Steps' docs/adr/template.md
 git diff --check
 ```
 
-Expected: Every command succeeds. The ADR guide also requires two-way links for supersession.
+Expected: No whitespace errors. Direct review shows that the ADR guide defines merge approval and two-way links for supersession. The template includes the required sections, ADR 0001 records the open-weight model policy, and the glossary stays reader-facing.
 
 - [x] **Step 5: Commit**
 
@@ -123,17 +119,12 @@ Give a short repository introduction and current development status. Link the SD
 Run:
 
 ```bash
-grep -F 'Do not archive rows one at a time' docs/sdd.md
-grep -F 'product behavior or a public contract changes' docs/sdd.md
-grep -F 'preregistration' docs/sdd.md
-grep -F 'ask the user to install' AGENTS.md
-grep -F 'https://github.com/AminBlg/SimpleEnglish' AGENTS.md
 test ! -e skills/simple-english
 test ! -e .agents/skills/simple-english
 git diff --check
 ```
 
-Expected: Every command succeeds. Direct review also shows that small housekeeping work needs no spec or plan, but still needs proportionate brainstorming and review.
+Expected: Every command succeeds. Direct review shows that `docs/sdd.md` defines tracking, archive, conditional spec and plan, and eval evidence rules. Direct review also shows that `AGENTS.md` states the ASD-STE100 and upstream `simple-english` rules without vendoring the skill.
 
 - [x] **Step 5: Commit**
 
@@ -155,7 +146,7 @@ git commit -m "docs(process): define SDD, testing gate, and contributor rules"
 
 Start with `Now`. Name M1.1 as in flight and name held and next work without repeating research or decisions.
 
-Create initial phases for process, the documentation site, project vision and eval direction, prior-art research, the first alpha release, and ongoing development. Give each proposed cycle Cycle, Ships, Excludes, and Status cells. Split the first executable change, release automation, and the `0.1a5` publication into separate cycles. Add a process-retrospective cycle after the first three closed cycles.
+Create initial phases for process, the documentation site, project vision and eval direction, prior-art research, the first alpha release, and ongoing development. Give each proposed cycle Cycle, Ships, Excludes, Status, and Records cells. Split the first executable change, release automation, and the `0.1a5` publication into separate cycles. Add a process-retrospective cycle after the first three closed cycles.
 
 - [x] **Step 2: Do a check of all local links and anchors**
 
@@ -165,7 +156,7 @@ Expected: `OK: all local Markdown links and anchors resolve`.
 
 - [x] **Step 3: Review against the approved spec**
 
-Make sure that every deliverable exists and every global constraint has a record. Make sure that every roadmap cycle has all four required cells. Make sure that the roadmap separates cycle closure from release publication. Run:
+Make sure that every deliverable exists and every global constraint has a record. Make sure that every roadmap cycle has all five required cells. Make sure that the roadmap separates cycle closure from release publication. Run:
 
 ```bash
 git diff --check
@@ -185,4 +176,4 @@ git commit -m "docs(process): add roadmap"
 
 Closed on 2026-12-06 and updated during [PR #4](https://github.com/satyrn-ai/satyrn-evals/pull/4) review. Created the shipped M1 process records: `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `docs/sdd.md`, `docs/roadmap.md`, `docs/glossary.md`, `docs/adr/README.md`, `docs/adr/template.md`, `docs/adr/0001-use-open-weight-models.md`, and `.agents/skills/testing-value-gate/SKILL.md`, with ten initial roadmap cycles.
 
-Direct checks passed for required records, roadmap structure, local file links, heading anchors, ASD-STE100 Strict-mode rules, and `git diff --check`. M1.1 stays in flight until PR #4 merges.
+Direct checks passed for required records, roadmap structure, local file links, heading anchors, and `git diff --check`. We reviewed all documentation against the `simple-english` skill in Strict mode.

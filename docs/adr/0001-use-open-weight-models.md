@@ -15,7 +15,7 @@ does not accept that terms-of-service risk.
 This record adapts the accepted decision in satyrn-agent
 `docs/adr/0001-use-open-weight-models.md` and PR #47 from 2026-11-30.
 [PR #4](https://github.com/satyrn-ai/satyrn-evals/pull/4) contains the
-satyrn-evals proposal and review.
+Satyrn Evals proposal and review.
 
 Related records: [M1.1 roadmap](../roadmap.md#phase-1-process-and-roadmap)
 and [research and eval evidence rules](../sdd.md#research-and-eval-evidence).
