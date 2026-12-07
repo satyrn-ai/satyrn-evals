@@ -6,7 +6,7 @@
 
 **Goal:** Create the M1 process records that define how satyrn-evals plans, tracks, documents, and reviews work.
 
-**Architecture:** Use plain Markdown records in the repository. Keep process rules in `docs/sdd.md`, current work in `ROADMAP.md`, human onboarding in `CONTRIBUTING.md`, and agent instructions in `AGENTS.md`. Use separate glossary, ADR, and Testing Value Gate records. Reference the installed upstream `simple-english` skill without copying it.
+**Architecture:** Use plain Markdown records in the repository. Keep process rules in `docs/sdd.md`, current work in `docs/roadmap.md`, human onboarding in `CONTRIBUTING.md`, and agent instructions in `AGENTS.md`. Use separate glossary, ADR, and Testing Value Gate records. Reference the installed upstream `simple-english` skill without copying it.
 
 **Tech Stack:** Markdown, Git, GitHub, ASD-STE100 Issue 9, and the upstream `simple-english` agent skill.
 
@@ -58,7 +58,7 @@ Use `docs/adr/NNNN-short-title.md` for real ADRs. Put the proposal date in the t
 
 - [x] **Step 3: Write the glossary**
 
-Define exploratory screen, feature cycle, phase, PR review loop, and preregistration. Use one meaning for each term. Keep the definitions short, reader-facing, and consistent with the approved spec.
+Define exploratory screen, PR review loop, and preregistration. Use one meaning for each term. Keep the definitions short, reader-facing, and consistent with the approved spec.
 
 - [x] **Step 4: Do a check of the records**
 
@@ -100,7 +100,7 @@ Document the tracking contract from the spec. Give issues, pull requests, milest
 
 Require proportionate brainstorming, human approval, and review for every cycle. Require a spec when product behavior or a public contract changes. Require a plan for dependent steps, substantial risk, external effects, or an uncertain implementation path. Do not require these documents for small housekeeping work.
 
-Keep closed cycle rows in `ROADMAP.md`. Do not archive rows one at a time. Permit a linked historical roadmap file (`docs/roadmap/archive.md`) for a completed closed phase. Archive completed plans in `docs/plans/archive/`. Complete cycle closure edits in the final pre-merge commit of the cycle pull request.
+Keep closed cycle rows in `docs/roadmap.md`. Do not archive rows one at a time. Permit a linked historical roadmap file (`docs/roadmap/archive.md`) for a completed closed phase. Archive completed plans in `docs/plans/archive/`. Complete cycle closure edits in the final pre-merge commit of the cycle pull request.
 
 Require a research note for an exploratory screen. Require preregistration before a decision-making run. Record the dataset version and license, model and worker revisions, harness and grader revisions, configuration, run count, baseline, metrics, and artifacts. Include cost and latency when they affect the decision.
 
@@ -108,7 +108,7 @@ Link the ADR guide, glossary, external PR review loop skill, and project-local T
 
 - [x] **Step 2: Write `AGENTS.md` and `CONTRIBUTING.md`**
 
-In `AGENTS.md`, link `docs/sdd.md`, `ROADMAP.md`, `docs/glossary.md`, `docs/adr/README.md`, `CONTRIBUTING.md`, and `docs/adr/0001-use-open-weight-models.md`. State the operating rules for Superpowers, PR review loop, open-weight models, and Testing Value Gate.
+In `AGENTS.md`, link `docs/sdd.md`, `docs/roadmap.md`, `docs/glossary.md`, `docs/adr/README.md`, `CONTRIBUTING.md`, and `docs/adr/0001-use-open-weight-models.md`. State the operating rules for Superpowers, PR review loop, open-weight models, and Testing Value Gate.
 
 State that all project documentation uses ASD-STE100 Issue 9 in Strict mode, including repository documents, GitHub issues, and pull requests. Link the upstream `simple-english` skill. If the skill is unavailable, tell the agent to ask the user to install it. Do not install, copy, or vendor it without consent. State that language rules must not change code, identifiers, commands, paths, quoted errors, or verbatim evidence, and that no tool guarantees compliance or certification.
 
@@ -145,7 +145,7 @@ git commit -m "docs(process): define SDD, testing gate, and contributor rules"
 ### Task 3: Roadmap and Final Verification
 
 **Files:**
-- Create: `ROADMAP.md`
+- Create: `docs/roadmap.md`
 
 **Interfaces:**
 - Consumes: The process rules and records from Tasks 1 and 2.
@@ -159,7 +159,7 @@ Create initial phases for process, the documentation site, project vision and ev
 
 - [x] **Step 2: Do a check of all local links and anchors**
 
-Use a one-off Python standard-library script. Scan `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `ROADMAP.md`, `.agents/`, and all Markdown files under `docs/`. Resolve every relative file link and every local heading anchor. Ignore HTTP links, code spans, and code fences. Print `OK: all local Markdown links and anchors resolve` when all targets exist. Otherwise, print each source file and broken target and exit with status 1.
+Use a one-off Python standard-library script. Scan `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `.agents/`, and all Markdown files under `docs/`. Resolve every relative file link and every local heading anchor. Ignore HTTP links, code spans, and code fences. Print `OK: all local Markdown links and anchors resolve` when all targets exist. Otherwise, print each source file and broken target and exit with status 1.
 
 Expected: `OK: all local Markdown links and anchors resolve`.
 
@@ -177,12 +177,12 @@ Expected: No whitespace errors. Only the intended roadmap changes remain before 
 - [x] **Step 4: Commit**
 
 ```bash
-git add ROADMAP.md
+git add docs/roadmap.md
 git commit -m "docs(process): add roadmap"
 ```
 
 ## Result
 
-Closed on 2026-12-06 and updated during [PR #4](https://github.com/satyrn-ai/satyrn-evals/pull/4) review. Created the shipped M1 process records: `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `docs/sdd.md`, `ROADMAP.md`, `docs/glossary.md`, `docs/adr/README.md`, `docs/adr/template.md`, `docs/adr/0001-use-open-weight-models.md`, and `.agents/skills/testing-value-gate/SKILL.md`, with ten initial roadmap cycles.
+Closed on 2026-12-06 and updated during [PR #4](https://github.com/satyrn-ai/satyrn-evals/pull/4) review. Created the shipped M1 process records: `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `docs/sdd.md`, `docs/roadmap.md`, `docs/glossary.md`, `docs/adr/README.md`, `docs/adr/template.md`, `docs/adr/0001-use-open-weight-models.md`, and `.agents/skills/testing-value-gate/SKILL.md`, with ten initial roadmap cycles.
 
 Direct checks passed for required records, roadmap structure, local file links, heading anchors, ASD-STE100 Strict-mode rules, and `git diff --check`. M1.1 stays in flight until PR #4 merges.

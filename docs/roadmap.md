@@ -1,7 +1,7 @@
 # Satyrn Evals roadmap
 
 Scope: [Issue #1](https://github.com/satyrn-ai/satyrn-evals/issues/1).
-Process: [SDD rules](docs/sdd.md). Terms: [Glossary](docs/glossary.md).
+Process: [SDD rules](sdd.md). Terms: [Glossary](glossary.md).
 
 Cycle rows are initial outcome proposals. Brainstorm each phase and split or
 add bounded cycles before implementation. Each cycle fits one reviewable pull
@@ -17,7 +17,7 @@ request.
 
 | Cycle | Ships | Excludes | Status |
 | --- | --- | --- | --- |
-| M1.1 | SDD rules, roadmap, glossary, ADR guide and template, the open-weight model ADR, agent instructions, contribution guide, Testing Value Gate, PR review loop workflow reference, and the ASD-STE100 documentation rule. | Documentation site, eval implementation, and a vendored language skill. | in flight. Implementation is completed. Review and merge are pending in [PR #4](https://github.com/satyrn-ai/satyrn-evals/pull/4). [Spec](docs/specs/2026-12-06-m1-sdd-process-design.md), [plan](docs/plans/archive/2026-12-06-m1-sdd-process.md), and [open-weight ADR](docs/adr/0001-use-open-weight-models.md). |
+| M1.1 | SDD rules, roadmap, glossary, ADR guide and template, the open-weight model ADR, agent instructions, contribution guide, Testing Value Gate, PR review loop workflow reference, and the ASD-STE100 documentation rule. | Documentation site, eval implementation, and a vendored language skill. | in flight. Implementation is completed. Review and merge are pending in [PR #4](https://github.com/satyrn-ai/satyrn-evals/pull/4). [Spec](specs/2026-12-06-m1-sdd-process-design.md), [plan](plans/archive/2026-12-06-m1-sdd-process.md), and [open-weight ADR](adr/0001-use-open-weight-models.md). |
 
 ## Phase 2: Documentation site
 

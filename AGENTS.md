@@ -7,7 +7,7 @@ before you change a roadmap, spec, or plan.
 
 - [SDD rules](docs/sdd.md): Phases, feature cycles, evidence, glossary rules,
   and closure.
-- [Roadmap](ROADMAP.md): Scheduled work and current state.
+- [Roadmap](docs/roadmap.md): Scheduled work and current state.
 - [Glossary](docs/glossary.md): Project-specific or potentially ambiguous terms.
 - [Architecture decision records](docs/adr/README.md): Durable cross-cycle
   decisions.

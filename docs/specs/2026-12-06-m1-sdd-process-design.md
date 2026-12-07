@@ -94,7 +94,7 @@ state available only in GitHub.
 
 | Record | Purpose |
 | --- | --- |
-| `ROADMAP.md` | Current phases, cycle state, and evidence links |
+| `docs/roadmap.md` | Current phases, cycle state, and evidence links |
 | `docs/roadmap/archive.md` | Closed phases and their evidence links |
 | GitHub issue | Discussion, request, problem report, or unscheduled idea |
 | GitHub pull request | Implementation and review for one feature cycle |
@@ -111,11 +111,11 @@ feature cycles.
 
 ## Archive and closure behavior
 
-Keep each closed cycle row in `ROADMAP.md` with its close date and evidence
+Keep each closed cycle row in `docs/roadmap.md` with its close date and evidence
 links. Do not archive rows one at a time. If a completed phase is closed and
 the main roadmap becomes too long, move that phase into
-`docs/roadmap/archive.md` and link the archive from `ROADMAP.md`. Record cycle
-status only in `ROADMAP.md`.
+`docs/roadmap/archive.md` and link the archive from `docs/roadmap.md`. Record cycle
+status only in `docs/roadmap.md`.
 
 Keep each plan in `docs/plans/` during implementation. When implementation is
 completed for the cycle pull request, mark the plan `closed` or `superseded`,
@@ -182,7 +182,7 @@ and latency when they affect the decision.
   ASD-STE100 documentation rule, and `simple-english` skill instructions.
 - `docs/sdd.md` with the agreed SDD, glossary-maintenance, archive, and
   closure rules.
-- `ROADMAP.md` with current state, initial bounded cycles, and the M6.1
+- `docs/roadmap.md` with current state, initial bounded cycles, and the M6.1
   retrospective cycle after the first three closed cycles.
 - `docs/glossary.md` as a reader-facing glossary of project terms.
 - `docs/adr/README.md`, `docs/adr/template.md`, and

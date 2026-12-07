@@ -9,7 +9,7 @@ package, or supported user workflow.
 ## Project records
 
 - [Development process](docs/sdd.md)
-- [Current roadmap](ROADMAP.md)
+- [Current roadmap](docs/roadmap.md)
 - [Glossary](docs/glossary.md)
 - [Architecture decision records](docs/adr/README.md)
 - [Contribution guide](CONTRIBUTING.md)

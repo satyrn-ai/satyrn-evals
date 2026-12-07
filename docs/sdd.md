@@ -11,7 +11,7 @@ Each record has one purpose:
 
 | Record | Purpose |
 | --- | --- |
-| `ROADMAP.md` | Current phases, cycle state, and evidence links |
+| `docs/roadmap.md` | Current phases, cycle state, and evidence links |
 | `docs/roadmap/archive.md` | Closed phases and their evidence links |
 | GitHub issue | Discussion, request, problem report, or unscheduled idea |
 | GitHub pull request | Implementation and review for one feature cycle |
@@ -42,7 +42,7 @@ Use these cycle statuses:
 
 The roadmap `Now` section names work in flight, held work, and the next work.
 Link each statement to its cycle. Keep the statements short. Record cycle
-status only in `ROADMAP.md`. Do not duplicate cycle status in another record or
+status only in `docs/roadmap.md`. Do not duplicate cycle status in another record or
 generate the roadmap from another file.
 
 ## Feature-cycle workflow
@@ -114,10 +114,10 @@ implementation details in the glossary.
 
 ## Archive behavior
 
-Keep each closed cycle row in `ROADMAP.md` with its evidence links. Record the
+Keep each closed cycle row in `docs/roadmap.md` with its evidence links. Record the
 close date in the cycle Status cell. Do not archive rows one at a time. If a
 completed phase is closed and the main roadmap becomes too long, move that
-phase into `docs/roadmap/archive.md`. Link the archive from `ROADMAP.md`.
+phase into `docs/roadmap/archive.md`. Link the archive from `docs/roadmap.md`.
 
 Give each plan a `- Status: active` line at creation. Keep the plan in
 `docs/plans/` during implementation. When implementation is completed for the
@@ -139,7 +139,7 @@ commit.
 
 Before you merge the pull request:
 
-1. Set the cycle status to `closed` with the merge date in `ROADMAP.md`, and
+1. Set the cycle status to `closed` with the merge date in `docs/roadmap.md`, and
    update the `Now` section.
 2. Link the pull request URL and supporting evidence in the roadmap row.
 3. Update the documentation and glossary terms introduced by the cycle.

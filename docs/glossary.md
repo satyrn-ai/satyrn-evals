@@ -9,16 +9,6 @@ An informal eval run that explores an idea or direction. It needs a short
 research note, needs no [preregistration](#preregistration), and cannot
 support a comparative claim or product decision.
 
-## Feature cycle
-
-One bounded unit of work inside a [phase](#phase) that delivers a single
-reviewed outcome in one pull request.
-
-## Phase
-
-A group of related [feature cycles](#feature-cycle) that advances one
-milestone area on the roadmap.
-
 ## PR review loop
 
 A bounded set of fresh reviews and fixes on an open pull request. It records

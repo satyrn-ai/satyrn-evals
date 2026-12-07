@@ -17,7 +17,7 @@ This record adapts the accepted decision in satyrn-agent
 [PR #4](https://github.com/satyrn-ai/satyrn-evals/pull/4) contains the
 satyrn-evals proposal and review.
 
-Related records: [M1.1 roadmap](../../ROADMAP.md#phase-1-process-and-roadmap)
+Related records: [M1.1 roadmap](../roadmap.md#phase-1-process-and-roadmap)
 and [research and eval evidence rules](../sdd.md#research-and-eval-evidence).
 
 ### Options Considered
