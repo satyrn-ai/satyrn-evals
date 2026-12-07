@@ -6,7 +6,7 @@
 
 **Goal:** Create the M1 process records that define how satyrn-evals plans, tracks, documents, and reviews work.
 
-**Architecture:** Use plain Markdown records in the repository. Keep process rules in `docs/sdd.md`, current work in `ROADMAP.md`, deferred work in `BACKLOG.md`, and contributor instructions in `AGENTS.md`. Use separate glossary and ADR records. Reference the installed upstream `simple-english` skill without copying it.
+**Architecture:** Use plain Markdown records in the repository. Keep process rules in `docs/sdd.md`, current work in `ROADMAP.md`, agent instructions in `AGENTS.md`. Use separate glossary and ADR records. Reference the installed upstream `simple-english` skill without copying it.
 
 **Tech Stack:** Markdown, Git, GitHub, ASD-STE100 Issue 9, and the upstream `simple-english` agent skill.
 
@@ -33,7 +33,6 @@
 - Closed cycles and closed phases: Task 2 must keep closed rows and permit only whole-phase roadmap archives.
 - Exploratory and decision-making eval runs: Task 2 must require a research note for the first and preregistration for the second.
 - ADR replacement: Task 1 must require linked old and new records and a `superseded` status on the old record.
-- AgentClinic deferral: Task 3 must keep M99 in the backlog with provenance, sensitive-data, destination, and acceptance conditions.
 
 ---
 
@@ -58,7 +57,7 @@ Use `docs/adr/NNNN-short-title.md` for real ADRs. Require a status, date, and re
 
 - [x] **Step 3: Write the glossary**
 
-Define ADR, feature cycle, phase, exploratory screen, preregistration, and reopen condition. Use one meaning for each term. Keep the definitions short and consistent with the approved spec.
+Define ADR, feature cycle, phase, exploratory screen, and preregistration. Use one meaning for each term. Keep the definitions short and consistent with the approved spec.
 
 - [x] **Step 4: Do a check of the records**
 
@@ -74,14 +73,14 @@ git diff --check
 
 Expected: Every command succeeds. The ADR guide also requires two-way links for supersession.
 
-- [x] **Step 5: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add docs/adr/README.md docs/adr/template.md docs/glossary.md
 git commit -m "docs(process): add ADR and glossary records"
 ```
 
-### Task 2: Core Process and Contributor Guidance
+### Task 2: Core Process and Agent Guidance
 
 **Files:**
 - Create: `docs/sdd.md`
@@ -90,15 +89,15 @@ git commit -m "docs(process): add ADR and glossary records"
 
 **Interfaces:**
 - Consumes: `docs/glossary.md` and `docs/adr/README.md` from Task 1.
-- Produces: The process, documentation-language, and tracking rules used by the roadmap and backlog.
+- Produces: The process, documentation-language, and tracking rules used by the roadmap.
 
 - [x] **Step 1: Write the SDD rules**
 
-Document the tracking contract from the spec. Give issues, pull requests, milestones, roadmap rows, backlog entries, research, ADRs, and the glossary distinct purposes.
+Document the tracking contract from the spec. Give issues, pull requests, milestones, roadmap rows, research, ADRs, and the glossary distinct purposes.
 
 Require proportionate brainstorming and review for every cycle. Require a spec when product behavior or a public contract changes. Require a plan for dependent steps, substantial risk, external effects, or an uncertain implementation path. Do not require these documents for every small change.
 
-Keep closed cycle rows in `ROADMAP.md`. Do not archive rows one at a time. Permit a linked historical roadmap file for a complete closed phase. Archive completed plans in `docs/plans/archive/`. Remove resolved, retired, and superseded backlog entries.
+Keep closed cycle rows in `ROADMAP.md`. Do not archive rows one at a time. Permit a linked historical roadmap file for a complete closed phase. Archive completed plans in `docs/plans/archive/`.
 
 Require a research note for an exploratory screen. Require preregistration before a decision-making run. Record the dataset version and license, model and worker revisions, harness and grader revisions, settings, run count, baseline, metrics, and artifacts. Include cost and latency when they affect the decision.
 
@@ -106,13 +105,13 @@ Link the ADR guide and glossary. Include cycle closure, evidence, and retrospect
 
 - [x] **Step 2: Write `AGENTS.md`**
 
-Link `docs/sdd.md`, `ROADMAP.md`, `BACKLOG.md`, `docs/glossary.md`, and `docs/adr/README.md`. Tell agents to read the SDD rules before they change a roadmap, spec, or plan.
+Link `docs/sdd.md`, `ROADMAP.md`, `docs/glossary.md`, and `docs/adr/README.md`. Tell agents to read the SDD rules before they change a roadmap, spec, or plan.
 
 State that all project documentation uses ASD-STE100 Issue 9. Link the upstream `simple-english` skill. Require Strict mode. If the skill is unavailable, tell the agent to ask the user to install it. Do not install or copy it without consent. State that no tool guarantees compliance or certification.
 
 - [x] **Step 3: Write the README**
 
-Give a short repository introduction. Explain that the project is establishing its process and eval direction. Link the SDD rules, roadmap, backlog, glossary, ADR guide, and contributor instructions. Do not claim that an eval framework or package exists.
+Give a short repository introduction. Explain that the project is establishing its process and eval direction. Link the SDD rules, roadmap, glossary, ADR guide, and agent instructions. Do not claim that an eval framework or package exists.
 
 - [x] **Step 4: Do a check of the process rules**
 
@@ -131,43 +130,38 @@ git diff --check
 
 Expected: Every command succeeds. Direct review also confirms that small housekeeping work needs no spec or plan, but still needs proportionate brainstorming and review.
 
-- [x] **Step 5: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add docs/sdd.md AGENTS.md README.md
-git commit -m "docs(process): define SDD and contributor rules"
+git commit -m "docs(process): define SDD and agent rules"
 ```
 
-### Task 3: Roadmap, Backlog, and Final Verification
+### Task 3: Roadmap and Final Verification
 
 **Files:**
 - Create: `ROADMAP.md`
-- Create: `BACKLOG.md`
 
 **Interfaces:**
 - Consumes: The process rules and records from Tasks 1 and 2.
-- Produces: The current work index, initial bounded cycles, and deferred M99 entry.
+- Produces: The current work index and initial bounded cycles.
 
 - [x] **Step 1: Write the roadmap**
 
-Start with `Now`. Name M1.1 as in flight and link its spec and plan. Name held, parked, and next work without repeating research or decisions.
+Start with `Now`. Name M1.1 as in flight and link its spec and plan. Name held and next work without repeating research or decisions.
 
 Create initial phases for process, the documentation site, project vision and eval direction, prior-art research, the first alpha release, and ongoing development. Give each proposed cycle Cycle, Ships, Excludes, and Status cells. Split the first executable change, release automation, and the `0.1.0a5` publication into separate cycles. Add a process-retrospective cycle after the first three closed cycles. Use GitHub milestones only for user-visible releases or delivery boundaries.
 
-- [x] **Step 2: Write the backlog**
+- [x] **Step 2: Check all local links and anchors**
 
-Document the entry format: Area, Deferred, and Reopen. Add M99 for the AgentClinic migration. Reopen it only after the destination, license and provenance, sensitive-data review, and migration acceptance criteria are approved. Do not add a roadmap cycle for M99.
-
-- [x] **Step 3: Check all local links and anchors**
-
-Use a one-off Python standard-library script. Scan `README.md`, `AGENTS.md`, `ROADMAP.md`, `BACKLOG.md`, and all Markdown files under `docs/`. Resolve every relative file link and every local heading anchor. Ignore HTTP links, code spans, and code fences. Print `OK: all local Markdown links and anchors resolve` when all targets exist. Otherwise, print each source file and broken target and exit with status 1.
+Use a one-off Python standard-library script. Scan `README.md`, `AGENTS.md`, `ROADMAP.md`, and all Markdown files under `docs/`. Resolve every relative file link and every local heading anchor. Ignore HTTP links, code spans, and code fences. Print `OK: all local Markdown links and anchors resolve` when all targets exist. Otherwise, print each source file and broken target and exit with status 1.
 
 Expected: `OK: all local Markdown links and anchors resolve`.
 
-- [x] **Step 4: Review against the approved spec**
+- [x] **Step 3: Review against the approved spec**
 
 Make sure that every deliverable exists and every global constraint has a
-record. Make sure that M99 has no roadmap cycle. Make sure that every roadmap
+record. Make sure that every roadmap
 cycle has all four required cells. Make sure that the roadmap separates cycle
 closure from release publication. Run:
 
@@ -176,20 +170,19 @@ git diff --check
 git status --short
 ```
 
-Expected: No whitespace errors. Only the intended roadmap and backlog changes remain before commit.
+Expected: No whitespace errors. Only the intended roadmap changes remain before commit.
 
-- [x] **Step 5: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
-git add ROADMAP.md BACKLOG.md
-git commit -m "docs(process): add roadmap and backlog"
+git add ROADMAP.md
+git commit -m "docs(process): add roadmap"
 ```
 
 ## Result
 
 Closed on 2026-12-06. Created the ADR guide and template, glossary, SDD rules,
-contributor instructions, README, roadmap, and backlog. Added ten initial
-cycles and kept M99 in the backlog with its reopen condition.
+agent instructions, README, and roadmap. Added ten initial cycles.
 
 Direct checks passed for required records, roadmap shape, local file links,
 heading anchors, Strict-mode word rules, em dashes, and Git whitespace. A fresh
@@ -242,11 +235,8 @@ Put the human AI-use policy in `CONTRIBUTING.md`.
 
 Later correction: place the glossary at `docs/glossary.md` for the Zensical
 documentation build. Keep the maintenance rules extracted from Matt Pocock's
-domain modeling skill in `AGENTS.md`. This supersedes the earlier root-glossary
+domain modeling skill in `docs/glossary.md`. This supersedes the earlier root-glossary
 decision and path instructions.
 
-Later approved process change: use unscheduled GitHub issues for the backlog.
-AgentClinic migration is issue #5. Keep cycle status only in the roadmap and
-use `docs/roadmap/archive.md` for closed phases. Research links promising work
-to backlog issues. See `docs/sdd.md`. This supersedes the BACKLOG.md
-instructions and checks in Tasks 2 and 3.
+Later approved process change: keep cycle status only in the roadmap and use
+`docs/roadmap/archive.md` for closed phases. See `docs/sdd.md`.

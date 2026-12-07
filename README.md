@@ -18,15 +18,14 @@ Install these skills in your coding agent before development or contribution:
   for fresh review before human review and after changes to a reviewed pull
   request.
 
-Read the [contributor instructions](AGENTS.md) and
+Read the [agent instructions](AGENTS.md) and
 [contribution guide](CONTRIBUTING.md) before you start work.
 
 ## Project records
 
 - [Development process](docs/sdd.md)
 - [Current roadmap](ROADMAP.md)
-- [Deferred work](https://github.com/satyrn-ai/satyrn-evals/issues)
 - [Glossary](docs/glossary.md)
 - [Architecture decision records](docs/adr/README.md)
-- [Contributor instructions](AGENTS.md)
+- [Agent instructions](AGENTS.md)
 - [Contribution guide](CONTRIBUTING.md)

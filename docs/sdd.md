@@ -13,7 +13,7 @@ Each record has one purpose:
 | --- | --- |
 | `ROADMAP.md` | Current phases, cycle state, and evidence links |
 | `docs/roadmap/archive.md` | Closed phases and their evidence links |
-| GitHub issue | Discussion, request, problem report, or unscheduled backlog item |
+| GitHub issue | Discussion, request, or problem report |
 | GitHub pull request | Implementation and review for one feature cycle |
 | GitHub milestone | A user-visible release or delivery boundary |
 | `docs/specs/` | Designs for product behavior and public contracts |
@@ -22,10 +22,8 @@ Each record has one purpose:
 | [Architecture decision records](adr/README.md) | Cross-cycle and development process decisions |
 | [Glossary](glossary.md) | New or potentially ambiguous project terms |
 
-An unscheduled open issue is a backlog item. Give it Deferred outcome and
-Reopen condition sections. A scheduled issue links from its roadmap cycle. A
-cycle links to its pull request and supporting records. Do not duplicate an
-issue in another backlog record. Do not create a GitHub milestone for an
+A scheduled issue links from its roadmap cycle. A cycle links to its pull
+request and supporting records. Do not create a GitHub milestone for an
 individual feature cycle.
 
 ## Phases and feature cycles
@@ -42,10 +40,10 @@ Use these cycle statuses:
 - `held`: The cycle cannot proceed until its named condition changes.
 - `closed`: The cycle has a reviewed outcome, including a negative outcome.
 
-The roadmap `Now` section names work in flight, held work, parked work, and
-the next work. Link each statement to its cycle or backlog issue. Keep the
-statements short. Record cycle status only in its roadmap row. Do not duplicate
-status in frontmatter or generate the roadmap from another record.
+The roadmap `Now` section names work in flight, held work, and the next work.
+Link each statement to its cycle. Keep the statements short. Record cycle
+status only in its roadmap row. Do not duplicate status in frontmatter or
+generate the roadmap from another record.
 
 ## Feature-cycle workflow
 
@@ -77,9 +75,7 @@ row and pull request can carry its record.
 
 Store research notes and verdicts in
 `docs/research/YYYY-MM-DD-<topic>.md`. Link them from the relevant roadmap
-row, spec, plan, or ADR. When research reveals promising work outside the
-current cycle, create or update a backlog issue. Link the research from that
-issue and state the reopen condition.
+row, spec, plan, or ADR.
 
 An exploratory screen needs a short research note. Record what ran, what it
 showed, and the run count. It needs no spec, plan, or preregistration. Do not
@@ -114,7 +110,7 @@ Add or update a [glossary](glossary.md) entry when a cycle introduces a new
 or potentially ambiguous term. Use the project-specific meaning in every
 project document.
 
-## Archive and backlog behavior
+## Archive behavior
 
 Keep each closed cycle row in `ROADMAP.md` with its evidence links. Record the
 close date in the cycle Status cell. Do not archive rows one at a time. If a
@@ -133,11 +129,10 @@ flight until its pull request merges.
 Update every link that points to a moved file. Make sure that the relative
 links inside it still resolve.
 
-Close a backlog issue after a roadmap row or research document records its
-outcome. Close retired and superseded issues too. Do not keep a backlog issue
-without a meaningful reopen condition.
-
 ## Close a feature cycle
+
+At branch completion, use the Superpowers `finishing-a-development-branch`
+skill.
 
 Before cycle closure:
 
@@ -145,9 +140,8 @@ Before cycle closure:
 2. Link the merged pull request and evidence.
 3. Update the documentation and glossary terms introduced by the cycle.
 4. Write the plan result and archive the plan when a plan exists.
-5. Close backlog issues that the cycle resolved.
-6. Make sure that every claim has supporting evidence.
-7. Run the project checks that apply to the change.
+5. Make sure that every claim has supporting evidence.
+6. Run the project checks that apply to the change.
 
 Cycle closure does not publish a package or prove release readiness. A
 release cycle must define and complete its own publication checks.

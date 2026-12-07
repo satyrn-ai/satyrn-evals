@@ -9,11 +9,11 @@ template rules in this design. ADRs record durable decisions that affect
 several cycles. A correction to a proposal under review updates the existing
 record instead.
 
-Update: The [SDD rules](../sdd.md) move the backlog into unscheduled GitHub
-issues, keep cycle status in the roadmap, and use one archive for closed phases.
+Update: The [SDD rules](../sdd.md) keep cycle status in the roadmap and use
+one archive for closed phases.
 The [Testing Value Gate](../../.agents/skills/testing-value-gate/SKILL.md)
-defines the test policy. The
-glossary-maintenance rules and `docs/glossary.md` define terminology upkeep.
+defines the test policy. The [glossary](../glossary.md) defines project terms
+and terminology upkeep.
 The [contribution guide](../../CONTRIBUTING.md) holds the human AI-use policy.
 
 ## Intent
@@ -26,7 +26,7 @@ implement the eval framework or the documentation site.
 ## Goals
 
 - Group work into phases and small feature cycles.
-- Give scheduled work, deferred work, decisions, and terms clear homes.
+- Give scheduled work, decisions, and terms clear homes.
 - Scale documentation to the size and risk of each change.
 - Keep eval observations separate from supported comparative claims.
 - Let a contributor understand the project state from the roadmap.
@@ -76,9 +76,8 @@ mode. The [official ASD-STE100 standard](https://www.asd-ste100.org/) supplies
 the approved dictionary. No tool can guarantee compliance or certification.
 
 The language rules must not change code, identifiers, commands, file paths,
-quoted errors, or verbatim evidence. `AGENTS.md` must state this requirement,
-link to the skill and the official standard, and give the installation
-instruction.
+quoted errors, or verbatim evidence. `AGENTS.md` must state this requirement
+and give the skill installation instruction.
 
 ## Approaches
 
@@ -90,8 +89,7 @@ project must separate the portable rules from the local overrides.
 
 ### Adapt a small rule set
 
-This keeps phases, cycles, research, backlog reopen conditions, evidence, and
-closure records. It states the archive and optional-document rules directly.
+This keeps phases, cycles, research, evidence, and closure records. It states the archive and optional-document rules directly.
 It adds ADRs only for decisions that affect several cycles. This is the
 proposed approach because it preserves the useful controls with less process.
 
@@ -108,17 +106,16 @@ state available only in GitHub.
 | --- | --- |
 | `ROADMAP.md` | Current phases, cycle state, and links to evidence |
 | `docs/roadmap/archive.md` | Closed phases and their evidence links |
-| GitHub issue | Discussion, request, problem report, or unscheduled backlog item |
+| GitHub issue | Discussion, request, or problem report |
 | GitHub pull request | Implementation and review for one cycle |
 | GitHub milestone | A user-visible release or delivery boundary |
 | `docs/research/` | Investigations, eval screens, and verdicts |
 | `docs/adr/` | Decisions that affect several cycles |
 | `docs/glossary.md` | Canonical project terms |
 
-An unscheduled open issue is a backlog item. A scheduled issue links from its
-roadmap cycle. A cycle links to its pull request and supporting records. Do not
-duplicate an issue in another backlog record. GitHub milestones do not
-duplicate individual feature cycles.
+A scheduled issue links from its roadmap cycle. A cycle links to its pull
+request and supporting records. GitHub milestones do not duplicate individual
+feature cycles.
 
 ## Proposed archive behavior
 
@@ -129,8 +126,7 @@ link the archive from the roadmap. Record cycle status only in its roadmap row.
 
 Write the result in a completed plan. Mark the plan `closed` or `superseded`,
 then move it to `docs/plans/archive/`. Keep research and ADRs in their normal
-locations. Remove a resolved backlog entry after another record preserves its
-outcome. Also remove retired or superseded backlog entries.
+locations.
 
 ## Proposed spec and plan rules
 
@@ -179,10 +175,9 @@ the decision. Keep exploratory observations distinct from decision-making runs.
 - `README.md` with a short process summary and links.
 - `docs/sdd.md` with the agreed rules.
 - `ROADMAP.md` with current state and initial bounded cycles.
-- Unscheduled GitHub issues with reopen conditions.
 - `docs/glossary.md` with the initial process terms.
 - `docs/adr/README.md` and an ADR template.
-- `AGENTS.md` with links, repository-specific contributor instructions, the
+- `AGENTS.md` with links, repository-specific agent instructions, the
   mandatory ASD-STE100 documentation rule, and the skill installation
   instruction.
 - A short retrospective task after the first two or three cycles.
