@@ -17,8 +17,8 @@ supersedes the ADR status and template rules in this design.
 Update: [Testing Value Gate](../adr/0004-testing-value-gate.md) defines the
 test policy for this design.
 
-Update: [Glossary maintenance](../adr/0005-maintain-root-glossary.md) moves the
-glossary to the repository root and defines terminology upkeep.
+Update: [Glossary maintenance](../adr/0005-place-glossary-in-docs.md) moves the
+glossary into the documentation tree and defines terminology upkeep.
 
 ## Intent
 
@@ -117,7 +117,7 @@ state available only in GitHub.
 | GitHub milestone | A user-visible release or delivery boundary |
 | `docs/research/` | Investigations, eval screens, and verdicts |
 | `docs/adr/` | Decisions that affect several cycles |
-| `GLOSSARY.md` | Canonical project terms |
+| `docs/glossary.md` | Canonical project terms |
 
 An unscheduled open issue is a backlog item. A scheduled issue links from its
 roadmap cycle. A cycle links to its pull request and supporting records. Do not
@@ -184,7 +184,7 @@ the decision. Keep exploratory observations distinct from decision-making runs.
 - `docs/sdd.md` with the agreed rules.
 - `ROADMAP.md` with current state and initial bounded cycles.
 - `BACKLOG.md` with reopen conditions.
-- `GLOSSARY.md` with the initial process terms.
+- `docs/glossary.md` with the initial process terms.
 - `docs/adr/README.md` and an ADR template.
 - `AGENTS.md` with links, repository-specific contributor instructions, the
   mandatory ASD-STE100 documentation rule, and the skill installation

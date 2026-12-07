@@ -26,7 +26,7 @@ Read the [contributor instructions](AGENTS.md) and
 - [Development process](docs/sdd.md)
 - [Current roadmap](ROADMAP.md)
 - [Deferred work](https://github.com/satyrn-ai/satyrn-evals/issues)
-- [Glossary](GLOSSARY.md)
+- [Glossary](docs/glossary.md)
 - [Architecture decision records](docs/adr/README.md)
 - [Contributor instructions](AGENTS.md)
 - [Contribution guide](CONTRIBUTING.md)

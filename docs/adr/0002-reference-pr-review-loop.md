@@ -27,7 +27,7 @@ user replaced the earlier vendored copy with a direct reference.
 
 - Keep `.agents/skills/pr-review-loop` absent and the public reference in the
   contributor instructions and SDD.
-- Keep the PR review loop definition in the [root glossary](../../GLOSSARY.md).
+- Keep the PR review loop definition in the [glossary](../glossary.md).
 - Make sure that the public skill URL resolves and local links resolve. Use
   `git diff --check`. Do not add automated tests for skill references or
   document text.

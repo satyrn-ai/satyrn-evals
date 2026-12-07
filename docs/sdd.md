@@ -1,7 +1,7 @@
 # Spec-driven development
 
 This file defines how satyrn-evals plans, tracks, documents, and reviews work.
-Use the [glossary](../GLOSSARY.md) for new or potentially ambiguous terms. Obey the
+Use the [glossary](glossary.md) for new or potentially ambiguous terms. Obey the
 [documentation language rules](../AGENTS.md#documentation-language) for every
 project document.
 
@@ -20,7 +20,7 @@ Each record has one purpose:
 | `docs/plans/` | Implementation plans for work that needs them |
 | `docs/research/` | Investigations, eval screens, and verdicts |
 | [Architecture decision records](adr/README.md) | Cross-cycle and development process decisions |
-| [Glossary](../GLOSSARY.md) | New or potentially ambiguous project terms |
+| [Glossary](glossary.md) | New or potentially ambiguous project terms |
 
 An unscheduled open issue is a backlog item. Give it Deferred outcome and
 Reopen condition sections. A scheduled issue links from its roadmap cycle. A
@@ -108,7 +108,7 @@ Use an [architecture decision record](adr/README.md) for a decision that
 affects several cycles. Keep feature-local decisions in research documents
 and specs. Link ADRs to their supporting research and roadmap rows.
 
-Add or update a [glossary](../GLOSSARY.md) entry when a cycle introduces a new
+Add or update a [glossary](glossary.md) entry when a cycle introduces a new
 or potentially ambiguous term. Use the project-specific meaning in every
 project document.
 

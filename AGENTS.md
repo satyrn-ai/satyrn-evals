@@ -9,7 +9,7 @@ This file is the contributor instruction index. Read the
 - [Roadmap](ROADMAP.md): Scheduled work and current state.
 - [Backlog](https://github.com/satyrn-ai/satyrn-evals/issues): Unscheduled
   issues and reopen conditions.
-- [Glossary](GLOSSARY.md): New or potentially ambiguous project terms.
+- [Glossary](docs/glossary.md): New or potentially ambiguous project terms.
 - [Architecture decision records](docs/adr/README.md): Cross-cycle decisions.
 - [Contribution guide](CONTRIBUTING.md): Human contribution and AI-use policy.
 - [Open-weight model policy](docs/adr/0001-use-open-weight-models.md): Model
@@ -35,7 +35,8 @@ skill and use the [SDD closure checklist](docs/sdd.md#close-a-feature-cycle).
 
 ## Glossary maintenance
 
-Keep the single project glossary at `GLOSSARY.md` in the repository root.
+Keep the single project glossary at `docs/glossary.md` in the documentation
+tree.
 Surface conflicts with existing definitions and propose precise terms for vague
 or overloaded words. Use concrete cases to test boundaries. Compare terms with
 current code and records, and surface contradictions. Update the glossary as
