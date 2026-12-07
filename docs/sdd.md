@@ -56,8 +56,10 @@ implement workflow:
 1. Brainstorm at a level that matches the work. Retrieve existing decisions
    and evidence. Get human approval before implementation.
 2. Write a spec when product behavior or a public contract changes. Put it in
-   `docs/specs/YYYY-MM-DD-<topic>-design.md`. Write an ADR when the
-   development process changes. Put it in `docs/adr/NNNN-short-title.md`.
+   `docs/specs/YYYY-MM-DD-<topic>-design.md`. Write an ADR for a durable
+   decision that affects several cycles. Put it in
+   `docs/adr/NNNN-short-title.md`. Do not create an ADR for a correction to a
+   proposal that is still under review.
 3. Write a plan when the work has dependent steps, substantial risk, external
    effects, or an uncertain implementation path. Put it in
    `docs/plans/YYYY-MM-DD-<topic>.md`.

@@ -3,7 +3,8 @@
 An architecture decision record (ADR) records a decision that affects several
 feature cycles. Use an ADR for a decision such as the eval framework, the
 run-record schema, or the grading contract. Keep a feature-local decision in
-its research document or spec.
+its research document or spec. Do not create an ADR for a correction to a
+proposal that is still under review. Update the existing record instead.
 
 ## File rules
 

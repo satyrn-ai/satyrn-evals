@@ -4,21 +4,17 @@
 - Date: 2026-12-06
 - Issue: [satyrn-evals#1](https://github.com/satyrn-ai/satyrn-evals/issues/1)
 
-Update: Development process changes require ADRs, not specs. See the
-[SDD rules](../sdd.md) and [ADR guide](../adr/README.md).
+Update: The [ADR guide](../adr/README.md) supersedes the ADR status and
+template rules in this design. ADRs record durable decisions that affect
+several cycles. A correction to a proposal under review updates the existing
+record instead.
 
-Update: [Work tracking](../adr/0006-track-backlog-in-github-issues.md) moves
-the backlog into unscheduled GitHub issues, keeps cycle status in the roadmap,
-and uses one archive for closed phases.
-
-Update: [Merge-based ADR approval](../adr/0003-merge-adr-approval.md)
-supersedes the ADR status and template rules in this design.
-
-Update: [Testing Value Gate](../adr/0004-testing-value-gate.md) defines the
-test policy for this design.
-
-Update: [Glossary maintenance](../adr/0005-place-glossary-in-docs.md) moves the
-glossary into the documentation tree and defines terminology upkeep.
+Update: The [SDD rules](../sdd.md) move the backlog into unscheduled GitHub
+issues, keep cycle status in the roadmap, and use one archive for closed phases.
+The [Testing Value Gate](../../.agents/skills/testing-value-gate/SKILL.md)
+defines the test policy. The
+glossary-maintenance rules and `docs/glossary.md` define terminology upkeep.
+The [contribution guide](../../CONTRIBUTING.md) holds the human AI-use policy.
 
 ## Intent
 

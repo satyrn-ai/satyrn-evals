@@ -226,32 +226,27 @@ Later approved process change: merging an ADR pull request approves the ADR.
 The ADR guide and template remove explicit status fields. The new template uses
 Decision, Context & Rationale, Options Considered, and Impact & Next Steps.
 This supersedes the ADR instructions and checks in Review Focus and Task 1
-Steps 2 and 4. See `docs/adr/0003-merge-adr-approval.md`.
+Steps 2 and 4. See `docs/adr/README.md` and `docs/adr/template.md`.
 
-Later correction: development process changes require an ADR, not a spec.
-This supersedes the spec-trigger change in `16d1a18` and the old spec-trigger
-instructions and check in Task 2 Steps 1 and 4. See `docs/sdd.md` and
-`docs/adr/README.md`. Do not use the old grep commands as current acceptance
-checks.
+Later correction: ADRs record durable decisions that affect several cycles.
+A correction to a proposal under review updates the existing record instead of
+adding an ADR. This supersedes the spec-trigger change in `16d1a18` and the
+old spec-trigger instructions and check in Task 2 Steps 1 and 4. See
+`docs/sdd.md` and `docs/adr/README.md`. Do not use the old grep commands as
+current acceptance checks. Do not create separate ADRs for the M1 corrections
+in this Result.
 
-The process-only designs became ADRs. The PR review loop decision is
-`docs/adr/0002-reference-pr-review-loop.md`.
-
-Later approved process change: add the Testing Value Gate from the user's
-global `AGENTS.md` to the project instructions. See
-`docs/adr/0004-testing-value-gate.md`.
+Later approved process change: keep the Testing Value Gate in
+`.agents/skills/testing-value-gate/SKILL.md` and link it from `AGENTS.md`.
+Put the human AI-use policy in `CONTRIBUTING.md`.
 
 Later correction: place the glossary at `docs/glossary.md` for the Zensical
 documentation build. Keep the maintenance rules extracted from Matt Pocock's
-domain modeling skill. See `docs/adr/0005-place-glossary-in-docs.md`. This
-supersedes the earlier root-glossary decision and path instructions.
+domain modeling skill in `AGENTS.md`. This supersedes the earlier root-glossary
+decision and path instructions.
 
 Later approved process change: use unscheduled GitHub issues for the backlog.
 AgentClinic migration is issue #5. Keep cycle status only in the roadmap and
 use `docs/roadmap/archive.md` for closed phases. Research links promising work
-to backlog issues. See `docs/adr/0006-track-backlog-in-github-issues.md`.
-This supersedes the BACKLOG.md instructions and checks in Tasks 2 and 3.
-
-Later approved process change: keep the Testing Value Gate in a project-local
-skill and link it from `AGENTS.md`. Put the human AI-use policy in
-`CONTRIBUTING.md`. See `docs/adr/0004-testing-value-gate.md`.
+to backlog issues. See `docs/sdd.md`. This supersedes the BACKLOG.md
+instructions and checks in Tasks 2 and 3.

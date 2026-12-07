@@ -24,7 +24,7 @@ Next: [M2.1](#phase-2-documentation-site) starts after M1.1 closes.
 
 | Cycle | Ships | Excludes | Status |
 | --- | --- | --- | --- |
-| M1.1 | Infrastructure: SDD rules, roadmap, backlog, glossary, ADR guidance, the PR review loop reference and its workflow, the open-weight model decision, contributor instructions, and the ASD-STE100 documentation requirement. | Documentation site, eval implementation, and a vendored language skill. | in flight. Implementation is complete. Review and merge are pending. [Spec](docs/specs/2026-12-06-m1-sdd-process-design.md) and [plan](docs/plans/archive/2026-12-06-m1-sdd-process.md) and [review-loop ADR](docs/adr/0002-reference-pr-review-loop.md) and [open-weight ADR](docs/adr/0001-use-open-weight-models.md) and [ADR workflow ADR](docs/adr/0003-merge-adr-approval.md) and [Testing Value Gate ADR](docs/adr/0004-testing-value-gate.md) and [glossary ADR](docs/adr/0005-place-glossary-in-docs.md) and [work-tracking ADR](docs/adr/0006-track-backlog-in-github-issues.md). |
+| M1.1 | Infrastructure: SDD rules, roadmap, backlog, glossary, ADR guidance, the PR review loop reference and its workflow, the open-weight model decision, contributor instructions, and the ASD-STE100 documentation requirement. | Documentation site, eval implementation, and a vendored language skill. | in flight. Implementation is complete. Review and merge are pending. [Spec](docs/specs/2026-12-06-m1-sdd-process-design.md) and [plan](docs/plans/archive/2026-12-06-m1-sdd-process.md) and [open-weight ADR](docs/adr/0001-use-open-weight-models.md). |
 
 ## Phase 2: Documentation site
 
