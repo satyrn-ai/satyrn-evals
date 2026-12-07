@@ -7,6 +7,10 @@
 Update: Development process changes require ADRs, not specs. See the
 [SDD rules](../sdd.md) and [ADR guide](../adr/README.md).
 
+Update: [Work tracking](../adr/0006-track-backlog-in-github-issues.md) moves
+the backlog into unscheduled GitHub issues, keeps cycle status in the roadmap,
+and uses one archive for closed phases.
+
 Update: [Merge-based ADR approval](../adr/0003-merge-adr-approval.md)
 supersedes the ADR status and template rules in this design.
 
@@ -99,30 +103,33 @@ proposed approach because it preserves the useful controls with less process.
 
 This reduces repository files. Issues, pull requests, and milestones can show
 work state. They are less suitable for versioned research, glossary terms, and
-decision records. This approach also makes the roadmap depend on GitHub.
+decision records. This approach removes the versioned roadmap and makes work
+state available only in GitHub.
 
 ## Proposed tracking contract
 
 | Record | Purpose |
 | --- | --- |
 | `ROADMAP.md` | Current phases, cycle state, and links to evidence |
-| `BACKLOG.md` | Deferred work with a meaningful reopen condition |
-| GitHub issue | Discussion, request, or problem report |
+| `docs/roadmap/archive.md` | Closed phases and their evidence links |
+| GitHub issue | Discussion, request, problem report, or unscheduled backlog item |
 | GitHub pull request | Implementation and review for one cycle |
 | GitHub milestone | A user-visible release or delivery boundary |
 | `docs/research/` | Investigations, eval screens, and verdicts |
 | `docs/adr/` | Decisions that affect several cycles |
 | `GLOSSARY.md` | Canonical project terms |
 
-A scheduled issue links to its roadmap cycle. A cycle links to its pull
-request and supporting records. An issue does not need a duplicate backlog
-entry. GitHub milestones do not duplicate individual feature cycles.
+An unscheduled open issue is a backlog item. A scheduled issue links from its
+roadmap cycle. A cycle links to its pull request and supporting records. Do not
+duplicate an issue in another backlog record. GitHub milestones do not
+duplicate individual feature cycles.
 
 ## Proposed archive behavior
 
 Keep each closed cycle row in `ROADMAP.md`. Record its close date and links.
 Do not archive rows one at a time. If a complete phase is closed and the main
-roadmap becomes too long, move that phase to a linked historical roadmap file.
+roadmap becomes too long, move that phase into `docs/roadmap/archive.md` and
+link the archive from the roadmap. Record cycle status only in its roadmap row.
 
 Write the result in a completed plan. Mark the plan `closed` or `superseded`,
 then move it to `docs/plans/archive/`. Keep research and ADRs in their normal

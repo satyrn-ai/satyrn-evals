@@ -7,7 +7,8 @@ This file is the contributor instruction index. Read the
 
 - [SDD rules](docs/sdd.md): Phases, feature cycles, evidence, and closure.
 - [Roadmap](ROADMAP.md): Scheduled work and current state.
-- [Backlog](BACKLOG.md): Deferred work and reopen conditions.
+- [Backlog](https://github.com/satyrn-ai/satyrn-evals/issues): Unscheduled
+  issues and reopen conditions.
 - [Glossary](GLOSSARY.md): New or potentially ambiguous project terms.
 - [Architecture decision records](docs/adr/README.md): Cross-cycle decisions.
 - [Open-weight model policy](docs/adr/0001-use-open-weight-models.md): Model

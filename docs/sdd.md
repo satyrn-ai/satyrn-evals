@@ -12,8 +12,8 @@ Each record has one purpose:
 | Record | Purpose |
 | --- | --- |
 | `ROADMAP.md` | Current phases, cycle state, and evidence links |
-| `BACKLOG.md` | Deferred work with a meaningful reopen condition |
-| GitHub issue | Discussion, request, or problem report |
+| `docs/roadmap/archive.md` | Closed phases and their evidence links |
+| GitHub issue | Discussion, request, problem report, or unscheduled backlog item |
 | GitHub pull request | Implementation and review for one feature cycle |
 | GitHub milestone | A user-visible release or delivery boundary |
 | `docs/specs/` | Designs for product behavior and public contracts |
@@ -22,9 +22,11 @@ Each record has one purpose:
 | [Architecture decision records](adr/README.md) | Cross-cycle and development process decisions |
 | [Glossary](../GLOSSARY.md) | New or potentially ambiguous project terms |
 
-A scheduled issue links to its roadmap cycle. A cycle links to its pull
-request and supporting records. Do not duplicate an issue in the backlog. Do
-not create a GitHub milestone for an individual feature cycle.
+An unscheduled open issue is a backlog item. Give it Deferred outcome and
+Reopen condition sections. A scheduled issue links from its roadmap cycle. A
+cycle links to its pull request and supporting records. Do not duplicate an
+issue in another backlog record. Do not create a GitHub milestone for an
+individual feature cycle.
 
 ## Phases and feature cycles
 
@@ -41,8 +43,9 @@ Use these cycle statuses:
 - `closed`: The cycle has a reviewed outcome, including a negative outcome.
 
 The roadmap `Now` section names work in flight, held work, parked work, and
-the next work. Link each statement to its cycle or backlog entry. Keep the
-statements short.
+the next work. Link each statement to its cycle or backlog issue. Keep the
+statements short. Record cycle status only in its roadmap row. Do not duplicate
+status in frontmatter or generate the roadmap from another record.
 
 ## Feature-cycle workflow
 
@@ -72,7 +75,9 @@ row and pull request can carry its record.
 
 Store research notes and verdicts in
 `docs/research/YYYY-MM-DD-<topic>.md`. Link them from the relevant roadmap
-row, spec, plan, or ADR.
+row, spec, plan, or ADR. When research reveals promising work outside the
+current cycle, create or update a backlog issue. Link the research from that
+issue and state the reopen condition.
 
 An exploratory screen needs a short research note. Record what ran, what it
 showed, and the run count. It needs no spec, plan, or preregistration. Do not
@@ -112,7 +117,7 @@ project document.
 Keep each closed cycle row in `ROADMAP.md` with its evidence links. Record the
 close date in the cycle Status cell. Do not archive rows one at a time. If a
 complete phase is closed and the main roadmap becomes too long, move that
-phase to a linked historical roadmap file under `docs/roadmap/`.
+phase into `docs/roadmap/archive.md`. Link the archive from `ROADMAP.md`.
 
 Give each plan a `- Status: active` line at creation. At closure, change the
 status to `closed` or `superseded` and add a `## Result` section. Move the
@@ -126,9 +131,9 @@ flight until its pull request merges.
 Update every link that points to a moved file. Make sure that the relative
 links inside it still resolve.
 
-Remove a resolved backlog entry after a roadmap row or research document
-records its outcome. Remove retired and superseded entries too. Do not keep
-an entry without a meaningful reopen condition.
+Close a backlog issue after a roadmap row or research document records its
+outcome. Close retired and superseded issues too. Do not keep a backlog issue
+without a meaningful reopen condition.
 
 ## Close a feature cycle
 
@@ -138,7 +143,7 @@ Before cycle closure:
 2. Link the merged pull request and evidence.
 3. Update the documentation and glossary terms introduced by the cycle.
 4. Write the plan result and archive the plan when a plan exists.
-5. Remove backlog entries that the cycle resolved.
+5. Close backlog issues that the cycle resolved.
 6. Make sure that every claim has supporting evidence.
 7. Run the project checks that apply to the change.
 

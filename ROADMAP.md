@@ -15,8 +15,8 @@ Review and merge are pending.
 
 Held: None.
 
-Parked: [M99](BACKLOG.md#m99-agentclinic-migration) waits for its reopen
-condition.
+Parked: [M99](https://github.com/satyrn-ai/satyrn-evals/issues/5) waits for
+its reopen condition.
 
 Next: [M2.1](#phase-2-documentation-site) starts after M1.1 closes.
 
@@ -24,13 +24,13 @@ Next: [M2.1](#phase-2-documentation-site) starts after M1.1 closes.
 
 | Cycle | Ships | Excludes | Status |
 | --- | --- | --- | --- |
-| M1.1 | Infrastructure: SDD rules, roadmap, backlog, glossary, ADR guidance, the PR review loop reference and its workflow, the open-weight model decision, contributor instructions, and the ASD-STE100 documentation requirement. | Documentation site, eval implementation, and a vendored language skill. | in flight. Implementation is complete. Review and merge are pending. [Spec](docs/specs/2026-12-06-m1-sdd-process-design.md) and [plan](docs/plans/archive/2026-12-06-m1-sdd-process.md) and [review-loop ADR](docs/adr/0002-reference-pr-review-loop.md) and [open-weight ADR](docs/adr/0001-use-open-weight-models.md) and [ADR workflow ADR](docs/adr/0003-merge-adr-approval.md) and [Testing Value Gate ADR](docs/adr/0004-testing-value-gate.md) and [glossary ADR](docs/adr/0005-maintain-root-glossary.md). |
+| M1.1 | Infrastructure: SDD rules, roadmap, backlog, glossary, ADR guidance, the PR review loop reference and its workflow, the open-weight model decision, contributor instructions, and the ASD-STE100 documentation requirement. | Documentation site, eval implementation, and a vendored language skill. | in flight. Implementation is complete. Review and merge are pending. [Spec](docs/specs/2026-12-06-m1-sdd-process-design.md) and [plan](docs/plans/archive/2026-12-06-m1-sdd-process.md) and [review-loop ADR](docs/adr/0002-reference-pr-review-loop.md) and [open-weight ADR](docs/adr/0001-use-open-weight-models.md) and [ADR workflow ADR](docs/adr/0003-merge-adr-approval.md) and [Testing Value Gate ADR](docs/adr/0004-testing-value-gate.md) and [glossary ADR](docs/adr/0005-maintain-root-glossary.md) and [work-tracking ADR](docs/adr/0006-track-backlog-in-github-issues.md). |
 
 ## Phase 2: Documentation site
 
 | Cycle | Ships | Excludes | Status |
 | --- | --- | --- | --- |
-| M2.1 | A minimal Zensical website that explains the SDD process, GitHub Actions deployment, and the minimum Python project configuration for the site. | Project vision content, prior-art ingestion, and eval implementation. | proposed. Start after M1.1. |
+| M2.1 | A minimal Zensical website that explains the SDD process, includes the glossary, roadmap, and roadmap archive, links to the GitHub issue backlog, and includes GitHub Actions deployment and the minimum Python project configuration. | Project vision content, prior-art ingestion, and eval implementation. | proposed. Start after M1.1. |
 
 ## Phase 3: Vision and eval direction
 

@@ -21,7 +21,7 @@ Read the [contributor instructions](AGENTS.md) before you start work.
 
 - [Development process](docs/sdd.md)
 - [Current roadmap](ROADMAP.md)
-- [Deferred work](BACKLOG.md)
+- [Deferred work](https://github.com/satyrn-ai/satyrn-evals/issues)
 - [Glossary](GLOSSARY.md)
 - [Architecture decision records](docs/adr/README.md)
 - [Contributor instructions](AGENTS.md)

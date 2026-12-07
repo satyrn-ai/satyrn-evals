@@ -244,3 +244,9 @@ global `AGENTS.md` to the project instructions. See
 Later approved process change: move the glossary to the repository root and
 extract the glossary-maintenance rules from Matt Pocock's domain modeling
 skill. See `docs/adr/0005-maintain-root-glossary.md`.
+
+Later approved process change: use unscheduled GitHub issues for the backlog.
+AgentClinic migration is issue #5. Keep cycle status only in the roadmap and
+use `docs/roadmap/archive.md` for closed phases. Research links promising work
+to backlog issues. See `docs/adr/0006-track-backlog-in-github-issues.md`.
+This supersedes the BACKLOG.md instructions and checks in Tasks 2 and 3.
