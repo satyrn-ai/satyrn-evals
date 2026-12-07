@@ -183,7 +183,7 @@ the decision. Keep exploratory observations distinct from decision-making runs.
 - `README.md` with a short process summary and links.
 - `docs/sdd.md` with the agreed rules.
 - `ROADMAP.md` with current state and initial bounded cycles.
-- `BACKLOG.md` with reopen conditions.
+- Unscheduled GitHub issues with reopen conditions.
 - `docs/glossary.md` with the initial process terms.
 - `docs/adr/README.md` and an ADR template.
 - `AGENTS.md` with links, repository-specific contributor instructions, the
