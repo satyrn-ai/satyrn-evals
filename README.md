@@ -1,25 +1,10 @@
 # Satyrn Evals
 
-Satyrn Evals aims to show from retained evidence whether the Satyrn engine
-keeps a small local model on track better than bare Pi.
+Satyrn Evals measures whether the Satyrn engine keeps a small local model on
+track better than bare Pi. It uses retained evidence for those comparisons.
 
-This project is still under development. It does not yet provide an eval
-framework, package, or supported user workflow.
-
-## Development setup
-
-Install these skills in your coding agent before development or contribution:
-
-- [Superpowers](https://github.com/obra/superpowers) for the brainstorm, spec,
-  plan, and implement workflow.
-- [`simple-english`](https://github.com/AminBlg/SimpleEnglish/tree/main/skills/simple-english)
-  for ASD-STE100 documentation in Strict mode.
-- [`pr-review-loop`](https://github.com/rochecompaan/pi-config/tree/main/skills/pr-review-loop)
-  for fresh review before human review and after changes to a reviewed pull
-  request.
-
-Read the [agent instructions](AGENTS.md) and
-[contribution guide](CONTRIBUTING.md) before you start work.
+This project is under development. It does not yet provide an eval framework,
+package, or supported user workflow.
 
 ## Project records
 
@@ -27,5 +12,5 @@ Read the [agent instructions](AGENTS.md) and
 - [Current roadmap](ROADMAP.md)
 - [Glossary](docs/glossary.md)
 - [Architecture decision records](docs/adr/README.md)
-- [Agent instructions](AGENTS.md)
 - [Contribution guide](CONTRIBUTING.md)
+- [Agent instructions](AGENTS.md)

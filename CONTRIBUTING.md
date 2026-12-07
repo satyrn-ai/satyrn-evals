@@ -1,17 +1,28 @@
 # Contributing
 
-Complete the [development setup](README.md#development-setup) and read the
-[agent instructions](AGENTS.md). Use the
-[development process](docs/sdd.md) for each change.
+Read the [development process](docs/sdd.md) and all
+[architecture decision records](docs/adr/README.md) before you start work.
+Coding agents must also read the [agent instructions](AGENTS.md).
+
+## Development setup
+
+Install these skills in your coding agent before development or contribution:
+
+- [Superpowers](https://github.com/obra/superpowers) for the brainstorm, spec,
+  plan, and implement workflow.
+- [`simple-english`](https://github.com/AminBlg/SimpleEnglish/tree/main/skills/simple-english)
+  for ASD-STE100 documentation in Strict mode.
+- [`pr-review-loop`](https://github.com/rochecompaan/pi-config/tree/main/skills/pr-review-loop)
+  for fresh review before human review and after changes to a reviewed pull
+  request.
 
 ## AI-assisted contributions
 
-AI use is allowed. Review all generated changes. You must understand them and
+AI use is permitted. Review all generated changes. You must understand them and
 take responsibility for their correctness and maintenance. Do not submit work
 that you cannot explain.
 
-This policy applies to code, documentation, tests, and review responses.
-
-Read all [architecture decision records](docs/adr/README.md). Use only models
-permitted by the [open-weight model ADR](docs/adr/0001-use-open-weight-models.md)
-for development and review.
+This policy applies to code, documentation, tests, and review responses. Use
+only models permitted by the
+[open-weight model ADR](docs/adr/0001-use-open-weight-models.md) for
+development and review.

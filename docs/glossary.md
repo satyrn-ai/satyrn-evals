@@ -1,23 +1,30 @@
 # Glossary
 
-## Maintenance
+This file defines project-specific or potentially ambiguous terms used across
+Satyrn Evals documentation.
 
-Keep this file as the single project glossary. Surface conflicts with existing
-definitions and propose precise terms for vague or overloaded words. Use
-concrete cases to test boundaries. Compare terms with current code and records,
-and surface contradictions. Update the glossary as soon as a term is resolved.
+## Exploratory screen
 
-Keep definitions to one or two sentences. Add only new or potentially ambiguous
-project terms. Do not duplicate a term that its primary record already defines
-clearly. List aliases that readers must not use when this prevents confusion.
-Bold other glossary terms in a definition.
+An informal eval run that explores an idea or direction. It needs a short
+research note, needs no [preregistration](#preregistration), and cannot
+support a comparative claim or product decision.
 
-Do not add implementation details, specs, plans, or implementation decisions to
-the glossary. Keep those in their primary records.
+## Feature cycle
 
-## Terms
+One bounded unit of work inside a [phase](#phase) that delivers a single
+reviewed outcome in one pull request.
 
-### PR review loop
+## Phase
 
-A PR review loop is a bounded set of fresh reviews and fixes on an open pull
-request. It records every finding and its outcome in the pull request.
+A group of related [feature cycles](#feature-cycle) that advances one
+milestone area on the roadmap.
+
+## PR review loop
+
+A bounded set of fresh reviews and fixes on an open pull request. It records
+every finding and its outcome in the pull request description.
+
+## Preregistration
+
+A written record of the arms, run count, measurements, and decision rule saved
+before a decision-making eval run starts.

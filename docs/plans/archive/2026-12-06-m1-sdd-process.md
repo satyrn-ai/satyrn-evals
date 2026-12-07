@@ -6,7 +6,7 @@
 
 **Goal:** Create the M1 process records that define how satyrn-evals plans, tracks, documents, and reviews work.
 
-**Architecture:** Use plain Markdown records in the repository. Keep process rules in `docs/sdd.md`, current work in `ROADMAP.md`, agent instructions in `AGENTS.md`. Use separate glossary and ADR records. Reference the installed upstream `simple-english` skill without copying it.
+**Architecture:** Use plain Markdown records in the repository. Keep process rules in `docs/sdd.md`, current work in `ROADMAP.md`, human onboarding in `CONTRIBUTING.md`, and agent instructions in `AGENTS.md`. Use separate glossary, ADR, and Testing Value Gate records. Reference the installed upstream `simple-english` skill without copying it.
 
 **Tech Stack:** Markdown, Git, GitHub, ASD-STE100 Issue 9, and the upstream `simple-english` agent skill.
 
@@ -14,7 +14,7 @@
 
 ## Global Constraints
 
-- Use ASD-STE100 Simplified Technical English, Issue 9, for every project document.
+- Use ASD-STE100 Simplified Technical English, Issue 9, in Strict mode for every project document.
 - Use the installed `simple-english` skill in Strict mode before documentation work.
 - If the skill is unavailable, ask the user to install it from `https://github.com/AminBlg/SimpleEnglish`.
 - Do not vendor the skill, add it as a submodule, or install it without user consent.
@@ -32,7 +32,7 @@
 - Small housekeeping work: Task 2 must retain brainstorming and review while making specs and plans conditional.
 - Closed cycles and closed phases: Task 2 must keep closed rows and permit only whole-phase roadmap archives.
 - Exploratory and decision-making eval runs: Task 2 must require a research note for the first and preregistration for the second.
-- ADR replacement: Task 1 must require linked old and new records and a `superseded` status on the old record.
+- ADR replacement: Task 1 must require linked old and new records and a `## Superseded by` section on the old record.
 
 ---
 
@@ -41,77 +41,82 @@
 **Files:**
 - Create: `docs/adr/README.md`
 - Create: `docs/adr/template.md`
+- Create: `docs/adr/0001-use-open-weight-models.md`
 - Create: `docs/glossary.md`
 
 **Interfaces:**
 - Consumes: The ADR policy and glossary requirement in the approved spec.
-- Produces: ADR file rules, the ADR template, and canonical terms for Tasks 2 and 3.
+- Produces: ADR file rules, the ADR template, ADR 0001, and reader-facing project terms for Tasks 2 and 3.
 
 - [x] **Step 1: Load the documentation rules**
 
 Read the installed `simple-english` skill in Strict mode. Read the reference files that Strict mode requires. If the skill is unavailable, stop and ask the user to install it.
 
-- [x] **Step 2: Write the ADR guide and template**
+- [x] **Step 2: Write the ADR guide, template, and ADR 0001**
 
-Use `docs/adr/NNNN-short-title.md` for real ADRs. Require a status, date, and related links. Include Context, Decision, Alternatives, and Consequences. Permit `proposed`, `accepted`, and `superseded`. Require two-way links when a new ADR replaces an old one. Keep the old ADR as history. Do not create a numbered ADR before a real decision exists.
+Use `docs/adr/NNNN-short-title.md` for real ADRs. Put the proposal date in the title and include Decision, Context & Rationale, Options Considered (Optional), and Impact & Next Steps. Make merging the pull request into `main` the approval event, with no status field. Require two-way links and a `## Superseded by` section when a new ADR replaces an old one. Keep the old ADR as history. Record the open-weight model policy in `docs/adr/0001-use-open-weight-models.md`.
 
 - [x] **Step 3: Write the glossary**
 
-Define ADR, feature cycle, phase, exploratory screen, and preregistration. Use one meaning for each term. Keep the definitions short and consistent with the approved spec.
+Define exploratory screen, feature cycle, phase, PR review loop, and preregistration. Use one meaning for each term. Keep the definitions short, reader-facing, and consistent with the approved spec.
 
 - [x] **Step 4: Do a check of the records**
 
 Run:
 
 ```bash
-grep -F 'superseded' docs/adr/README.md docs/adr/template.md
-grep -F 'Context' docs/adr/template.md
-grep -F 'Alternatives' docs/adr/template.md
-grep -F 'Consequences' docs/adr/template.md
+grep -F 'Superseded by' docs/adr/README.md
+grep -F '## Decision' docs/adr/template.md
+grep -F '## Context & Rationale' docs/adr/template.md
+grep -F '## Impact & Next Steps' docs/adr/template.md
 git diff --check
 ```
 
 Expected: Every command succeeds. The ADR guide also requires two-way links for supersession.
 
-- [x] **Step 4: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
-git add docs/adr/README.md docs/adr/template.md docs/glossary.md
+git add docs/adr/README.md docs/adr/template.md docs/adr/0001-use-open-weight-models.md docs/glossary.md
 git commit -m "docs(process): add ADR and glossary records"
 ```
 
-### Task 2: Core Process and Agent Guidance
+### Task 2: Core Process, Testing Gate, and Entry-Point Guidance
 
 **Files:**
 - Create: `docs/sdd.md`
 - Create: `AGENTS.md`
+- Create: `CONTRIBUTING.md`
 - Create: `README.md`
+- Create: `.agents/skills/testing-value-gate/SKILL.md`
 
 **Interfaces:**
 - Consumes: `docs/glossary.md` and `docs/adr/README.md` from Task 1.
-- Produces: The process, documentation-language, and tracking rules used by the roadmap.
+- Produces: The process, documentation-language, testing, and tracking rules used by the roadmap.
 
-- [x] **Step 1: Write the SDD rules**
+- [x] **Step 1: Write the SDD rules and Testing Value Gate**
 
-Document the tracking contract from the spec. Give issues, pull requests, milestones, roadmap rows, research, ADRs, and the glossary distinct purposes.
+Document the tracking contract from the spec. Give issues, pull requests, milestones, roadmap rows, specs, plans, research, ADRs, and the glossary distinct purposes.
 
-Require proportionate brainstorming and review for every cycle. Require a spec when product behavior or a public contract changes. Require a plan for dependent steps, substantial risk, external effects, or an uncertain implementation path. Do not require these documents for every small change.
+Require proportionate brainstorming, human approval, and review for every cycle. Require a spec when product behavior or a public contract changes. Require a plan for dependent steps, substantial risk, external effects, or an uncertain implementation path. Do not require these documents for small housekeeping work.
 
-Keep closed cycle rows in `ROADMAP.md`. Do not archive rows one at a time. Permit a linked historical roadmap file for a complete closed phase. Archive completed plans in `docs/plans/archive/`.
+Keep closed cycle rows in `ROADMAP.md`. Do not archive rows one at a time. Permit a linked historical roadmap file (`docs/roadmap/archive.md`) for a completed closed phase. Archive completed plans in `docs/plans/archive/`. Complete cycle closure edits in the final pre-merge commit of the cycle pull request.
 
-Require a research note for an exploratory screen. Require preregistration before a decision-making run. Record the dataset version and license, model and worker revisions, harness and grader revisions, settings, run count, baseline, metrics, and artifacts. Include cost and latency when they affect the decision.
+Require a research note for an exploratory screen. Require preregistration before a decision-making run. Record the dataset version and license, model and worker revisions, harness and grader revisions, configuration, run count, baseline, metrics, and artifacts. Include cost and latency when they affect the decision.
 
-Link the ADR guide and glossary. Include cycle closure, evidence, and retrospective rules.
+Link the ADR guide, glossary, external PR review loop skill, and project-local Testing Value Gate. Include glossary maintenance, cycle closure, evidence, and retrospective rules.
 
-- [x] **Step 2: Write `AGENTS.md`**
+- [x] **Step 2: Write `AGENTS.md` and `CONTRIBUTING.md`**
 
-Link `docs/sdd.md`, `ROADMAP.md`, `docs/glossary.md`, and `docs/adr/README.md`. Tell agents to read the SDD rules before they change a roadmap, spec, or plan.
+In `AGENTS.md`, link `docs/sdd.md`, `ROADMAP.md`, `docs/glossary.md`, `docs/adr/README.md`, `CONTRIBUTING.md`, and `docs/adr/0001-use-open-weight-models.md`. State the operating rules for Superpowers, PR review loop, open-weight models, and Testing Value Gate.
 
-State that all project documentation uses ASD-STE100 Issue 9. Link the upstream `simple-english` skill. Require Strict mode. If the skill is unavailable, tell the agent to ask the user to install it. Do not install or copy it without consent. State that no tool guarantees compliance or certification.
+State that all project documentation uses ASD-STE100 Issue 9 in Strict mode, including repository documents, GitHub issues, and pull requests. Link the upstream `simple-english` skill. If the skill is unavailable, tell the agent to ask the user to install it. Do not install, copy, or vendor it without consent. State that language rules must not change code, identifiers, commands, paths, quoted errors, or verbatim evidence, and that no tool guarantees compliance or certification.
+
+In `CONTRIBUTING.md`, document skill setup, the human AI-use accountability policy, and the open-weight model requirement.
 
 - [x] **Step 3: Write the README**
 
-Give a short repository introduction. Explain that the project is establishing its process and eval direction. Link the SDD rules, roadmap, glossary, ADR guide, and agent instructions. Do not claim that an eval framework or package exists.
+Give a short repository introduction and current development status. Link the SDD rules, roadmap, glossary, ADR guide, contribution guide, and agent instructions. Do not claim that an eval framework or package exists.
 
 - [x] **Step 4: Do a check of the process rules**
 
@@ -128,13 +133,13 @@ test ! -e .agents/skills/simple-english
 git diff --check
 ```
 
-Expected: Every command succeeds. Direct review also confirms that small housekeeping work needs no spec or plan, but still needs proportionate brainstorming and review.
+Expected: Every command succeeds. Direct review also shows that small housekeeping work needs no spec or plan, but still needs proportionate brainstorming and review.
 
-- [x] **Step 4: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
-git add docs/sdd.md AGENTS.md README.md
-git commit -m "docs(process): define SDD and agent rules"
+git add docs/sdd.md AGENTS.md CONTRIBUTING.md README.md .agents/skills/testing-value-gate/SKILL.md
+git commit -m "docs(process): define SDD, testing gate, and contributor rules"
 ```
 
 ### Task 3: Roadmap and Final Verification
@@ -148,22 +153,19 @@ git commit -m "docs(process): define SDD and agent rules"
 
 - [x] **Step 1: Write the roadmap**
 
-Start with `Now`. Name M1.1 as in flight and link its spec and plan. Name held and next work without repeating research or decisions.
+Start with `Now`. Name M1.1 as in flight and name held and next work without repeating research or decisions.
 
-Create initial phases for process, the documentation site, project vision and eval direction, prior-art research, the first alpha release, and ongoing development. Give each proposed cycle Cycle, Ships, Excludes, and Status cells. Split the first executable change, release automation, and the `0.1.0a5` publication into separate cycles. Add a process-retrospective cycle after the first three closed cycles. Use GitHub milestones only for user-visible releases or delivery boundaries.
+Create initial phases for process, the documentation site, project vision and eval direction, prior-art research, the first alpha release, and ongoing development. Give each proposed cycle Cycle, Ships, Excludes, and Status cells. Split the first executable change, release automation, and the `0.1a5` publication into separate cycles. Add a process-retrospective cycle after the first three closed cycles.
 
-- [x] **Step 2: Check all local links and anchors**
+- [x] **Step 2: Do a check of all local links and anchors**
 
-Use a one-off Python standard-library script. Scan `README.md`, `AGENTS.md`, `ROADMAP.md`, and all Markdown files under `docs/`. Resolve every relative file link and every local heading anchor. Ignore HTTP links, code spans, and code fences. Print `OK: all local Markdown links and anchors resolve` when all targets exist. Otherwise, print each source file and broken target and exit with status 1.
+Use a one-off Python standard-library script. Scan `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `ROADMAP.md`, `.agents/`, and all Markdown files under `docs/`. Resolve every relative file link and every local heading anchor. Ignore HTTP links, code spans, and code fences. Print `OK: all local Markdown links and anchors resolve` when all targets exist. Otherwise, print each source file and broken target and exit with status 1.
 
 Expected: `OK: all local Markdown links and anchors resolve`.
 
 - [x] **Step 3: Review against the approved spec**
 
-Make sure that every deliverable exists and every global constraint has a
-record. Make sure that every roadmap
-cycle has all four required cells. Make sure that the roadmap separates cycle
-closure from release publication. Run:
+Make sure that every deliverable exists and every global constraint has a record. Make sure that every roadmap cycle has all four required cells. Make sure that the roadmap separates cycle closure from release publication. Run:
 
 ```bash
 git diff --check
@@ -181,62 +183,6 @@ git commit -m "docs(process): add roadmap"
 
 ## Result
 
-Closed on 2026-12-06. Created the ADR guide and template, glossary, SDD rules,
-agent instructions, README, and roadmap. Added ten initial cycles.
+Closed on 2026-12-06 and updated during [PR #4](https://github.com/satyrn-ai/satyrn-evals/pull/4) review. Created the shipped M1 process records: `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `docs/sdd.md`, `ROADMAP.md`, `docs/glossary.md`, `docs/adr/README.md`, `docs/adr/template.md`, `docs/adr/0001-use-open-weight-models.md`, and `.agents/skills/testing-value-gate/SKILL.md`, with ten initial roadmap cycles.
 
-Direct checks passed for required records, roadmap shape, local file links,
-heading anchors, Strict-mode word rules, em dashes, and Git whitespace. A fresh
-reviewer found no Critical issues. Commit `42b5c73` fixed the two Important
-findings about archive-link repair and closure-field locations.
-
-The implementation plan is complete. M1.1 remains in flight until its pull
-request merges.
-
-Later decision: M5.3 uses `0.1a5`, the normalized form of `0.1alpha5` in issue
-#1. This supersedes the version in Task 3 Step 1. See commit `67d1ebf`.
-
-Later decision: `docs/glossary.md` keeps only new or potentially ambiguous
-terms. The ADR definition moved to `docs/adr/README.md`. The feature cycle and
-phase definitions moved to `docs/sdd.md`. See commit `6024054`.
-
-Later approved additions in PR #4:
-
-- The vendored PR review loop and its workflow in `6024054`.
-- The explicit Superpowers requirement in `c417e3e`.
-- The open-weight model ADR in `3619e1c`.
-- The README and glossary refinements in `0ea25fb` and `6024054`.
-
-The project owner approved these additions in the PR discussion.
-
-Later decision: replace the vendored PR review loop with a direct reference to
-the public `rochecompaan/pi-config` source. This supersedes the local-copy
-approach in `6024054`.
-
-Later decision: remove Exploratory screen and Preregistration from
-`docs/glossary.md` because `docs/sdd.md` already defines them clearly.
-
-Later approved process change: merging an ADR pull request approves the ADR.
-The ADR guide and template remove explicit status fields. The new template uses
-Decision, Context & Rationale, Options Considered, and Impact & Next Steps.
-This supersedes the ADR instructions and checks in Review Focus and Task 1
-Steps 2 and 4. See `docs/adr/README.md` and `docs/adr/template.md`.
-
-Later correction: ADRs record durable decisions that affect several cycles.
-A correction to a proposal under review updates the existing record instead of
-adding an ADR. This supersedes the spec-trigger change in `16d1a18` and the
-old spec-trigger instructions and check in Task 2 Steps 1 and 4. See
-`docs/sdd.md` and `docs/adr/README.md`. Do not use the old grep commands as
-current acceptance checks. Do not create separate ADRs for the M1 corrections
-in this Result.
-
-Later approved process change: keep the Testing Value Gate in
-`.agents/skills/testing-value-gate/SKILL.md` and link it from `AGENTS.md`.
-Put the human AI-use policy in `CONTRIBUTING.md`.
-
-Later correction: place the glossary at `docs/glossary.md` for the Zensical
-documentation build. Keep the maintenance rules extracted from Matt Pocock's
-domain modeling skill in `docs/glossary.md`. This supersedes the earlier root-glossary
-decision and path instructions.
-
-Later approved process change: keep cycle status only in the roadmap and use
-`docs/roadmap/archive.md` for closed phases. See `docs/sdd.md`.
+Direct checks passed for required records, roadmap structure, local file links, heading anchors, ASD-STE100 Strict-mode rules, and `git diff --check`. M1.1 stays in flight until PR #4 merges.

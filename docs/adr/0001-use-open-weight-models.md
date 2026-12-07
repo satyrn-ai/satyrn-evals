@@ -22,23 +22,20 @@ and [research and eval evidence rules](../sdd.md#research-and-eval-evidence).
 
 ### Options Considered
 
-#### Frontier-lab models
-
-Reject OpenAI, Anthropic, and Google Gemini models because their output-use or
-competing-model training restrictions can conflict with Satyrn's work.
-
-#### Open weights without a terms review
-
-Reject model selection based only on open weights. Open weights alone do not
-prove that the current license and service terms permit every intended use.
+- Frontier-lab models from OpenAI, Anthropic, or Google Gemini: rejected
+  because output-use and competing-model terms conflict with Satyrn work.
+- Open weights without a terms review: rejected because open weights alone do
+  not prove that current license and service terms permit every intended use.
 
 ## Impact & Next Steps
 
-- Use self-hosted or hosted inference when the model is open-weight and its
-  current license and service terms permit Satyrn's intended eval, harness
-  development, and fine-tuning uses. Record that review with the model choice.
+- Use self-hosted or hosted inference only when the model is open-weight.
+  Its current license and service terms must permit eval, harness, and
+  fine-tuning uses. Record that review with the model choice.
 - Do not use OpenAI, Anthropic, or Gemini models in eval configuration,
   development agents, or review agents.
-- Use DeepSeek and Kimi as the current review providers. Give every provider
-  or model change the same license and terms review.
+- Review the current license and service terms before every model or provider
+  change. Specific review providers, such as DeepSeek or Kimi, are operational
+  choices and can change without a new ADR when the replacement obeys this
+  policy.
 - Replace this policy through a new ADR that supersedes this one.

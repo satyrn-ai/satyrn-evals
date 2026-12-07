@@ -1,10 +1,10 @@
 # Architecture decision records
 
-An architecture decision record (ADR) records a decision that affects several
-feature cycles. Use an ADR for a decision such as the eval framework, the
-run-record schema, or the grading contract. Keep a feature-local decision in
-its research document or spec. Do not create an ADR for a correction to a
-proposal that is still under review. Update the existing record instead.
+An architecture decision record (ADR) records a durable decision that affects
+several feature cycles. Use an ADR for a decision such as the eval framework,
+the run-record schema, or the grading contract. Keep a feature-local decision
+in its research document or spec. Do not create an ADR for a correction to a
+proposal that is under review. Update the existing record instead.
 
 ## File rules
 
@@ -13,8 +13,9 @@ and a short lowercase title with hyphens. Copy [the template](template.md) to
 start a new ADR.
 
 Put the proposal date in the document title. Link related research, roadmap
-rows, and ADRs when they exist. Do not create a numbered ADR before a real
-decision exists. The template is not an ADR.
+rows, and ADRs when they exist. Keep the ADR short and put detailed eval
+evidence in the linked research document. Do not create a numbered ADR before a
+real decision exists.
 
 ## Propose and approve
 
@@ -34,8 +35,3 @@ in the pull request history.
    historical records.
 
 Do not erase the old decision or its consequences.
-
-## Evidence
-
-Link a research document when the decision depends on eval results. Keep the
-ADR short and put detailed evidence in that research document.
