@@ -1,13 +1,14 @@
 # Satyrn Evals agent notes
 
 This file is the agent instruction index. Read the [SDD rules](docs/sdd.md)
-before you change a roadmap, spec, or plan.
+before you change a milestone, spec, or plan.
 
 ## Project records
 
-- [SDD rules](docs/sdd.md): Phases, feature cycles, evidence, glossary rules,
-  and closure.
-- [Roadmap](docs/roadmap.md): Scheduled work and current state.
+- [SDD rules](docs/sdd.md): Feature cycles, milestones, evidence, glossary
+  rules, and closure.
+- [Roadmap (GitHub Milestones)](https://github.com/satyrn-ai/satyrn-evals/milestones):
+  Undated groups of related feature cycles.
 - [Glossary](docs/glossary.md): Project-specific or potentially ambiguous terms.
 - [Architecture decision records](docs/adr/README.md): Durable cross-cycle
   decisions.

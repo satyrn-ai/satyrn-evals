@@ -13,11 +13,11 @@ implement the eval framework or the documentation site.
 
 ## Goals
 
-- Group work into phases and small feature cycles.
+- Group related feature cycles in undated GitHub milestones.
 - Give scheduled work, decisions, and terms clear homes.
 - Scale documentation to the size and risk of each change.
 - Keep eval observations separate from supported comparative claims.
-- Let a contributor understand the project state from the roadmap.
+- Let a contributor see project state on GitHub Milestones.
 
 ## Non-goals and anti-goals
 
@@ -65,31 +65,36 @@ This keeps the full source process and its detailed evidence rules. It also
 imports fixed names, commands, caps, and contradictory summary wording. A new
 project must separate portable rules from local overrides.
 
-### Adapt a small rule set
+### Keep a Markdown roadmap in the repository
 
-This keeps phases, cycles, research, evidence, and closure records. It states
-the archive and optional-document rules directly. It adds ADRs only for
-durable decisions that affect several cycles. This is the chosen approach
-because it preserves the useful controls with less process.
+This stores phases, cycles, and status in a versioned repository file. It
+duplicates GitHub issue and pull request state and requires manual status
+edits on every pull request. It also adds a separate "phase" concept beside
+GitHub milestones.
 
-### Use GitHub as the only record
+### Use GitHub Milestones for the roadmap and Markdown for durable records
 
-This reduces repository files. Issues, pull requests, and milestones can show
-work state. They are less suitable for versioned research, glossary terms, and
-decision records. This approach removes the versioned roadmap and makes work
-state available only in GitHub.
+This uses undated GitHub milestones as the roadmap for groups of related
+feature cycles that share a goal or common brainstorming. Individual feature
+cycles are GitHub issues closed by `Closes #N` on pull request merge.
+Standalone issues hold unscheduled ideas or one-off work. Versioned Markdown
+in `docs/` keeps specs, plans, research, glossary terms, and ADRs in Git.
+This is the chosen approach because it preserves durable versioned records
+without duplicating live work state in repository files.
 
 ## Design decisions
 
 The [SDD rules](../sdd.md) and [ADR guide](../adr/README.md) define the
 governing process contract. This design records these decisions:
 
-- Record boundaries and roadmap tracking are in
-  [SDD rules](../sdd.md#records-and-tracking). Roadmap rows separate cycle
-  status from record links. GitHub milestones mark only user-visible releases
-  or delivery boundaries.
-- Cycle workflow, conditional specs and plans, archive behavior, and pre-merge
-  closure are in [SDD rules](../sdd.md#feature-cycle-workflow).
+- Record boundaries and GitHub Milestones roadmap tracking are in
+  [SDD rules](../sdd.md#records-and-tracking) and
+  [roadmap and feature cycles](../sdd.md#roadmap-and-feature-cycles).
+  GitHub milestones group related feature cycles without schedules or custom
+  status labels. Standalone issues hold unscheduled ideas or one-off work.
+- Cycle workflow, conditional specs and plans, archive behavior, and automatic
+  closure via `Closes #N` are in
+  [SDD rules](../sdd.md#feature-cycle-workflow).
 - Eval evidence rules separate exploratory screens from preregistered
   decision-making runs in [SDD rules](../sdd.md#research-and-eval-evidence).
 - Lightweight ADRs cover only durable cross-cycle decisions in
@@ -109,12 +114,13 @@ governing process contract. This design records these decisions:
   ASD-STE100 documentation rule, and `simple-english` skill instructions.
 - `docs/sdd.md` with the agreed SDD, glossary-maintenance, archive, and
   closure rules.
-- `docs/roadmap.md` with current state, initial bounded cycles, and the M6.1
-  retrospective cycle after the first three closed cycles.
 - `docs/glossary.md` as a reader-facing glossary of project terms.
 - `docs/adr/README.md`, `docs/adr/template.md`, and
   `docs/adr/0001-use-open-weight-models.md`.
 - `.agents/skills/testing-value-gate/SKILL.md`.
+- Initial GitHub milestones and feature-cycle issues on
+  `satyrn-ai/satyrn-evals`, including the retrospective issue after the first
+  three closed cycles.
 
 ## Approval
 

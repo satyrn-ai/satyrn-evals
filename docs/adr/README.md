@@ -12,10 +12,10 @@ Store each ADR as `docs/adr/NNNN-short-title.md`. Use four sequential digits
 and a short lowercase title with hyphens. Copy [the template](template.md) to
 start a new ADR.
 
-Put the proposal date in the document title. Link related research, roadmap
-rows, and ADRs when they exist. Keep the ADR short and put detailed eval
-evidence in the linked research document. Do not create a numbered ADR before a
-real decision exists.
+Put the proposal date in the document title. Link related research, GitHub
+issues, pull requests, and ADRs when they exist. Keep the ADR short and put
+detailed eval evidence in the linked research document. Do not create a
+numbered ADR before a real decision exists.
 
 ## Propose and approve
 

@@ -12,44 +12,41 @@ Each record has one purpose:
 
 | Record | Purpose |
 | --- | --- |
-| `docs/roadmap.md` | Current phases, cycle state, and evidence links |
-| `docs/roadmap/archive.md` | Closed phases and their evidence links |
-| GitHub issue | Discussion, request, problem report, or unscheduled idea |
+| [GitHub Milestones](https://github.com/satyrn-ai/satyrn-evals/milestones) | Roadmap of undated groups of related feature cycles and closed milestone archive |
+| [GitHub Issues](https://github.com/satyrn-ai/satyrn-evals/issues) | Individual feature cycles, discussions, problem reports, or unscheduled ideas |
 | GitHub pull request | Implementation and review for one feature cycle |
-| GitHub milestone | A user-visible release or delivery boundary |
 | `docs/specs/` | Designs for product behavior and public contracts |
 | `docs/plans/` | Implementation plans for work that needs them |
 | `docs/research/` | Investigations, eval screens, and verdicts |
 | [Architecture decision records](adr/README.md) | Durable cross-cycle decisions |
 | [Glossary](glossary.md) | Project-specific or potentially ambiguous terms |
 
-A scheduled issue links from its roadmap cycle. A cycle links to its pull
-request and supporting records. Do not create a GitHub milestone for an
-individual feature cycle.
-
-## Phases and feature cycles
-
-A phase contains related feature cycles. A feature cycle delivers one bounded
-result. The result can be a product change, research verdict, infrastructure
-change, or housekeeping outcome. One cycle must fit one reviewable pull
+Link each feature-cycle pull request to its GitHub issue with `Closes #N`.
+Link supporting specs, plans, research, and ADRs from the issue or pull
 request.
 
-Use these cycle statuses:
+## Roadmap and feature cycles
 
-- `proposed`: The cycle is an initial outcome proposal.
-- `in flight`: The cycle is open, and implementation, review, or merge is not
-  completed.
-- `held`: The cycle cannot proceed until its named condition changes.
-- `closed`: The cycle has a reviewed outcome, including a negative outcome.
+The [GitHub Milestones page](https://github.com/satyrn-ai/satyrn-evals/milestones)
+is the project roadmap. A GitHub milestone is an undated group of related
+feature cycles that share a goal or common brainstorming. Do not treat a
+milestone as a schedule or add a due date unless a release needs one.
 
-The roadmap `Now` section names work in flight, held work, and the next work.
-Link each statement to its cycle. Keep the statements short. Record cycle
-status only in `docs/roadmap.md`. Do not duplicate cycle status in another
-record or generate the roadmap from another file.
+A feature cycle is one GitHub issue that delivers one bounded result. The
+result can be a product change, research verdict, infrastructure change, or
+housekeeping outcome. One cycle must fit one reviewable pull request.
 
-Put only the status value in the `Status` cell. Add the close date when
-`closed` or the wait condition when `held`. Put links to the issue, pull
-request, spec, plan, ADR, and evidence in the `Records` cell.
+Standalone GitHub issues without a milestone are permitted for unscheduled
+ideas or one-off work that does not need a group.
+
+Use native GitHub state instead of custom status labels:
+
+- An open issue without a linked pull request is proposed work.
+- An open issue with a linked pull request is work in flight.
+- Merging a pull request with `Closes #N` closes the issue and the cycle.
+- Close a GitHub milestone when all its issues close.
+
+Do not duplicate GitHub issue or milestone state in repository files.
 
 ## Feature-cycle workflow
 
@@ -76,15 +73,16 @@ implement workflow:
    finding and its outcome in the pull request description.
 
 Small housekeeping work needs no spec or plan. It still needs proportionate
-brainstorming, human approval before implementation, and review. The roadmap
-row and pull request can carry its record.
+brainstorming, human approval before implementation, and review. The GitHub
+issue and pull request can carry its record.
 
 ## Research and eval evidence
 
 Store research notes and verdicts in
-`docs/research/YYYY-MM-DD-<topic>.md`. Link them from the relevant roadmap
-row, spec, plan, or ADR. If research finds promising unscheduled work, open a
-GitHub issue with a link to the research document.
+`docs/research/YYYY-MM-DD-<topic>.md`. Link them from the relevant GitHub
+issue, pull request, spec, plan, or ADR. If research finds promising
+unscheduled work, open a standalone GitHub issue with a link to the research
+document.
 
 An exploratory screen needs a short research note. Record the inputs, what the
 run showed, and the run count. It needs no spec, plan, or preregistration. Do
@@ -112,7 +110,7 @@ permits redistribution. Review the sensitive-content requirements too.
 
 Keep [the glossary](glossary.md) as the single reader-facing glossary for
 project-specific or potentially ambiguous terms. Keep each definition to one
-or two sentences, link other glossary terms inside a definition, and list
+or two sentences. Link other glossary terms inside a definition, and list
 forbidden aliases when that prevents confusion. Surface conflicts with
 existing definitions, compare terms against current code and records, and
 update the glossary as soon as a term is resolved. Do not put specs, plans, or
@@ -120,10 +118,7 @@ implementation details in the glossary.
 
 ## Archive behavior
 
-Keep each closed cycle row in `docs/roadmap.md` with its evidence links. Record the
-close date in the cycle Status cell. Do not archive rows one at a time. If a
-completed phase is closed and the main roadmap becomes too long, move that
-phase into `docs/roadmap/archive.md`. Link the archive from `docs/roadmap.md`.
+Closed GitHub milestones and closed GitHub issues form the roadmap archive.
 
 Give each plan a `- Status: active` line at creation. Keep the plan in
 `docs/plans/` during implementation. When implementation is completed for the
@@ -139,27 +134,27 @@ links inside it still resolve.
 ## Close a feature cycle
 
 At branch completion, use the Superpowers `finishing-a-development-branch`
-skill. Do the closure edits in the final pre-merge commit of the cycle pull
-request. That closes the cycle in one pull request without a second post-merge
-commit.
+skill. Link the cycle pull request to its GitHub issue with `Closes #N` so
+merge closes the cycle automatically.
 
 Before you merge the pull request:
 
-1. Set the cycle status to `closed` with the close date in `docs/roadmap.md`,
-   and update the `Now` section.
-2. Link the pull request URL and supporting evidence in the `Records` cell.
-3. Update the documentation and glossary terms introduced by the cycle.
-4. Write or update the plan `## Result` and move the completed plan to
+1. Include `Closes #N` and links to supporting evidence in the pull request
+   description.
+2. Update the documentation and glossary terms introduced by the cycle.
+3. Write or update the plan `## Result` and move the completed plan to
    `docs/plans/archive/` when a plan exists.
-5. Make sure that every claim has supporting evidence.
-6. Apply the [Testing Value Gate](../.agents/skills/testing-value-gate/SKILL.md)
+4. Make sure that every claim has supporting evidence.
+5. Apply the [Testing Value Gate](../.agents/skills/testing-value-gate/SKILL.md)
    and do the project checks that apply to the change.
 
-Cycle closure does not publish a package or prove release readiness. A
-release cycle must define and complete its own publication checks.
+Close the GitHub milestone when all its issues close. Cycle closure does not
+publish a package or prove release readiness. A release cycle must define and
+finish its own publication checks.
 
 ## Process retrospective
 
 Hold a process retrospective after the first three closed cycles. Review
-roadmap accuracy, cycle size, document usefulness, evidence links, and process
-overhead. Record decisions and adjust the process through a reviewed change.
+milestone accuracy, cycle size, document usefulness, evidence links, and
+process overhead. Record decisions and adjust the process through a reviewed
+change.

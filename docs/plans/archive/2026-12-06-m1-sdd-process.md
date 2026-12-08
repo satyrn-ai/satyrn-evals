@@ -6,7 +6,7 @@
 
 **Goal:** Create the M1 process records that define how Satyrn Evals plans, tracks, documents, and reviews work.
 
-**Architecture:** Use plain Markdown records in the repository. Keep process rules in `docs/sdd.md`, current work in `docs/roadmap.md`, human onboarding in `CONTRIBUTING.md`, and agent instructions in `AGENTS.md`. Use separate glossary, ADR, and Testing Value Gate records. Reference the installed upstream `simple-english` skill without copying it.
+**Architecture:** Use plain Markdown records in the repository for durable process rules, specs, plans, research, glossary, and ADRs. Keep process rules in `docs/sdd.md`, human onboarding in `CONTRIBUTING.md`, and agent instructions in `AGENTS.md`. Use GitHub Milestones and GitHub Issues as the live roadmap without duplicating status in repository files. Reference the installed upstream `simple-english` skill without copying it.
 
 **Tech Stack:** Markdown, Git, GitHub, ASD-STE100 Issue 9, and the upstream `simple-english` agent skill.
 
@@ -30,7 +30,7 @@
 
 - Missing `simple-english`: Task 2 must make the agent ask the user to install the skill and must not copy it into the repository.
 - Small housekeeping work: Task 2 must retain brainstorming and review while making specs and plans conditional.
-- Closed cycles and closed phases: Task 2 must keep closed rows and permit only whole-phase roadmap archives.
+- Roadmap tracking: Task 2 and Task 3 must use undated GitHub Milestones and native GitHub issue/PR state without a repository roadmap file.
 - Exploratory and decision-making eval runs: Task 2 must require a research note for the first and preregistration for the second.
 - ADR replacement: Task 1 must require linked old and new records and a `## Superseded by` section on the old record.
 
@@ -88,15 +88,15 @@ git commit -m "docs(process): add ADR and glossary records"
 
 **Interfaces:**
 - Consumes: `docs/glossary.md` and `docs/adr/README.md` from Task 1.
-- Produces: The process, documentation-language, testing, and tracking rules used by the roadmap.
+- Produces: The process, documentation-language, testing, and tracking rules used across the repository and GitHub Milestones.
 
-- [x] **Step 1: Write the SDD rules and Testing Value Gate**
+- [x] **Step 1: Write the SDD rules**
 
-Document the tracking contract from the spec. Give issues, pull requests, milestones, roadmap rows, specs, plans, research, ADRs, and the glossary distinct purposes.
+Document the tracking contract from the spec. Give GitHub Milestones, GitHub Issues, pull requests, specs, plans, research, ADRs, and the glossary distinct purposes.
 
-Require proportionate brainstorming, human approval, and review for every cycle. Require a spec when product behavior or a public contract changes. Require a plan for dependent steps, substantial risk, external effects, or an uncertain implementation path. Do not require these documents for small housekeeping work.
+Require proportionate brainstorming and review for every cycle. Require a spec when product behavior or a public contract changes. Require a plan for dependent steps, substantial risk, external effects, or an uncertain implementation path. Do not require these documents for every small change.
 
-Keep closed cycle rows in `docs/roadmap.md`. Do not archive rows one at a time. Permit a linked historical roadmap file (`docs/roadmap/archive.md`) for a completed closed phase. Archive completed plans in `docs/plans/archive/`. Complete cycle closure edits in the final pre-merge commit of the cycle pull request.
+Define GitHub Milestones as undated groups of related feature cycles that form the roadmap, and permit standalone issues for unscheduled ideas or one-off work. Use native GitHub state instead of custom status labels. Close cycles automatically through `Closes #N` in the pull request description. Archive completed plans in `docs/plans/archive/`.
 
 Require a research note for an exploratory screen. Require preregistration before a decision-making run. Record the dataset version and license, model and worker revisions, harness and grader revisions, configuration, run count, baseline, metrics, and artifacts. Include cost and latency when they affect the decision.
 
@@ -104,7 +104,7 @@ Link the ADR guide, glossary, external PR review loop skill, and project-local T
 
 - [x] **Step 2: Write `AGENTS.md` and `CONTRIBUTING.md`**
 
-In `AGENTS.md`, link `docs/sdd.md`, `docs/roadmap.md`, `docs/glossary.md`, `docs/adr/README.md`, `CONTRIBUTING.md`, and `docs/adr/0001-use-open-weight-models.md`. State the operating rules for Superpowers, PR review loop, open-weight models, and Testing Value Gate.
+In `AGENTS.md`, link `docs/sdd.md`, GitHub Milestones, `docs/glossary.md`, `docs/adr/README.md`, `CONTRIBUTING.md`, and `docs/adr/0001-use-open-weight-models.md`. State the operating rules for Superpowers, PR review loop, open-weight models, and Testing Value Gate.
 
 State that all project documentation uses ASD-STE100 Issue 9 in Strict mode, including repository documents, GitHub issues, and pull requests. Link the upstream `simple-english` skill. If the skill is unavailable, tell the agent to ask the user to install it. Do not install, copy, or vendor it without consent. State that language rules must not change code, identifiers, commands, paths, quoted errors, or verbatim evidence, and that no tool guarantees compliance or certification.
 
@@ -112,7 +112,7 @@ In `CONTRIBUTING.md`, document skill setup, the human AI-use accountability poli
 
 - [x] **Step 3: Write the README**
 
-Give a short repository introduction and current development status. Link the SDD rules, roadmap, glossary, ADR guide, contribution guide, and agent instructions. Do not claim that an eval framework or package exists.
+Give a short repository introduction and current development status. Link the SDD rules, GitHub Milestones roadmap, glossary, ADR guide, contribution guide, and agent instructions. Do not claim that an eval framework or package exists.
 
 - [x] **Step 4: Do a check of the process rules**
 
@@ -133,20 +133,18 @@ git add docs/sdd.md AGENTS.md CONTRIBUTING.md README.md .agents/skills/testing-v
 git commit -m "docs(process): define SDD, testing gate, and contributor rules"
 ```
 
-### Task 3: Roadmap and Final Verification
+### Task 3: GitHub Milestones, Cycle Issues, and Final Verification
 
-**Files:**
-- Create: `docs/roadmap.md`
+**Targets:**
+- GitHub Milestones and Issues on `satyrn-ai/satyrn-evals`
 
 **Interfaces:**
 - Consumes: The process rules and records from Tasks 1 and 2.
-- Produces: The current work index and initial bounded cycles.
+- Produces: Initial GitHub milestones and bounded feature-cycle issues.
 
-- [x] **Step 1: Write the roadmap**
+- [x] **Step 1: Create initial GitHub milestones and feature-cycle issues**
 
-Start with `Now`. Name M1.1 as in flight and name held and next work without repeating research or decisions.
-
-Create initial phases for process, the documentation site, project vision and eval direction, prior-art research, the first alpha release, and ongoing development. Give each proposed cycle Cycle, Ships, Excludes, Status, and Records cells. Split the first executable change, release automation, and the `0.1a5` publication into separate cycles. Add a process-retrospective cycle after the first three closed cycles.
+Create undated milestones for M1 (process and roadmap), M2 (documentation site), M3 (vision and eval direction), M4 (prior-art research), and M5 (first alpha release). Assign Issue #1 to M1. Create bounded feature-cycle issues under M2 through M5, splitting the first executable change, release automation, and the `0.1a5` publication into separate cycles. Create a standalone issue for the process retrospective after the first three closed cycles.
 
 - [x] **Step 2: Do a check of all local links and anchors**
 
@@ -156,24 +154,23 @@ Expected: `OK: all local Markdown links and anchors resolve`.
 
 - [x] **Step 3: Review against the approved spec**
 
-Make sure that every deliverable exists and every global constraint has a record. Make sure that every roadmap cycle has all five required cells. Make sure that the roadmap separates cycle closure from release publication. Run:
+Make sure that every deliverable exists and every global constraint has a record. Make sure that no repository roadmap file duplicates GitHub state. Make sure that the release cycles separate cycle closure from release publication. Run:
 
 ```bash
 git diff --check
 git status --short
 ```
 
-Expected: No whitespace errors. Only the intended roadmap changes remain before commit.
+Expected: No whitespace errors. Only the intended documentation changes remain before commit.
 
 - [x] **Step 4: Commit**
 
 ```bash
-git add docs/roadmap.md
-git commit -m "docs(process): add roadmap"
+git commit -m "docs(process): move roadmap tracking to GitHub Milestones"
 ```
 
 ## Result
 
-Closed on 2026-12-06 and updated during [PR #4](https://github.com/satyrn-ai/satyrn-evals/pull/4) review. Created the shipped M1 process records: `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `docs/sdd.md`, `docs/roadmap.md`, `docs/glossary.md`, `docs/adr/README.md`, `docs/adr/template.md`, `docs/adr/0001-use-open-weight-models.md`, and `.agents/skills/testing-value-gate/SKILL.md`, with ten initial roadmap cycles.
+Closed on 2026-12-06 and updated during [PR #4](https://github.com/satyrn-ai/satyrn-evals/pull/4) review. Created the shipped M1 process records: `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `docs/sdd.md`, `docs/glossary.md`, `docs/adr/README.md`, `docs/adr/template.md`, `docs/adr/0001-use-open-weight-models.md`, and `.agents/skills/testing-value-gate/SKILL.md`. Migrated roadmap tracking to undated GitHub Milestones and feature-cycle issues on `satyrn-ai/satyrn-evals`.
 
-Direct checks passed for required records, roadmap structure, local file links, heading anchors, and `git diff --check`. We reviewed all documentation against the `simple-english` skill in Strict mode.
+Direct checks passed for required records, local file links, heading anchors, and `git diff --check`. We reviewed all documentation against the `simple-english` skill in Strict mode.
