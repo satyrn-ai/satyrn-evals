@@ -254,11 +254,30 @@ Use these weights:
 | Reproducibility and records | 10% |
 | Maintenance cost | 5% |
 
-A reviewer who did not author either proposal must score the retained evidence. Record disagreements. Do not change the gates, scale, or weights after the trial results are known.
+Use two independent reviewers who did not author either proposal. Each reviewer
+scores every criterion from the retained evidence. Record both scores and the
+evidence for each difference.
+
+For each criterion, calculate the mean of the two reviewer scores. Calculate
+the candidate's total as `sum(weight × mean criterion score)`. Express each
+weight as a fraction. The possible total range is 0 to 3.
+
+Select a mechanical winner only when it passes every gate and leads the next
+candidate by at least 0.25 points. If no candidate passes every gate, if the
+margin is smaller than 0.25, or if the top totals tie, record `no-choice`. Do
+not add a tie-break rule after the trials. Reviewer score differences remain
+visible in the research record and do not change the formula.
+
+A mechanical winner advances to the real-user adoption gate. It is not the
+final decision authorized by issue 8. If the real-user adoption gate fails,
+record `no-choice` for adoption. Do not change the gates, scale, weights,
+aggregation, or margin after the trial results are known.
 
 ## Evidence retention
 
-Each trial record must include the framework revision, agent revision, model, task revision, sandbox revision, command, timing, result, native trace, verifier output, and artifact hashes.
+Include the framework revision, agent revision, model, task revision, sandbox
+revision, command, timing, result, native trace, verifier output, and artifact
+hashes in each trial record.
 
 Retain raw artifacts outside Git when they contain sensitive content or bulky session data. Include sanitized result records and hashes in the research PR. Record the retention location and retention period.
 
