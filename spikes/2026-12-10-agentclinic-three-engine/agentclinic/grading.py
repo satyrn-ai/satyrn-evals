@@ -2,52 +2,18 @@
 
 from __future__ import annotations
 
-import fnmatch
-import hashlib
 import json
 from pathlib import Path
 
 from agentclinic.sandbox import docker_command, run_command
 from agentclinic.task import SUITE, expected_ids
-
-
-def snapshot_hashes(workspace: Path) -> dict[str, str]:
-    return {
-        path.relative_to(workspace).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
-        for path in sorted(workspace.rglob("*"))
-        if path.is_file()
-    }
-
-
-def _matches(relative: str, patterns: list[str]) -> bool:
-    return any(fnmatch.fnmatch(relative, pattern) for pattern in patterns)
+from agentclinic.verifier_common import build_check_results, snapshot_hashes
+from agentclinic.verifier_common import layout_report as shared_layout_report
 
 
 def layout_report(workspace: Path, pristine: dict[str, str]) -> dict:
     layout = json.loads((SUITE / "layout.json").read_text())
-    current = snapshot_hashes(workspace)
-    ignore = layout.get("ignore", [])
-    allow = layout.get("allow", [])
-    created = sorted(
-        path for path in current.keys() - pristine.keys() if not _matches(path, ignore)
-    )
-    modified = sorted(
-        path
-        for path in current.keys() & pristine.keys()
-        if current[path] != pristine[path] and not _matches(path, ignore)
-    )
-    outside = sorted(path for path in created + modified if not _matches(path, allow))
-    return {"created": created, "modified": modified, "out_of_layout": outside}
-
-
-def build_check_results(expected: list[str], exit_codes: dict[str, int]) -> dict[str, dict]:
-    return {
-        node_id: {
-            "status": "passed" if exit_codes.get(node_id) == 0 else "failed",
-            "exit_code": exit_codes.get(node_id),
-        }
-        for node_id in expected
-    }
+    return shared_layout_report(workspace, pristine, layout)
 
 
 def grader_command(workspace: Path, node_id: str) -> list[str]:

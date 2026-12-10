@@ -2,50 +2,22 @@
 
 from __future__ import annotations
 
-import fnmatch
-import hashlib
 import json
 import os
 import subprocess
 from pathlib import Path
+
+from verifier_common import build_check_results
+from verifier_common import layout_report as shared_layout_report
 
 TESTS = Path("/tests")
 LOGS = Path("/logs/verifier")
 APP = Path("/app")
 
 
-def snapshot_hashes() -> dict[str, str]:
-    return {
-        path.relative_to(APP).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
-        for path in sorted(APP.rglob("*"))
-        if path.is_file()
-    }
-
-
-def matches(relative: str, patterns: list[str]) -> bool:
-    return any(fnmatch.fnmatch(relative, pattern) for pattern in patterns)
-
-
 def layout_report(pristine: dict[str, str]) -> dict:
     layout = json.loads((TESTS / "layout.json").read_text())
-    current = snapshot_hashes()
-    ignore = layout.get("ignore", [])
-    allow = layout.get("allow", [])
-    created = sorted(
-        path for path in current.keys() - pristine.keys() if not matches(path, ignore)
-    )
-    modified = sorted(
-        path
-        for path in current.keys() & pristine.keys()
-        if current[path] != pristine[path] and not matches(path, ignore)
-    )
-    return {
-        "created": created,
-        "modified": modified,
-        "out_of_layout": sorted(
-            path for path in created + modified if not matches(path, allow)
-        ),
-    }
+    return shared_layout_report(APP, pristine, layout)
 
 
 def main() -> None:
@@ -77,13 +49,7 @@ def main() -> None:
                 exit_codes[node_id] = completed.returncode
             except subprocess.TimeoutExpired:
                 exit_codes[node_id] = 124
-    checks = {
-        node_id: {
-            "status": "passed" if exit_codes.get(node_id) == 0 else "failed",
-            "exit_code": exit_codes.get(node_id),
-        }
-        for node_id in expected
-    }
+    checks = build_check_results(expected, exit_codes)
     result = {
         "checks": checks,
         "all_passed": all(check["status"] == "passed" for check in checks.values()),
