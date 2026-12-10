@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "id": "satyrn/mellum-agentclinic-easy-phase1",
+  "source": "SOURCE.json",
+  "instruction_parts": [
+    "suite/base/specs/mission.md",
+    "suite/base/specs/roadmap.md",
+    "suite/base/specs/tech-stack.md",
+    "suite/prompts/01.md"
+  ],
+  "base_fixture": "suite/base",
+  "hidden_grader": "suite/grader",
+  "expected_checks": "suite/expected.json",
+  "layout": "suite/layout.json"
+}

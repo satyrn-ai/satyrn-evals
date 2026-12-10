@@ -1,0 +1,68 @@
+{
+  "expected_ids": [
+    "grader_tests/test_phase1_home.py::test_home_has_html5_doctype",
+    "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language",
+    "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline",
+    "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links"
+  ],
+  "fixtures": {
+    "known-good": {
+      "checks": {
+        "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": {
+          "status": "passed",
+          "exit_code": 0
+        },
+        "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": {
+          "status": "passed",
+          "exit_code": 0
+        },
+        "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": {
+          "status": "passed",
+          "exit_code": 0
+        },
+        "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": {
+          "status": "passed",
+          "exit_code": 0
+        }
+      },
+      "all_passed": true,
+      "layout": {
+        "created": [],
+        "modified": [],
+        "out_of_layout": []
+      }
+    },
+    "known-broken": {
+      "checks": {
+        "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": {
+          "status": "passed",
+          "exit_code": 0
+        },
+        "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": {
+          "status": "failed",
+          "exit_code": 1
+        },
+        "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": {
+          "status": "passed",
+          "exit_code": 0
+        },
+        "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": {
+          "status": "passed",
+          "exit_code": 0
+        }
+      },
+      "all_passed": false,
+      "layout": {
+        "created": [],
+        "modified": [],
+        "out_of_layout": []
+      }
+    }
+  },
+  "qualified": true,
+  "suite": "mellum-worker AgentClinic Easy phase 1",
+  "source_revision": "f6e5f48a706b8e98e74d82e526c1934f022e169a",
+  "image": "satyrn-agentclinic-spike:latest",
+  "image_id": "sha256:f6d29e3992ba902c4a4ba4555b51155efd33776832ce45318c6832055ca97dd5",
+  "command": "python3 -m agentclinic.qualify"
+}
