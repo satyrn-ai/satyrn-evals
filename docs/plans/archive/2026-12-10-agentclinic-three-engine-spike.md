@@ -2,7 +2,23 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-- Status: active
+- Status: closed
+
+## Result
+
+- Completed: 2026-12-10
+- Verification: 14 unit tests, grader qualification, Harbor lint, JSON and
+  Python syntax, public-schema comparison, raw-artifact hashes, documentation
+  checks, sensitive-content scan, and whitespace checks passed.
+- Custom trial: `custom-20261210T193958Z-2b3d79`, four checks passed.
+- Pydantic trial: `pydantic-evals-20261210T194713Z-e1c5af`, four checks
+  passed.
+- Harbor trial: `harbor-agentclinic-harbor-final`, four checks passed and no
+  out-of-layout files.
+- Walkthrough: `docs/research/2026-12-10-agentclinic-three-engine-walkthrough.md`.
+- Evidence: `spikes/2026-12-10-agentclinic-three-engine/evidence/manifest.json`.
+- Limit: one exploratory sample per engine, without Fence or an identical
+  Docker security profile. No comparative or adoption claim.
 
 **Goal:** Run the mellum-worker AgentClinic Easy phase 1 task with Pi through custom, Pydantic Evals, and Harbor engines behind one Satyrn public task and trial contract.
 

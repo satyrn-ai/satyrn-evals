@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-10",
+  "source": {
+    "name": "mellum-worker AgentClinic Easy phase 1",
+    "url": "https://github.com/andrevanzuydam/mellum-worker",
+    "revision": "f6e5f48a706b8e98e74d82e526c1934f022e169a",
+    "path": "learn/code/suites/easy",
+    "license": "MIT",
+    "license_file": "SUITE-LICENSE"
+  },
+  "agent": {
+    "name": "Pi",
+    "version": "1.6.1"
+  },
+  "model": {
+    "name": "openrouter/qwen/qwen3.8-27b",
+    "reasoning": "off",
+    "license": "Apache-2.0"
+  },
+  "image": {
+    "name": "satyrn-agentclinic-spike:latest",
+    "id": "sha256:f6d29e3992ba902c4a4ba4555b51155efd33776832ce45318c6832055ca97dd5"
+  },
+  "engines": {
+    "custom": "Python subprocess orchestration",
+    "pydantic-evals": "2.80.0",
+    "harbor": "0.28.0"
+  },
+  "sample_count_per_engine": 1,
+  "grader_qualification": "grader-qualification.json",
+  "trials": [
+    {
+      "engine": "custom",
+      "run_id": "custom-20261210T193958Z-2b3d79",
+      "status": "passed",
+      "checks": {
+        "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": "passed",
+        "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": "passed",
+        "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": "passed",
+        "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": "passed"
+      },
+      "out_of_layout": [],
+      "public_evidence": "custom-result.json",
+      "raw_artifact_root": "runs/custom-20261210T193958Z-2b3d79",
+      "raw_artifact_hashes": {
+        "agent.trace.jsonl": "297cb6d928b99f664f71d3ac86517a060b7584a80f224af99e2c8174822b1a50",
+        "agent.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "grader.json": "53fbef9a8b8f1ff631af39555911be1f2ba64a331b1855853c7d811e73ba91d7",
+        "result.json": "dfb7efbd89fc1e09ea1a4c7d53d69a203c69bcb19cbdfa71988c653227fabc67"
+      }
+    },
+    {
+      "engine": "pydantic-evals",
+      "run_id": "pydantic-evals-20261210T194713Z-e1c5af",
+      "status": "passed",
+      "checks": {
+        "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": "passed",
+        "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": "passed",
+        "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": "passed",
+        "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": "passed"
+      },
+      "out_of_layout": [],
+      "public_evidence": "pydantic-result.json",
+      "raw_artifact_root": "runs/pydantic-evals-20261210T194713Z-e1c5af",
+      "raw_artifact_hashes": {
+        "agent.trace.jsonl": "094c310b320273074e27853a47c7a814ca2dabcf6638656d3f5a11f2c1bcebe3",
+        "agent.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "grader.json": "53fbef9a8b8f1ff631af39555911be1f2ba64a331b1855853c7d811e73ba91d7",
+        "result.json": "8551b24a6750268d7f2eef73b22777978367ef450f0b6b72c97e4b737f556d76",
+        "report.txt": "f330ea124b53bdaeef4a2c3af0709e061be72e1df059a258121ce1f1cc61c99d"
+      }
+    },
+    {
+      "engine": "harbor",
+      "run_id": "harbor-agentclinic-harbor-final",
+      "status": "passed",
+      "checks": {
+        "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": "passed",
+        "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": "passed",
+        "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": "passed",
+        "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": "passed"
+      },
+      "out_of_layout": [],
+      "public_evidence": "harbor-result.json",
+      "raw_artifact_root": "runs/harbor-jobs/agentclinic-harbor-final/agentclinic__HoHcKb6",
+      "raw_artifact_hashes": {
+        "agent/trajectory.json": "4458679a7863ced28cf3da27febe7fb319c454981fbdd00998f139314b99163c",
+        "verifier/checks.json": "53fbef9a8b8f1ff631af39555911be1f2ba64a331b1855853c7d811e73ba91d7",
+        "verifier/layout.json": "6f641a0f52c1459d89b94f51d7ea2983571a53b43b45fac8b0439478c3be0bca",
+        "result.json": "0db8bb3c02177bd593e5f3814a6ee413acd83fc52fc93e515f8b6b8078b68dbe",
+        "public-result.json": "5731313450eab626b054c81891718722b9e0a2a9bcce6435110b5905e557bb5c"
+      }
+    }
+  ],
+  "limitations": [
+    "One exploratory sample per engine.",
+    "No Fence or host-native execution.",
+    "Harbor does not reproduce the custom Docker security profile or grader network isolation in this spike.",
+    "No comparative performance, variance, or adoption claim."
+  ],
+  "raw_artifact_retention": "Local ignored runs/ and workspaces/ directories in the m3-eval-framework-docs worktree on the research host."
+}
