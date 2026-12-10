@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from agentclinic.attempt import Attempt, status_for, write_public_record
+from tests.schema_helpers import validate_record
 
 
 def checks(*, exit_code: int = 0) -> dict:
@@ -63,6 +64,7 @@ class PublicRecordTests(unittest.TestCase):
         self.assertEqual(record["engine"], "custom")
         self.assertEqual(record["task"], "satyrn/mellum-agentclinic-easy-phase1")
         self.assertEqual(record["status"], "passed")
+        validate_record(record)
         self.assertEqual(record["agent"]["name"], "pi")
         self.assertEqual(record["agent"]["version"], "1.6.1")
         self.assertEqual(record["agent"]["model"], "openrouter/qwen/qwen3.8-27b")

@@ -43,6 +43,7 @@
   "artifacts": {
     "root": "runs/harbor-jobs/agentclinic-harbor-final/agentclinic__HoHcKb6",
     "trace": "agent/trajectory.json",
+    "stderr": "trial.log",
     "grader": "verifier/checks.json",
     "native_trial": "result.json"
   },

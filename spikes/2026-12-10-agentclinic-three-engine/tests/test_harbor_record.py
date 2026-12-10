@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from agentclinic.harbor_record import artifact_root_for, convert_harbor_record
+from tests.schema_helpers import validate_record
 
 
 class HarborRecordTests(unittest.TestCase):
@@ -46,6 +47,7 @@ class HarborRecordTests(unittest.TestCase):
         self.assertEqual(record["timing"]["duration_seconds"], 12.0)
         self.assertEqual(record["artifacts"]["root"], "runs/harbor-jobs/harbor-test")
         self.assertNotIn("config", record)
+        validate_record(record)
         self.assertNotIn("secret", json.dumps(record))
         json.dumps(record)
 

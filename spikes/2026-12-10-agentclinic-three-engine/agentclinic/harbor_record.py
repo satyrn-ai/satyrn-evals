@@ -85,6 +85,7 @@ def convert_harbor_record(
         "artifacts": {
             "root": artifact_root or f"runs/{run_id}",
             "trace": "agent/trajectory.json",
+            "stderr": "trial.log",
             "grader": "verifier/checks.json",
             "native_trial": "result.json",
         },

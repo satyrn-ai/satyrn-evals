@@ -8,6 +8,7 @@ from pathlib import Path
 
 from agentclinic.attempt import Attempt
 from agentclinic.pydantic_engine import finalize_evaluation
+from tests.schema_helpers import validate_record
 
 
 class PydanticConversionTests(unittest.TestCase):
@@ -36,6 +37,7 @@ class PydanticConversionTests(unittest.TestCase):
     def test_finalize_returns_public_pass_and_writes_plain_json(self) -> None:
         self.assertTrue(finalize_evaluation(self.attempt, self.grade))
         record = json.loads((self.attempt.artifacts / "result.json").read_text())
+        validate_record(record)
         self.assertEqual(record["engine"], "pydantic-evals")
         self.assertEqual(record["status"], "passed")
         self.assertEqual(record["checks"], self.grade["checks"])
