@@ -18,10 +18,12 @@ def docker_command(
     network: bool,
     writable_workspace: bool,
     extra: list[str] | None = None,
+    name: str | None = None,
 ) -> list[str]:
     mount = "rw" if writable_workspace else "ro"
+    container_name = name or f"satyrn-agentclinic-{uuid.uuid4().hex}"
     return [
-        "docker", "run", "--name", f"satyrn-agentclinic-{uuid.uuid4().hex}",
+        "docker", "run", "--name", container_name,
         "--rm", "--init", "--network", "bridge" if network else "none",
         "--cpus", "2", "--memory", "4g", "--pids-limit", "256",
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only",
@@ -50,6 +52,23 @@ def agent_command(workspace: Path, instruction: str, model: str) -> list[str]:
     )
 
 
+def cleanup_container(container_name: str) -> None:
+    subprocess.run(
+        ["docker", "rm", "--force", container_name],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    inspection = subprocess.run(
+        ["docker", "inspect", container_name],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    if inspection.returncode == 0:
+        raise RuntimeError(f"container still exists: {container_name}")
+
+
 def run_command(command: list[str], stdout_path: Path, stderr_path: Path, timeout: int) -> int:
     container_name = None
     if "--name" in command:
@@ -67,10 +86,9 @@ def run_command(command: list[str], stdout_path: Path, stderr_path: Path, timeou
             os.killpg(process.pid, signal.SIGKILL)
             process.wait()
             if container_name:
-                subprocess.run(
-                    ["docker", "rm", "--force", container_name],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    check=False,
-                )
+                try:
+                    cleanup_container(container_name)
+                except RuntimeError as error:
+                    stderr.write(f"cleanup failed: {error}\n".encode())
+                    return 125
             return 124
