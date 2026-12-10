@@ -13,7 +13,11 @@
   "model": {
     "name": "openrouter/qwen/qwen3.8-27b",
     "license": "Apache-2.0",
-    "reasoning": "off"
+    "reasoning": "off",
+    "provider": "openrouter",
+    "terms_review": "../../../docs/research/2026-12-10-qwen-openrouter-terms-review.md",
+    "terms_review_date": "2026-12-10",
+    "terms_decision": "Permitted for public-fixture eval and harness inference; local fine-tuning under Apache-2.0."
   },
   "frameworks": {
     "harbor": "0.28.0",
