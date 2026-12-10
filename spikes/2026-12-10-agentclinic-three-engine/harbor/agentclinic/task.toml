@@ -28,3 +28,7 @@ memory_mb = 4096
 storage_mb = 10240
 gpus = 0
 mcp_servers = []
+
+[environment.env]
+UV_PROJECT_ENVIRONMENT = "/opt/venv"
+PYTHONDONTWRITEBYTECODE = "1"

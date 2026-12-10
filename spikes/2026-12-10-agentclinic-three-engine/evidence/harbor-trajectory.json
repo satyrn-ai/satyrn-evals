@@ -1,8 +1,8 @@
 {
-  "run_id": "harbor-agentclinic-harbor-clean",
+  "run_id": "harbor-agentclinic-harbor-final",
   "trajectory_schema": "ATIF-v1.7",
-  "step_count": 9,
+  "step_count": 10,
   "final_status": "passed",
-  "native_trial_name": "agentclinic__zTDNPfV",
-  "raw_artifact_retention": "runs/harbor-jobs/agentclinic-harbor-clean/agentclinic__zTDNPfV"
+  "native_trial_name": "agentclinic__HoHcKb6",
+  "raw_artifact_retention": "runs/harbor-jobs/agentclinic-harbor-final/agentclinic__HoHcKb6"
 }

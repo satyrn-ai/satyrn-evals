@@ -2,7 +2,7 @@
   "schema_version": 1,
   "task": "satyrn/mellum-agentclinic-easy-phase1",
   "engine": "harbor",
-  "run_id": "harbor-agentclinic-harbor-clean",
+  "run_id": "harbor-agentclinic-harbor-final",
   "status": "passed",
   "agent": {
     "name": "pi",
@@ -41,14 +41,14 @@
     "out_of_layout": []
   },
   "artifacts": {
-    "root": "runs/harbor-jobs/agentclinic-harbor-clean/agentclinic__zTDNPfV",
+    "root": "runs/harbor-jobs/agentclinic-harbor-final/agentclinic__HoHcKb6",
     "trace": "agent/trajectory.json",
     "grader": "verifier/checks.json",
     "native_trial": "result.json"
   },
   "timing": {
-    "started_at": "2026-12-10T20:02:09.743369Z",
-    "finished_at": "2026-12-10T20:03:00.118711Z",
-    "duration_seconds": 50.375342
+    "started_at": "2026-12-10T20:06:47.856147Z",
+    "finished_at": "2026-12-10T20:07:35.176646Z",
+    "duration_seconds": 47.320499
   }
 }

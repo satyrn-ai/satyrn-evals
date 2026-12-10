@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
-  "id": "6b9325cc-61fa-407d-acd5-0e37f65488c6",
+  "id": "afde78eb-f15d-4832-a7a4-18e08a19c7b9",
   "task_name": "satyrn/mellum-agentclinic-easy-phase1",
-  "trial_name": "agentclinic__zTDNPfV",
-  "trial_uri": "file://<spike>/runs/harbor-jobs/agentclinic-harbor-clean/agentclinic__zTDNPfV",
+  "trial_name": "agentclinic__HoHcKb6",
+  "trial_uri": "file://<spike>/runs/harbor-jobs/agentclinic-harbor-final/agentclinic__HoHcKb6",
   "task_id": {
     "path": "harbor/agentclinic"
   },
   "source": null,
-  "task_checksum": "059800750fcf89270bd117d5b95ed1f51b11f44dfd27ed094950d24eacfc2953",
+  "task_checksum": "a754abf834a7ad68e2422501ade31f69b4230826e3174970dc3711b8e9777216",
   "config": {
     "schema_version": 1,
     "task": {
@@ -21,8 +21,8 @@
       "download_dir": null,
       "source": null
     },
-    "trial_name": "agentclinic__zTDNPfV",
-    "trials_dir": "runs/harbor-jobs/agentclinic-harbor-clean",
+    "trial_name": "agentclinic__HoHcKb6",
+    "trials_dir": "runs/harbor-jobs/agentclinic-harbor-final",
     "install_only": false,
     "timeout_multiplier": 1.0,
     "agent_timeout_multiplier": null,
@@ -82,7 +82,7 @@
     "artifacts": [],
     "extra_instruction_paths": [],
     "extra_instructions": [],
-    "job_id": "5c7e361b-2a38-4cc5-bebb-70e37da93785",
+    "job_id": "f2fa3b13-bca0-4d78-afdd-82c13f3344ee",
     "source_trial": null
   },
   "agent_info": {
@@ -94,16 +94,16 @@
     }
   },
   "agent_result": {
-    "n_input_tokens": 33042,
-    "n_cache_tokens": 27520,
-    "n_output_tokens": 1388,
-    "cost_usd": 0.00467548,
+    "n_input_tokens": 48789,
+    "n_cache_tokens": 41728,
+    "n_output_tokens": 1333,
+    "cost_usd": 0.00420666,
     "model_usage": {
       "openrouter/qwen/qwen3.8-27b": {
-        "n_input_tokens": 33042,
-        "n_cache_tokens": 27520,
-        "n_output_tokens": 1388,
-        "cost_usd": 0.00467548
+        "n_input_tokens": 48789,
+        "n_cache_tokens": 41728,
+        "n_output_tokens": 1333,
+        "cost_usd": 0.00420666
       }
     },
     "rollout_details": null,
@@ -116,23 +116,23 @@
   },
   "verifier_environment_mode": "separate",
   "exception_info": null,
-  "started_at": "2026-12-10T20:02:09.743369Z",
-  "finished_at": "2026-12-10T20:03:00.118711Z",
+  "started_at": "2026-12-10T20:06:47.856147Z",
+  "finished_at": "2026-12-10T20:07:35.176646Z",
   "environment_setup": {
-    "started_at": "2026-12-10T20:02:09.762242Z",
-    "finished_at": "2026-12-10T20:02:10.749192Z"
+    "started_at": "2026-12-10T20:06:47.877030Z",
+    "finished_at": "2026-12-10T20:06:49.221793Z"
   },
   "agent_setup": {
-    "started_at": "2026-12-10T20:02:10.749248Z",
-    "finished_at": "2026-12-10T20:02:11.122253Z"
+    "started_at": "2026-12-10T20:06:49.221846Z",
+    "finished_at": "2026-12-10T20:06:49.721611Z"
   },
   "agent_execution": {
-    "started_at": "2026-12-10T20:02:11.122503Z",
-    "finished_at": "2026-12-10T20:02:24.576519Z"
+    "started_at": "2026-12-10T20:06:49.721894Z",
+    "finished_at": "2026-12-10T20:07:05.648473Z"
   },
   "verifier": {
-    "started_at": "2026-12-10T20:02:36.372596Z",
-    "finished_at": "2026-12-10T20:03:00.113649Z"
+    "started_at": "2026-12-10T20:07:16.609498Z",
+    "finished_at": "2026-12-10T20:07:35.176633Z"
   },
   "step_results": null,
   "reward_valid": true
