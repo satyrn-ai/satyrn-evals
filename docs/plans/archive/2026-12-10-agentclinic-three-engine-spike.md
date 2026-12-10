@@ -7,11 +7,12 @@
 ## Result
 
 - Completed: 2026-12-10
-- Verification: 14 unit tests, grader qualification, Harbor lint, JSON and
-  Python syntax, public-schema comparison, raw-artifact hashes, documentation
-  checks, sensitive-content scan, and whitespace checks passed.
+- Verification: 24 AgentClinic tests, four calculator tests, grader
+  qualification, Harbor lint, JSON and Python syntax, nested public-schema
+  validation, raw-artifact hashes, documentation checks, sensitive-content
+  scan, and whitespace checks passed after PR review fixes.
 - Custom trial: `custom-20261210T193958Z-2b3d79`, four checks passed.
-- Pydantic trial: `pydantic-evals-20261210T194713Z-e1c5af`, four checks
+- Pydantic trial: `pydantic-evals-20261210T212212Z-f4b4ec`, four checks
   passed.
 - Harbor trial: `harbor-agentclinic-harbor-final`, four checks passed and no
   out-of-layout files.

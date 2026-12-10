@@ -56,7 +56,7 @@
     },
     {
       "engine": "pydantic-evals",
-      "run_id": "pydantic-evals-20261210T194713Z-e1c5af",
+      "run_id": "pydantic-evals-20261210T212212Z-f4b4ec",
       "status": "passed",
       "checks": {
         "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": "passed",
@@ -66,13 +66,13 @@
       },
       "out_of_layout": [],
       "public_evidence": "pydantic-result.json",
-      "raw_artifact_root": "runs/pydantic-evals-20261210T194713Z-e1c5af",
+      "raw_artifact_root": "runs/pydantic-evals-20261210T212212Z-f4b4ec",
       "raw_artifact_hashes": {
-        "agent.trace.jsonl": "094c310b320273074e27853a47c7a814ca2dabcf6638656d3f5a11f2c1bcebe3",
+        "agent.trace.jsonl": "e3b9d04a13bafdc951c296630227d18e4795eb45d1fb703d05acd971b6430094",
         "agent.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         "grader.json": "53fbef9a8b8f1ff631af39555911be1f2ba64a331b1855853c7d811e73ba91d7",
-        "result.json": "8551b24a6750268d7f2eef73b22777978367ef450f0b6b72c97e4b737f556d76",
-        "report.txt": "f330ea124b53bdaeef4a2c3af0709e061be72e1df059a258121ce1f1cc61c99d"
+        "result.json": "9081ff6c614d0168a8ee38549f5a4d6c75d68d4031ed8a9f4afe7ee75e47e2ce",
+        "report.txt": "516b498a127a60c35f8ba2a2801a37b345462f52b3bdc5e3572ea709de3f5a35"
       }
     },
     {

@@ -32,7 +32,8 @@ Then run:
 ```bash
 cd spikes/2026-12-10-agentclinic-three-engine
 docker build -t satyrn-agentclinic-spike:latest .
-python3 -m unittest discover -s tests -v
+uv run --no-project --with jsonschema==4.25.1 \
+  python -m unittest discover -s tests -v
 python3 -m agentclinic.qualify
 ```
 
@@ -88,7 +89,10 @@ python3 -m agentclinic.harbor_record \
 - `agentclinic/custom_engine.py`: custom orchestration.
 - `agentclinic/pydantic_engine.py`: Pydantic `Case` and evaluator adapter.
 - `agentclinic/harbor_record.py`: native Harbor result conversion.
-- `harbor/agentclinic/`: Harbor task package and hidden verifier.
+- `agentclinic/harbor_task.py`: Harbor input generator and canonical parity source.
+- `agentclinic/verifier_common.py`: pure grading rules shared by all engines.
+- `agentclinic/public-record.schema.json`: complete public record schema.
+- `harbor/agentclinic/`: generated Harbor inputs and hidden verifier.
 - `evidence/`: sanitized records and raw-artifact hashes.
 - `runs/`: ignored local raw artifacts.
 - `workspaces/`: ignored local agent workspaces.

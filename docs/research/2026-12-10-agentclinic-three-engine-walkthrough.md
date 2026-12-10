@@ -68,12 +68,16 @@ The image contains:
 Run the contract tests:
 
 ```bash
-python3 -m unittest discover -s tests -v
+uv run --no-project --with jsonschema==4.25.1 \
+  python -m unittest discover -s tests -v
 ```
 
-Final result: 14 tests passed. The tests cover instruction order, expected IDs,
-fixture overlays, hidden-grader exclusion, layout reports, missing checks,
-public status mapping, Pydantic conversion, and Harbor conversion.
+Final result after review fixes: 24 AgentClinic tests and four calculator
+tests passed. The tests cover instruction order, expected IDs, fixture
+overlays, hidden-grader exclusion, layout reports, missing checks, credential
+isolation, timeout cleanup, async cancellation, public status mapping, nested
+JSON Schema validation, Harbor input generation, Pydantic conversion, and
+Harbor conversion.
 
 ## 2. Qualify the grader without an agent
 
@@ -153,8 +157,10 @@ uv run --no-project --with pydantic-evals==2.80.0 \
 ```
 
 The Pydantic adapter defines one `Case`. The case input is the same `Attempt`
-object used by the custom engine. The task function calls the same `run_pi`.
-The evaluator calls the same grading and public-record functions.
+object used by the custom engine. The async task function calls `run_pi_async`.
+External cancellation kills the process group, removes the container, and
+writes a partial public record before cancellation continues. The evaluator
+calls the same grading and public-record functions.
 
 Pydantic Evals owns dataset execution and its native report. The shared adapter
 still owns Pi, Docker, hidden grading, and public records.
@@ -162,7 +168,7 @@ still owns Pi, Docker, hidden grading, and public records.
 Retained run:
 
 ```text
-pydantic-evals-20261210T194713Z-e1c5af
+pydantic-evals-20261210T212212Z-f4b4ec
 ```
 
 Observed result:
@@ -171,16 +177,17 @@ Observed result:
 - Agent exit code: 0
 - Checks: four passed
 - Out-of-layout files: none
-- Trace: 316 JSONL events and eight tool executions
+- Trace: 203 JSONL events and eight tool executions
 - Pydantic assertion: `DockerOracle: ✔`
-- Duration: 24.4 seconds, including grading
+- Duration: 16.4 seconds, including grading
 
 The Pydantic report remains in `report.txt`. It does not enter the public JSON.
 The public record has the same top-level field set as the custom record.
 
-The adapter writes the public record inside the evaluator. A cancelled task can
-leave raw logs without reaching that conversion step. The next protocol round
-needs an explicit cancellation and partial-record test.
+Pi has an inner 600-second deadline. Pydantic has an outer 660-second deadline,
+so the adapter can perform cleanup and conversion before the framework
+deadline. Tests cover real child-process cancellation and partial-record
+creation with all four expected IDs.
 
 The duration difference from the custom run is an observation from one sample.
 It is not an engine performance result.
@@ -191,6 +198,16 @@ Harbor uses the same prebuilt image through `environment.docker_image`. Its
 task package contains the joined instruction, expected IDs, hidden grader, and
 verifier wrapper. The verifier writes `checks.json`, `layout.json`, and
 Harbor's native `reward.txt`.
+
+Generate the canonical inputs and lint the task:
+
+```bash
+python3 -m agentclinic.harbor_task
+```
+
+The generator copies the shared pure grading module and reproduces the
+instruction, expected IDs, layout inputs, pristine hashes, and hidden grader.
+A parity test compares the generated files with the tracked Harbor inputs.
 
 Lint the task:
 
@@ -262,7 +279,8 @@ The evidence directory contains one public record per engine:
 - `pydantic-result.json`
 - `harbor-result.json`
 
-All three records have these top-level fields:
+All three records validate against `agentclinic/public-record.schema.json`.
+The schema covers these top-level fields and their nested structures:
 
 ```text
 schema_version
@@ -286,8 +304,10 @@ timing
 | Harbor | Passed | 4 of 4 | 0 | ATIF v1.7 |
 
 The shared schema contains no Pydantic report objects or Harbor configuration
-objects. Engine names, artifact references, and native trajectory formats stay
-distinct.
+objects. Every engine supplies the common artifact fields `root`, `trace`,
+`stderr`, and `grader`. Harbor maps `trial.log` to `stderr` and uses the defined
+optional `native_trial` reference. Engine names and native trajectory formats
+stay distinct.
 
 The manifest stores SHA-256 hashes for 14 raw artifacts. Raw artifacts and agent
 workspaces remain in ignored local `runs/` and `workspaces/` directories. The
@@ -311,8 +331,8 @@ Fence and host-native execution also remain outside this spike.
 
 ## Findings for the next protocol round
 
-1. Add explicit cancellation, grader-infrastructure failure, and partial-record
-   cases for each adapter.
+1. Exercise cancellation, grader-infrastructure failure, and partial-record
+   cases during repeated trials after sandbox alignment.
 2. Align the full sandbox profile before repeated scored trials. A Fence
    adapter is one candidate; an exact shared Docker profile is another test
    boundary.
@@ -327,11 +347,13 @@ Fence and host-native execution also remain outside this spike.
 
 The final verification covered:
 
-- 14 unit tests;
+- 24 AgentClinic tests and four calculator tests;
 - known-good and known-broken grader qualification;
 - Harbor task lint;
 - JSON and Python syntax;
-- identical instruction and grader inputs;
+- generated Harbor input parity and nested JSON Schema validation;
+- real Docker timeout cleanup and real child-process async cancellation;
+- the [model and provider terms review](2026-12-10-qwen-openrouter-terms-review.md);
 - documentation structure and links;
 - sensitive-content scans;
 - whitespace checks.

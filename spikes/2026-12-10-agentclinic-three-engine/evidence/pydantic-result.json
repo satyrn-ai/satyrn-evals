@@ -2,7 +2,7 @@
   "schema_version": 1,
   "task": "satyrn/mellum-agentclinic-easy-phase1",
   "engine": "pydantic-evals",
-  "run_id": "pydantic-evals-20261210T194713Z-e1c5af",
+  "run_id": "pydantic-evals-20261210T212212Z-f4b4ec",
   "status": "passed",
   "agent": {
     "name": "pi",
@@ -41,14 +41,14 @@
     "out_of_layout": []
   },
   "artifacts": {
-    "root": "runs/pydantic-evals-20261210T194713Z-e1c5af",
+    "root": "runs/pydantic-evals-20261210T212212Z-f4b4ec",
     "trace": "agent.trace.jsonl",
     "stderr": "agent.stderr.log",
     "grader": "grader.json"
   },
   "timing": {
-    "started_at": "2026-12-10T19:47:13.696068+00:00",
-    "finished_at": "2026-12-10T19:47:38.059583+00:00",
-    "duration_seconds": 24.363515
+    "started_at": "2026-12-10T21:22:12.912363+00:00",
+    "finished_at": "2026-12-10T21:22:29.341744+00:00",
+    "duration_seconds": 16.429381
   }
 }
