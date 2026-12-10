@@ -1,0 +1,22 @@
+{
+  "run_id": "pydantic-evals-20261210T194713Z-e1c5af",
+  "event_count": 316,
+  "event_types": {
+    "session": 1,
+    "agent_start": 1,
+    "turn_start": 7,
+    "message_start": 17,
+    "message_end": 17,
+    "message_update": 238,
+    "tool_execution_start": 8,
+    "tool_execution_update": 10,
+    "tool_execution_end": 8,
+    "turn_end": 7,
+    "agent_end": 1,
+    "agent_settled": 1
+  },
+  "tool_execution_count": 8,
+  "final_status": "passed",
+  "raw_artifact_retention": "runs/pydantic-evals-20261210T194713Z-e1c5af",
+  "workspace_retention": "workspaces/pydantic-evals-20261210T194713Z-e1c5af"
+}
