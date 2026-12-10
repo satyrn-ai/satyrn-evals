@@ -1,0 +1,30 @@
+schema_version = "1.4"
+
+artifacts = ["/app"]
+
+[task]
+name = "satyrn/mellum-agentclinic-easy-phase1"
+version = "1.0.0"
+authors = []
+keywords = ["spike", "mellum-worker", "agentclinic"]
+
+[metadata]
+difficulty = "easy"
+category = "programming"
+source_revision = "f6e5f48a706b8e98e74d82e526c1934f022e169a"
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 300.0
+
+[agent]
+timeout_sec = 600.0
+
+[environment]
+docker_image = "satyrn-agentclinic-spike:latest"
+build_timeout_sec = 600.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+gpus = 0
+mcp_servers = []

@@ -1,0 +1,107 @@
+"""Convert native Harbor trial data into the shared public record."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from datetime import datetime
+from pathlib import Path
+
+from agentclinic.attempt import MODEL, TASK_ID, status_for
+from agentclinic.task import ROOT
+
+
+def _time(value: str) -> datetime:
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def artifact_root_for(trial_dir: Path) -> str:
+    return trial_dir.resolve().relative_to(ROOT).as_posix()
+
+
+def convert_harbor_record(
+    trial: dict, grade: dict, layout: dict, *, run_id: str, artifact_root: str | None = None
+) -> dict:
+    exception = trial.get("exception_info") or {}
+    exception_type = exception.get("exception_type", "")
+    if "Timeout" in exception_type:
+        agent_exit_code = 124
+        grade = {
+            "all_passed": False,
+            "checks": {
+                **grade["checks"],
+                "harbor/agent_timeout": {"status": "failed", "exit_code": 124},
+            },
+        }
+    elif exception:
+        agent_exit_code = 1
+    else:
+        agent_exit_code = 0
+    status = status_for(agent_exit_code, grade)
+    reward = (trial.get("verifier_result") or {}).get("rewards", {}).get("reward")
+    if status == "passed" and reward != 1.0:
+        status = "failed"
+    started = _time(trial["started_at"])
+    finished = _time(trial["finished_at"])
+    model_info = trial["agent_info"].get("model_info") or {}
+    model = (
+        f"{model_info['provider']}/{model_info['name']}"
+        if model_info.get("provider") and model_info.get("name")
+        else MODEL
+    )
+    return {
+        "schema_version": 1,
+        "task": TASK_ID,
+        "engine": "harbor",
+        "run_id": run_id,
+        "status": status,
+        "agent": {
+            "name": trial["agent_info"]["name"],
+            "version": trial["agent_info"]["version"],
+            "model": model,
+            "reasoning": "off",
+        },
+        "model": model,
+        "agent_exit_code": agent_exit_code,
+        "checks": grade["checks"],
+        "layout": {
+            "created": layout.get("created", []),
+            "modified": layout.get("modified", []),
+            "out_of_layout": layout.get("out_of_layout", []),
+        },
+        "artifacts": {
+            "root": artifact_root or f"runs/{run_id}",
+            "trace": "agent/trajectory.json",
+            "grader": "verifier/checks.json",
+            "native_trial": "result.json",
+        },
+        "timing": {
+            "started_at": trial["started_at"],
+            "finished_at": trial["finished_at"],
+            "duration_seconds": (finished - started).total_seconds(),
+        },
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("trial_dir", type=Path)
+    parser.add_argument("run_id")
+    args = parser.parse_args()
+    trial = json.loads((args.trial_dir / "result.json").read_text())
+    grade = json.loads((args.trial_dir / "verifier/checks.json").read_text())
+    layout = json.loads((args.trial_dir / "verifier/layout.json").read_text())
+    record = convert_harbor_record(
+        trial,
+        grade,
+        layout,
+        run_id=args.run_id,
+        artifact_root=artifact_root_for(args.trial_dir),
+    )
+    output = args.trial_dir / "public-result.json"
+    output.write_text(json.dumps(record, indent=2) + "\n")
+    print(json.dumps(record, indent=2))
+
+
+if __name__ == "__main__":
+    main()
