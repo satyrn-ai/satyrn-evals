@@ -38,7 +38,7 @@ The Harbor trial took 1 minute 7 seconds. The second Pydantic Evals trial took 4
 
 The source files and sanitized result records are in `spikes/2026-12-09-framework-walkthrough/`. Raw generated evidence remains under `runs/` and `workspaces/` in the original spike worktree. The evidence manifest records hashes for the retained raw traces.
 
-The spike did not cover real-user issues, workflows, or traces. It did not operate `satyrn-agent` because its native runtime and model files were absent.
+The spike did not cover real-user issues, workflows, or traces. It did not operate `satyrn-agent`. Its source, target model, and compatible CLI were available locally, but the spike did not materialize or verify its native runtime.
 
 ## Shared preparation
 

@@ -144,7 +144,9 @@ instruction + workspace + declared environment
   → exit status + workspace + native trace
 ```
 
-Pi fits this contract in the walkthrough spike. `satyrn-agent` exposes a compatible CLI shape, but its native runtime and model files were unavailable. In-process operation and OpenTelemetry conversion are optional later work.
+Pi fits this contract in the walkthrough spike. `satyrn-agent` is available at `../satyrn-agent` (`eb74a6717f26678ec0cc00ef85271171a4ad2cdb`). Its `ds4-py` dependency is available at `../ds4-py` (`e9aac363895ed741b7e37ac34474c194c287e876`). The target Qwen GGUF is present in `../models`.
+
+Source inspection confirms `--non-interactive`, `--prompt-file`, `--trace`, `--read-only`, `--seed`, `--model`, and `--lib` options. The next walkthrough must materialize the canonical environment, build the native library, and verify a real `satyrn-agent` trial. In-process operation and OpenTelemetry conversion are optional later work.
 
 ### 3. Is the stub spike enough for timeout and record design?
 
@@ -181,9 +183,11 @@ Do not compare different sandbox boundaries. Put the same Fence profile under al
 Use these cases in each arm:
 
 1. The calculator task in `spikes/2026-12-09-framework-walkthrough/`.
-2. One existing Easy suite task with joined prompts.
+2. The AgentClinic Easy phase 1 task in `learn/code/suites/easy/` at mellum-worker commit `f6e5f48a706b8e98e74d82e526c1934f022e169a`. Join `mission.md`, `roadmap.md`, and `tech-stack.md` in order. Grade all four expected IDs in `expected.json`. Qualify the grader with the included known-good and known-broken fixtures.
 3. One targeted task with a separate trajectory check.
 4. One externally supplied recorded session converted into a task.
+
+Use `satyrn-agent` as the first agent for the AgentClinic walkthrough. Repeat it with Pi after the complete vertical slice works. Do not mix an agent comparison into the first engine comparison.
 
 The recorded session is a mechanical proxy for collection-to-eval. It does not establish consent, redaction, provenance review, or contributor experience for real users.
 
