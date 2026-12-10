@@ -1,0 +1,13 @@
+{
+  "run_id": "pydantic-evals-20261209T151205Z-4e9d05",
+  "candidate": "pydantic-evals",
+  "model": "openrouter/qwen/qwen3.8-27b",
+  "image": "satyrn-eval-spike:latest",
+  "passed": true,
+  "oracle_passed": true,
+  "tests_unchanged": true,
+  "agent_exit_code": 0,
+  "test_exit_code": 0,
+  "workspace": "<spike-worktree>/workspaces/pydantic-evals-20261209T151205Z-4e9d05",
+  "trace": "<spike-worktree>/runs/pydantic-evals-20261209T151205Z-4e9d05/agent.trace.jsonl"
+}
