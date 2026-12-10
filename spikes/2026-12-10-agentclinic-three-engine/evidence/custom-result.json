@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "task": "satyrn/mellum-agentclinic-easy-phase1",
+  "engine": "custom",
+  "run_id": "custom-20261210T193958Z-2b3d79",
+  "status": "passed",
+  "agent": {
+    "name": "pi",
+    "version": "1.6.1",
+    "model": "openrouter/qwen/qwen3.8-27b",
+    "reasoning": "off"
+  },
+  "model": "openrouter/qwen/qwen3.8-27b",
+  "agent_exit_code": 0,
+  "checks": {
+    "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": {
+      "status": "passed",
+      "exit_code": 0
+    },
+    "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": {
+      "status": "passed",
+      "exit_code": 0
+    },
+    "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": {
+      "status": "passed",
+      "exit_code": 0
+    },
+    "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": {
+      "status": "passed",
+      "exit_code": 0
+    }
+  },
+  "layout": {
+    "created": [
+      "app.py",
+      "templates/base.html",
+      "templates/home.html",
+      "tests/__init__.py",
+      "tests/test_app.py"
+    ],
+    "modified": [],
+    "out_of_layout": []
+  },
+  "artifacts": {
+    "root": "runs/custom-20261210T193958Z-2b3d79",
+    "trace": "agent.trace.jsonl",
+    "stderr": "agent.stderr.log",
+    "grader": "grader.json"
+  },
+  "timing": {
+    "started_at": "2026-12-10T19:39:58.098420+00:00",
+    "finished_at": "2026-12-10T19:42:06.943350+00:00",
+    "duration_seconds": 128.84493
+  }
+}

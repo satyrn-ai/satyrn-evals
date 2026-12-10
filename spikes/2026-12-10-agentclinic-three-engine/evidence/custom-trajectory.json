@@ -1,0 +1,22 @@
+{
+  "run_id": "custom-20261210T193958Z-2b3d79",
+  "event_count": 1034,
+  "event_types": {
+    "session": 1,
+    "agent_start": 1,
+    "turn_start": 23,
+    "message_start": 47,
+    "message_end": 47,
+    "message_update": 818,
+    "tool_execution_start": 22,
+    "tool_execution_update": 28,
+    "tool_execution_end": 22,
+    "turn_end": 23,
+    "agent_end": 1,
+    "agent_settled": 1
+  },
+  "tool_execution_count": 22,
+  "final_status": "passed",
+  "raw_artifact_retention": "runs/custom-20261210T193958Z-2b3d79",
+  "workspace_retention": "workspaces/custom-20261210T193958Z-2b3d79"
+}

@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from datetime import UTC, datetime
+from pathlib import Path
+
+from agentclinic.attempt import Attempt, status_for, write_public_record
+
+
+def checks(*, exit_code: int = 0) -> dict:
+    return {
+        "all_passed": exit_code == 0,
+        "checks": {
+            "grader_tests/test_phase1_home.py::test_home": {
+                "status": "passed" if exit_code == 0 else "failed",
+                "exit_code": exit_code,
+            }
+        },
+    }
+
+
+class PublicRecordTests(unittest.TestCase):
+    def attempt(self, agent_exit_code: int, grade: dict) -> Attempt:
+        root = Path(self.temporary.name)
+        return Attempt(
+            engine="custom",
+            run_id="custom-test",
+            workspace=root / "workspace",
+            artifacts=root / "artifacts",
+            pristine={},
+            started_at=datetime.now(UTC),
+            agent_exit_code=agent_exit_code,
+            grade=grade,
+        )
+
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+
+    def tearDown(self) -> None:
+        self.temporary.cleanup()
+
+    def test_status_distinguishes_agent_grader_timeout_and_check_failures(self) -> None:
+        cases = [
+            (0, checks(), "passed"),
+            (1, checks(), "agent_failed"),
+            (124, checks(), "stopped"),
+            (0, checks(exit_code=1), "failed"),
+            (0, checks(exit_code=127), "grader_failed"),
+            (0, checks(exit_code=124), "stopped"),
+        ]
+        for agent_exit_code, grade, expected in cases:
+            with self.subTest(expected=expected, agent=agent_exit_code, grade=grade):
+                self.assertEqual(status_for(agent_exit_code, grade), expected)
+
+    def test_public_record_has_shared_json_fields(self) -> None:
+        attempt = self.attempt(0, checks())
+        attempt.workspace.mkdir(parents=True)
+        attempt.artifacts.mkdir(parents=True)
+        record = write_public_record(attempt)
+        self.assertEqual(record["schema_version"], 1)
+        self.assertEqual(record["engine"], "custom")
+        self.assertEqual(record["task"], "satyrn/mellum-agentclinic-easy-phase1")
+        self.assertEqual(record["status"], "passed")
+        self.assertEqual(record["agent"]["name"], "pi")
+        self.assertEqual(record["agent"]["version"], "1.6.1")
+        self.assertEqual(record["agent"]["model"], "openrouter/qwen/qwen3.8-27b")
+        self.assertEqual(record["checks"], checks()["checks"])
+        self.assertEqual(record["artifacts"]["root"], "runs/custom-test")
+        self.assertNotIn("workspace", record)
+        json.dumps(record)
+        self.assertEqual(json.loads((attempt.artifacts / "result.json").read_text()), record)
+
+
+if __name__ == "__main__":
+    unittest.main()

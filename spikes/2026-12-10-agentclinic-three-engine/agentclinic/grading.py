@@ -5,13 +5,10 @@ from __future__ import annotations
 import fnmatch
 import hashlib
 import json
-import os
-import subprocess
 from pathlib import Path
 
+from agentclinic.sandbox import docker_command, run_command
 from agentclinic.task import SUITE, expected_ids
-
-IMAGE = os.environ.get("SATYRN_AGENTCLINIC_IMAGE", "satyrn-agentclinic-spike:latest")
 
 
 def snapshot_hashes(workspace: Path) -> dict[str, str]:
@@ -55,34 +52,16 @@ def build_check_results(expected: list[str], exit_codes: dict[str, int]) -> dict
 
 def grader_command(workspace: Path, node_id: str) -> list[str]:
     mounted_id = node_id.replace("grader_tests/", "/grader_tests/", 1)
-    return [
-        "docker", "run", "--rm", "--init", "--network", "none",
-        "--cpus", "2", "--memory", "4g", "--pids-limit", "256",
-        "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only",
-        "--tmpfs", "/tmp:rw,nosuid,nodev",
-        "--user", f"{os.getuid()}:{os.getgid()}",
-        "--volume", f"{workspace}:/app:ro",
-        "--volume", f"{SUITE / 'grader'}:/grader_tests:ro",
-        "--workdir", "/app",
-        "--env", "HOME=/tmp",
-        "--env", "PYTHONDONTWRITEBYTECODE=1",
-        "--env", "UV_PROJECT_ENVIRONMENT=/opt/venv",
-        IMAGE,
-        "uv", "run", "--frozen", "--no-sync", "python", "-m", "pytest",
-        "-q", "-p", "no:cacheprovider", mounted_id,
-    ]
-
-
-def run_command(command: list[str], stdout_path: Path, stderr_path: Path, timeout: int) -> int:
-    with stdout_path.open("wb") as stdout, stderr_path.open("wb") as stderr:
-        try:
-            return subprocess.run(
-                command, stdout=stdout, stderr=stderr, timeout=timeout, check=False
-            ).returncode
-        except FileNotFoundError:
-            return 127
-        except subprocess.TimeoutExpired:
-            return 124
+    return docker_command(
+        workspace,
+        [
+            "uv", "run", "--frozen", "--no-sync", "python", "-m", "pytest",
+            "-q", "-p", "no:cacheprovider", mounted_id,
+        ],
+        network=False,
+        writable_workspace=False,
+        extra=["--volume", f"{SUITE / 'grader'}:/grader_tests:ro"],
+    )
 
 
 def grade_workspace(workspace: Path, artifacts: Path) -> dict:
