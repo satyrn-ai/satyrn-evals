@@ -65,6 +65,7 @@ def run_pi(attempt: Attempt) -> int:
         ],
         network=True,
         writable_workspace=True,
+        include_openrouter=True,
     )
     attempt.agent_exit_code = run_command(
         command,

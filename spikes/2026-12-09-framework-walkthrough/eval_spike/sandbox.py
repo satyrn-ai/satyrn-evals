@@ -15,6 +15,7 @@ def docker_command(
     *,
     network: bool,
     writable_workspace: bool,
+    include_openrouter: bool = False,
 ) -> list[str]:
     mount = "rw" if writable_workspace else "ro"
     return [
@@ -48,9 +49,8 @@ def docker_command(
         "--env",
         "PI_CODING_AGENT_DIR=/tmp/pi-home",
         "--env",
-        "OPENROUTER_API_KEY",
-        "--env",
         "NO_COLOR=1",
+        *(["--env", "OPENROUTER_API_KEY"] if include_openrouter else []),
         IMAGE,
         *command,
     ]
