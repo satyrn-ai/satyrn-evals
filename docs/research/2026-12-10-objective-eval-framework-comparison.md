@@ -144,9 +144,7 @@ instruction + workspace + declared environment
   → exit status + workspace + native trace
 ```
 
-Pi fits this contract in the walkthrough spike. `satyrn-agent` is available at `../satyrn-agent` (`eb74a6717f26678ec0cc00ef85271171a4ad2cdb`). Its `ds4-py` dependency is available at `../ds4-py` (`e9aac363895ed741b7e37ac34474c194c287e876`). The target Qwen GGUF is present in `../models`.
-
-Source inspection confirms `--non-interactive`, `--prompt-file`, `--trace`, `--read-only`, `--seed`, `--model`, and `--lib` options. The next walkthrough must materialize the canonical environment, build the native library, and verify a real `satyrn-agent` trial. In-process operation and OpenTelemetry conversion are optional later work.
+Pi fits this contract in the walkthrough spike and is the only agent for this framework comparison. `satyrn-agent` is available at `../satyrn-agent`, but it is not production ready. It is outside the scope of this comparison. Its CLI compatibility remains future adapter work and must not affect candidate scores. In-process operation and OpenTelemetry conversion are optional later work.
 
 ### 3. Is the stub spike enough for timeout and record design?
 
@@ -160,7 +158,7 @@ Harbor can store separate numeric keys such as `reward` and `trajectory.no_unapp
 
 ## Evaluation arms
 
-Freeze the exact Harbor, Pydantic Evals, Pi, `satyrn-agent`, and task revisions before the comparison. If the Pydantic arm requires commit `971331e62e91fa75b4111652b5042691df94ca00`, use that exact commit in every Pydantic trial.
+Freeze the exact Harbor, Pydantic Evals, Pi, and task revisions before the comparison. If the Pydantic arm requires commit `971331e62e91fa75b4111652b5042691df94ca00`, use that exact commit in every Pydantic trial.
 
 Every arm uses the same Satyrn public suite definition, agent configuration, and public trial record. Engine-specific formats remain behind the internal adapter.
 
@@ -187,7 +185,7 @@ Use these cases in each arm:
 3. One targeted task with a separate trajectory check.
 4. One externally supplied recorded session converted into a task.
 
-Use `satyrn-agent` as the first agent for the AgentClinic walkthrough. Repeat it with Pi after the complete vertical slice works. Do not mix an agent comparison into the first engine comparison.
+Use Pi for every AgentClinic walkthrough trial because that is the agent used by mellum-worker. Do not include `satyrn-agent` in this comparison. A second agent adds an unrelated readiness and behavior variable.
 
 The recorded session is a mechanical proxy for collection-to-eval. It does not establish consent, redaction, provenance review, or contributor experience for real users.
 
