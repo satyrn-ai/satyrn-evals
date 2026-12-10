@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from agentclinic.grading import grade_workspace, layout_report, snapshot_hashes
-from agentclinic.sandbox import agent_command, run_command
+from agentclinic.sandbox import agent_command, run_command, run_command_async
 from agentclinic.task import ROOT, load_instruction, prepare_workspace
 
 MODEL = os.environ.get("SATYRN_SPIKE_MODEL", "openrouter/qwen/qwen3.8-27b")
@@ -58,6 +58,18 @@ def run_pi(attempt: Attempt) -> int:
     attempt.started_at = datetime.now(UTC)
     instruction = (attempt.artifacts / "instruction.md").read_text().strip()
     attempt.agent_exit_code = run_command(
+        agent_command(attempt.workspace, instruction, MODEL),
+        attempt.artifacts / "agent.trace.jsonl",
+        attempt.artifacts / "agent.stderr.log",
+        timeout=600,
+    )
+    return attempt.agent_exit_code
+
+
+async def run_pi_async(attempt: Attempt) -> int:
+    attempt.started_at = datetime.now(UTC)
+    instruction = (attempt.artifacts / "instruction.md").read_text().strip()
+    attempt.agent_exit_code = await run_command_async(
         agent_command(attempt.workspace, instruction, MODEL),
         attempt.artifacts / "agent.trace.jsonl",
         attempt.artifacts / "agent.stderr.log",

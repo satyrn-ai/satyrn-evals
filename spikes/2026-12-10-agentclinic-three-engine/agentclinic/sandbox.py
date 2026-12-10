@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import signal
 import subprocess
@@ -92,3 +93,38 @@ def run_command(command: list[str], stdout_path: Path, stderr_path: Path, timeou
                     stderr.write(f"cleanup failed: {error}\n".encode())
                     return 125
             return 124
+
+
+async def run_command_async(
+    command: list[str], stdout_path: Path, stderr_path: Path, timeout: int
+) -> int:
+    container_name = None
+    if "--name" in command:
+        container_name = command[command.index("--name") + 1]
+    with stdout_path.open("wb") as stdout, stderr_path.open("wb") as stderr:
+        try:
+            process = await asyncio.create_subprocess_exec(
+                *command, stdout=stdout, stderr=stderr, start_new_session=True
+            )
+        except FileNotFoundError:
+            return 127
+        try:
+            return await asyncio.wait_for(process.wait(), timeout=timeout)
+        except (asyncio.TimeoutError, asyncio.CancelledError) as error:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            await process.wait()
+            cleanup_error = None
+            if container_name:
+                try:
+                    await asyncio.to_thread(cleanup_container, container_name)
+                except RuntimeError as cleanup_failure:
+                    cleanup_error = cleanup_failure
+                    stderr.write(f"cleanup failed: {cleanup_failure}\n".encode())
+            if isinstance(error, asyncio.CancelledError):
+                if cleanup_error:
+                    raise RuntimeError("cancelled with cleanup failure") from cleanup_error
+                raise
+            return 125 if cleanup_error else 124
