@@ -62,6 +62,32 @@ class HarborRecordTests(unittest.TestCase):
         record = convert_harbor_record(trial, self.grade(), {}, run_id="harbor-timeout")
         self.assertEqual(record["status"], "stopped")
         self.assertEqual(record["agent_exit_code"], 124)
+        self.assertEqual(set(record["checks"]), {"check"})
+
+    def test_verifier_timeout_is_grader_failure_not_agent_timeout(self) -> None:
+        trial = self.native_trial()
+        trial["exception_info"] = {"exception_type": "VerifierTimeoutError"}
+        trial["verifier_result"] = None
+        record = convert_harbor_record(trial, self.grade(), {}, run_id="harbor-verifier")
+        self.assertEqual(record["status"], "grader_failed")
+        self.assertEqual(record["agent_exit_code"], 0)
+        self.assertEqual(set(record["checks"]), {"check"})
+
+    def test_missing_reward_is_grader_failure(self) -> None:
+        trial = self.native_trial()
+        trial["exception_info"] = {"exception_type": "RewardFileNotFoundError"}
+        trial["verifier_result"] = None
+        record = convert_harbor_record(trial, self.grade(), {}, run_id="harbor-reward")
+        self.assertEqual(record["status"], "grader_failed")
+        self.assertEqual(record["agent_exit_code"], 0)
+
+    def test_environment_setup_failure_is_not_agent_failure(self) -> None:
+        trial = self.native_trial()
+        trial["exception_info"] = {"exception_type": "EnvironmentSetupError"}
+        trial["verifier_result"] = None
+        record = convert_harbor_record(trial, self.grade(), {}, run_id="harbor-environment")
+        self.assertEqual(record["status"], "environment_failed")
+        self.assertIsNone(record["agent_exit_code"])
 
 
 if __name__ == "__main__":

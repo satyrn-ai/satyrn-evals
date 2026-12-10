@@ -24,20 +24,33 @@ def convert_harbor_record(
 ) -> dict:
     exception = trial.get("exception_info") or {}
     exception_type = exception.get("exception_type", "")
-    if "Timeout" in exception_type:
+    verifier_errors = {
+        "RegradeError",
+        "RewardFileEmptyError",
+        "RewardFileNotFoundError",
+        "VerifierOutputParseError",
+        "VerifierTimeoutError",
+    }
+    if exception_type == "AgentTimeoutError":
         agent_exit_code = 124
-        grade = {
-            "all_passed": False,
-            "checks": {
-                **grade["checks"],
-                "harbor/agent_timeout": {"status": "failed", "exit_code": 124},
-            },
-        }
-    elif exception:
+        status = "stopped"
+    elif exception_type in verifier_errors:
+        agent_exit_code = 0
+        status = "grader_failed"
+    elif exception_type.startswith("Environment"):
+        agent_exit_code = None
+        status = "environment_failed"
+    elif exception_type.startswith("Agent") or exception_type == "NonZeroAgentExitCodeError":
         agent_exit_code = 1
+        status = "agent_failed"
+    elif exception_type:
+        agent_exit_code = None
+        status = "engine_failed"
     else:
         agent_exit_code = 0
-    status = status_for(agent_exit_code, grade)
+        status = status_for(agent_exit_code, grade)
+        if trial.get("verifier_result") is None:
+            status = "grader_failed"
     reward = (trial.get("verifier_result") or {}).get("rewards", {}).get("reward")
     if status == "passed" and reward != 1.0:
         status = "failed"
