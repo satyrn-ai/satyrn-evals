@@ -128,5 +128,7 @@
         "sha256": "064204f14f9384001d895ca0d14c4799a9ae492d1859660c3c3e5276b6714426"
       }
     ]
-  }
+  },
+  "raw_artifact_retention_policy": "Retain only while the spike is active. Delete after the framework decision.",
+  "raw_artifact_retention_owner": "Spike operator"
 }

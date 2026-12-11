@@ -103,5 +103,7 @@
     "Harbor does not reproduce the custom Docker security profile or grader network isolation in this spike.",
     "No comparative performance, variance, or adoption claim."
   ],
-  "raw_artifact_retention": "Local ignored runs/ and workspaces/ directories in the m3-eval-framework-docs worktree on the research host."
+  "raw_artifact_retention": "Local ignored runs/ and workspaces/ directories in the m3-eval-framework-docs worktree on the research host.",
+  "raw_artifact_retention_policy": "Retain only while the spike is active. Delete after the framework decision.",
+  "raw_artifact_retention_owner": "Spike operator"
 }
