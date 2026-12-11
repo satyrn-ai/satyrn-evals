@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/fencesandbox/fence/main/docs/schema/fence.schema.json",
+  "network": {
+    "allowedDomains": ["api.openrouter.ai"]
+  },
+  "filesystem": {
+    "allowExecute": ["/nix/store"],
+    "allowWrite": ["."]
+  },
+  "command": {
+    "deny": ["git push", "npm publish"]
+  }
+}
