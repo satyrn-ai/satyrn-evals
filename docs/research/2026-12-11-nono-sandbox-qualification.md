@@ -26,8 +26,8 @@ arm.
 
 Operate each installation and behavior check once. Operate the parallel-trial
 check with two trials. Send two identical deterministic requests during one
-Qwen inference check. Repeat a check only to diagnose an error. Record the
-repeat and its cause. Do not replace a failed result with a later pass.
+Qwen inference check. Do a check again only to diagnose an error. Record the
+second result and its cause. Do not replace a failed result with a later pass.
 
 ## Measurements
 

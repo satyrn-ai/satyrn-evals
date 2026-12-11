@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "kind": "nono-cuda-qualification",
+  "nono_py": "0.16.0",
+  "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+  "inference_version": "version: 9190 (b64739e)\nbuilt with GNU 14.4.0 for Linux x86_64",
+  "model_sha256": "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
+  "status": "passed",
+  "responses": {
+    "marker_present": [
+      true,
+      true
+    ],
+    "identical": true,
+    "sha256": [
+      "a7c24e4da3f3b7772086b37d868f5df6ece4cfd5d8ed2a96fe1822f99c34da12",
+      "a7c24e4da3f3b7772086b37d868f5df6ece4cfd5d8ed2a96fe1822f99c34da12"
+    ]
+  },
+  "runtime_log_sha256": "f7d74b86656741f939014f90d5df27dce4293ed080fd3e01f77969148b903e49",
+  "offload_evidence": [
+    "0.00.091.010 I   - CUDA0   : NVIDIA GeForce RTX 3090 (24369 MiB, 20173 MiB free)",
+    "0.00.091.065 I system_info: n_threads = 12 (n_threads_batch = 12) / 24 | CUDA : ARCHS = 860 | USE_GRAPHS = 1 | PEER_MAX_BATCH_SIZE = 128 | CPU : LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 | ",
+    "0.00.181.016 I llama_prepare_model_devices: using device CUDA0 (NVIDIA GeForce RTX 3090) (0000:2e:00.0) - 20173 MiB free",
+    "0.00.455.561 I load_tensors: loading model tensors, this can take a while... (mmap = false, direct_io = false)",
+    "0.00.460.908 I load_tensors: offloading output layer to GPU",
+    "0.00.460.910 I load_tensors: offloading 64 repeating layers to GPU",
+    "0.00.460.911 I load_tensors: offloaded 66/66 layers to GPU",
+    "0.00.460.913 I load_tensors:          CPU model buffer size =     0.00 MiB",
+    "0.00.460.913 I load_tensors:        CUDA0 model buffer size =     0.00 MiB",
+    "0.00.467.002 I llama_context:  CUDA_Host  output buffer size =     3.79 MiB",
+    "0.00.467.165 I llama_kv_cache:      CUDA0 KV buffer size =     0.00 MiB",
+    "0.00.468.195 I llama_memory_recurrent:      CUDA0 RS buffer size =   598.50 MiB",
+    "0.00.484.355 I sched_reserve:      CUDA0 compute buffer size =   495.00 MiB",
+    "0.00.484.359 I sched_reserve:  CUDA_Host compute buffer size =    84.02 MiB",
+    "0.00.484.816 I common_memory_breakdown_print: |   - CUDA0 (RTX 3090)   | 24369 = 19573 + (18480 = 15339 +    2646 +     495) +      -13684 |",
+    "0.00.624.865 I llama_prepare_model_devices: using device CUDA0 (NVIDIA GeForce RTX 3090) (0000:2e:00.0) - 20173 MiB free",
+    "0.00.846.680 I load_tensors: loading model tensors, this can take a while... (mmap = true, direct_io = false)",
+    "0.01.712.447 I load_tensors: offloading output layer to GPU",
+    "0.01.712.451 I load_tensors: offloading 64 repeating layers to GPU",
+    "0.01.712.451 I load_tensors: offloaded 66/66 layers to GPU",
+    "0.01.712.455 I load_tensors:   CPU_Mapped model buffer size =   682.03 MiB",
+    "0.01.712.456 I load_tensors:        CUDA0 model buffer size = 15339.44 MiB",
+    "0.04.135.974 I llama_context:  CUDA_Host  output buffer size =     3.79 MiB",
+    "0.04.136.317 I llama_kv_cache:      CUDA0 KV buffer size =  2048.00 MiB",
+    "0.04.142.277 I llama_memory_recurrent:      CUDA0 RS buffer size =   598.50 MiB",
+    "0.04.200.095 I sched_reserve:      CUDA0 compute buffer size =   495.00 MiB",
+    "0.04.200.099 I sched_reserve:  CUDA_Host compute buffer size =    84.02 MiB",
+    "0.05.013.762 I common_memory_breakdown_print: |   - CUDA0 (RTX 3090)   | 24369 = 1625 + (18480 = 15339 +    2646 +     495) +        4263 |"
+  ],
+  "server_exit_code": 0
+}
