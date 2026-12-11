@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "kind": "fence-qualification",
+  "platform": "linux",
+  "architecture": "x86_64",
+  "fence_package_revision": "0.1.68+3e0a1b871bc4187731f55b92de039751214a0032",
+  "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+  "host_profile_sha256": "732d2abc5ac521ea69d296e78853dc1a810a1e07e0bf2edffed82bd6d18fb58a",
+  "overall_status": "passed",
+  "records": [
+    {
+      "kind": "fence-behavior",
+      "behavior": "test_ambient_credentials_are_absent",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+    },
+    {
+      "kind": "fence-behavior",
+      "behavior": "test_external_cancellation_propagates",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+    },
+    {
+      "kind": "fence-behavior",
+      "behavior": "test_external_network_is_denied",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+    },
+    {
+      "kind": "fence-behavior",
+      "behavior": "test_hidden_grader_is_denied_to_agent",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+    },
+    {
+      "kind": "fence-behavior",
+      "behavior": "test_loopback_is_available_to_agent",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+    },
+    {
+      "kind": "fence-behavior",
+      "behavior": "test_outside_read_and_write_are_denied",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+    },
+    {
+      "kind": "fence-behavior",
+      "behavior": "test_parallel_trials_are_isolated",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+    },
+    {
+      "kind": "fence-behavior",
+      "behavior": "test_timeout_returns_124",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+    },
+    {
+      "kind": "fence-behavior",
+      "behavior": "test_transfer_rejects_symlink",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+    },
+    {
+      "kind": "fence-behavior",
+      "behavior": "test_verifier_network_is_denied",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+    },
+    {
+      "kind": "fence-suite-cleanup",
+      "behavior": "all test processes cleaned",
+      "status": "passed",
+      "expected": "no cleanup errors",
+      "observed": "unittest completed",
+      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+    }
+  ]
+}

@@ -241,6 +241,16 @@ HTTPServer((host, port), Handler).serve_forever()
         with socket.socket() as probe:
             self.assertNotEqual(probe.connect_ex(("127.0.0.1", port)), 0)
 
+    async def test_standard_short_source_commit_is_accepted(self) -> None:
+        self.fake_server()
+        self.inference.write_text(
+            self.inference.read_text().replace(
+                "b64739ea393b3c9d07cc9907e0a611f707838051", "b64739e"
+            )
+        )
+        server = await self.start(free_port())
+        await server.close()
+
     async def test_inference_version_mismatch_stops_startup(self) -> None:
         self.fake_server(version="9189")
         with self.assertRaisesRegex(RuntimeError, "version"):

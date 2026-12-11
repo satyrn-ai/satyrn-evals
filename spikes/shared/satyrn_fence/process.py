@@ -141,11 +141,17 @@ class FenceProcessRunner:
         for port in request.expose_ports:
             fence_arguments.extend(("--port", str(port)))
         fence_arguments.extend(("--", *request.argv))
+        environment = dict(request.env)
+        environment["PATH"] = (
+            str(self.fence_executable.parent)
+            + os.pathsep
+            + environment.get("PATH", "")
+        )
         with request.stdout_path.open("wb") as stdout, request.stderr_path.open("wb") as stderr:
             process = await asyncio.create_subprocess_exec(
                 *fence_arguments,
                 cwd=request.cwd,
-                env=request.env,
+                env=environment,
                 stdin=asyncio.subprocess.DEVNULL,
                 stdout=stdout,
                 stderr=stderr,

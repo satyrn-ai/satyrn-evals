@@ -86,7 +86,7 @@ class LocalQwenServer:
         output = result.stdout + result.stderr
         if result.returncode != 0:
             raise RuntimeError(f"inference version probe exit {result.returncode}")
-        if expected_version not in output or expected_commit not in output:
+        if expected_version not in output or expected_commit[:7] not in output:
             raise RuntimeError(
                 "inference version or source commit does not match SOURCE.json"
             )
