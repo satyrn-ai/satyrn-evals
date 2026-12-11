@@ -126,6 +126,22 @@ The shared runner accepts structured values. These values include the executable
 
 The runner does not import Harbor or Pydantic Evals types. Each adapter converts its native result into the existing public trial record.
 
+## Task declaration
+
+The versioned Satyrn `task.json` schema is the authoritative sandbox declaration. This cycle increases the `task.json` schema version from 1 to 2 and adds a `sandbox` object. Every engine reads the same object. Engine-specific configuration cannot add permissions.
+
+The object declares these logical capabilities:
+
+- Sandbox provider.
+- Local-Qwen hardware request.
+- Loopback-only network access.
+- Declared artifacts.
+- Required logical toolchains.
+
+A host profile maps logical toolchains and the model to local paths and package revisions. The host profile is not an engine input and cannot grant extra task permissions. The public schema records the host-profile digest in trial evidence.
+
+This cycle supports only the declared AgentClinic capabilities. The adapters reject arbitrary extra file, network, and hardware requests. A later public-schema change can add capabilities after a separate design review.
+
 ## Fence profiles
 
 ### Common policy
@@ -138,7 +154,7 @@ The agent and verifier profiles share the same policy builder. Their permission 
 
 ### Agent profile
 
-The agent profile permits writes to its workspace, trial scratch directory, and declared Pi state directory. It permits loopback access to the local inference server. It denies external network access.
+The agent profile permits writes to its workspace, trial scratch directory, and declared Pi state directory. It permits loopback access to the local inference server. It denies all external network access in this cycle.
 
 The local inference runtime and Pi operate inside Fence. The model file is read-only. The agent profile needs no model-provider credential. The adapter must not write a credential value to a profile, command record, or log.
 
@@ -186,7 +202,7 @@ Parallel trials must use different process groups, profiles, workspaces, and art
 
 The operator provisions the pinned host toolchains before model execution. The evidence manifest records dependency revisions and package digests.
 
-The grader uses a pre-provisioned Python environment. The verifier profile cannot download packages. The agent profile cannot use its provider network permission to reach package registries unless the task declares that access.
+The grader uses a pre-provisioned Python environment. The verifier cannot download packages. The agent cannot reach package registries or other external destinations. A task that needs another network destination is unsupported in this cycle.
 
 The implementation must not require Docker, a Docker daemon, a Dockerfile, or a container image.
 
@@ -247,7 +263,7 @@ The implementation needs these behavioral tests:
 | Public records | Every engine record passes the nested schema. |
 | CUDA | Local Qwen inference uses the RTX 3090 inside Fence on Linux. |
 | Metal | Local Qwen inference uses Metal inside Fence on macOS. |
-| Three-engine operation | Pi and the grader pass through every engine on both operating systems. |
+| Three-engine operation | Pi and the grader complete with mechanically valid records through every engine on both operating systems. |
 
 The test suite must use real Fence behavior for isolation and lifecycle qualification. Unit tests can cover pure profile construction, path rejection, and record conversion.
 
@@ -262,10 +278,11 @@ A direct source scan and command review must show that the spike has no Docker e
 5. Qualify the AgentClinic grader without an agent.
 6. Operate one Pi AgentClinic trial through each engine on Linux.
 7. Operate three exploratory samples per engine on Linux after all single-trial gates pass.
-8. Give the macOS contributor the pinned package, profiles, commands, and evidence schema.
-9. Collect the local Qwen Metal inference gate and one trial per engine from macOS.
-10. Compare adapter ownership, records, failures, and engine leakage.
-11. Start the framework decision only after every required gate passes.
+8. Repeat the calculator, targeted-trajectory, and recorded-session proxy tasks through every engine on Linux.
+9. Give the macOS contributor the pinned package, profiles, commands, and evidence schema.
+10. Collect the complete behavioral qualification matrix, local Qwen Metal inference, and one mechanically valid AgentClinic trial per engine from macOS.
+11. Compare adapter ownership, records, failures, and engine leakage.
+12. Start the framework decision only after every required gate passes.
 
 A failed hardware or sandbox gate blocks scored comparison. The result is `no-choice` until the required evidence exists.
 
@@ -276,6 +293,8 @@ The implementation must update the comparison protocol, both walkthroughs, spike
 The Harbor Fence proposal must move from its uncommitted worktree into the reviewed records or be replaced by links to this design. No document can retain instructions that select Docker for new comparison trials.
 
 The walkthroughs must give reproducible host-native commands for Linux and macOS. They must identify the contributor-supplied Metal evidence separately from Linux evidence.
+
+The framework decision requires the complete common vertical slice. This slice contains the calculator, AgentClinic, targeted-trajectory, and recorded-session proxy tasks in every engine. The real-user adoption gate remains outside this cycle. The recorded-session proxy does not establish real-user consent or contributor experience.
 
 ## Builder decisions
 
@@ -291,6 +310,16 @@ The builder can make these implementation choices within the design constraints:
 
 The builder must record these choices and their evidence. A later dependency change requires a new preflight and hardware qualification.
 
+## Mechanical trial rule
+
+A mechanically valid AgentClinic trial has a completed agent process, a completed grader, four expected-ID results, a layout result, and no sandbox or cleanup error. Public status `passed` and `failed` can both satisfy this rule. Status `passed` is not an adoption gate because model task performance is not a comparison variable in this cycle.
+
+A mechanical trial must use a fresh workspace. The three exploratory samples follow the preregistered protocol and cannot support a model-performance claim.
+
+## Cross-platform qualification
+
+Every behavioral qualification row applies to Linux and macOS, except the platform-named CUDA and Metal rows. Each platform uses its hardware row. The macOS contributor must supply file, network, credential, artifact, timeout, cancellation, parallel-trial, grader, public-record, local-inference, and three-engine evidence. Linux evidence cannot substitute for a macOS behavior row.
+
 ## Acceptance criteria
 
 The cycle is ready for a framework decision only when:
@@ -300,7 +329,8 @@ The cycle is ready for a framework decision only when:
 - All behavioral qualification tests pass.
 - Local Qwen inference with CUDA passes on the RTX 3090 inside Fence.
 - Local Qwen inference with Metal passes inside Fence on macOS.
-- One AgentClinic trial per engine passes on each operating system.
+- One mechanically valid AgentClinic trial per engine exists on each operating system.
+- The complete common vertical slice has mechanically valid records in every engine on Linux.
 - The common public schema accepts every trial record.
 - The grader passes the known-good fixture and fails the known-broken fixture.
 - Timeout, cancellation, cleanup, and partial-record behavior have real-process evidence.
