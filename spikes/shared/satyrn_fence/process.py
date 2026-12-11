@@ -19,6 +19,7 @@ class CommandRequest:
     stdout_path: Path
     stderr_path: Path
     timeout_seconds: float
+    expose_ports: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -132,13 +133,17 @@ class FenceProcessRunner:
             raise ValueError("timeout_seconds must be positive")
         request.stdout_path.parent.mkdir(parents=True, exist_ok=True)
         request.stderr_path.parent.mkdir(parents=True, exist_ok=True)
+        fence_arguments = [
+            str(self.fence_executable),
+            "--settings",
+            str(request.profile_path),
+        ]
+        for port in request.expose_ports:
+            fence_arguments.extend(("--port", str(port)))
+        fence_arguments.extend(("--", *request.argv))
         with request.stdout_path.open("wb") as stdout, request.stderr_path.open("wb") as stderr:
             process = await asyncio.create_subprocess_exec(
-                str(self.fence_executable),
-                "--settings",
-                str(request.profile_path),
-                "--",
-                *request.argv,
+                *fence_arguments,
                 cwd=request.cwd,
                 env=request.env,
                 stdin=asyncio.subprocess.DEVNULL,

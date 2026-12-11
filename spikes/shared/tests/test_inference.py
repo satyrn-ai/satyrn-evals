@@ -1,0 +1,261 @@
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import os
+import socket
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from satyrn_fence.contract import HostProfile
+from satyrn_fence.inference import LocalQwenServer
+from satyrn_fence.process import FenceProcessRunner
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def process_exists(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z"
+    except (FileNotFoundError, IndexError):
+        return False
+
+
+class InferenceTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.profile = self.root / "profile.json"
+        self.profile.write_text("{}")
+        self.model = self.root / "model.gguf"
+        self.model.write_bytes(b"model")
+        self.fence = self.root / "fence"
+        self.fence.write_text("#!" + sys.executable + "\n" + '''
+import os
+import sys
+arguments = sys.argv[1:]
+separator = arguments.index('--')
+command = arguments[separator + 1:]
+os.execvpe(command[0], command, os.environ)
+''')
+        self.fence.chmod(0o755)
+        self.runner = FenceProcessRunner(self.fence)
+        self.inference = self.root / "llama-server"
+
+    def tearDown(self) -> None:
+        self.temporary.cleanup()
+
+    def fake_server(
+        self,
+        mode: str = "ok",
+        evidence: str = "cuda",
+        startup_delay: float = 0,
+        version: str = "9190",
+    ) -> None:
+        script = '''#!/usr/bin/env python3
+import json
+import subprocess
+import sys
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+MODE = "__MODE__"
+EVIDENCE = "__EVIDENCE__"
+STARTUP_DELAY = __STARTUP_DELAY__
+VERSION = "__VERSION__"
+CHILD_PID_FILE = Path("__CHILD_PID_FILE__")
+ARGV_FILE = Path("__ARGV_FILE__")
+if "--version" in sys.argv:
+    print("version: " + VERSION + " (b64739ea393b3c9d07cc9907e0a611f707838051)")
+    raise SystemExit(0)
+ARGV_FILE.write_text(json.dumps(sys.argv))
+port = int(sys.argv[sys.argv.index("--port") + 1])
+host = sys.argv[sys.argv.index("--host") + 1]
+if MODE == "spawn":
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    CHILD_PID_FILE.write_text(str(child.pid))
+time.sleep(STARTUP_DELAY)
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+    def do_GET(self):
+        if self.path == "/health":
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"ok")
+        else:
+            self.send_response(404)
+            self.end_headers()
+    def do_POST(self):
+        length = int(self.headers.get("content-length", "0"))
+        self.rfile.read(length)
+        if MODE == "http-error":
+            self.send_response(500)
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        if MODE == "malformed":
+            self.wfile.write(b'{"unexpected": true}')
+        else:
+            body = {"choices": [{"message": {"content": "SATYRN_FENCE_OK"}}]}
+            self.wfile.write(json.dumps(body).encode())
+if EVIDENCE == "cuda":
+    print("llm_load_tensors: offloaded 49/49 layers to GPU", file=sys.stderr, flush=True)
+    print("llm_load_tensors: CUDA0 model buffer size", file=sys.stderr, flush=True)
+elif EVIDENCE == "metal":
+    print("llm_load_tensors: offloaded 49/49 layers to Metal", file=sys.stderr, flush=True)
+HTTPServer((host, port), Handler).serve_forever()
+'''
+        script = script.replace("#!/usr/bin/env python3", "#!" + sys.executable, 1)
+        replacements = {
+            "__MODE__": mode,
+            "__EVIDENCE__": evidence,
+            "__STARTUP_DELAY__": repr(startup_delay),
+            "__VERSION__": version,
+            "__CHILD_PID_FILE__": str(self.root / "child.pid"),
+            "__ARGV_FILE__": str(self.root / "argv.json"),
+        }
+        for key, value in replacements.items():
+            script = script.replace(key, value)
+        self.inference.write_text(script)
+        self.inference.chmod(0o755)
+
+    def host(self) -> HostProfile:
+        return HostProfile(
+            fence_executable=self.fence,
+            fence_package_revision="0.1.68+commit",
+            inference_executable=self.inference,
+            inference_package_revision="b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+            model_path=self.model,
+            model_sha256=hashlib.sha256(b"model").hexdigest(),
+            toolchain_paths={"pi": (), "python": (), "llama.cpp": ()},
+        )
+
+    async def start(self, port: int, ready_timeout: float = 2) -> LocalQwenServer:
+        return await LocalQwenServer.start(
+            self.host(),
+            self.runner,
+            self.profile,
+            self.root,
+            port,
+            ready_timeout_seconds=ready_timeout,
+        )
+
+    async def test_generation_and_command_configuration(self) -> None:
+        self.fake_server()
+        port = free_port()
+        server = await self.start(port)
+        try:
+            result = await server.generate("Return SATYRN_FENCE_OK", 2)
+            self.assertEqual(result.response_text, "SATYRN_FENCE_OK")
+            self.assertEqual(result.endpoint, f"http://127.0.0.1:{port}/v1")
+            self.assertIn("CUDA", result.offload_evidence)
+            argv = json.loads((self.root / "argv.json").read_text())
+            self.assertIn("-ngl", argv)
+            self.assertIn("all", argv)
+            self.assertIn(str(self.model), argv)
+            self.assertIn("32768", argv)
+        finally:
+            await server.close()
+
+    async def test_readiness_timeout_cleans_server(self) -> None:
+        self.fake_server(startup_delay=5)
+        port = free_port()
+        with self.assertRaisesRegex(RuntimeError, "readiness"):
+            await self.start(port, ready_timeout=0.2)
+        with socket.socket() as probe:
+            self.assertNotEqual(probe.connect_ex(("127.0.0.1", port)), 0)
+
+    async def test_occupied_port_is_rejected(self) -> None:
+        self.fake_server()
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            port = listener.getsockname()[1]
+            with self.assertRaisesRegex(RuntimeError, "occupied"):
+                await self.start(port, ready_timeout=0.2)
+
+    async def test_non_200_response_is_an_inference_error(self) -> None:
+        self.fake_server(mode="http-error")
+        server = await self.start(free_port())
+        try:
+            with self.assertRaisesRegex(RuntimeError, "500"):
+                await server.generate("test", 2)
+        finally:
+            await server.close()
+
+    async def test_malformed_response_is_an_inference_error(self) -> None:
+        self.fake_server(mode="malformed")
+        server = await self.start(free_port())
+        try:
+            with self.assertRaisesRegex(RuntimeError, "response"):
+                await server.generate("test", 2)
+        finally:
+            await server.close()
+
+    async def test_missing_offload_evidence_fails_and_cleans_up(self) -> None:
+        self.fake_server(evidence="none")
+        port = free_port()
+        with self.assertRaisesRegex(RuntimeError, "offload"):
+            await self.start(port, ready_timeout=0.3)
+        with socket.socket() as probe:
+            self.assertNotEqual(probe.connect_ex(("127.0.0.1", port)), 0)
+
+    async def test_cancellation_during_loading_cleans_up(self) -> None:
+        self.fake_server(startup_delay=5)
+        port = free_port()
+        starting = asyncio.create_task(self.start(port, ready_timeout=5))
+        await asyncio.sleep(0.1)
+        starting.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await starting
+        with socket.socket() as probe:
+            self.assertNotEqual(probe.connect_ex(("127.0.0.1", port)), 0)
+
+    async def test_close_stops_server_descendants(self) -> None:
+        self.fake_server(mode="spawn")
+        port = free_port()
+        server = await self.start(port)
+        child = int((self.root / "child.pid").read_text())
+        await server.close()
+        deadline = time.monotonic() + 2
+        while process_exists(child) and time.monotonic() < deadline:
+            await asyncio.sleep(0.05)
+        self.assertFalse(process_exists(child))
+        with socket.socket() as probe:
+            self.assertNotEqual(probe.connect_ex(("127.0.0.1", port)), 0)
+
+    async def test_inference_version_mismatch_stops_startup(self) -> None:
+        self.fake_server(version="9189")
+        with self.assertRaisesRegex(RuntimeError, "version"):
+            await self.start(free_port(), ready_timeout=0.2)
+
+    async def test_metal_offload_evidence_is_accepted(self) -> None:
+        self.fake_server(evidence="metal")
+        with patch("satyrn_fence.inference.platform.system", return_value="Darwin"):
+            server = await self.start(free_port())
+            try:
+                result = await server.generate("test", 2)
+                self.assertIn("Metal", result.offload_evidence)
+            finally:
+                await server.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
