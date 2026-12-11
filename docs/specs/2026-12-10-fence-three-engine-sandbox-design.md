@@ -10,7 +10,7 @@ This design replaces Docker with Fence in the three-engine eval spike. Fence is 
 
 The public eval contract stays independent of the engine. Each engine must use the same sandbox policy and produce the same public trial record.
 
-Local operation without containers is a required Purpose gate. CUDA compute on Linux and Metal compute on macOS are required acceptance gates. A failure of either gate prevents a framework adoption decision.
+Local operation without containers is a required Purpose gate. Local Qwen inference with CUDA on Linux and Metal on macOS is a required acceptance gate. A failure of either gate prevents a framework adoption decision.
 
 ## Current state
 
@@ -32,8 +32,8 @@ The implementation must meet these goals:
 - Keep each trial in a separate workspace.
 - Give the agent no access to hidden grader files.
 - Give the verifier no model credentials or agent session data.
-- Support direct CUDA access on Linux when a task requests a GPU.
-- Support direct Metal access on macOS when a task requests a GPU.
+- Operate local Qwen inference with direct CUDA access on Linux.
+- Operate local Qwen inference with direct Metal access on macOS.
 - Preserve partial public records after errors and timeouts.
 - Stop child and grandchild processes during cancellation and timeout cleanup.
 - Keep engine-specific types outside the public contract.
@@ -56,7 +56,7 @@ This cycle does not cover these items:
 The implementation must not do these things:
 
 - Fall back to unsandboxed execution or Docker after a Fence error.
-- Treat device discovery as proof of GPU compute.
+- Treat device discovery or hosted inference as proof of local GPU inference.
 - Hide a cleanup, preflight, or hardware error behind a task score.
 - Give model credentials to the verifier.
 - Rewrite shell command strings to translate paths.
@@ -68,13 +68,13 @@ The implementation must not do these things:
 
 ## Constraints
 
-The spike uses Pi 1.6.1 and `openrouter/qwen/qwen3.8-27b` for every agent trial. The model and agent are not comparison variables.
+The spike uses Pi 1.6.1 for every agent trial. Linux trials use `../models/Qwen3.8-27B-Q4_K_M.gguf` on the RTX 3090. macOS trials use the same model weights with Metal. Each platform uses one pinned model file digest, inference runtime, prompt configuration, and sampling configuration across all three engines. The model and agent are not comparison variables. OpenRouter is not an inference provider for these trials.
 
 The implementation must pin the Fence release and package source. It must record the Fence version, package revision, profile digest, operating system, and hardware in the evidence manifest. It must not depend on a mutable executable found only on `PATH` or on a local `den` checkout.
 
-The host must provide the Python, Pi, and task toolchains. Trusted host provisioning can prepare these dependencies before a trial. Task-controlled commands must not install or operate tools outside Fence.
+The host must provide the Python, Pi, local inference runtime, and task toolchains. Trusted host provisioning can prepare these dependencies before a trial. Task-controlled commands must not install or operate tools outside Fence.
 
-The current Linux host supplies CUDA evidence. A contributor must supply macOS Metal evidence with the same recorded contract. The contributor must also operate one AgentClinic trial through each engine on macOS.
+The current Linux host supplies local Qwen CUDA evidence. A contributor must supply local Qwen Metal evidence with the same recorded contract. The contributor must also operate one AgentClinic trial through each engine on macOS.
 
 Raw artifacts remain on the research host during the spike. The spike operator deletes them after the framework decision. Sanitized public evidence remains in Git.
 
@@ -138,9 +138,9 @@ The agent and verifier profiles share the same policy builder. Their permission 
 
 ### Agent profile
 
-The agent profile permits writes to its workspace, trial scratch directory, and declared Pi state directory. It permits network access only to the declared model-provider domains.
+The agent profile permits writes to its workspace, trial scratch directory, and declared Pi state directory. It permits loopback access to the local inference server. It denies external network access.
 
-Only the required model credential name enters the agent environment. The adapter must not write the credential value to a profile, command record, or log.
+The local inference runtime and Pi operate inside Fence. The model file is read-only. The agent profile needs no model-provider credential. The adapter must not write a credential value to a profile, command record, or log.
 
 GPU access is off by default. A hardware-qualified task can request the CUDA or Metal profile for its platform.
 
@@ -194,21 +194,21 @@ The implementation must not require Docker, a Docker daemon, a Dockerfile, or a 
 
 ### Linux CUDA
 
-A small CUDA program must compute a numeric result inside Fence. The program must compare the result with the expected value. Device enumeration alone is insufficient.
+The pinned local inference runtime must load `Qwen3.8-27B-Q4_K_M.gguf` on the RTX 3090 inside Fence. A deterministic inference request must return the expected response properties. Runtime evidence must show CUDA offload. Device enumeration or a small CUDA program alone is insufficient.
 
-The Linux evidence must record the distribution, GPU, driver, CUDA runtime, Fence package, profile digest, command exit status, and numeric result.
+The Linux evidence must record the distribution, GPU, driver, CUDA runtime, inference runtime, model digest, Fence package, profile digest, command exit status, and inference result.
 
-The GPU profile must expose only the required CUDA devices, libraries, and driver interfaces. The profile must still block the outside-write and undeclared-network probes.
+The GPU profile must expose only the required CUDA devices, libraries, and driver interfaces. The profile must still block outside writes and external network access. Pi must use the loopback inference endpoint for every Linux AgentClinic trial.
 
 ### macOS Metal
 
-A small Metal program must compute a numeric result inside Fence. The program must compare the result with the expected value. Device enumeration alone is insufficient.
+The pinned local inference runtime must load the same Qwen model weights with Metal inside Fence. A deterministic inference request must return the expected response properties. Runtime evidence must show Metal offload. Device enumeration or a small Metal program alone is insufficient.
 
-The macOS contributor must record the macOS version, hardware, Metal runtime, Fence package, profile digest, command exit status, and numeric result.
+The macOS contributor must record the macOS version, hardware, Metal runtime, inference runtime, model digest, Fence package, profile digest, command exit status, and inference result.
 
-The contributor must also operate one AgentClinic trial through each engine with Pi and the shared Fence policy. The contributor must retain sanitized results and raw-artifact hashes for review.
+The contributor must operate one AgentClinic trial through each engine with Pi, local Qwen inference, and the shared Fence policy. The contributor must retain sanitized results and raw-artifact hashes for review.
 
-A Linux result cannot satisfy the Metal gate. A Metal compute pass without the three-engine trials cannot satisfy the local-operation gate.
+A Linux result cannot satisfy the Metal gate. Metal inference without the three-engine trials cannot satisfy the local-operation gate.
 
 ## Public record changes
 
@@ -234,7 +234,7 @@ The implementation needs these behavioral tests:
 | --- | --- |
 | Fence preflight | Missing capabilities stop the trial before the agent starts. |
 | Outside file access | Undeclared reads and writes fail inside Fence. |
-| Network policy | The agent allowlist permits OpenRouter and blocks an undeclared destination. |
+| Network policy | The agent profile permits the loopback inference endpoint and blocks external destinations. |
 | Verifier network | The verifier cannot make an outbound connection. |
 | Credential policy | The verifier receives no model credential. |
 | Hidden grader | The agent cannot read or change verifier material. |
@@ -245,8 +245,8 @@ The implementation needs these behavioral tests:
 | Grader qualification | The known-good fixture passes and the known-broken fixture fails. |
 | Expected IDs | All four IDs appear, and a missing ID is an explicit failure. |
 | Public records | Every engine record passes the nested schema. |
-| CUDA | The numeric CUDA computation passes on Linux. |
-| Metal | The numeric Metal computation passes on macOS. |
+| CUDA | Local Qwen inference uses the RTX 3090 inside Fence on Linux. |
+| Metal | Local Qwen inference uses Metal inside Fence on macOS. |
 | Three-engine operation | Pi and the grader pass through every engine on both operating systems. |
 
 The test suite must use real Fence behavior for isolation and lifecycle qualification. Unit tests can cover pure profile construction, path rejection, and record conversion.
@@ -258,12 +258,12 @@ A direct source scan and command review must show that the spike has no Docker e
 1. Write failing behavior tests for the shared runner and adapters.
 2. Implement the shared runner and profile builder.
 3. Qualify file, network, credential, artifact, timeout, and cancellation behavior.
-4. Pass the CUDA compute gate on Linux.
+4. Pass the local Qwen CUDA inference gate on Linux.
 5. Qualify the AgentClinic grader without an agent.
 6. Operate one Pi AgentClinic trial through each engine on Linux.
 7. Operate three exploratory samples per engine on Linux after all single-trial gates pass.
 8. Give the macOS contributor the pinned package, profiles, commands, and evidence schema.
-9. Collect the Metal gate and one trial per engine from macOS.
+9. Collect the local Qwen Metal inference gate and one trial per engine from macOS.
 10. Compare adapter ownership, records, failures, and engine leakage.
 11. Start the framework decision only after every required gate passes.
 
@@ -283,7 +283,8 @@ The builder can make these implementation choices within the design constraints:
 
 - The pinned Fence release and reproducible package mechanism that pass preflight on both platforms.
 - The host toolchain closure or path list required by each profile.
-- The smallest CUDA and Metal compute programs available in the host toolchains.
+- The pinned local inference runtime and its CUDA and Metal build configuration.
+- The inference-server lifecycle and loopback endpoint configuration.
 - The detailed Harbor method signatures and native result conversion.
 - Whether Harbor built-in agents and verifiers meet the path contract or custom components are necessary.
 - The concrete command-line entry points for preflight, hardware probes, and trials.
@@ -297,8 +298,8 @@ The cycle is ready for a framework decision only when:
 - No agent or verifier command operates outside Fence.
 - No Docker execution path remains.
 - All behavioral qualification tests pass.
-- CUDA compute passes on Linux.
-- Metal compute passes on macOS.
+- Local Qwen inference with CUDA passes on the RTX 3090 inside Fence.
+- Local Qwen inference with Metal passes inside Fence on macOS.
 - One AgentClinic trial per engine passes on each operating system.
 - The common public schema accepts every trial record.
 - The grader passes the known-good fixture and fails the known-broken fixture.
