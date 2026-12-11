@@ -8,7 +8,7 @@ from pathlib import Path
 
 from agentclinic.attempt import Attempt
 from agentclinic.pydantic_engine import finalize_evaluation
-from tests.schema_helpers import validate_record
+from tests.schema_helpers import sandbox_metadata, validate_record
 
 
 class PydanticConversionTests(unittest.TestCase):
@@ -23,6 +23,7 @@ class PydanticConversionTests(unittest.TestCase):
             pristine={},
             started_at=datetime.now(UTC),
             agent_exit_code=0,
+            sandbox_metadata=sandbox_metadata(),
         )
         self.attempt.workspace.mkdir(parents=True)
         self.attempt.artifacts.mkdir(parents=True)

@@ -11,6 +11,7 @@
     "status",
     "agent",
     "model",
+    "sandbox",
     "agent_exit_code",
     "checks",
     "layout",
@@ -18,12 +19,25 @@
     "timing"
   ],
   "properties": {
-    "schema_version": {"const": 1},
-    "task": {"type": "string"},
-    "engine": {"enum": ["custom", "pydantic-evals", "harbor"]},
-    "run_id": {"type": "string"},
+    "schema_version": {
+      "const": 2
+    },
+    "task": {
+      "type": "string"
+    },
+    "engine": {
+      "enum": [
+        "custom",
+        "pydantic-evals",
+        "harbor"
+      ]
+    },
+    "run_id": {
+      "type": "string"
+    },
     "status": {
       "enum": [
+        "sandbox_failed",
         "passed",
         "failed",
         "stopped",
@@ -36,59 +50,285 @@
     "agent": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "version", "model", "reasoning"],
+      "required": [
+        "name",
+        "version",
+        "model",
+        "reasoning"
+      ],
       "properties": {
-        "name": {"type": "string"},
-        "version": {"type": "string"},
-        "model": {"type": "string"},
-        "reasoning": {"type": "string"}
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "reasoning": {
+          "type": "string"
+        }
       }
     },
-    "model": {"type": "string"},
-    "agent_exit_code": {"type": ["integer", "null"]},
+    "model": {
+      "type": "string"
+    },
+    "agent_exit_code": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "checks": {
       "type": "object",
-      "minProperties": 1,
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["status", "exit_code"],
+        "required": [
+          "status",
+          "exit_code"
+        ],
         "properties": {
-          "status": {"enum": ["passed", "failed"]},
-          "exit_code": {"type": ["integer", "null"]}
+          "status": {
+            "enum": [
+              "passed",
+              "failed"
+            ]
+          },
+          "exit_code": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
         }
       }
     },
     "layout": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["created", "modified", "out_of_layout"],
+      "required": [
+        "created",
+        "modified",
+        "out_of_layout"
+      ],
       "properties": {
-        "created": {"type": "array", "items": {"type": "string"}},
-        "modified": {"type": "array", "items": {"type": "string"}},
-        "out_of_layout": {"type": "array", "items": {"type": "string"}}
+        "created": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "modified": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "out_of_layout": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       }
     },
     "artifacts": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["root", "trace", "stderr", "grader"],
+      "required": [
+        "root",
+        "trace",
+        "stderr",
+        "grader"
+      ],
       "properties": {
-        "root": {"type": "string"},
-        "trace": {"type": "string"},
-        "stderr": {"type": "string"},
-        "grader": {"type": "string"},
-        "native_trial": {"type": "string"}
+        "root": {
+          "type": "string"
+        },
+        "trace": {
+          "type": "string"
+        },
+        "stderr": {
+          "type": "string"
+        },
+        "grader": {
+          "type": "string"
+        },
+        "native_trial": {
+          "type": "string"
+        }
       }
     },
     "timing": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["started_at", "finished_at", "duration_seconds"],
+      "required": [
+        "started_at",
+        "finished_at",
+        "duration_seconds"
+      ],
       "properties": {
-        "started_at": {"type": "string"},
-        "finished_at": {"type": "string"},
-        "duration_seconds": {"type": "number"}
+        "started_at": {
+          "type": "string"
+        },
+        "finished_at": {
+          "type": "string"
+        },
+        "duration_seconds": {
+          "type": "number"
+        }
+      }
+    },
+    "sandbox": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "fence_package_revision",
+        "inference_package_revision",
+        "agent_profile_sha256",
+        "verifier_profile_sha256",
+        "host_profile_sha256",
+        "platform",
+        "architecture",
+        "hardware",
+        "preflight",
+        "cleanup"
+      ],
+      "properties": {
+        "provider": {
+          "const": "fence"
+        },
+        "fence_package_revision": {
+          "type": "string",
+          "minLength": 1
+        },
+        "inference_package_revision": {
+          "type": "string",
+          "minLength": 1
+        },
+        "agent_profile_sha256": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{64})?$"
+        },
+        "verifier_profile_sha256": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{64})?$"
+        },
+        "host_profile_sha256": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{64})?$"
+        },
+        "platform": {
+          "type": "string",
+          "minLength": 1
+        },
+        "architecture": {
+          "type": "string",
+          "minLength": 1
+        },
+        "hardware": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "requested",
+            "qualified",
+            "offload_evidence"
+          ],
+          "properties": {
+            "requested": {
+              "type": "boolean"
+            },
+            "qualified": {
+              "type": "boolean"
+            },
+            "offload_evidence": {
+              "type": "string"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "qualified": {
+                    "const": true
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "offload_evidence": {
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "preflight": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "qualified",
+            "capabilities"
+          ],
+          "properties": {
+            "qualified": {
+              "type": "boolean"
+            },
+            "capabilities": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "cleanup": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "complete",
+            "error"
+          ],
+          "properties": {
+            "complete": {
+              "type": "boolean"
+            },
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stage",
+        "message"
+      ],
+      "properties": {
+        "stage": {
+          "enum": [
+            "preflight",
+            "hardware",
+            "agent",
+            "verifier",
+            "cleanup",
+            "stopped",
+            "engine"
+          ]
+        },
+        "message": {
+          "type": "string"
+        }
       }
     }
   }

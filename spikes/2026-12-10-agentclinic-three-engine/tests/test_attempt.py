@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from agentclinic.attempt import Attempt, status_for, write_public_record
-from tests.schema_helpers import validate_record
+from tests.schema_helpers import sandbox_metadata, validate_record
 
 
 def checks(*, exit_code: int = 0) -> dict:
@@ -34,6 +34,7 @@ class PublicRecordTests(unittest.TestCase):
             started_at=datetime.now(UTC),
             agent_exit_code=agent_exit_code,
             grade=grade,
+            sandbox_metadata=sandbox_metadata(),
         )
 
     def setUp(self) -> None:
@@ -55,20 +56,33 @@ class PublicRecordTests(unittest.TestCase):
             with self.subTest(expected=expected, agent=agent_exit_code, grade=grade):
                 self.assertEqual(status_for(agent_exit_code, grade), expected)
 
+    def test_sandbox_failure_has_no_expected_grader_checks(self) -> None:
+        attempt = self.attempt(0, {"checks": {}, "all_passed": False})
+        attempt.agent_exit_code = None
+        attempt.error = {"stage": "preflight", "message": "namespace unavailable"}
+        attempt.workspace.mkdir(parents=True)
+        attempt.artifacts.mkdir(parents=True)
+        record = write_public_record(attempt)
+        self.assertEqual(record["status"], "sandbox_failed")
+        self.assertEqual(record["checks"], {})
+        validate_record(record)
+
     def test_public_record_has_shared_json_fields(self) -> None:
         attempt = self.attempt(0, checks())
         attempt.workspace.mkdir(parents=True)
         attempt.artifacts.mkdir(parents=True)
         record = write_public_record(attempt)
-        self.assertEqual(record["schema_version"], 1)
+        self.assertEqual(record["schema_version"], 2)
         self.assertEqual(record["engine"], "custom")
         self.assertEqual(record["task"], "satyrn/mellum-agentclinic-easy-phase1")
         self.assertEqual(record["status"], "passed")
         validate_record(record)
         self.assertEqual(record["agent"]["name"], "pi")
         self.assertEqual(record["agent"]["version"], "1.6.1")
-        self.assertEqual(record["agent"]["model"], "openrouter/qwen/qwen3.8-27b")
+        self.assertEqual(record["agent"]["model"], "satyrn-local/qwen3.8-27b")
         self.assertEqual(record["checks"], checks()["checks"])
+        self.assertEqual(record["sandbox"]["provider"], "fence")
+        self.assertTrue(record["sandbox"]["hardware"]["qualified"])
         self.assertEqual(record["artifacts"]["root"], "runs/custom-test")
         self.assertNotIn("workspace", record)
         json.dumps(record)

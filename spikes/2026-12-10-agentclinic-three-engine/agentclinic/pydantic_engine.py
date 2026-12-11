@@ -3,15 +3,18 @@
 import asyncio
 from dataclasses import dataclass
 
+from pydantic_evals.evaluators import Evaluator, EvaluatorContext
+
 from agentclinic.attempt import (
     Attempt,
-    grade_attempt,
+    close_attempt,
+    empty_grade,
+    grade_attempt_async,
     prepare_attempt,
     run_pi_async,
     write_public_record,
 )
-from agentclinic.grading import build_check_results
-from agentclinic.task import expected_ids
+from agentclinic.sandbox import AttemptStageError
 
 
 def finalize_evaluation(attempt: Attempt, grade: dict) -> bool:
@@ -19,41 +22,60 @@ def finalize_evaluation(attempt: Attempt, grade: dict) -> bool:
     return write_public_record(attempt)["status"] == "passed"
 
 
+@dataclass
+class FenceOracle(Evaluator):
+    async def evaluate(self, ctx: EvaluatorContext) -> bool:
+        attempt = ctx.output
+        if attempt.grade is None and attempt.error is None:
+            try:
+                grade = await grade_attempt_async(attempt)
+            except AttemptStageError as error:
+                attempt.error = {"stage": error.stage, "message": str(error)}
+                grade = empty_grade()
+        else:
+            grade = attempt.grade or empty_grade()
+        await close_attempt(attempt)
+        return finalize_evaluation(attempt, grade)
+
+
 async def execute(attempt: Attempt) -> Attempt:
     try:
         await run_pi_async(attempt)
     except asyncio.CancelledError:
         attempt.agent_exit_code = 124
-        checks = build_check_results(expected_ids(), {})
-        attempt.grade = {
-            "checks": checks,
-            "all_passed": False,
-        }
+        attempt.error = {"stage": "stopped", "message": "External cancellation"}
+        attempt.grade = attempt.grade or empty_grade()
+        await close_attempt(attempt)
         write_public_record(attempt)
         raise
-    except Exception as error:
-        attempt.agent_exit_code = 1
+    except AttemptStageError as error:
+        attempt.error = {"stage": error.stage, "message": str(error)}
+        attempt.grade = attempt.grade or empty_grade()
         (attempt.artifacts / "adapter-error.txt").write_text(
             f"{type(error).__name__}: {error}\n"
         )
+        await close_attempt(attempt)
+        write_public_record(attempt)
+    except Exception as error:
+        attempt.error = {"stage": "engine", "message": str(error)}
+        attempt.grade = attempt.grade or empty_grade()
+        (attempt.artifacts / "adapter-error.txt").write_text(
+            f"{type(error).__name__}: {error}\n"
+        )
+        await close_attempt(attempt)
+        write_public_record(attempt)
     return attempt
 
 
 async def main() -> None:
     from pydantic_evals import Case, Dataset
-    from pydantic_evals.evaluators import Evaluator, EvaluatorContext
     from rich.console import Console
-
-    @dataclass
-    class DockerOracle(Evaluator):
-        def evaluate(self, ctx: EvaluatorContext) -> bool:
-            return finalize_evaluation(ctx.output, grade_attempt(ctx.output))
 
     attempt = prepare_attempt("pydantic-evals")
     dataset = Dataset(
         name="agentclinic-easy-phase1",
         cases=[Case(name="home-page", inputs=attempt)],
-        evaluators=[DockerOracle()],
+        evaluators=[FenceOracle()],
     )
     report = await dataset.evaluate(execute, task_timeout=660)
     with (attempt.artifacts / "report.txt").open("w") as stream:

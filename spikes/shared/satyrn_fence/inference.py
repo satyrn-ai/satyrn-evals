@@ -62,6 +62,7 @@ class LocalQwenServer:
         self._port = port
         self._closed = False
         self.endpoint = f"http://127.0.0.1:{port}/v1"
+        self.offload_evidence = ""
 
     @staticmethod
     def _check_package(host: HostProfile) -> None:
@@ -165,6 +166,7 @@ class LocalQwenServer:
         except Exception:
             await server.close()
             raise
+        server.offload_evidence = server._offload_evidence()
         return server
 
     def _offload_evidence(self) -> str:

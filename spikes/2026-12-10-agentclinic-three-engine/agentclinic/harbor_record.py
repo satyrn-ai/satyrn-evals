@@ -31,19 +31,25 @@ def convert_harbor_record(
         "VerifierOutputParseError",
         "VerifierTimeoutError",
     }
+    error_stage = None
     if exception_type == "AgentTimeoutError":
+        error_stage = "stopped"
         agent_exit_code = 124
         status = "stopped"
     elif exception_type in verifier_errors:
+        error_stage = "verifier"
         agent_exit_code = 0
         status = "grader_failed"
     elif exception_type.startswith("Environment"):
+        error_stage = "preflight"
         agent_exit_code = None
-        status = "environment_failed"
+        status = "sandbox_failed"
     elif exception_type.startswith("Agent") or exception_type == "NonZeroAgentExitCodeError":
+        error_stage = "agent"
         agent_exit_code = 1
         status = "agent_failed"
     elif exception_type:
+        error_stage = "engine"
         agent_exit_code = None
         status = "engine_failed"
     else:
@@ -62,8 +68,11 @@ def convert_harbor_record(
         if model_info.get("provider") and model_info.get("name")
         else MODEL
     )
-    return {
-        "schema_version": 1,
+    sandbox = trial["config"]["environment"].get("sandbox")
+    if sandbox is None:
+        raise ValueError("Harbor trial has no Fence sandbox metadata")
+    record = {
+        "schema_version": 2,
         "task": TASK_ID,
         "engine": "harbor",
         "run_id": run_id,
@@ -75,6 +84,7 @@ def convert_harbor_record(
             "reasoning": "off",
         },
         "model": model,
+        "sandbox": sandbox,
         "agent_exit_code": agent_exit_code,
         "checks": grade["checks"],
         "layout": {
@@ -95,6 +105,9 @@ def convert_harbor_record(
             "duration_seconds": (finished - started).total_seconds(),
         },
     }
+    if error_stage is not None:
+        record["error"] = {"stage": error_stage, "message": exception_type}
+    return record
 
 
 def main() -> None:

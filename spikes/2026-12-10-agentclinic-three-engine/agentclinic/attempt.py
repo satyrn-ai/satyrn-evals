@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import json
-import os
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
-from agentclinic.grading import grade_workspace, layout_report, snapshot_hashes
-from agentclinic.sandbox import agent_command, run_command, run_command_async
+from agentclinic.grading import layout_report, snapshot_hashes
+from agentclinic.sandbox import AttemptStageError, AttemptSandbox
 from agentclinic.task import ROOT, load_instruction, prepare_workspace
+from agentclinic.verifier_common import build_check_results
 
-MODEL = os.environ.get("SATYRN_SPIKE_MODEL", "openrouter/qwen/qwen3.8-27b")
+MODEL = "satyrn-local/qwen3.8-27b"
 TASK_ID = "satyrn/mellum-agentclinic-easy-phase1"
 
 
@@ -28,6 +29,10 @@ class Attempt:
     finished_at: datetime | None = None
     agent_exit_code: int | None = None
     grade: dict | None = None
+    sandbox: Any | None = None
+    sandbox_metadata: dict | None = None
+    error: dict | None = None
+    grader_started: bool = False
 
 
 def prepare_attempt(engine: str) -> Attempt:
@@ -54,59 +59,99 @@ def prepare_attempt(engine: str) -> Attempt:
     return Attempt(engine, run_id, workspace, artifacts, pristine)
 
 
-def run_pi(attempt: Attempt) -> int:
-    attempt.started_at = datetime.now(UTC)
-    instruction = (attempt.artifacts / "instruction.md").read_text().strip()
-    attempt.agent_exit_code = run_command(
-        agent_command(attempt.workspace, instruction, MODEL),
-        attempt.artifacts / "agent.trace.jsonl",
-        attempt.artifacts / "agent.stderr.log",
-        timeout=600,
-    )
-    return attempt.agent_exit_code
-
-
 async def run_pi_async(attempt: Attempt) -> int:
     attempt.started_at = datetime.now(UTC)
+    if attempt.sandbox is None:
+        AttemptSandbox(attempt)
+    await attempt.sandbox.start()
     instruction = (attempt.artifacts / "instruction.md").read_text().strip()
-    attempt.agent_exit_code = await run_command_async(
-        agent_command(attempt.workspace, instruction, MODEL),
-        attempt.artifacts / "agent.trace.jsonl",
-        attempt.artifacts / "agent.stderr.log",
-        timeout=600,
+    result = await attempt.sandbox.run_agent(instruction)
+    attempt.agent_exit_code = result.exit_code
+    return result.exit_code
+
+
+def empty_grade() -> dict:
+    return {"checks": {}, "all_passed": False}
+
+
+async def grade_attempt_async(attempt: Attempt) -> dict:
+    if attempt.sandbox is None:
+        raise AttemptStageError("preflight", "The attempt sandbox was not created")
+    attempt.grader_started = True
+    from agentclinic.task import expected_ids
+
+    exit_codes = {}
+    for index, node_id in enumerate(expected_ids(), start=1):
+        result = await attempt.sandbox.run_grader(node_id, index)
+        exit_codes[node_id] = result.exit_code
+    checks = build_check_results(expected_ids(), exit_codes)
+    attempt.grade = {
+        "checks": checks,
+        "all_passed": all(check["status"] == "passed" for check in checks.values()),
+    }
+    (attempt.artifacts / "grader.json").write_text(
+        json.dumps(attempt.grade, indent=2) + "\n"
     )
-    return attempt.agent_exit_code
+    return attempt.grade
 
 
-def status_for(agent_exit_code: int | None, grade: dict) -> str:
+def status_for(agent_exit_code: int | None, grade: dict, error: dict | None = None) -> str:
+    stage = (error or {}).get("stage")
+    if stage in {"preflight", "hardware", "cleanup"}:
+        return "sandbox_failed"
     exit_codes = [check["exit_code"] for check in grade["checks"].values()]
-    if agent_exit_code == 124 or 124 in exit_codes:
+    if agent_exit_code == 125 or 125 in exit_codes:
+        return "sandbox_failed"
+    if stage == "stopped" or agent_exit_code == 124 or 124 in exit_codes:
         return "stopped"
-    if agent_exit_code != 0:
+    if stage == "verifier":
+        return "grader_failed"
+    if stage == "agent" or agent_exit_code not in {0, None}:
         return "agent_failed"
+    if stage == "engine":
+        return "engine_failed"
     if any(code is not None and code not in {0, 1} for code in exit_codes):
         return "grader_failed"
-    return "passed" if grade["all_passed"] else "failed"
+    return "passed" if grade["all_passed"] and grade["checks"] else "failed"
+
+
+async def close_attempt(attempt: Attempt) -> None:
+    if attempt.sandbox is None:
+        return
+    try:
+        await attempt.sandbox.close()
+    except AttemptStageError as error:
+        attempt.error = {"stage": error.stage, "message": str(error)}
+    finally:
+        attempt.sandbox_metadata = attempt.sandbox.metadata()
 
 
 def write_public_record(attempt: Attempt) -> dict:
+    if attempt.sandbox_metadata is None:
+        raise ValueError("Sandbox metadata is required for a public record")
     if attempt.grade is None:
-        raise ValueError("Grade the attempt before writing its public record")
+        attempt.grade = empty_grade()
     attempt.finished_at = datetime.now(UTC)
     started = attempt.started_at or attempt.finished_at
+    layout = (
+        layout_report(attempt.workspace, attempt.pristine)
+        if attempt.workspace.exists()
+        else {"created": [], "modified": [], "out_of_layout": []}
+    )
     record = {
-        "schema_version": 1,
+        "schema_version": 2,
         "task": TASK_ID,
         "engine": attempt.engine,
         "run_id": attempt.run_id,
-        "status": status_for(attempt.agent_exit_code, attempt.grade),
+        "status": status_for(attempt.agent_exit_code, attempt.grade, attempt.error),
         "agent": {
             "name": "pi", "version": "1.6.1", "model": MODEL, "reasoning": "off",
         },
         "model": MODEL,
         "agent_exit_code": attempt.agent_exit_code,
         "checks": attempt.grade["checks"],
-        "layout": layout_report(attempt.workspace, attempt.pristine),
+        "layout": layout,
+        "sandbox": attempt.sandbox_metadata,
         "artifacts": {
             "root": f"runs/{attempt.run_id}",
             "trace": "agent.trace.jsonl",
@@ -119,10 +164,7 @@ def write_public_record(attempt: Attempt) -> dict:
             "duration_seconds": (attempt.finished_at - started).total_seconds(),
         },
     }
+    if attempt.error is not None:
+        record["error"] = attempt.error
     (attempt.artifacts / "result.json").write_text(json.dumps(record, indent=2) + "\n")
     return record
-
-
-def grade_attempt(attempt: Attempt) -> dict:
-    attempt.grade = grade_workspace(attempt.workspace, attempt.artifacts)
-    return attempt.grade

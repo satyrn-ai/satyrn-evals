@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from agentclinic.harbor_record import artifact_root_for, convert_harbor_record
-from tests.schema_helpers import validate_record
+from tests.schema_helpers import sandbox_metadata, validate_record
 
 
 class HarborRecordTests(unittest.TestCase):
@@ -13,11 +13,14 @@ class HarborRecordTests(unittest.TestCase):
         return {
             "task_name": "satyrn/mellum-agentclinic-easy-phase1",
             "trial_name": "agentclinic__test123",
-            "config": {"agent": {"secret": "not-public"}, "environment": {"type": "docker"}},
+            "config": {
+                "agent": {"secret": "not-public"},
+                "environment": {"type": "fence", "sandbox": sandbox_metadata()},
+            },
             "agent_info": {
                 "name": "pi",
                 "version": "1.6.1",
-                "model_info": {"provider": "openrouter", "name": "qwen/qwen3.8-27b"},
+                "model_info": {"provider": "satyrn-local", "name": "qwen3.8-27b"},
             },
             "verifier_result": {"rewards": {"reward": 1.0}},
             "exception_info": None,
@@ -39,10 +42,10 @@ class HarborRecordTests(unittest.TestCase):
             run_id="harbor-test",
             artifact_root="runs/harbor-jobs/harbor-test",
         )
-        self.assertEqual(record["schema_version"], 1)
+        self.assertEqual(record["schema_version"], 2)
         self.assertEqual(record["engine"], "harbor")
         self.assertEqual(record["status"], "passed")
-        self.assertEqual(record["agent"]["model"], "openrouter/qwen/qwen3.8-27b")
+        self.assertEqual(record["agent"]["model"], "satyrn-local/qwen3.8-27b")
         self.assertEqual(record["checks"], self.grade()["checks"])
         self.assertEqual(record["timing"]["duration_seconds"], 12.0)
         self.assertEqual(record["artifacts"]["root"], "runs/harbor-jobs/harbor-test")
@@ -88,7 +91,7 @@ class HarborRecordTests(unittest.TestCase):
         trial["exception_info"] = {"exception_type": "EnvironmentSetupError"}
         trial["verifier_result"] = None
         record = convert_harbor_record(trial, self.grade(), {}, run_id="harbor-environment")
-        self.assertEqual(record["status"], "environment_failed")
+        self.assertEqual(record["status"], "sandbox_failed")
         self.assertIsNone(record["agent_exit_code"])
 
 
