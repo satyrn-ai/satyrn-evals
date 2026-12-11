@@ -1,0 +1,4 @@
+host-profile.local.json
+.tools/
+__pycache__/
+*.pyc

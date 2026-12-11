@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "fence_executable": "/absolute/path/to/fence",
+  "fence_package_revision": "0.1.68+3e0a1b871bc4187731f55b92de039751214a0032",
+  "inference_executable": "/absolute/path/to/llama-server",
+  "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+  "model_path": "/home/roche/projects/satyrn/models/Qwen3.8-27B-Q4_K_M.gguf",
+  "model_sha256": "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
+  "toolchain_paths": {
+    "pi": [
+      "/absolute/path/to/pi",
+      "/absolute/path/to/pi/runtime"
+    ],
+    "python": [
+      "/absolute/path/to/python",
+      "/absolute/path/to/python/site-packages"
+    ],
+    "llama.cpp": [
+      "/absolute/path/to/llama.cpp/runtime"
+    ]
+  }
+}

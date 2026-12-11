@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "id": "satyrn/mellum-agentclinic-easy-phase1",
   "source": "SOURCE.json",
   "instruction_parts": [
@@ -11,5 +11,18 @@
   "base_fixture": "suite/base",
   "hidden_grader": "suite/grader",
   "expected_checks": "suite/expected.json",
-  "layout": "suite/layout.json"
+  "layout": "suite/layout.json",
+  "sandbox": {
+    "provider": "fence",
+    "hardware": "local-qwen",
+    "network": "loopback-only",
+    "artifacts": [
+      "workspace"
+    ],
+    "toolchains": [
+      "pi",
+      "python",
+      "llama.cpp"
+    ]
+  }
 }
