@@ -4,9 +4,9 @@
 
 - Status: active
 
-**Goal:** Replace every Docker execution path with a shared Fence sandbox and produce local-Qwen CUDA, Metal, and three-engine evidence for the framework decision.
+**Goal:** Replace every Docker execution path with a shared Fence sandbox and produce local-Qwen CUDA, Metal, agent-substitution, and three-engine evidence for the framework decision.
 
-**Architecture:** A reusable package in `spikes/shared/satyrn_fence/` owns task declarations, Fence profiles, safe transfer, process lifecycle, local inference, and Pi endpoint configuration. The custom, Pydantic Evals, and Harbor adapters use that package and retain their existing public-record converters. Harbor 0.28.0 uses custom environment, agent, and verifier classes with relative task paths.
+**Architecture:** A reusable package in `spikes/shared/satyrn_fence/` owns task declarations, Fence profiles, safe transfer, process lifecycle, local inference, and agent command contracts. The custom, Pydantic Evals, and Harbor adapters use that package and retain their existing public-record converters. Harbor 0.28.0 uses custom environment, agent, and verifier classes with relative task paths.
 
 **Tech Stack:** Python 3.14, asyncio, unittest, JSON Schema 4.25.1, Fence, llama.cpp, Pi 1.6.1, Pydantic Evals 2.80.0, Harbor 0.28.0, Qwen3.8-27B-Q4_K_M.gguf, CUDA on Linux, Metal on macOS.
 
@@ -16,7 +16,9 @@
 
 - Do not add or retain a Docker execution path, fallback, image, or daemon requirement.
 - Operate every agent, inference, task-controlled setup, and grader command inside Fence on the host.
-- Use Pi 1.6.1 and the same local Qwen model, inference configuration, and sandbox semantics in every engine on one host.
+- Use Pi 1.6.1 and the same local Qwen model, inference configuration, and sandbox semantics in every model-driven engine trial on one host.
+- Use the same deterministic substitute CLI agent in every engine on Linux. It uses no model and does not establish `satyrn-agent` compatibility.
+- Keep the public task, hidden grader, Fence profile, local inference configuration, and public schemas unchanged during agent substitution.
 - Use `../models/Qwen3.8-27B-Q4_K_M.gguf` on the RTX 3090 for Linux evidence.
 - Use the same Qwen weights with Metal for macOS evidence.
 - Do not use OpenRouter or external agent networking.
@@ -35,6 +37,7 @@
 - Cancellation during inference or grading: no GPU, agent, or grader process can remain active. Task 4, Task 5, and Task 8 own the tests and real-process evidence.
 - Different macOS sandbox behavior: Linux results must not substitute for the macOS isolation, lifecycle, inference, or engine matrix. Task 11 owns the contributor evidence.
 - Verifier or sandbox failure before grading: the record must contain no fabricated expected-ID results. Task 6 and Task 7 own the tests.
+- Agent replacement through public inputs: the substitute agent must change only engine adapters and must preserve task, verifier, sandbox, and public-record behavior. Task 10 owns the tests and substitution matrix.
 
 ## File Structure
 
@@ -44,8 +47,9 @@
 - `spikes/shared/satyrn_fence/process.py`: Async Fence process lifecycle.
 - `spikes/shared/satyrn_fence/inference.py`: Local Qwen server lifecycle and inference checks.
 - `spikes/shared/satyrn_fence/pi_config.py`: Per-trial Pi compatible-endpoint configuration.
+- `spikes/shared/satyrn_fence/agent.py`: Pi and deterministic substitute-agent command contracts.
 - `spikes/shared/satyrn_fence/harbor_environment.py`: Reusable Harbor 0.28.0 Fence environment.
-- `spikes/shared/satyrn_fence/harbor_agent.py`: Reusable Harbor local-Qwen Pi agent.
+- `spikes/shared/satyrn_fence/harbor_agent.py`: Harbor agents backed by the shared command contracts.
 - `spikes/shared/satyrn_fence/qualify.py`: Real-Fence host and hardware qualification entry points.
 - `spikes/shared/tests/`: Focused unit and real-Fence integration tests.
 - `spikes/2026-12-10-agentclinic-three-engine/agentclinic/`: Engine adapters, grading, Harbor integration, and public records.
@@ -481,20 +485,37 @@
   Run the command from Step 2. Expected: PASS.
   Commit: `git add spikes/2026-12-09-framework-walkthrough && git commit -m "feat(spike): migrate calculator walkthrough to Fence"`.
 
-### Task 10: Complete the Linux Vertical Slice
+### Task 10: Complete the Linux Vertical Slice and Agent Substitution
 
 **Files:**
+- Create: `spikes/shared/satyrn_fence/agent.py`
+- Create: `spikes/shared/tests/test_agent.py`
+- Create: `spikes/shared/tests/test_harbor_agent.py`
 - Create: `spikes/2026-12-10-agentclinic-three-engine/agentclinic/trajectory.py`
 - Create: `spikes/2026-12-10-agentclinic-three-engine/agentclinic/recorded_session.py`
 - Create: `spikes/2026-12-10-agentclinic-three-engine/tests/test_trajectory.py`
 - Create: `spikes/2026-12-10-agentclinic-three-engine/tests/test_recorded_session.py`
 - Create: `spikes/2026-12-10-agentclinic-three-engine/recorded-session/`
+- Create: `spikes/2026-12-10-agentclinic-three-engine/evidence/agent-substitution.json`
 - Create: `spikes/2026-12-10-agentclinic-three-engine/evidence/fence-manifest.json`
+- Modify: `spikes/shared/satyrn_fence/harbor_agent.py`
+- Modify: `spikes/2026-12-10-agentclinic-three-engine/agentclinic/attempt.py`
+- Modify: `spikes/2026-12-10-agentclinic-three-engine/agentclinic/sandbox.py`
+- Modify: `spikes/2026-12-10-agentclinic-three-engine/agentclinic/custom_engine.py`
+- Modify: `spikes/2026-12-10-agentclinic-three-engine/agentclinic/pydantic_engine.py`
+- Modify: `spikes/2026-12-10-agentclinic-three-engine/tests/test_attempt.py`
+- Modify: `spikes/2026-12-10-agentclinic-three-engine/tests/test_sandbox.py`
+- Modify: `spikes/2026-12-10-agentclinic-three-engine/tests/test_async_pydantic.py`
+- Modify: `spikes/2026-12-10-agentclinic-three-engine/tests/test_harbor_record.py`
 
 **Interfaces:**
+- Produces: frozen `AgentSpec` with `name`, `version`, `model`, `reasoning`, `toolchain`, `timeout_seconds`, and `command_factory: Callable[[Path, str], tuple[str, ...]]` fields.
+- Produces: `PI_AGENT` and `SUBSTITUTE_AGENT` constants. The substitute command uses `python -c`, emits JSONL start and end events, and makes no model request or workspace write.
+- Produces: `prepare_attempt(engine: str, agent: AgentSpec = PI_AGENT) -> Attempt` and `run_agent_async(attempt: Attempt) -> int`.
+- Produces: `FenceCommandAgent` with `LocalQwenPiAgent` and `DeterministicSubstituteAgent` subclasses. Harbor selects the substitute with `--agent satyrn_fence.harbor_agent:DeterministicSubstituteAgent`.
 - Produces: `evaluate_trajectory(trajectory_path: Path, layout: dict) -> dict` with a separate `trajectory.no_unapproved_writes` verdict.
 - Produces: `convert_recorded_session(source: Path, destination: Path) -> dict`, preserving source hash, prompt order, fixture, and provenance.
-- Consumes: the three migrated engines and the public record schema.
+- Consumes: the three migrated engines and public record schema version 2 without a schema change.
 
 - [ ] **Step 1: Write failing trajectory-check tests**
 
@@ -504,27 +525,45 @@
 
   Use the sanitized `evidence/custom-trajectory.json` session as the mechanical input and a small test fixture for unit tests. Prove repeatable task generation, source-hash mismatch rejection, prompt-order preservation, fixture-hash preservation, and no consent or real-user claim in the generated metadata.
 
-- [ ] **Step 3: Run the tests and observe the expected failure**
+- [ ] **Step 3: Write failing agent-substitution tests**
 
-  Run: `cd spikes/2026-12-10-agentclinic-three-engine && PYTHONPATH=../shared uv run --no-project python -m unittest tests.test_trajectory tests.test_recorded_session -v`
-  Expected: FAIL because both modules do not exist.
+  Prove that `PI_AGENT` preserves the current Pi command and metadata. Prove that custom and Pydantic attempts select the declared toolchain and command, write the selected agent metadata, and use the unchanged public schema. Prove that the substitute emits its instruction digest and workspace-available event without a model request or workspace write. Prove that both Harbor subclasses share environment execution, trace handling, timeout, and cleanup paths.
 
-- [ ] **Step 4: Implement both converters**
+- [ ] **Step 4: Operate the tests and observe the expected failures**
+
+  Run: `cd spikes/shared && uv run --no-project --with harbor==0.28.0 python -m unittest tests.test_agent tests.test_harbor_agent -v`
+  Run: `cd spikes/2026-12-10-agentclinic-three-engine && PYTHONPATH=../shared uv run --no-project python -m unittest tests.test_trajectory tests.test_recorded_session tests.test_attempt tests.test_sandbox tests.test_async_pydantic -v`
+  Expected: FAIL because the converter and agent-contract modules do not exist.
+
+- [ ] **Step 5: Implement both converters**
 
   Keep trajectory grading separate from functional grading. Convert the selected recorded session into a versioned task with a mechanical provenance record. Do not include secrets, raw user data, or an adoption claim.
 
-- [ ] **Step 5: Operate AgentClinic exploratory samples**
+- [ ] **Step 6: Implement the agent contracts and adapters**
 
-  After Task 8 passes, operate one mechanically valid AgentClinic trial per engine. Then operate three exploratory samples per engine on Linux. Preserve every result, including `failed`, `sandbox_failed`, and `stopped` results. Do not convert these samples into a model-performance claim.
+  Add the two `AgentSpec` constants and route custom and Pydantic attempts through the selected specification. Add `--agent pi|deterministic-substitute` with `pi` as the default to both engine entry points. Write public agent metadata from the specification. Extract the shared Harbor command agent and add both subclasses without changing `task.toml`, the verifier, Fence profiles, or public schemas.
 
-- [ ] **Step 6: Operate targeted-trajectory and recorded-session trials**
+- [ ] **Step 7: Operate the adapter and converter tests**
+
+  Run the commands from Step 4 and the complete AgentClinic unit suite.
+  Expected: PASS with no skipped existing test and no public schema change.
+
+- [ ] **Step 8: Operate the AgentClinic single-trial gates**
+
+  After Task 8 passes, operate one mechanically valid Pi trial and one mechanically valid substitute-agent trial per engine on Linux. Use fresh workspaces and the same local inference, Fence profile, hidden grader, and public task. The substitute task grade can be `failed`, but its agent, grader, record conversion, and cleanup must complete. Record changed files, adapter work, profile and schema parity, exit status, cleanup, trace conversion, and grader results in `agent-substitution.json`.
+
+- [ ] **Step 9: Operate AgentClinic exploratory samples**
+
+  After all Step 8 trials pass the mechanical rule, operate three Pi exploratory samples per engine on Linux. Preserve every result, including `failed`, `sandbox_failed`, and `stopped` results. Do not convert these samples into a model-performance claim.
+
+- [ ] **Step 10: Operate targeted-trajectory and recorded-session trials**
 
   Run the targeted task and converted recorded-session task through every engine with the same Fence contract. Produce mechanically valid records and separate trajectory verdicts.
 
-- [ ] **Step 7: Validate and commit the Linux manifest**
+- [ ] **Step 11: Validate and commit the Linux evidence**
 
-  Validate all new records against public schema version 2. Record commands, revisions, run count, results, raw hashes, and retention in `fence-manifest.json`.
-  Commit: `git add spikes/2026-12-10-agentclinic-three-engine && git commit -m "test(spike): complete Linux Fence vertical slice"`.
+  Validate all new records against public schema version 2. Record commands, revisions, run count, results, raw hashes, and retention in `fence-manifest.json`. Link the substitution matrix from the manifest.
+  Commit: `git add spikes/shared/satyrn_fence/agent.py spikes/shared/satyrn_fence/harbor_agent.py spikes/shared/tests/test_agent.py spikes/shared/tests/test_harbor_agent.py spikes/2026-12-10-agentclinic-three-engine && git commit -m "test(spike): complete Linux vertical slice and agent substitution"`.
 
 ### Task 11: macOS Metal and Behavioral Qualification
 

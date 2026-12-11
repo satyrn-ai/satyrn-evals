@@ -134,9 +134,9 @@ The hybrid proposal changes the level of the question. The Satyrn port is the ag
 
 Neither engine has established the agreed collection-to-eval workflow. The custom engine remains necessary because it shows how much machinery Harbor or Pydantic Evals removes behind the same public contract.
 
-### 2. Does the adapter boundary fit satyrn-agent and Pi?
+### 2. Does the adapter boundary fit Pi and substitute agents?
 
-Not established for any engine. Use a subprocess-first contract for both agents:
+Pi fits the subprocess-first contract in the walkthrough spike. Agent substitution is not established for any engine:
 
 ```text
 instruction + workspace + declared environment
@@ -144,7 +144,11 @@ instruction + workspace + declared environment
   → exit status + workspace + native trace
 ```
 
-Pi fits this contract in the walkthrough spike and is the only agent for this framework comparison. `satyrn-agent` is available at `../satyrn-agent`, but it is not production ready. It is outside the scope of this comparison. Its CLI compatibility remains future adapter work and must not affect candidate scores. In-process operation and OpenTelemetry conversion are optional later work.
+Pi is the only model-driven coding agent for this framework comparison. `satyrn-agent` is available at `../satyrn-agent`, but it is not production ready. It is outside the scope of this comparison. Its CLI compatibility remains future adapter work and must not affect candidate scores.
+
+A deterministic substitute CLI agent is a required mechanical fixture. It uses no model, so model readiness cannot affect the result. Each engine must give it the same instruction and workspace contract. It must return an exit status and a native trace. A correct task solution is not necessary.
+
+The substitution trial must leave the public task, hidden grader, Fence profile, and public schemas unchanged. Record the changed files, adapter work, lifecycle behavior, and trace conversion for each engine. In-process operation and OpenTelemetry conversion remain optional later work.
 
 ### 3. Is the stub spike enough for timeout and record design?
 
@@ -158,7 +162,7 @@ Harbor can store separate numeric keys such as `reward` and `trajectory.no_unapp
 
 ## Evaluation arms
 
-Freeze the exact Harbor, Pydantic Evals, Pi, and task revisions before the comparison. If the Pydantic arm requires commit `971331e62e91fa75b4111652b5042691df94ca00`, use that exact commit in every Pydantic trial.
+Freeze the exact Harbor, Pydantic Evals, Pi, substitute-agent fixture, and task revisions before the comparison. If the Pydantic arm requires commit `971331e62e91fa75b4111652b5042691df94ca00`, use that exact commit in every Pydantic trial.
 
 Every arm uses the same Satyrn public suite definition, agent configuration, and public trial record. Engine-specific formats remain behind the internal adapter.
 
@@ -185,7 +189,9 @@ Use these cases in each arm:
 3. One targeted task with a separate trajectory check.
 4. One externally supplied recorded session converted into a task.
 
-Use Pi for every AgentClinic walkthrough trial because that is the agent used by mellum-worker. Do not include `satyrn-agent` in this comparison. A second agent adds an unrelated readiness and behavior variable.
+Use Pi for every model-driven AgentClinic walkthrough trial because that is the agent used by mellum-worker. Do not include `satyrn-agent` in this comparison.
+
+Operate one more AgentClinic trial per engine with the same deterministic substitute CLI agent on Linux. This fixture measures agent substitution without a second model or a production agent dependency. Its task grade does not affect the mechanical result.
 
 The recorded session is a mechanical proxy for collection-to-eval. It does not establish consent, redaction, provenance review, or contributor experience for real users.
 
@@ -198,6 +204,9 @@ Record these measurements before the scoring review:
 | Measurement | Purpose |
 | --- | --- |
 | Responsibilities remaining in Satyrn code | Measure infrastructure removed by the framework. |
+| Files and adapter code changed for agent substitution | Measure agent coupling and replacement cost. |
+| Public contract changes for agent substitution | Measure whether tasks and verifiers remain agent-independent. |
+| Substitute-agent exit, cleanup, and trace behavior | Measure agent-independent session behavior. |
 | Minutes to register the same external case | Measure collection-to-eval mechanics. |
 | Manual edits required for conversion | Measure suitability for contributed sessions. |
 | Minutes to diagnose a deliberately broken trial | Measure trace and record quality. |
@@ -219,6 +228,7 @@ Do not use lines of code as the primary metric. It can support the ownership mea
 Require every finalist to pass these gates:
 
 - Real Pi timeout cleanup succeeds.
+- The deterministic substitute CLI agent completes a mechanically valid AgentClinic trial through every engine without public-contract changes.
 - Hidden expected IDs and missing IDs receive the correct result.
 - Known-good and known-broken qualification succeeds.
 - Separate verifier operation succeeds.
@@ -246,7 +256,8 @@ Use these weights:
 
 | Criterion | Weight |
 | --- | ---: |
-| Coding-agent session semantics | 25% |
+| Coding-agent session semantics | 15% |
+| Coding-agent substitution | 10% |
 | Collection-to-eval workflow | 20% |
 | Grading and grader qualification | 15% |
 | Trajectories and diagnosis | 15% |

@@ -160,6 +160,14 @@ The local inference runtime and Pi operate inside Fence. The model file is read-
 
 GPU access is off by default. A hardware-qualified task can request the CUDA or Metal profile for its platform.
 
+### Agent substitution
+
+The comparison must use Pi and one deterministic substitute CLI agent in each engine on Linux. The substitute agent must accept the instruction and workspace through the same subprocess contract. It must emit a native trace and return an exit status without a model call. A correct task solution is not necessary, but the trial must satisfy the mechanical trial rule.
+
+The task, hidden grader, Fence profile, local inference configuration, and public schemas must remain unchanged. Agent selection must remain behind each engine adapter. Record the changed files, adapter work, lifecycle behavior, and trace conversion for each engine.
+
+The substitute agent is a mechanical fixture. It does not establish `satyrn-agent` compatibility or production support for another coding agent.
+
 ### Verifier profile
 
 The verifier receives a separate artifact snapshot and the hidden grader. The agent workspace is not a verifier input. The verifier artifact inputs are read-only where Fence supports that control.
@@ -277,12 +285,13 @@ A direct source scan and command review must show that the spike has no Docker e
 4. Pass the local Qwen CUDA inference gate on Linux.
 5. Qualify the AgentClinic grader without an agent.
 6. Operate one Pi AgentClinic trial through each engine on Linux.
-7. Operate three exploratory samples per engine on Linux after all single-trial gates pass.
-8. Repeat the calculator, targeted-trajectory, and recorded-session proxy tasks through every engine on Linux.
-9. Give the macOS contributor the pinned package, profiles, commands, and evidence schema.
-10. Collect the complete behavioral qualification matrix, local Qwen Metal inference, and one mechanically valid AgentClinic trial per engine from macOS.
-11. Compare adapter ownership, records, failures, and engine leakage.
-12. Start the framework decision only after every required gate passes.
+7. Operate one AgentClinic trial with the deterministic substitute CLI agent through each engine on Linux.
+8. Operate three exploratory samples per engine on Linux after all single-trial gates pass.
+9. Repeat the calculator, targeted-trajectory, and recorded-session proxy tasks through every engine on Linux.
+10. Give the macOS contributor the pinned package, profiles, commands, and evidence schema.
+11. Collect the complete behavioral qualification matrix, local Qwen Metal inference, and one mechanically valid AgentClinic trial per engine from macOS.
+12. Compare adapter ownership, agent substitution, records, failures, and engine leakage.
+13. Start the framework decision only after every required gate passes.
 
 A failed hardware or sandbox gate blocks scored comparison. The result is `no-choice` until the required evidence exists.
 
