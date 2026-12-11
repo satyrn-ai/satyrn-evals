@@ -1,6 +1,6 @@
 # Fence sandbox for the three-engine comparison
 
-- Status: Proposed design
+- Status: Approved design
 - Date: 2026-12-10
 - Related: [#8](https://github.com/satyrn-ai/satyrn-evals/issues/8), [#3](https://github.com/satyrn-ai/satyrn-evals/issues/3), and [PR 17](https://github.com/satyrn-ai/satyrn-evals/pull/17)
 
