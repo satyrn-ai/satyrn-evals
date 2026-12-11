@@ -26,6 +26,11 @@ class HarborGenerationTests(unittest.TestCase):
                 for path in sorted((tracked / "tests/grader_tests").rglob("*"))
                 if path.is_file()
             ]
+            relative_files += [
+                path.relative_to(tracked).as_posix()
+                for path in sorted((tracked / "environment").rglob("*"))
+                if path.is_file()
+            ]
             for relative in relative_files:
                 with self.subTest(file=relative):
                     self.assertEqual(

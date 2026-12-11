@@ -1,18 +1,19 @@
-"""Harbor verifier wrapper for the shared AgentClinic hidden grader."""
+"""Compatibility wrapper for the canonical hidden AgentClinic grader."""
 
 from __future__ import annotations
 
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 from verifier_common import build_check_results
 from verifier_common import layout_report as shared_layout_report
 
-TESTS = Path("/tests")
-LOGS = Path("/logs/verifier")
-APP = Path("/app")
+TESTS = Path(__file__).resolve().parent
+LOGS = TESTS.parent / "logs/verifier"
+APP = TESTS.parent / "app"
 
 
 def layout_report(pristine: dict[str, str]) -> dict:
@@ -24,23 +25,24 @@ def main() -> None:
     LOGS.mkdir(parents=True, exist_ok=True)
     expected = json.loads((TESTS / "expected.json").read_text())
     exit_codes = {}
+    environment = {
+        "PATH": os.environ.get("PATH", ""),
+        "PYTHONPATH": os.environ.get("PYTHONPATH", ""),
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
     for index, node_id in enumerate(expected, start=1):
-        mounted_id = node_id.replace("grader_tests/", "/tests/grader_tests/", 1)
+        mounted_id = node_id.replace("grader_tests/", "../tests/grader_tests/", 1)
         with (LOGS / f"grader-{index}.stdout.log").open("wb") as stdout, (
             LOGS / f"grader-{index}.stderr.log"
         ).open("wb") as stderr:
             try:
                 completed = subprocess.run(
                     [
-                        "uv", "run", "--frozen", "--no-sync", "python", "-m", "pytest",
-                        "-q", "-p", "no:cacheprovider", mounted_id,
+                        sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                        mounted_id,
                     ],
                     cwd=APP,
-                    env={
-                        **os.environ,
-                        "UV_PROJECT_ENVIRONMENT": "/opt/venv",
-                        "PYTHONDONTWRITEBYTECODE": "1",
-                    },
+                    env=environment,
                     stdout=stdout,
                     stderr=stderr,
                     timeout=60,

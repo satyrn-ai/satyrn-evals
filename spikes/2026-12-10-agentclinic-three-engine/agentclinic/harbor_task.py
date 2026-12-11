@@ -14,6 +14,14 @@ TRACKED_TASK = ROOT / "harbor/agentclinic"
 
 
 def generate_harbor_inputs(destination: Path) -> None:
+    environment = destination / "environment"
+    if environment.exists():
+        shutil.rmtree(environment)
+    shutil.copytree(
+        SUITE / "base",
+        environment,
+        ignore=shutil.ignore_patterns("__pycache__", ".venv"),
+    )
     tests = destination / "tests"
     tests.mkdir(parents=True, exist_ok=True)
     (destination / "instruction.md").write_text(load_instruction() + "\n")

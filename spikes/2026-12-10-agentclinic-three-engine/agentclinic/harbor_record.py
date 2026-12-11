@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 from datetime import datetime
 from pathlib import Path
@@ -17,6 +18,47 @@ def _time(value: str) -> datetime:
 
 def artifact_root_for(trial_dir: Path) -> str:
     return trial_dir.resolve().relative_to(ROOT).as_posix()
+
+
+def sandbox_from_trial(trial_dir: Path, trial: dict) -> dict:
+    configured = trial["config"]["environment"].get("sandbox")
+    if configured is not None:
+        return configured
+    records = [
+        json.loads(path.read_text())
+        for path in sorted((trial_dir / "fence-metadata").glob("*.json"))
+    ]
+    if not records:
+        raise ValueError("Harbor trial has no persistent Fence sandbox metadata")
+    agent = next(
+        (record for record in records if record.get("agent_profile_sha256")),
+        records[0],
+    )
+    combined = copy.deepcopy(agent)
+    verifier = next(
+        (
+            record
+            for record in records
+            if record.get("verifier_profile_sha256")
+            and not record.get("agent_profile_sha256")
+        ),
+        None,
+    )
+    if verifier is not None:
+        combined["verifier_profile_sha256"] = verifier["verifier_profile_sha256"]
+    cleanup_errors = [
+        record["cleanup"]["error"]
+        for record in records
+        if record["cleanup"].get("error")
+    ]
+    combined["cleanup"] = {
+        "complete": all(record["cleanup"]["complete"] for record in records),
+        "error": "; ".join(cleanup_errors) if cleanup_errors else None,
+    }
+    combined["preflight"]["qualified"] = all(
+        record["preflight"]["qualified"] for record in records
+    )
+    return combined
 
 
 def convert_harbor_record(
@@ -94,7 +136,7 @@ def convert_harbor_record(
         },
         "artifacts": {
             "root": artifact_root or f"runs/{run_id}",
-            "trace": "agent/trajectory.json",
+            "trace": "agent/trajectory.jsonl",
             "stderr": "trial.log",
             "grader": "verifier/checks.json",
             "native_trial": "result.json",
@@ -116,6 +158,9 @@ def main() -> None:
     parser.add_argument("run_id")
     args = parser.parse_args()
     trial = json.loads((args.trial_dir / "result.json").read_text())
+    trial["config"]["environment"]["sandbox"] = sandbox_from_trial(
+        args.trial_dir, trial
+    )
     grade = json.loads((args.trial_dir / "verifier/checks.json").read_text())
     layout = json.loads((args.trial_dir / "verifier/layout.json").read_text())
     record = convert_harbor_record(

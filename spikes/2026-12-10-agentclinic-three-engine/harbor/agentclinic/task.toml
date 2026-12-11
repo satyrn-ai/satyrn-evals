@@ -21,14 +21,9 @@ timeout_sec = 300.0
 timeout_sec = 600.0
 
 [environment]
-docker_image = "satyrn-agentclinic-spike:latest"
-build_timeout_sec = 600.0
-cpus = 2
-memory_mb = 4096
-storage_mb = 10240
-gpus = 0
+workdir = "/app"
+network_mode = "no-network"
 mcp_servers = []
 
 [environment.env]
-UV_PROJECT_ENVIRONMENT = "/opt/venv"
 PYTHONDONTWRITEBYTECODE = "1"

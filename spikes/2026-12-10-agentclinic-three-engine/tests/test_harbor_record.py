@@ -1,10 +1,16 @@
 from __future__ import annotations
 
+import copy
 import json
+import tempfile
 import unittest
 from pathlib import Path
 
-from agentclinic.harbor_record import artifact_root_for, convert_harbor_record
+from agentclinic.harbor_record import (
+    artifact_root_for,
+    convert_harbor_record,
+    sandbox_from_trial,
+)
 from tests.schema_helpers import sandbox_metadata, validate_record
 
 
@@ -53,6 +59,29 @@ class HarborRecordTests(unittest.TestCase):
         validate_record(record)
         self.assertNotIn("secret", json.dumps(record))
         json.dumps(record)
+
+    def test_persistent_environment_metadata_combines_agent_and_verifier(self) -> None:
+        trial = self.native_trial()
+        del trial["config"]["environment"]["sandbox"]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            metadata = root / "fence-metadata"
+            metadata.mkdir()
+            agent = copy.deepcopy(sandbox_metadata())
+            verifier = copy.deepcopy(sandbox_metadata())
+            verifier["agent_profile_sha256"] = ""
+            verifier["verifier_profile_sha256"] = "d" * 64
+            verifier["hardware"] = {
+                "requested": False,
+                "qualified": False,
+                "offload_evidence": "",
+            }
+            (metadata / "agent.json").write_text(json.dumps(agent))
+            (metadata / "verifier.json").write_text(json.dumps(verifier))
+            combined = sandbox_from_trial(root, trial)
+        self.assertEqual(combined["agent_profile_sha256"], "a" * 64)
+        self.assertEqual(combined["verifier_profile_sha256"], "d" * 64)
+        self.assertTrue(combined["cleanup"]["complete"])
 
     def test_relative_native_path_produces_relative_artifact_root(self) -> None:
         self.assertEqual(
