@@ -80,3 +80,6 @@ process inspection on macOS. A macOS contributor must do the same ten checks.
 The contributor must also add the equivalent Metal inference worker and record
 tensor placement, two identical responses, and process cleanup. These macOS
 paths are unverified on the Linux host.
+
+See the [macOS contributor procedure](MACOS.md) for host preparation, behavior
+checks, Metal requirements, and evidence handling.
