@@ -8,7 +8,12 @@
     "source_commit": "3e0a1b871bc4187731f55b92de039751214a0032",
     "source_tarball": "https://github.com/fencesandbox/fence/archive/refs/tags/v0.1.68.tar.gz",
     "source_tarball_sha256": "e8a6dc03cf8e01f1ec18baa237c39c23971c51776e1c352cc16b2481f23b42b8",
-    "go_version": "1.26.0"
+    "go_version": "1.26.0",
+    "build_ldflags": [
+      "-X main.version=0.1.68",
+      "-X main.gitCommit=3e0a1b871bc4187731f55b92de039751214a0032",
+      "-X main.buildTime=source-pinned"
+    ]
   },
   "llama_cpp": {
     "version": "b9190",
