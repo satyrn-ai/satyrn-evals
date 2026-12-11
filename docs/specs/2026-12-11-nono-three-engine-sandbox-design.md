@@ -1,6 +1,6 @@
 # Nono and Fence sandboxes for the three-engine comparison
 
-- Status: Proposed design
+- Status: Approved design
 - Date: 2026-12-11
 - Related: [#8](https://github.com/satyrn-ai/satyrn-evals/issues/8), [#3](https://github.com/satyrn-ai/satyrn-evals/issues/3), and [PR 18](https://github.com/satyrn-ai/satyrn-evals/pull/18)
 
