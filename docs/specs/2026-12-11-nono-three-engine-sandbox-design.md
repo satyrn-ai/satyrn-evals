@@ -237,7 +237,11 @@ Pi uses the loopback endpoint through the agent sandbox. The agent does not star
 
 The provider-neutral server keeps the existing deterministic generation checks. CUDA and Metal evidence remain platform-specific acceptance gates.
 
-The CUDA runtime must resolve `libcuda.so.1` inside the sandbox. The server therefore starts through the ELF interpreter of the inference executable and passes `--library-path` with the driver directories in the host-profile closure. The first CUDA gate attempt did not start the server, and the temporary inference log was discarded, so the exact cause stays unproven.
+The CUDA runtime must resolve `libcuda.so.1` inside the sandbox. A plain start of the inference executable fails under Fence. The loader reports `libcuda.so.1: cannot open shared object file`. The cause is the runpath. The executable names `/run/opengl-driver/lib`, and the Fence hardware profile grants devices but not that directory.
+
+A read grant for `/run/opengl-driver` alone does not correct the failure. A read grant for the parent `/run` does correct it, but `/run` also holds unrelated state, so the shared code does not use that grant.
+
+The server therefore starts through the ELF interpreter of the inference executable and passes `--library-path` with the driver directories in the host-profile closure. Nono needs no such workaround because it already grants `/run/opengl-driver`. The shared code applies one start command to both providers.
 
 A dependency listing is the cheap check before an exclusive GPU window. Run the interpreter with `--library-path <driver dirs> --list <inference executable>` through the inference profile. On Linux, both providers resolve `libcuda.so.1`, `libcudart.so.12`, `libcublas.so.12`, and `libggml-cuda.so.0` with exit status 0. This check proves loader resolution only. It does not prove device use, offload, or generation, so both CUDA gates stay required.
 
