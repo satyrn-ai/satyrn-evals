@@ -162,13 +162,22 @@ Nono needs `seccomp` or `auto` enforcement for a `proxy_only` network, and
 Record this as a provider limit. Nono is not a candidate for the agent phase
 until a later Nono release or a Bun setting changes this result.
 
-### Harbor does not complete a trial
+### Harbor does not complete a trial yet
 
-Both Harbor providers stop before the agent starts. The environment reports
-`inference readiness failed: Connection refused`, and a later transfer step
-resolves `runs/harbor-jobs/...` relative to the wrong working directory. The
-custom and Pydantic engines start the same local server, so the cause is in the
-Harbor environment startup, not in the model or the sandbox.
+Both Harbor providers stop before the agent starts. Three faults were found,
+and the first hid the third:
+
+1. Harbor supplies a relative trial directory and later changes directory, so
+   profiles and transfer paths resolved to the wrong place.
+2. The trial root is deleted on cleanup, which removed the inference log that
+   explains a failed start.
+3. `llama-server` ran out of GPU memory: `cudaMalloc failed: out of memory`.
+   The trial needs 18.5 GiB and the card held other work.
+
+The first two are fixed. The readiness error now reports the runtime's own
+error lines, so the third fault is visible instead of appearing as
+`Connection refused`. The Harbor cell is unblocked by an empty GPU, not by a
+code change.
 
 ## Limits
 
