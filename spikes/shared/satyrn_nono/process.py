@@ -13,6 +13,8 @@ from pathlib import Path
 from satyrn_nono.process_groups import kill_process_groups, read_process_group
 from satyrn_sandbox.process import CommandRequest, CommandResult
 
+WORKER_EXIT_TIMEOUT_SECONDS = 5.0
+
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -36,12 +38,9 @@ class RunningNonoCommand:
         self._wait_lock = asyncio.Lock()
         self._stop_lock = asyncio.Lock()
 
-    def _groups(self) -> set[int]:
-        groups = {self._process.pid}
+    def _descendant_groups(self) -> set[int]:
         recorded = read_process_group(self._control / "process-group")
-        if recorded is not None:
-            groups.add(recorded)
-        return groups
+        return {recorded} if recorded is not None else set()
 
     def _record_cleanup_error(self, error: BaseException | str) -> None:
         message = str(error)
@@ -50,16 +49,37 @@ class RunningNonoCommand:
         )
 
     async def stop(self) -> None:
+        """Stop the child command and let the worker write its own result.
+
+        The worker runs in its own session, so killing the worker group here
+        would discard the result it reports for the stopped command.
+        """
         async with self._stop_lock:
             try:
-                kill_process_groups(self._groups())
+                kill_process_groups(self._descendant_groups())
+            except Exception as error:
+                self._record_cleanup_error(error)
+            if self._process.returncode is not None:
+                await self._process.wait()
+                return
+            try:
+                await asyncio.wait_for(
+                    self._process.wait(), timeout=WORKER_EXIT_TIMEOUT_SECONDS
+                )
+                return
+            except asyncio.TimeoutError:
+                pass
+            except Exception as error:
+                self._record_cleanup_error(f"worker cleanup did not finish: {error}")
+                return
+            try:
+                kill_process_groups({self._process.pid})
             except Exception as error:
                 self._record_cleanup_error(error)
             try:
-                if self._process.returncode is None:
-                    await asyncio.wait_for(self._process.wait(), timeout=5)
-                else:
-                    await self._process.wait()
+                await asyncio.wait_for(
+                    self._process.wait(), timeout=WORKER_EXIT_TIMEOUT_SECONDS
+                )
             except Exception as error:
                 self._record_cleanup_error(f"worker cleanup did not finish: {error}")
 

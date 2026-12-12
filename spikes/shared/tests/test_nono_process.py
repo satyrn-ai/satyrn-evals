@@ -198,6 +198,7 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         self.fake: FakeWorkerProcess | None = None
         self.cleanup_error = None
         self.killed_groups: set[int] = set()
+        self.on_descendant_kill = None
         patch(
             "satyrn_nono.process.asyncio.create_subprocess_exec",
             side_effect=self.create_worker,
@@ -205,6 +206,9 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         patch(
             "satyrn_nono.process.kill_process_groups",
             side_effect=self.kill_groups,
+        ).start()
+        patch(
+            "satyrn_nono.process.WORKER_EXIT_TIMEOUT_SECONDS", 0.05
         ).start()
 
     def tearDown(self) -> None:
@@ -216,11 +220,15 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         return self.fake
 
     def kill_groups(self, groups: set[int]) -> None:
-        self.killed_groups = set(groups)
+        self.killed_groups |= set(groups)
         if self.cleanup_error is not None:
             raise OSError(self.cleanup_error)
-        if self.fake is not None and self.fake.returncode is None:
+        if self.fake is None:
+            return
+        if self.fake.pid in groups and self.fake.returncode is None:
             self.fake.finish(-9)
+        elif set(groups) - {self.fake.pid} and self.on_descendant_kill is not None:
+            self.on_descendant_kill()
 
     def request(self, timeout: float = 1) -> CommandRequest:
         return CommandRequest(
@@ -241,7 +249,32 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         result = await self.run_command(FakeWorkerProcess({"exit_code": 0}))
         self.assertEqual(result.exit_code, 0)
         self.assertIsNone(result.cleanup_error)
-        self.assertIn(self.fake.pid, self.killed_groups)
+        self.assertNotIn(self.fake.pid, self.killed_groups)
+
+    async def test_stop_leaves_a_live_worker_to_finish_its_own_result(self) -> None:
+        fake = FakeWorkerProcess({"exit_code": 137})
+        self.on_descendant_kill = lambda: fake.finish(137)
+        self.fake = fake
+        running = await NonoProcessRunner().start(self.request(30))
+        control = fake.request_path.parent
+        (control / "process-group").write_text("742002\n")
+        await running.stop()
+        result = await running.wait()
+        self.assertIn(742002, self.killed_groups)
+        self.assertNotIn(fake.pid, self.killed_groups)
+        self.assertEqual(result.exit_code, 137)
+        self.assertIsNone(result.cleanup_error)
+
+    async def test_stop_kills_the_worker_when_it_does_not_exit(self) -> None:
+        fake = FakeWorkerProcess(hang=True)
+        self.fake = fake
+        running = await NonoProcessRunner().start(self.request(30))
+        control = fake.request_path.parent
+        (control / "process-group").write_text("742003\n")
+        await running.stop()
+        self.assertIn(742003, self.killed_groups)
+        self.assertIn(fake.pid, self.killed_groups)
+        self.assertIsNotNone(fake.returncode)
 
     async def test_missing_executable_returns_127(self) -> None:
         result = await self.run_command(FakeWorkerProcess({"exit_code": 127}))
