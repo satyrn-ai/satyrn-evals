@@ -32,7 +32,7 @@ class ProfileTests(unittest.TestCase):
             providers={
                 "fence": FenceProviderConfig(
                     executable=self.root / "fence",
-                    package_revision="0.1.68+3e0a1b871bc4187731f55b92de039751214a0032",
+                    package_revision="0.1.68+3e0a1b871bc4187731f55b92de039751214a0032+patch.40dfbb44c019",
                 ),
             },
             inference_executable=self.root / "llama-server",
@@ -73,7 +73,7 @@ class ProfileTests(unittest.TestCase):
         self.assertIn(str(self.verifier), filesystem["denyRead"])
         self.assertNotIn(str(self.verifier), filesystem["allowRead"])
         network = profile["network"]
-        self.assertEqual(network["allowedDomains"], [])
+        self.assertEqual(network["allowedDomains"], ["127.0.0.1", "localhost"])
         self.assertEqual(network["defaultAction"], "deny")
         self.assertTrue(network["allowLocalBinding"])
         self.assertTrue(network["allowLocalOutbound"])
@@ -97,6 +97,30 @@ class ProfileTests(unittest.TestCase):
         self.assertNotIn("API_KEY", serialized)
         self.assertNotIn(str(self.workspace), profile["filesystem"]["allowWrite"])
 
+    def test_declared_toolchains_control_verifier_grants(self) -> None:
+        self.host = replace(
+            self.host,
+            toolchain_paths={
+                **self.host.toolchain_paths,
+                "node": (self.root / "node-runtime",),
+            },
+        )
+        request = replace(
+            self.request("verifier", hardware=False), toolchains=("node",)
+        )
+        profile = build_profile(request, self.host)
+        filesystem = profile["filesystem"]
+        self.assertIn(str(self.root / "node-runtime"), filesystem["allowRead"])
+        self.assertIn(str(self.root / "node-runtime"), filesystem["allowExecute"])
+        self.assertNotIn(str(self.root / "python-runtime"), filesystem["allowExecute"])
+
+    def test_undeclared_toolchain_is_rejected(self) -> None:
+        request = replace(
+            self.request("verifier", hardware=False), toolchains=("ruby",)
+        )
+        with self.assertRaisesRegex(ValueError, "toolchain"):
+            build_profile(request, self.host)
+
     def test_profile_digest_is_stable(self) -> None:
         profile = build_profile(self.request("agent"), self.host)
         first = self.root / "first.json"
@@ -106,10 +130,28 @@ class ProfileTests(unittest.TestCase):
             write_profile(profile, first), hashlib.sha256(first.read_bytes()).hexdigest()
         )
 
+    def test_verifier_snapshot_is_visible_but_read_only(self) -> None:
+        profile = build_profile(self.request("verifier", hardware=False), self.host)
+        filesystem = profile["filesystem"]
+        self.assertEqual(
+            set(filesystem["allowWrite"]),
+            {
+                str(self.verifier / "logs"),
+                str(self.verifier / "results"),
+                str(self.verifier / "tmp"),
+                str(self.verifier / "grader_tests"),
+                str(self.verifier / "verifier-workspace"),
+            },
+        )
+        for relative in ("grader_tests", "verifier-workspace"):
+            self.assertIn(str(self.verifier / relative), filesystem["denyWrite"])
+
     def test_only_inference_receives_model_and_gpu_grants(self) -> None:
         with patch("satyrn_fence.profile.platform.system", return_value="Linux"):
             profile = build_profile(self.request("inference", hardware=True), self.host)
         self.assertIn("/dev/nvidia0", profile["devices"]["allow"])
+        self.assertIn("/sys", profile["filesystem"]["allowRead"])
+        self.assertNotIn("/sys", profile["filesystem"]["allowExecute"])
         self.assertIn(str(self.model), profile["filesystem"]["allowRead"])
         self.assertIn(
             str(self.root / "llama-runtime"), profile["filesystem"]["allowExecute"]
@@ -123,7 +165,9 @@ class ProfileTests(unittest.TestCase):
             },
         )
         self.assertTrue(profile["network"]["allowLocalBinding"])
-        self.assertEqual(profile["network"]["allowLocalOutboundPorts"], [9931])
+        self.assertFalse(profile["network"]["allowLocalOutbound"])
+        self.assertEqual(profile["network"]["allowedDomains"], [])
+        self.assertEqual(profile["network"]["allowLocalOutboundPorts"], [])
 
     def test_agent_and_verifier_reject_hardware_grants(self) -> None:
         for phase in ("agent", "verifier"):
@@ -146,7 +190,7 @@ class PreflightTests(unittest.TestCase):
             providers={
                 "fence": FenceProviderConfig(
                     executable=self.root / "fence",
-                    package_revision="0.1.68+3e0a1b871bc4187731f55b92de039751214a0032",
+                    package_revision="0.1.68+3e0a1b871bc4187731f55b92de039751214a0032+patch.40dfbb44c019",
                 ),
             },
             inference_executable=self.root / "llama-server",
@@ -165,6 +209,7 @@ class PreflightTests(unittest.TestCase):
         socat_status: str = "ok",
         feature_exit: int = 0,
         probe_exit: int = 0,
+        build_marker: str = "source-pinned+patch.40dfbb44c019",
     ) -> None:
         script = self.root / "fence"
         script.write_text(f"""#!/usr/bin/env python3
@@ -172,6 +217,7 @@ import sys
 if '--version' in sys.argv:
     print('Version: {version}')
     print('Commit:  3e0a1b871bc4187731f55b92de039751214a0032')
+    print('Built:   {build_marker}')
     raise SystemExit(0)
 if '--linux-features' in sys.argv:
     print('Bubblewrap                 core sandbox                  ok')
@@ -199,11 +245,16 @@ raise SystemExit({probe_exit})
             providers={
                 "fence": FenceProviderConfig(
                     provider.executable,
-                    "0.1.68+wrong-commit",
+                    "0.1.68+3e0a1b871bc4187731f55b92de039751214a0032",
                 ),
             },
         )
         with self.assertRaisesRegex(RuntimeError, "revision"):
+            preflight(self.host)
+
+    def test_preflight_rejects_missing_patch_build_marker(self) -> None:
+        self.fake_fence(build_marker="source-pinned")
+        with self.assertRaisesRegex(RuntimeError, "build marker"):
             preflight(self.host)
 
     def test_preflight_rejects_version_mismatch(self) -> None:

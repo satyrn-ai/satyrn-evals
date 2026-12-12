@@ -7,27 +7,26 @@ from pydantic_evals import Case, Dataset
 from pydantic_evals.evaluators import Evaluator, EvaluatorContext
 from rich.console import Console
 
-from eval_spike.attempt import Attempt, grade_attempt, prepare_attempt, run_pi
+from eval_spike.attempt import prepare_attempt, run_attempt
+from eval_spike.config import parse_calculator_args
 
 
 @dataclass
-class DockerOracle(Evaluator):
+class SandboxOracle(Evaluator):
     def evaluate(self, ctx: EvaluatorContext) -> bool:
-        result = grade_attempt(ctx.output)
-        return result["passed"]
+        return bool(ctx.output["passed"])
 
 
 async def main() -> None:
-    attempt = prepare_attempt("pydantic-evals")
+    attempt = prepare_attempt("pydantic-evals", parse_calculator_args())
     dataset = Dataset(
         name="calculator-spike",
-        cases=[Case(name="calculator", inputs=attempt)],
-        evaluators=[DockerOracle()],
+        cases=[Case(name="calculator", inputs=None)],
+        evaluators=[SandboxOracle()],
     )
 
-    def execute(attempt: Attempt) -> Attempt:
-        run_pi(attempt)
-        return attempt
+    async def execute(_: None) -> dict:
+        return await run_attempt(attempt)
 
     report = await dataset.evaluate(execute)
     with (attempt.artifacts / "report.txt").open("w") as stream:

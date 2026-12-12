@@ -19,6 +19,20 @@ class ProfileRequest:
     pi_state: Path | None
     inference_port: int | None
     hardware: bool
+    toolchains: tuple[str, ...] = ()
+
+
+def require_toolchains(
+    request: ProfileRequest,
+    default: tuple[str, ...],
+    host_toolchains: dict[str, tuple[Path, ...]],
+) -> tuple[str, ...]:
+    """Return the declared toolchain names, or the phase default."""
+    names = request.toolchains or default
+    for name in names:
+        if name not in host_toolchains:
+            raise ValueError(f"Unknown toolchain in declaration: {name}")
+    return names
 
 
 @dataclass(frozen=True)

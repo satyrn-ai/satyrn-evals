@@ -136,6 +136,18 @@ class HostProfileTests(unittest.TestCase):
                 profile = load_host_profile(self.write_profile(data))
                 self.assertIsNotNone(profile.provider_config(provider))
 
+    def test_accepts_a_declared_node_toolchain(self) -> None:
+        data = self.valid_profile()
+        data["toolchain_paths"]["node"] = [str(self.root / "node")]
+        profile = load_host_profile(self.write_profile(data))
+        self.assertEqual(profile.toolchain_paths["node"], (self.root / "node",))
+
+    def test_rejects_an_unknown_toolchain(self) -> None:
+        data = self.valid_profile()
+        data["toolchain_paths"]["ruby"] = [str(self.root / "ruby")]
+        with self.assertRaisesRegex(ValueError, "toolchain_paths"):
+            load_host_profile(self.write_profile(data))
+
     def test_rejects_version_one_host_profile(self) -> None:
         data = self.valid_profile()
         data["schema_version"] = 1

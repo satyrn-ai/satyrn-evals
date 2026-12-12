@@ -42,6 +42,9 @@ def _port() -> int:
 
 
 class SandboxEnvironment(BaseEnvironment):
+    agent_toolchains: tuple[str, ...] = ("pi", "python")
+    verifier_toolchains: tuple[str, ...] = ("python",)
+
     def __init__(
         self,
         *args,
@@ -152,6 +155,11 @@ class SandboxEnvironment(BaseEnvironment):
             pi_state=self.pi_state if self._phase == "agent" else None,
             inference_port=self.inference_port if self._phase == "agent" else None,
             hardware=False,
+            toolchains=(
+                self.agent_toolchains
+                if self._phase == "agent"
+                else self.verifier_toolchains
+            ),
         )
         digest = self.provider.write_profile(request, self.profile_path)
         key = "agent_profile_sha256" if self._phase == "agent" else "verifier_profile_sha256"

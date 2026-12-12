@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import platform
@@ -11,7 +12,12 @@ import tempfile
 from pathlib import Path
 
 from satyrn_fence.contract import HostProfile
-from satyrn_sandbox.profile import PreflightResult, ProfileRequest, write_profile
+from satyrn_sandbox.profile import (
+    PreflightResult,
+    ProfileRequest,
+    require_toolchains,
+    write_profile,
+)
 
 
 def _paths(values: tuple[Path, ...]) -> list[str]:
@@ -34,7 +40,9 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
         raise ValueError("The verifier requires a verifier root")
 
     if request.phase == "agent":
-        toolchain_names = ("pi", "python")
+        toolchain_names = require_toolchains(
+            request, ("pi", "python"), host.toolchain_paths
+        )
         allow_write = [
             str(request.workspace),
             str(request.scratch_root),
@@ -48,29 +56,44 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
         deny_read = [str(request.verifier_root)] if request.verifier_root else []
         deny_write = [str(request.verifier_root)] if request.verifier_root else []
     elif request.phase == "inference":
-        toolchain_names = ("llama.cpp",)
+        toolchain_names = require_toolchains(
+            request, ("llama.cpp",), host.toolchain_paths
+        )
         allow_write = [
             str(request.scratch_root),
             str(request.trial_root / "inference.stdout.log"),
             str(request.trial_root / "inference.stderr.log"),
         ]
-        allow_read = _paths(host.toolchain_paths["llama.cpp"]) + [
-            str(host.model_path)
-        ]
+        allow_read = [
+            path
+            for name in toolchain_names
+            for path in _paths(host.toolchain_paths[name])
+        ] + [str(host.model_path)]
         deny_read = [str(request.verifier_root)] if request.verifier_root else []
         deny_write = [str(request.workspace)]
     else:
-        toolchain_names = ("python",)
+        toolchain_names = require_toolchains(
+            request, ("python",), host.toolchain_paths
+        )
         allow_write = [
             str(request.verifier_root / "logs"),
             str(request.verifier_root / "results"),
             str(request.verifier_root / "tmp"),
+            # Late mounts expose these /tmp paths; denyWrite makes them read-only.
+            str(request.verifier_root / "grader_tests"),
+            str(request.verifier_root / "verifier-workspace"),
         ]
-        allow_read = _paths(host.toolchain_paths["python"]) + [
-            str(request.verifier_root)
-        ]
+        allow_read = [
+            path
+            for name in toolchain_names
+            for path in _paths(host.toolchain_paths[name])
+        ] + [str(request.verifier_root)]
         deny_read = []
-        deny_write = [str(request.workspace)]
+        deny_write = [
+            str(request.workspace),
+            str(request.verifier_root / "grader_tests"),
+            str(request.verifier_root / "verifier-workspace"),
+        ]
 
     allow_execute = [
         path
@@ -79,6 +102,7 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
     ]
     devices = []
     if request.phase == "inference" and request.hardware and platform.system() == "Linux":
+        allow_read.append("/sys")
         devices = [
             "/dev/nvidia0",
             "/dev/nvidiactl",
@@ -86,7 +110,8 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
             "/dev/nvidia-uvm-tools",
             "/dev/nvidia-caps",
         ]
-    local_network = request.phase in ("agent", "inference")
+    local_binding = request.phase in ("agent", "inference")
+    local_outbound = request.phase == "agent"
     return {
         "filesystem": {
             "defaultDenyRead": True,
@@ -99,15 +124,15 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
             "allowGitConfig": False,
         },
         "network": {
-            "allowedDomains": [],
+            "allowedDomains": ["127.0.0.1", "localhost"] if local_outbound else [],
             "deniedDomains": [],
             "defaultAction": "deny",
             "allowUnixSockets": [],
             "allowAllUnixSockets": False,
-            "allowLocalBinding": local_network,
-            "allowLocalOutbound": local_network,
+            "allowLocalBinding": local_binding,
+            "allowLocalOutbound": local_outbound,
             "allowLocalOutboundPorts": (
-                [request.inference_port] if local_network else []
+                [request.inference_port] if local_outbound else []
             ),
         },
         "devices": {"mode": "minimal", "allow": devices},
@@ -141,7 +166,14 @@ def preflight(host: HostProfile) -> PreflightResult:
     source = json.loads(source_path.read_text())["fence"]
     expected_version = source["version"]
     expected_commit = source["source_commit"]
-    expected_revision = f"{expected_version}+{expected_commit}"
+    patch_revision = ""
+    for patch in source.get("patches", []):
+        patch_path = source_path.parent / patch["path"]
+        actual_digest = hashlib.sha256(patch_path.read_bytes()).hexdigest()
+        if actual_digest != patch["sha256"]:
+            raise RuntimeError(f"Fence patch digest mismatch: {patch_path}")
+        patch_revision += f"+patch.{actual_digest[:12]}"
+    expected_revision = f"{expected_version}+{expected_commit}{patch_revision}"
     provider = host.provider_config("fence")
     if provider.package_revision != expected_revision:
         raise RuntimeError(
@@ -150,8 +182,15 @@ def preflight(host: HostProfile) -> PreflightResult:
     version_output = _invoke(host, ["--version"]).stdout
     version_match = re.search(r"Version:\s*(\S+)", version_output)
     commit_match = re.search(r"Commit:\s*(\S+)", version_output)
+    build_match = re.search(r"Built:\s*(\S+)", version_output)
     actual_version = version_match.group(1) if version_match else "unknown"
     actual_commit = commit_match.group(1) if commit_match else "unknown"
+    actual_build = build_match.group(1) if build_match else "unknown"
+    expected_build = f"source-pinned{patch_revision}"
+    if actual_build != expected_build:
+        raise RuntimeError(
+            f"Fence build marker mismatch: expected {expected_build}, got {actual_build}"
+        )
     if actual_version != expected_version:
         raise RuntimeError(
             f"Fence version mismatch: expected {expected_version}, got {actual_version}"

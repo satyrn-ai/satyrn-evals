@@ -15,7 +15,7 @@ from satyrn_sandbox.contract import (
     NonoProviderConfig,
     ProviderConfigError,
 )
-from satyrn_sandbox.profile import PreflightResult, ProfileRequest
+from satyrn_sandbox.profile import PreflightResult, ProfileRequest, require_toolchains
 
 _ACCESS = {
     "read": AccessMode.READ,
@@ -115,7 +115,10 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
             _grant(request.workspace, "read_write"),
             _grant(request.scratch_root, "read_write"),
             _grant(request.pi_state, "read_write"),
-            *_toolchain_grants(host, ("pi", "python")),
+            *_toolchain_grants(
+                host,
+                require_toolchains(request, ("pi", "python"), host.toolchain_paths),
+            ),
         ]
         network = {
             "mode": "proxy_only",
@@ -125,12 +128,16 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
     elif request.phase == "verifier":
         filesystem = [
             *_base_grants(),
+            _grant(request.scratch_root, "read_write"),
             _grant(request.verifier_root, "read"),
             *(
                 _grant(request.verifier_root / name, "read_write")
                 for name in ("logs", "results", "tmp")
             ),
-            *_toolchain_grants(host, ("python",)),
+            *_toolchain_grants(
+                host,
+                require_toolchains(request, ("python",), host.toolchain_paths),
+            ),
         ]
         network = {"mode": "block_network"}
     else:
@@ -140,7 +147,12 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
             _grant(request.trial_root / "inference.stdout.log", "write", "file"),
             _grant(request.trial_root / "inference.stderr.log", "write", "file"),
             _grant(host.model_path, "read", "file"),
-            *_toolchain_grants(host, ("llama.cpp", "python")),
+            *_toolchain_grants(
+                host,
+                require_toolchains(
+                    request, ("llama.cpp", "python"), host.toolchain_paths
+                ),
+            ),
         ]
         if request.hardware:
             if system == "Linux":

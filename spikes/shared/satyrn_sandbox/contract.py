@@ -164,8 +164,11 @@ def load_host_profile(profile_path: Path) -> HostProfile:
     if not isinstance(raw_toolchains, dict):
         raise ValueError("toolchain_paths must be an object")
     required = {"pi", "python", "llama.cpp"}
-    if set(raw_toolchains) != required:
-        raise ValueError("toolchain_paths must contain pi, python, and llama.cpp")
+    supported = required | {"node"}
+    if not required <= set(raw_toolchains) or not set(raw_toolchains) <= supported:
+        raise ValueError(
+            "toolchain_paths must contain pi, python, and llama.cpp and may add node"
+        )
     toolchains: dict[str, tuple[Path, ...]] = {}
     for name, values in raw_toolchains.items():
         if not isinstance(values, list) or not values:

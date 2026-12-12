@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -88,6 +89,25 @@ class NonoProfileTests(unittest.TestCase):
         self.assertEqual(
             grants[str(self.verifier / "logs")]["access"], "read_write"
         )
+        self.assertEqual(grants[str(self.scratch)]["access"], "read_write")
+
+    def test_declared_toolchains_control_verifier_grants(self) -> None:
+        self.host = replace(
+            self.host,
+            toolchain_paths={
+                **self.host.toolchain_paths,
+                "node": (self.root / "node-runtime",),
+            },
+        )
+        request = replace(self.request("verifier"), toolchains=("node",))
+        grants = self.grants(build_profile(request, self.host))
+        self.assertEqual(grants[str(self.root / "node-runtime")]["access"], "read")
+        self.assertNotIn(str(self.root / "python-runtime"), grants)
+
+    def test_undeclared_toolchain_is_rejected(self) -> None:
+        request = replace(self.request("verifier"), toolchains=("ruby",))
+        with self.assertRaisesRegex(ValueError, "toolchain"):
+            build_profile(request, self.host)
 
     def test_agent_and_verifier_reject_hardware_grants(self) -> None:
         for phase in ("agent", "verifier"):

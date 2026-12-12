@@ -3,7 +3,7 @@
   "providers": {
     "fence": {
       "executable": "/absolute/path/to/fence",
-      "package_revision": "0.1.68+3e0a1b871bc4187731f55b92de039751214a0032"
+      "package_revision": "0.1.68+3e0a1b871bc4187731f55b92de039751214a0032+patch.40dfbb44c019"
     },
     "nono": {
       "package_revision": "0.16.0"
@@ -24,6 +24,9 @@
     ],
     "llama.cpp": [
       "/absolute/path/to/llama.cpp/runtime"
+    ],
+    "node": [
+      "/absolute/path/to/node"
     ]
   }
 }
