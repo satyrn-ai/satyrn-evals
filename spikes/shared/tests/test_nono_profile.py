@@ -128,7 +128,7 @@ class NonoProfileTests(unittest.TestCase):
         )
         self.assertEqual(grants["/run/opengl-driver"]["access"], "read")
         self.assertEqual(
-            {path for path in grants if path.startswith("/dev/")},
+            {path for path in grants if path.startswith("/dev/nvidia")},
             {
                 "/dev/nvidia0",
                 "/dev/nvidiactl",

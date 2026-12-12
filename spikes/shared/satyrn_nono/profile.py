@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import platform
+import sys
 from importlib import metadata
 from pathlib import Path
 
@@ -56,6 +57,29 @@ def _system() -> str:
     return system
 
 
+def _base_grants() -> list[dict]:
+    paths = {
+        Path(sys.base_prefix),
+        Path(sys.prefix),
+        Path(sys.executable).resolve().parent.parent,
+        Path("/usr"),
+        Path("/lib"),
+        Path("/lib64"),
+        Path("/etc"),
+        Path("/nix/store"),
+        Path("/System/Library"),
+        Path("/Library/Frameworks"),
+    }
+    grants = [
+        _grant(path, "read") for path in sorted(paths) if path.is_dir()
+    ]
+    grants.extend((
+        _grant("/dev/null", "read_write", "file"),
+        _grant("/dev/urandom", "read", "file"),
+    ))
+    return grants
+
+
 def _linux_hardware_grants() -> list[dict]:
     grants = [
         _grant("/proc", "read_write"),
@@ -87,6 +111,7 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
     environment = {}
     if request.phase == "agent":
         filesystem = [
+            *_base_grants(),
             _grant(request.workspace, "read_write"),
             _grant(request.scratch_root, "read_write"),
             _grant(request.pi_state, "read_write"),
@@ -99,6 +124,7 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
         environment = {"NO_PROXY": "", "no_proxy": ""}
     elif request.phase == "verifier":
         filesystem = [
+            *_base_grants(),
             _grant(request.verifier_root, "read"),
             *(
                 _grant(request.verifier_root / name, "read_write")
@@ -109,11 +135,12 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
         network = {"mode": "block_network"}
     else:
         filesystem = [
+            *_base_grants(),
             _grant(request.scratch_root, "read_write"),
             _grant(request.trial_root / "inference.stdout.log", "write", "file"),
             _grant(request.trial_root / "inference.stderr.log", "write", "file"),
             _grant(host.model_path, "read", "file"),
-            *_toolchain_grants(host, ("llama.cpp",)),
+            *_toolchain_grants(host, ("llama.cpp", "python")),
         ]
         if request.hardware:
             if system == "Linux":
@@ -130,6 +157,7 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
     profile = {
         "schema_version": 1,
         "phase": request.phase,
+        "scratch_root": str(request.scratch_root),
         "enforcement_mode": "seccomp" if system == "Linux" else "auto",
         "filesystem": filesystem,
         "network": network,

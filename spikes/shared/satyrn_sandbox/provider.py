@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Protocol
 
+from satyrn_sandbox.contract import HostProfile, ProviderName
 from satyrn_sandbox.process import ProcessRunner
 from satyrn_sandbox.profile import PreflightResult, ProfileRequest
 
@@ -27,3 +28,16 @@ class SandboxProvider(Protocol):
     def package_revision(self) -> str:
         """Return the selected provider package revision."""
         ...
+
+
+def create_provider(name: ProviderName, host: HostProfile) -> SandboxProvider:
+    """Create the explicitly selected provider without a default."""
+    if name == "fence":
+        from satyrn_fence.provider import FenceProvider
+
+        return FenceProvider(host)
+    if name == "nono":
+        from satyrn_nono.provider import NonoProvider
+
+        return NonoProvider(host)
+    raise ValueError(f"Unsupported sandbox provider: {name}")
