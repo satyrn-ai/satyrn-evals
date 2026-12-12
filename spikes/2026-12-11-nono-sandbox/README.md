@@ -10,6 +10,17 @@ framework. Keep Fence until the macOS gate passes.
 The protocol is in
 `docs/research/2026-12-11-nono-sandbox-qualification.md`.
 
+## Current integration
+
+This directory keeps the original qualification probe and its evidence. The
+maintained adapter is `spikes/shared/satyrn_nono`. The engines select it with
+`--sandbox nono`. The shared package applies the same grants and the same
+sandbox behavior as this probe. Use the probe only to repeat a qualification.
+
+The shared adapter resolves the CUDA runtime without a workaround. Nono already
+grants `/run/opengl-driver`, so a plain start of the inference executable finds
+`libcuda.so.1`.
+
 ## Linux evidence
 
 - All ten real SDK behavior checks pass.
