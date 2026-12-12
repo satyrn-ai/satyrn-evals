@@ -2,7 +2,14 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-- Status: active
+- Status: superseded
+- Superseded by: [Nono and Fence three-engine sandbox plan](../2026-12-11-nono-three-engine-sandbox.md)
+
+## Result
+
+This plan replaced every Docker execution path with a shared Fence sandbox. It produced the shared package, the local Qwen server, the three engine adapters, agent substitution, and the first real sandbox evidence.
+
+The work continues in the superseding plan, which adds Nono, one provider-neutral qualification entry point, and both CUDA hardware gates. The Linux CUDA gate and the macOS Metal gate were not complete when this plan was archived.
 
 **Goal:** Replace every Docker execution path with a shared Fence sandbox and produce local-Qwen CUDA, Metal, agent-substitution, and three-engine evidence for the framework decision.
 

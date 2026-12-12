@@ -3,6 +3,11 @@
 - Status: Approved design
 - Date: 2026-12-10
 - Related: [#8](https://github.com/satyrn-ai/satyrn-evals/issues/8), [#3](https://github.com/satyrn-ai/satyrn-evals/issues/3), and [PR 17](https://github.com/satyrn-ai/satyrn-evals/pull/17)
+- Revised by: [Provider-neutral sandbox design](2026-12-11-nono-three-engine-sandbox-design.md)
+
+## Revision notice
+
+The revised design adds Nono beside Fence and moves provider selection into each engine configuration. It keeps the Fence requirements in this document. Read this document for the Fence statements and the revised design for the shared contract.
 
 ## Purpose
 
