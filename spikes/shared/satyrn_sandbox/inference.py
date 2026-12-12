@@ -80,6 +80,25 @@ def _with_driver_loader(host: HostProfile, argv: tuple[str, ...]) -> tuple[str, 
     )
 
 
+def _buffer_peaks(text: str, backend: str) -> list[str]:
+    """Report the largest device buffer sizes in the runtime log.
+
+    The runtime logs an empty load cycle before the real one, and long logs
+    push the real load out of a short evidence window. The peak keeps the
+    loaded sizes visible in either case.
+    """
+    peaks = []
+    for label in ("model", "KV", "compute"):
+        values = re.findall(
+            rf"{backend}\w*\s+{label} buffer size =\s*([0-9.]+) MiB", text
+        )
+        if values:
+            peaks.append(
+                f"{label} buffer peak = {max(values, key=float)} MiB"
+            )
+    return peaks
+
+
 class LocalQwenServer:
     def __init__(
         self,
@@ -216,7 +235,7 @@ class LocalQwenServer:
         has_offload = any("offload" in line.lower() for line in lines)
         if not has_backend or not has_offload:
             raise RuntimeError(f"missing {backend} GPU offload evidence")
-        return "\n".join(lines[-30:])
+        return "\n".join([*_buffer_peaks(text, backend), *lines[-30:]])
 
     async def _wait_ready(self, timeout: float) -> None:
         deadline = time.monotonic() + timeout

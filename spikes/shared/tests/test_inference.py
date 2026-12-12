@@ -128,6 +128,14 @@ class Handler(BaseHTTPRequestHandler):
 if EVIDENCE == "cuda":
     print("llm_load_tensors: offloaded 49/49 layers to GPU", file=sys.stderr, flush=True)
     print("llm_load_tensors: CUDA0 model buffer size", file=sys.stderr, flush=True)
+elif EVIDENCE == "cuda-two-cycles":
+    print("llm_load_tensors: offloaded 49/49 layers to GPU", file=sys.stderr, flush=True)
+    print("llm_load_tensors: CUDA0 model buffer size =     0.00 MiB", file=sys.stderr, flush=True)
+    print("llm_load_tensors: offloaded 49/49 layers to GPU", file=sys.stderr, flush=True)
+    print("llm_load_tensors: CUDA0 model buffer size = 15339.44 MiB", file=sys.stderr, flush=True)
+    print("llm_load_tensors: CUDA0 KV buffer size =  2048.00 MiB", file=sys.stderr, flush=True)
+    for index in range(40):
+        print(f"llm_load_tensors: CUDA filler line {index}", file=sys.stderr, flush=True)
 elif EVIDENCE == "metal":
     print("llm_load_tensors: offloaded 49/49 layers to Metal", file=sys.stderr, flush=True)
 HTTPServer((host, port), Handler).serve_forever()
@@ -252,6 +260,15 @@ HTTPServer((host, port), Handler).serve_forever()
         finally:
             await server.close()
 
+    async def test_offload_evidence_reports_the_loaded_model_buffer(self) -> None:
+        self.fake_server(evidence="cuda-two-cycles")
+        port = free_port()
+        server = await self.start(port, ready_timeout=5)
+        try:
+            self.assertIn("15339.44", server.offload_evidence)
+            self.assertIn("model buffer", server.offload_evidence)
+        finally:
+            await server.close()
     async def test_missing_offload_evidence_fails_and_cleans_up(self) -> None:
         self.fake_server(evidence="none")
         port = free_port()
