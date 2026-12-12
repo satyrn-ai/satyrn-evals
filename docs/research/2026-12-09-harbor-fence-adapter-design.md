@@ -1,9 +1,14 @@
 # Proposed Harbor adapter for Fence
 
-- Status: Proposed design
+- Status: Superseded design
 - Date: 2026-12-09
-- Implementation: Not started
+- Implementation: Superseded by the revised provider-neutral design
 - Hardware evidence: Not collected
+- Current design: [Provider-neutral sandbox design](../specs/2026-12-10-fence-three-engine-sandbox-design.md)
+
+## Superseded notice
+
+This document proposed a Fence-only adapter and used a Docker image as the starting point. The current design replaces it with one provider-neutral sandbox with Fence and Nono adapters. It runs no Docker container. Read this document as a record of the investigation only.
 
 ## Purpose
 

@@ -12,6 +12,17 @@ The walkthrough separates framework features from custom adapter code. This dist
 
 This document does not select a framework. The spike covered one simple task, one agent, and one model.
 
+## Superseded conditions
+
+The trials in this document ran in a Docker image with the OpenRouter provider and host-native grading. Those conditions are superseded. The current code runs Pi inside a local sandbox and grades inside the same sandbox.
+
+- Sandbox selection: `--sandbox fence` or `--sandbox nono`.
+- Model: `satyrn-local/qwen3.8-27b` on the loopback local server.
+- Model credential: not used. The OpenRouter credential and its terms review no longer apply.
+- Grading: the verifier runs in the sandbox. Host-native grading is not an option.
+
+The commands in the [calculator walkthrough README](../../spikes/2026-12-09-framework-walkthrough/README.md) are current. Keep the Docker steps below only as a record of the first screen.
+
 ## Evidence and limits
 
 The task came from [`andrevanzuydam/mellum-worker`](https://github.com/andrevanzuydam/mellum-worker) at commit `f6e5f48a706b8e98e74d82e526c1934f022e169a`. The repository uses the MIT license. The task is coding ladder rung 1.

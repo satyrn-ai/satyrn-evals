@@ -18,6 +18,17 @@ This is an [exploratory screen](../glossary.md#exploratory-screen). One passing
 sample per engine does not support a framework choice, a performance ranking,
 or a variance estimate.
 
+## Superseded conditions
+
+The trials in this document used a Docker image, the OpenRouter provider, and host-native grading for the custom and Pydantic Evals engines. Those conditions are superseded.
+
+- Sandbox selection: `--sandbox fence` or `--sandbox nono`. The engine configuration selects the provider.
+- Model: `satyrn-local/qwen3.8-27b` on the loopback local server.
+- Model credential: not used.
+- Grading: every engine starts the verifier in the sandbox.
+
+The commands in the [spike README](../../spikes/2026-12-10-agentclinic-three-engine/README.md) are current. Keep the Docker steps below only as a record of the screen.
+
 ## Fixed inputs
 
 | Input | Value |
