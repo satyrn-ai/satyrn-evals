@@ -51,6 +51,7 @@ class AttemptSandbox:
         self.server: LocalQwenServer | None = None
         self.agent_profile_path = attempt.artifacts / "fence-agent.json"
         self.verifier_profile_path = attempt.artifacts / "fence-verifier.json"
+        self.inference_profile_path = attempt.artifacts / "fence-inference.json"
         self.verifier_root = attempt.artifacts / "verifier"
         self.verifier_workspace = self.verifier_root / "verifier-workspace"
         self.scratch = attempt.artifacts / "scratch"
@@ -110,7 +111,7 @@ class AttemptSandbox:
                 scratch_root=self.scratch,
                 pi_state=self.pi_state,
                 inference_port=self.port,
-                hardware=True,
+                hardware=False,
             )
             verifier_request = ProfileRequest(
                 phase="verifier",
@@ -122,18 +123,31 @@ class AttemptSandbox:
                 inference_port=None,
                 hardware=False,
             )
+            inference_request = ProfileRequest(
+                phase="inference",
+                trial_root=self.attempt.artifacts,
+                workspace=self.attempt.workspace,
+                verifier_root=self.verifier_root,
+                scratch_root=self.scratch,
+                pi_state=None,
+                inference_port=self.port,
+                hardware=True,
+            )
             self._metadata["agent_profile_sha256"] = write_profile(
                 build_profile(agent_request, host), self.agent_profile_path
             )
             self._metadata["verifier_profile_sha256"] = write_profile(
                 build_profile(verifier_request, host), self.verifier_profile_path
             )
+            write_profile(
+                build_profile(inference_request, host), self.inference_profile_path
+            )
             write_pi_models(self.pi_state / "agent/models.json", self.port)
             self.runner = FenceProcessRunner(provider.executable)
             self.server = await LocalQwenServer.start(
                 host,
                 self.runner,
-                self.agent_profile_path,
+                self.inference_profile_path,
                 self.attempt.artifacts,
                 self.port,
             )

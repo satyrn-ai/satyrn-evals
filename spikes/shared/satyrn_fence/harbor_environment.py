@@ -58,6 +58,7 @@ class FenceEnvironment(BaseEnvironment):
         self.scratch = self.trial_root / "scratch"
         self.pi_state = self.trial_root / "pi"
         self.profile_path = self.trial_root / "profile.json"
+        self.inference_profile_path = self.trial_root / "inference-profile.json"
         self.host_profile_path = Path(host_profile_path) if host_profile_path else (
             Path(__file__).resolve().parents[1] / "host-profile.local.json"
         )
@@ -143,7 +144,7 @@ class FenceEnvironment(BaseEnvironment):
             scratch_root=self.scratch,
             pi_state=self.pi_state if self._phase == "agent" else None,
             inference_port=self.inference_port if self._phase == "agent" else None,
-            hardware=self._phase == "agent",
+            hardware=False,
         )
         digest = write_profile(build_profile(request, self.host), self.profile_path)
         key = "agent_profile_sha256" if self._phase == "agent" else "verifier_profile_sha256"
@@ -173,10 +174,23 @@ class FenceEnvironment(BaseEnvironment):
             self._write_profile()
         assert self.inference_port is not None
         write_pi_models(self.pi_state / "agent/models.json", self.inference_port)
+        inference_request = ProfileRequest(
+            phase="inference",
+            trial_root=self.trial_root,
+            workspace=self.workspace,
+            verifier_root=self.trial_root,
+            scratch_root=self.scratch,
+            pi_state=None,
+            inference_port=self.inference_port,
+            hardware=True,
+        )
+        write_profile(
+            build_profile(inference_request, self.host), self.inference_profile_path
+        )
         self.server = await LocalQwenServer.start(
             self.host,
             self.runner,
-            self.profile_path,
+            self.inference_profile_path,
             self.trial_root,
             self.inference_port,
         )

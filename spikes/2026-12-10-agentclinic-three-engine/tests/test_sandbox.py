@@ -117,6 +117,16 @@ class FenceSandboxTests(unittest.IsolatedAsyncioTestCase):
         self.server.close.assert_awaited_once()
         self.assertTrue(self.sandbox.metadata()["cleanup"]["complete"])
 
+    async def test_inference_uses_dedicated_hardware_profile(self) -> None:
+        await self.sandbox.start()
+        profile_path = self.inference_start.await_args.args[2]
+        self.assertEqual(profile_path, self.sandbox.inference_profile_path)
+        inference = json.loads(profile_path.read_text())
+        agent = json.loads(self.sandbox.agent_profile_path.read_text())
+        self.assertIn(str(self.model), inference["filesystem"]["allowRead"])
+        self.assertNotIn(str(self.model), agent["filesystem"]["allowRead"])
+        await self.sandbox.close()
+
     async def test_preflight_failure_is_distinct(self) -> None:
         self.preflight.side_effect = RuntimeError("missing namespace")
         with self.assertRaises(AttemptStageError) as caught:

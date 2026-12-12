@@ -49,7 +49,7 @@ class ProfileTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temporary.cleanup()
 
-    def request(self, phase: str, hardware: bool = True) -> ProfileRequest:
+    def request(self, phase: str, hardware: bool = False) -> ProfileRequest:
         return ProfileRequest(
             phase=phase,
             trial_root=self.trial,
@@ -78,7 +78,9 @@ class ProfileTests(unittest.TestCase):
         self.assertTrue(network["allowLocalBinding"])
         self.assertTrue(network["allowLocalOutbound"])
         self.assertEqual(network["allowLocalOutboundPorts"], [9931])
-        self.assertIn(str(self.model), filesystem["allowRead"])
+        self.assertNotIn(str(self.model), filesystem["allowRead"])
+        self.assertNotIn(str(self.root / "llama-runtime"), json.dumps(profile))
+        self.assertEqual(profile["devices"]["allow"], [])
 
     def test_verifier_has_no_inference_credentials_or_network(self) -> None:
         profile = build_profile(self.request("verifier", hardware=False), self.host)
@@ -104,13 +106,36 @@ class ProfileTests(unittest.TestCase):
             write_profile(profile, first), hashlib.sha256(first.read_bytes()).hexdigest()
         )
 
-    def test_gpu_devices_and_model_require_hardware(self) -> None:
+    def test_only_inference_receives_model_and_gpu_grants(self) -> None:
         with patch("satyrn_fence.profile.platform.system", return_value="Linux"):
-            enabled = build_profile(self.request("agent", hardware=True), self.host)
-            disabled = build_profile(self.request("agent", hardware=False), self.host)
-        self.assertIn("/dev/nvidia0", enabled["devices"]["allow"])
-        self.assertNotIn("/dev/nvidia0", disabled["devices"]["allow"])
-        self.assertNotIn(str(self.model), disabled["filesystem"]["allowRead"])
+            profile = build_profile(self.request("inference", hardware=True), self.host)
+        self.assertIn("/dev/nvidia0", profile["devices"]["allow"])
+        self.assertIn(str(self.model), profile["filesystem"]["allowRead"])
+        self.assertIn(
+            str(self.root / "llama-runtime"), profile["filesystem"]["allowExecute"]
+        )
+        self.assertEqual(
+            set(profile["filesystem"]["allowWrite"]),
+            {
+                str(self.scratch),
+                str(self.trial / "inference.stdout.log"),
+                str(self.trial / "inference.stderr.log"),
+            },
+        )
+        self.assertTrue(profile["network"]["allowLocalBinding"])
+        self.assertEqual(profile["network"]["allowLocalOutboundPorts"], [9931])
+
+    def test_agent_and_verifier_reject_hardware_grants(self) -> None:
+        for phase in ("agent", "verifier"):
+            with self.subTest(phase=phase):
+                with self.assertRaisesRegex(ValueError, "inference"):
+                    build_profile(self.request(phase, hardware=True), self.host)
+
+    def test_inference_requires_a_loopback_port(self) -> None:
+        request = self.request("inference", hardware=True)
+        request = replace(request, inference_port=None)
+        with self.assertRaisesRegex(ValueError, "inference port"):
+            build_profile(request, self.host)
 
 
 class PreflightTests(unittest.TestCase):
@@ -139,6 +164,7 @@ class PreflightTests(unittest.TestCase):
         version: str = "0.1.68",
         socat_status: str = "ok",
         feature_exit: int = 0,
+        probe_exit: int = 0,
     ) -> None:
         script = self.root / "fence"
         script.write_text(f"""#!/usr/bin/env python3
@@ -153,7 +179,7 @@ if '--linux-features' in sys.argv:
     print('Network namespace          direct network isolation      ok')
     print('Landlock                   extra filesystem enforcement  ok')
     raise SystemExit({feature_exit})
-raise SystemExit(0)
+raise SystemExit({probe_exit})
 """)
         script.chmod(0o755)
 
@@ -161,9 +187,24 @@ raise SystemExit(0)
         self.fake_fence()
         with patch("satyrn_fence.profile.platform.system", return_value="Linux"):
             result = preflight(self.host)
-        self.assertEqual(result.fence_version, "0.1.68")
+        self.assertEqual(result.version, "0.1.68")
         self.assertIn("Network namespace", result.capabilities)
         self.assertIn("Socat", result.capabilities)
+
+    def test_preflight_rejects_package_revision_drift(self) -> None:
+        self.fake_fence()
+        provider = self.host.provider_config("fence")
+        self.host = replace(
+            self.host,
+            providers={
+                "fence": FenceProviderConfig(
+                    provider.executable,
+                    "0.1.68+wrong-commit",
+                ),
+            },
+        )
+        with self.assertRaisesRegex(RuntimeError, "revision"):
+            preflight(self.host)
 
     def test_preflight_rejects_version_mismatch(self) -> None:
         self.fake_fence(version="0.1.67")
@@ -209,6 +250,12 @@ raise SystemExit(0)
             result = preflight(self.host)
         self.assertIn("seatbelt", result.capabilities)
         self.assertIn("loopback-only", result.capabilities)
+
+    def test_macos_preflight_rejects_failed_seatbelt_probe(self) -> None:
+        self.fake_fence(probe_exit=1)
+        with patch("satyrn_fence.profile.platform.system", return_value="Darwin"):
+            with self.assertRaisesRegex(RuntimeError, "exit"):
+                preflight(self.host)
 
 
 if __name__ == "__main__":

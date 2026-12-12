@@ -152,11 +152,11 @@ async def qualify_hardware(host: HostProfile, host_path: Path, output: Path) -> 
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             port = listener.getsockname()[1]
-        profile_path = root / "agent.json"
+        profile_path = root / "inference.json"
         profile_digest = write_profile(build_profile(ProfileRequest(
-            phase="agent", trial_root=root, workspace=workspace,
+            phase="inference", trial_root=root, workspace=workspace,
             verifier_root=verifier, scratch_root=scratch,
-            pi_state=pi_state, inference_port=port, hardware=True,
+            pi_state=None, inference_port=port, hardware=True,
         ), host), profile_path)
         runner = FenceProcessRunner(host.provider_config("fence").executable)
         runtime_log = root / "inference.stderr.log"

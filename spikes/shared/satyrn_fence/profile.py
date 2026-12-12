@@ -19,18 +19,22 @@ def _paths(values: tuple[Path, ...]) -> list[str]:
 
 
 def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
-    """Build one least-privilege profile without engine-specific rules."""
-    if request.phase not in ("agent", "verifier"):
+    """Build one least-privilege phase profile without engine-specific rules."""
+    if request.phase not in ("agent", "verifier", "inference"):
         raise ValueError(f"Unsupported phase: {request.phase}")
+    if request.hardware and request.phase != "inference":
+        raise ValueError("Hardware grants are restricted to inference")
     if request.phase == "agent" and (
         request.pi_state is None or request.inference_port is None
     ):
         raise ValueError("The agent requires Pi state and an inference port")
+    if request.phase == "inference" and request.inference_port is None:
+        raise ValueError("Inference requires an inference port")
     if request.phase == "verifier" and request.verifier_root is None:
         raise ValueError("The verifier requires a verifier root")
 
     if request.phase == "agent":
-        toolchain_names = ("pi", "python", "llama.cpp")
+        toolchain_names = ("pi", "python")
         allow_write = [
             str(request.workspace),
             str(request.scratch_root),
@@ -41,11 +45,22 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
             for name in toolchain_names
             for path in _paths(host.toolchain_paths[name])
         ]
-        if request.hardware:
-            allow_read.append(str(host.model_path))
         deny_read = [str(request.verifier_root)] if request.verifier_root else []
         deny_write = [str(request.verifier_root)] if request.verifier_root else []
+    elif request.phase == "inference":
+        toolchain_names = ("llama.cpp",)
+        allow_write = [
+            str(request.scratch_root),
+            str(request.trial_root / "inference.stdout.log"),
+            str(request.trial_root / "inference.stderr.log"),
+        ]
+        allow_read = _paths(host.toolchain_paths["llama.cpp"]) + [
+            str(host.model_path)
+        ]
+        deny_read = [str(request.verifier_root)] if request.verifier_root else []
+        deny_write = [str(request.workspace)]
     else:
+        toolchain_names = ("python",)
         allow_write = [
             str(request.verifier_root / "logs"),
             str(request.verifier_root / "results"),
@@ -59,11 +74,11 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
 
     allow_execute = [
         path
-        for name in (("pi", "python", "llama.cpp") if request.phase == "agent" else ("python",))
+        for name in toolchain_names
         for path in _paths(host.toolchain_paths[name])
     ]
     devices = []
-    if request.phase == "agent" and request.hardware and platform.system() == "Linux":
+    if request.phase == "inference" and request.hardware and platform.system() == "Linux":
         devices = [
             "/dev/nvidia0",
             "/dev/nvidiactl",
@@ -71,7 +86,7 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
             "/dev/nvidia-uvm-tools",
             "/dev/nvidia-caps",
         ]
-    is_agent = request.phase == "agent"
+    local_network = request.phase in ("agent", "inference")
     return {
         "filesystem": {
             "defaultDenyRead": True,
@@ -89,10 +104,10 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
             "defaultAction": "deny",
             "allowUnixSockets": [],
             "allowAllUnixSockets": False,
-            "allowLocalBinding": is_agent,
-            "allowLocalOutbound": is_agent,
+            "allowLocalBinding": local_network,
+            "allowLocalOutbound": local_network,
             "allowLocalOutboundPorts": (
-                [request.inference_port] if is_agent else []
+                [request.inference_port] if local_network else []
             ),
         },
         "devices": {"mode": "minimal", "allow": devices},
@@ -177,7 +192,7 @@ def preflight(host: HostProfile) -> PreflightResult:
     else:
         raise RuntimeError(f"Unsupported Fence platform: {system}")
     return PreflightResult(
-        fence_version=actual_version,
+        version=actual_version,
         package_revision=provider.package_revision,
         capabilities=capabilities,
     )

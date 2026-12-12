@@ -11,7 +11,7 @@ from typing import Literal
 
 @dataclass(frozen=True)
 class ProfileRequest:
-    phase: Literal["agent", "verifier"]
+    phase: Literal["agent", "verifier", "inference"]
     trial_root: Path
     workspace: Path
     verifier_root: Path | None
@@ -23,7 +23,7 @@ class ProfileRequest:
 
 @dataclass(frozen=True)
 class PreflightResult:
-    fence_version: str
+    version: str
     package_revision: str
     capabilities: tuple[str, ...]
 
