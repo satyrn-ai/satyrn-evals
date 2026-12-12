@@ -3,11 +3,23 @@
 This file defines project-specific or potentially ambiguous terms used across
 Satyrn Evals documentation.
 
+## Engine adapter
+
+Code that connects an eval engine to the shared Satyrn task and trial
+contract. The adapter converts engine-native inputs and results without
+putting engine-specific types in the public contract.
+
 ## Exploratory screen
 
 An informal eval run that explores an idea or direction. It needs a short
 research note, needs no [preregistration](#preregistration), and cannot
 support a comparative claim or product decision.
+
+## Public trial record
+
+The engine-independent JSON result for one eval trial. It records the task,
+agent, status, expected checks, layout changes, artifact references, and
+timing.
 
 ## PR review loop
 

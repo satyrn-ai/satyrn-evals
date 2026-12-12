@@ -1,0 +1,291 @@
+"""Run the calculator agent and grader through a selected sandbox provider."""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import os
+import platform
+import socket
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from satyrn_sandbox.contract import HostProfile, load_host_profile
+from satyrn_sandbox.inference import LocalQwenServer
+from satyrn_sandbox.pi_config import write_pi_models
+from satyrn_sandbox.process import CommandRequest, ProcessRunner
+from satyrn_sandbox.profile import ProfileRequest
+from satyrn_sandbox.provider import SandboxProvider, create_provider
+from satyrn_sandbox.transfer import snapshot_agent_workspace
+
+if TYPE_CHECKING:
+    from eval_spike.attempt import Attempt
+
+MODEL = "satyrn-local/qwen3.8-27b"
+TEST_FILE = "calculator.test.js"
+AGENT_TIMEOUT_SECONDS = 600
+GRADER_TIMEOUT_SECONDS = 120
+
+
+class CalculatorStageError(RuntimeError):
+    def __init__(self, stage: str, message: str) -> None:
+        super().__init__(message)
+        self.stage = stage
+
+
+def _loopback_port() -> int:
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        return listener.getsockname()[1]
+
+
+class CalculatorSandbox:
+    """Own one calculator trial, its local inference, and its verifier sandbox."""
+
+    def __init__(self, attempt: Attempt) -> None:
+        self.attempt = attempt
+        self.host_profile_path = attempt.config.host_profile_path
+        self.host: HostProfile | None = None
+        self.provider: SandboxProvider | None = None
+        self.runner: ProcessRunner | None = None
+        self.server: LocalQwenServer | None = None
+        self.agent_profile_path = attempt.artifacts / "sandbox-agent.json"
+        self.verifier_profile_path = attempt.artifacts / "sandbox-verifier.json"
+        self.inference_profile_path = attempt.artifacts / "sandbox-inference.json"
+        self.verifier_root = attempt.artifacts / "verifier"
+        self.verifier_workspace = self.verifier_root / "verifier-workspace"
+        self.scratch = attempt.artifacts / "scratch"
+        self.pi_state = attempt.artifacts / "pi"
+        self.port: int | None = None
+        self._snapshot_ready = False
+        self._metadata = {
+            "provider": attempt.config.sandbox_provider,
+            "package_revision": "unavailable",
+            "inference_package_revision": "unavailable",
+            "agent_profile_sha256": "",
+            "verifier_profile_sha256": "",
+            "inference_profile_sha256": "",
+            "host_profile_sha256": "",
+            "platform": platform.system(),
+            "architecture": platform.machine(),
+            "hardware": {
+                "requested": True,
+                "qualified": False,
+                "offload_evidence": "",
+            },
+            "preflight": {"qualified": False, "capabilities": []},
+            "cleanup": {"complete": False, "error": None},
+        }
+        attempt.sandbox = self
+        attempt.sandbox_metadata = self._metadata
+
+    def metadata(self) -> dict:
+        return copy.deepcopy(self._metadata)
+
+    async def start_verifier(self) -> None:
+        """Prepare every profile without starting inference or an agent."""
+        try:
+            host = load_host_profile(self.host_profile_path)
+            self.host = host
+            provider = create_provider(self.attempt.config.sandbox_provider, host)
+            self.provider = provider
+            self._metadata.update({
+                "package_revision": provider.package_revision(),
+                "inference_package_revision": host.inference_package_revision,
+                "host_profile_sha256": hashlib.sha256(
+                    self.host_profile_path.read_bytes()
+                ).hexdigest(),
+            })
+            result = provider.preflight()
+            self._metadata["preflight"] = {
+                "qualified": True,
+                "capabilities": list(result.capabilities),
+            }
+            self.port = _loopback_port()
+            self.scratch.mkdir(parents=True, exist_ok=True)
+            self.pi_state.mkdir(parents=True, exist_ok=True)
+            self._metadata["agent_profile_sha256"] = provider.write_profile(
+                ProfileRequest(
+                    phase="agent",
+                    trial_root=self.attempt.artifacts,
+                    workspace=self.attempt.workspace,
+                    verifier_root=self.verifier_root,
+                    scratch_root=self.scratch,
+                    pi_state=self.pi_state,
+                    inference_port=self.port,
+                    hardware=False,
+                    toolchains=("pi",),
+                ),
+                self.agent_profile_path,
+            )
+            self._metadata["verifier_profile_sha256"] = provider.write_profile(
+                ProfileRequest(
+                    phase="verifier",
+                    trial_root=self.attempt.artifacts,
+                    workspace=self.attempt.workspace,
+                    verifier_root=self.verifier_root,
+                    scratch_root=self.scratch,
+                    pi_state=None,
+                    inference_port=None,
+                    hardware=False,
+                    toolchains=("python", "node"),
+                ),
+                self.verifier_profile_path,
+            )
+            self._metadata["inference_profile_sha256"] = provider.write_profile(
+                ProfileRequest(
+                    phase="inference",
+                    trial_root=self.attempt.artifacts,
+                    workspace=self.attempt.workspace,
+                    verifier_root=self.verifier_root,
+                    scratch_root=self.scratch,
+                    pi_state=None,
+                    inference_port=self.port,
+                    hardware=True,
+                ),
+                self.inference_profile_path,
+            )
+            write_pi_models(self.pi_state / "agent/models.json", self.port)
+            self.runner = provider.create_runner()
+            self._metadata["hardware"] = {
+                "requested": False,
+                "qualified": False,
+                "offload_evidence": "",
+            }
+        except Exception as error:
+            if isinstance(error, CalculatorStageError):
+                raise
+            raise CalculatorStageError("preflight", str(error)) from error
+
+    async def start(self) -> None:
+        await self.start_verifier()
+        try:
+            self._metadata["hardware"] = {
+                "requested": True,
+                "qualified": False,
+                "offload_evidence": "",
+            }
+            assert self.host is not None and self.runner is not None
+            assert self.port is not None
+            self.server = await LocalQwenServer.start(
+                self.host,
+                self.runner,
+                self.inference_profile_path,
+                self.attempt.artifacts,
+                self.port,
+            )
+            self._metadata["hardware"] = {
+                "requested": True,
+                "qualified": True,
+                "offload_evidence": self.server.offload_evidence,
+            }
+        except Exception as error:
+            if isinstance(error, CalculatorStageError):
+                raise
+            raise CalculatorStageError("hardware", str(error)) from error
+
+    def _executable(self, name: str) -> Path:
+        if self.host is None:
+            raise CalculatorStageError("preflight", "The host profile is not loaded")
+        for path in self.host.toolchain_paths[name]:
+            if path.is_file() and os.access(path, os.X_OK):
+                return path
+        raise CalculatorStageError("preflight", f"No executable for toolchain {name}")
+
+    def _environment(self) -> dict[str, str]:
+        assert self.host is not None
+        parents = sorted({
+            str(path.parent)
+            for paths in self.host.toolchain_paths.values()
+            for path in paths
+            if path.is_file()
+        })
+        return {
+            "PATH": os.pathsep.join([
+                *parents, "/run/current-system/sw/bin", "/usr/bin:/bin",
+            ]),
+            "NO_COLOR": "1",
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
+
+    async def run_agent(self, instruction: str):
+        try:
+            if self.server is None or self.port is None:
+                raise CalculatorStageError("hardware", "Local inference is not ready")
+            home = self.pi_state / "home"
+            home.mkdir(parents=True, exist_ok=True)
+            environment = self._environment()
+            environment.update({
+                "HOME": str(home),
+                "TMPDIR": str(self.scratch),
+                "PI_CODING_AGENT_DIR": str(self.pi_state / "agent"),
+                "UV_PROJECT_ENVIRONMENT": str(self.scratch / "agent-venv"),
+                "UV_CACHE_DIR": str(self.scratch / "uv-cache"),
+            })
+            request = CommandRequest(
+                argv=(
+                    str(self._executable("pi")),
+                    "--print", "--mode", "json", "--no-session",
+                    "--model", MODEL,
+                    "--no-extensions", "--no-skills", "--no-prompt-templates",
+                    "--no-themes", "--no-context-files", "--no-approve", "--no-mcp",
+                    "--tools", "read,bash,edit,write", "--thinking", "off", instruction,
+                ),
+                cwd=self.attempt.workspace,
+                env=environment,
+                profile_path=self.agent_profile_path,
+                stdout_path=self.attempt.artifacts / "agent.trace.jsonl",
+                stderr_path=self.attempt.artifacts / "agent.stderr.log",
+                timeout_seconds=AGENT_TIMEOUT_SECONDS,
+            )
+            assert self.runner is not None
+            result = await self.runner.run(request)
+            if result.cleanup_error and result.cleanup_error.startswith("proxy:"):
+                raise CalculatorStageError("proxy", result.cleanup_error)
+            return result
+        except Exception as error:
+            if isinstance(error, CalculatorStageError):
+                raise
+            raise CalculatorStageError("agent", str(error)) from error
+
+    def _prepare_verifier_snapshot(self) -> None:
+        if self._snapshot_ready:
+            return
+        self.verifier_root.mkdir(parents=True, exist_ok=True)
+        for name in ("logs", "results", "tmp"):
+            (self.verifier_root / name).mkdir(exist_ok=True)
+        snapshot_agent_workspace(self.attempt.workspace, self.verifier_workspace)
+        self._snapshot_ready = True
+
+    async def run_grader(self):
+        try:
+            self._prepare_verifier_snapshot()
+            environment = self._environment()
+            environment.update({
+                "HOME": str(self.verifier_root / "tmp"),
+                "TMPDIR": str(self.verifier_root / "tmp"),
+            })
+            request = CommandRequest(
+                argv=(str(self._executable("node")), "--test", TEST_FILE),
+                cwd=self.verifier_workspace,
+                env=environment,
+                profile_path=self.verifier_profile_path,
+                stdout_path=self.attempt.artifacts / "grader.stdout.log",
+                stderr_path=self.attempt.artifacts / "grader.stderr.log",
+                timeout_seconds=GRADER_TIMEOUT_SECONDS,
+            )
+            assert self.runner is not None
+            return await self.runner.run(request)
+        except Exception as error:
+            if isinstance(error, CalculatorStageError):
+                raise
+            raise CalculatorStageError("verifier", str(error)) from error
+
+    async def close(self) -> None:
+        try:
+            if self.server is not None:
+                await self.server.close()
+            self._metadata["cleanup"] = {"complete": True, "error": None}
+        except Exception as error:
+            self._metadata["cleanup"] = {"complete": False, "error": str(error)}
+            raise CalculatorStageError("cleanup", str(error)) from error

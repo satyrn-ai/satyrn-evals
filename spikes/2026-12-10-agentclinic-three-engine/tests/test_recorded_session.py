@@ -1,0 +1,108 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from agentclinic.recorded_session import (
+    RecordedSessionError,
+    convert_recorded_session,
+)
+
+
+def payload(prompts, fixture_sha256: str) -> dict:
+    return {
+        "schema_version": 1,
+        "source_name": "sanitized-developer-session",
+        "prompts": prompts,
+        "fixture": "fixture.py",
+        "fixture_sha256": fixture_sha256,
+    }
+
+
+def declare(data: dict) -> dict:
+    content = json.dumps(
+        {
+            "schema_version": data["schema_version"],
+            "prompts": data["prompts"],
+            "fixture_sha256": data["fixture_sha256"],
+        },
+        sort_keys=True,
+    ).encode()
+    data["declared_source_sha256"] = hashlib.sha256(content).hexdigest()
+    return data
+
+
+class RecordedSessionTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.fixture = self.root / "fixture.py"
+        self.fixture.write_text("print('ok')\n")
+        self.fixture_sha256 = hashlib.sha256(
+            self.fixture.read_bytes()
+        ).hexdigest()
+        self.source = self.root / "session.json"
+        self.destination = self.root / "converted"
+
+    def tearDown(self) -> None:
+        self.temporary.cleanup()
+
+    def write_source(self, prompts, **overrides) -> None:
+        data = payload(prompts, self.fixture_sha256)
+        data.update(overrides)
+        self.source.write_text(json.dumps(declare(data), indent=2) + "\n")
+
+    def test_conversion_preserves_prompt_order_and_hashes(self) -> None:
+        self.write_source(["first prompt", "second prompt", "third prompt"])
+        metadata = convert_recorded_session(self.source, self.destination)
+        instruction = (self.destination / "instruction.md").read_text()
+        self.assertLess(instruction.index("first prompt"), instruction.index("second prompt"))
+        self.assertLess(instruction.index("second prompt"), instruction.index("third prompt"))
+        self.assertEqual(metadata["prompt_count"], 3)
+        self.assertEqual(metadata["fixture_sha256"], self.fixture_sha256)
+        self.assertEqual(
+            metadata["source_sha256"],
+            hashlib.sha256(self.source.read_bytes()).hexdigest(),
+        )
+        self.assertTrue((self.destination / "recorded-session.json").is_file())
+
+    def test_conversion_is_repeatable(self) -> None:
+        self.write_source(["first prompt"])
+        first = convert_recorded_session(self.source, self.destination)
+        second = convert_recorded_session(self.source, self.destination)
+        self.assertEqual(first, second)
+        self.assertEqual(
+            (self.destination / "instruction.md").read_text(),
+            "first prompt\n",
+        )
+
+    def test_source_hash_mismatch_is_rejected(self) -> None:
+        self.write_source(["first prompt"])
+        data = json.loads(self.source.read_text())
+        data["prompts"] = ["tampered prompt"]
+        self.source.write_text(json.dumps(data, indent=2) + "\n")
+        with self.assertRaisesRegex(RecordedSessionError, "source_sha256"):
+            convert_recorded_session(self.source, self.destination)
+
+    def test_fixture_hash_mismatch_is_rejected(self) -> None:
+        self.write_source(["first prompt"])
+        self.fixture.write_text("print('changed')\n")
+        with self.assertRaisesRegex(RecordedSessionError, "fixture"):
+            convert_recorded_session(self.source, self.destination)
+
+    def test_metadata_makes_no_consent_or_real_user_claim(self) -> None:
+        self.write_source(["first prompt"])
+        metadata = convert_recorded_session(self.source, self.destination)
+        serialized = json.dumps(metadata).lower()
+        self.assertNotIn("consent", serialized)
+        self.assertNotIn("real_user", serialized)
+        self.assertNotIn("real user", serialized)
+        self.assertEqual(metadata["source_name"], "sanitized-developer-session")
+        self.assertNotIn(str(self.root), serialized)
+
+
+if __name__ == "__main__":
+    unittest.main()

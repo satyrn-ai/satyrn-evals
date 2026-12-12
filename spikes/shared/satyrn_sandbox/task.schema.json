@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://satyrn.ai/schemas/spike-task-v2.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "source",
+    "instruction_parts",
+    "base_fixture",
+    "hidden_grader",
+    "expected_checks",
+    "layout",
+    "sandbox"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 2
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1
+    },
+    "instruction_parts": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
+    },
+    "base_fixture": {
+      "type": "string",
+      "minLength": 1
+    },
+    "hidden_grader": {
+      "type": "string",
+      "minLength": 1
+    },
+    "expected_checks": {
+      "type": "string",
+      "minLength": 1
+    },
+    "layout": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sandbox": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hardware",
+        "network",
+        "artifacts",
+        "toolchains"
+      ],
+      "properties": {
+        "hardware": {
+          "const": "local-qwen"
+        },
+        "network": {
+          "const": "loopback-only"
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "const": "workspace"
+          },
+          "minItems": 1,
+          "maxItems": 1,
+          "uniqueItems": true
+        },
+        "toolchains": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "pi",
+              "python",
+              "llama.cpp"
+            ]
+          },
+          "minItems": 3,
+          "uniqueItems": true
+        }
+      }
+    }
+  }
+}

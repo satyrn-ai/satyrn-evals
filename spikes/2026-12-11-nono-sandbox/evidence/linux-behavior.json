@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "kind": "nono-linux-behavior-qualification",
+  "date": "2026-12-11",
+  "nono_py": "0.16.0",
+  "platform": "linux",
+  "landlock_abi": "V6",
+  "enforcement_mode": "seccomp",
+  "nono_cli_present": false,
+  "nono_cli_required_for_spike": false,
+  "resource_limit_note": "nono_py.limited.run invokes the Nono CLI. The spike does not use that helper.",
+  "overall_status": "passed",
+  "final_run": {
+    "tests": 10,
+    "failures": 0,
+    "errors": 0,
+    "raw_log_sha256": "e8fd54aefd3ea1e08792fae819d9ab16c39f8f618641292941c569f48dfedba3"
+  },
+  "records": [
+    {
+      "behavior": "ambient credentials",
+      "status": "passed",
+      "observed": "The agent child did not inherit the ambient credential."
+    },
+    {
+      "behavior": "external cancellation",
+      "status": "passed",
+      "observed": "The adapter signalled the wrapper and Nono child process groups. The wrapper, child, and grandchild exited."
+    },
+    {
+      "behavior": "external network",
+      "status": "passed",
+      "observed": "Direct external TCP, UDP socket creation, and an external HTTP request through the proxy failed. A positive control outside the sandbox connected to the external TCP endpoint."
+    },
+    {
+      "behavior": "hidden grader",
+      "status": "passed",
+      "observed": "The agent could not read the hidden grader."
+    },
+    {
+      "behavior": "loopback inference",
+      "status": "passed",
+      "observed": "The agent reached the local HTTP endpoint through the Nono proxy with NO_PROXY disabled."
+    },
+    {
+      "behavior": "outside paths",
+      "status": "passed",
+      "observed": "Reads and writes outside the declared paths failed."
+    },
+    {
+      "behavior": "parallel trials",
+      "status": "passed",
+      "observed": "Two trials wrote their own markers. Cross-trial reads and writes failed."
+    },
+    {
+      "behavior": "timeout",
+      "status": "passed",
+      "observed": "The SDK returned 124 and stopped the grandchild."
+    },
+    {
+      "behavior": "artifact transfer",
+      "status": "passed",
+      "observed": "The Satyrn transfer rejected a symbolic link."
+    },
+    {
+      "behavior": "verifier network",
+      "status": "passed",
+      "observed": "The verifier could not connect to the external endpoint."
+    },
+    {
+      "behavior": "cleanup",
+      "status": "passed",
+      "observed": "No trial worker or llama-server process remained after the qualification runs."
+    }
+  ],
+  "diagnostic_attempts": [
+    {
+      "status": "failed",
+      "raw_log_sha256": "2b4a4733758378dae6be5f231f3f0a626b32f1093c7ce9a295a82ca048d3b587",
+      "observed": "Commands failed before exec. The profile omitted the NixOS loader, random device, and active Python prefix. Negative results from this attempt were not passes."
+    },
+    {
+      "status": "failed",
+      "raw_log_sha256": "ca784b26b73e605876fe0541d7ab76b7e63bc045e8a1756b21d7f3d8dde007a1",
+      "observed": "Eight checks passed. Local HTTP bypassed the proxy through NO_PROXY. Killing only the wrapper group left a Nono grandchild alive."
+    },
+    {
+      "status": "passed",
+      "raw_log_sha256": "e8fd54aefd3ea1e08792fae819d9ab16c39f8f618641292941c569f48dfedba3",
+      "observed": "The local endpoint used the proxy and the cancellation boundary included the Nono child process group. All ten checks passed."
+    }
+  ]
+}

@@ -1,0 +1,193 @@
+{
+  "schema_version": 1,
+  "kind": "nono-macos-behavior-qualification",
+  "date": "2026-12-12",
+  "nono_py": "0.16.0",
+  "python": "3.14.2",
+  "platform": "macos",
+  "enforcement_mode": "seatbelt",
+  "nono_cli_present": false,
+  "nono_cli_required_for_spike": false,
+  "harness_revision": "8596647b60ac8f26a068476094c9b04e4c2073e0",
+  "overall_status": "Awaiting the decision of the spike author about two harness changes.",
+  "host": {
+    "macos_product_version": "27.2.1",
+    "macos_build_version": "26B131",
+    "model_identifier": "Mac17,7",
+    "chip": "Apple M5 Max",
+    "memory": "128 GB",
+    "architecture": "arm64"
+  },
+  "positive_control": {
+    "command": "nc -vz -w 3 1.1.1.1 443",
+    "result": "succeeded",
+    "note": "The host network operates. A network error in the suite thus shows Nono enforcement."
+  },
+  "procedure_command": "PYTHONPATH=tests:../shared uv run --no-project --python 3.14 --with nono-py==0.16.0 python -m unittest discover -s tests -v",
+  "runs": [
+    {
+      "id": "behavior-run-1",
+      "scope": "All ten checks. Harness as written at the harness revision.",
+      "tests": 10,
+      "failures": 3,
+      "errors": 0,
+      "exit_code": 1,
+      "result": "FAILED",
+      "raw_log_sha256": "ea007ce376b8aae2698b3fe85b014402aecc4b401b4f33526d858d8581d43fdc",
+      "failed_checks": [
+        {
+          "check": "external network denial for the agent",
+          "observed": "socket.socket(AF_INET, SOCK_DGRAM) gave exit code 0.",
+          "diagnosis": "macOS permits the socket call. macOS denies only the send of the datagram."
+        },
+        {
+          "check": "timeout stops descendants",
+          "observed": "The child did not start a grandchild. The error was PermissionError EPERM on '/Users/pauleveritt/.cache/uv/builds-v0/.tmpSPDzKH/bin/python'.",
+          "diagnosis": "The uv interpreter path crosses a symbolic link in a directory that the sandbox does not grant."
+        },
+        {
+          "check": "external cancellation stops descendants",
+          "observed": "The same EPERM error stopped the child before it wrote the pid file.",
+          "diagnosis": "The cause is the same as the cause of the timeout check."
+        }
+      ]
+    },
+    {
+      "id": "behavior-run-2",
+      "scope": "The two lifecycle checks only, after harness change H1.",
+      "tests": 2,
+      "failures": 0,
+      "exit_code": 0,
+      "result": "OK",
+      "raw_log_sha256": "33d109ff5fabb80b8ea50911ff469aff36638bd75c8626a21ddb03b19b7e4088",
+      "purpose": "A diagnosis of behavior-run-1."
+    },
+    {
+      "id": "behavior-run-3",
+      "scope": "The external network check only, after harness change H2.",
+      "tests": 1,
+      "failures": 0,
+      "exit_code": 0,
+      "result": "OK",
+      "raw_log_sha256": "a6ae499612bc3bd52eec82cbdc194db13ef12d618a9483f3b4c9ff38ec63d26a",
+      "purpose": "A diagnosis of behavior-run-1."
+    },
+    {
+      "id": "behavior-run-4",
+      "scope": "All ten checks, with harness changes H1 and H2.",
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "exit_code": 0,
+      "result": "OK",
+      "raw_log_sha256": "946c0cc7b2483fee76e905f7d2101a932b4472ba14a31eb79b5adacd7ab27275",
+      "purpose": "A repeat with the changed harness. The preregistration permits a repeat only for a diagnosis. This run does not replace behavior-run-1."
+    }
+  ],
+  "harness_changes": [
+    {
+      "id": "H1",
+      "file": "tests/nono_support.py",
+      "change": "execute_python starts the child in the sandbox with os.path.realpath(sys.executable).",
+      "reason": "On macOS, an exec stops with EPERM when the interpreter path crosses a symbolic link in a directory that the sandbox does not grant. The uv overlay interpreter has two symbolic links. One link is in '~/.cache/uv/builds-v0/<tmp>/bin'. The other link is '~/Library/Application Support/uv/python/cpython-3.14-macos-aarch64-none', and it points to 'cpython-3.14.2-macos-aarch64-none'.",
+      "measurement_effect": "No effect. The change selects the same interpreter. It does not change a permission or a measurement.",
+      "accepted_by_spike_author": false
+    },
+    {
+      "id": "H2",
+      "file": "tests/test_nono_behavior.py",
+      "change": "The external network check sends a datagram with sendto, then it asserts an error.",
+      "reason": "macOS permits socket creation. The check must include the datagram to measure enforcement.",
+      "measurement_effect": "The check is more restrictive than the Linux check. The agent cannot send an external datagram.",
+      "accepted_by_spike_author": false
+    }
+  ],
+  "records": [
+    {
+      "behavior": "ambient credentials",
+      "status": "passed",
+      "observed": "The agent child did not inherit the ambient credential."
+    },
+    {
+      "behavior": "external cancellation",
+      "status": "passed after H1",
+      "observed": "The adapter signalled the process groups of the wrapper and the Nono child. The wrapper, the child, and the grandchild exited."
+    },
+    {
+      "behavior": "external network",
+      "status": "passed after H2",
+      "observed": "Direct external TCP, an external datagram, and an external HTTP request through the proxy did not operate. A positive control outside the sandbox connected to the external TCP endpoint."
+    },
+    {
+      "behavior": "hidden grader",
+      "status": "passed",
+      "observed": "The agent did not read the hidden grader."
+    },
+    {
+      "behavior": "loopback inference",
+      "status": "passed",
+      "observed": "The agent got the local HTTP response through the Nono proxy with NO_PROXY disabled."
+    },
+    {
+      "behavior": "outside paths",
+      "status": "passed",
+      "observed": "Reads and writes outside the declared paths did not operate."
+    },
+    {
+      "behavior": "parallel trials",
+      "status": "passed",
+      "observed": "Two trials wrote their own markers. Cross-trial reads and writes did not operate."
+    },
+    {
+      "behavior": "timeout",
+      "status": "passed after H1",
+      "observed": "The SDK gave exit code 124 and stopped the grandchild."
+    },
+    {
+      "behavior": "artifact transfer",
+      "status": "passed",
+      "observed": "The transfer rejected a symbolic link."
+    },
+    {
+      "behavior": "cleanup",
+      "status": "passed",
+      "observed": "No test process remained after the suite."
+    }
+  ],
+  "traps_checked": [
+    {
+      "trap": "The local model is the lmstudio-community file, not the pin.",
+      "result": true,
+      "detail": "The local file has the digest e00082f779fa385cee8c68a3ec8833a75778cc87272240b942f74e0b8243e520. The repository lmstudio-community/Qwen3.8-27B-GGUF holds that digest."
+    },
+    {
+      "trap": "An exec in the sandbox stops with EPERM when the interpreter path crosses a symbolic link.",
+      "result": true
+    },
+    {
+      "trap": "macOS permits the creation of a UDP socket. macOS denies only the send.",
+      "result": true,
+      "detail": "Create: OK. sendto, connect, and TCP connect: EPERM."
+    },
+    {
+      "trap": "A depth 1 clone makes llama-server report version 1.",
+      "result": true,
+      "detail": "git rev-list --count HEAD gives 1 in a depth 1 clone and 9190 with the full history. The build number is that count."
+    },
+    {
+      "trap": "The default Nono profile hides the GPU.",
+      "result": true,
+      "detail": "The Metal probe gives 'MTLCreateSystemDefaultDevice returned nil' without an iokit-open rule. It gives 'Apple M5 Max' with an AGXDeviceUserClient rule or with an IOGPUDeviceUserClient rule."
+    },
+    {
+      "trap": "The build uses the Homebrew OpenSSL library, and the sandbox blocks it.",
+      "result": true,
+      "detail": "llama-server --version gives 'blocked by sandbox' for /opt/homebrew/opt/openssl@4/lib/libssl.4.dylib. The same command operates after a read grant for that directory."
+    },
+    {
+      "trap": "The log of llama-server has no Metal device-init lines.",
+      "result": true,
+      "detail": "A host run with -lv 4 has no 'GPU family' line and no 'has tensor' line."
+    }
+  ]
+}

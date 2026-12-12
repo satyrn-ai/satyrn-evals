@@ -1,0 +1,238 @@
+{
+  "schema_version": 2,
+  "expected_ids": [
+    "grader_tests/test_phase1_home.py::test_home_has_html5_doctype",
+    "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language",
+    "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline",
+    "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links"
+  ],
+  "providers": {
+    "fence": {
+      "qualified": true,
+      "fixtures": {
+        "known-good": {
+          "checks": {
+            "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": {
+              "status": "passed",
+              "exit_code": 0
+            },
+            "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": {
+              "status": "passed",
+              "exit_code": 0
+            },
+            "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": {
+              "status": "passed",
+              "exit_code": 0
+            },
+            "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": {
+              "status": "passed",
+              "exit_code": 0
+            }
+          },
+          "all_passed": true,
+          "layout": {
+            "created": [],
+            "modified": [],
+            "out_of_layout": []
+          },
+          "sandbox": {
+            "provider": "fence",
+            "package_revision": "0.1.68+3e0a1b871bc4187731f55b92de039751214a0032+patch.40dfbb44c019",
+            "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+            "agent_profile_sha256": "d39994d68eaa7ec693ba3308de7db8ed99a8b9af04cf0ec066b3988a5a648203",
+            "verifier_profile_sha256": "880be024978e70e32a8b152a8631909a7d285f77e92d489e15b9232632f3cf04",
+            "inference_profile_sha256": "b6e90dfba16bc655c529109d35161de334406061b42624e39be69fd4c005c3e2",
+            "host_profile_sha256": "4262b6007d2c49b60ee1616d625edf04bb268afd60afb027c2a3e2ae3ba2d02f",
+            "platform": "Linux",
+            "architecture": "x86_64",
+            "hardware": {
+              "requested": false,
+              "qualified": false,
+              "offload_evidence": ""
+            },
+            "preflight": {
+              "qualified": true,
+              "capabilities": [
+                "Bubblewrap",
+                "Socat",
+                "Network namespace",
+                "Landlock"
+              ]
+            },
+            "cleanup": {
+              "complete": true,
+              "error": null
+            }
+          }
+        },
+        "known-broken": {
+          "checks": {
+            "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": {
+              "status": "passed",
+              "exit_code": 0
+            },
+            "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": {
+              "status": "failed",
+              "exit_code": 1
+            },
+            "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": {
+              "status": "passed",
+              "exit_code": 0
+            },
+            "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": {
+              "status": "passed",
+              "exit_code": 0
+            }
+          },
+          "all_passed": false,
+          "layout": {
+            "created": [],
+            "modified": [],
+            "out_of_layout": []
+          },
+          "sandbox": {
+            "provider": "fence",
+            "package_revision": "0.1.68+3e0a1b871bc4187731f55b92de039751214a0032+patch.40dfbb44c019",
+            "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+            "agent_profile_sha256": "95cca6dba8ca493e5f2bcdec86187039424bfc157f7c764efc76cc17474d53a8",
+            "verifier_profile_sha256": "b96d3dd01d1f42f7e163a206ee79cdb5ce671febf22317863f4df3e205c1e01c",
+            "inference_profile_sha256": "f85acb61442bcb98260136cfa2a4b5070b5b25e2cd3f6e73fbb937586753a93d",
+            "host_profile_sha256": "4262b6007d2c49b60ee1616d625edf04bb268afd60afb027c2a3e2ae3ba2d02f",
+            "platform": "Linux",
+            "architecture": "x86_64",
+            "hardware": {
+              "requested": false,
+              "qualified": false,
+              "offload_evidence": ""
+            },
+            "preflight": {
+              "qualified": true,
+              "capabilities": [
+                "Bubblewrap",
+                "Socat",
+                "Network namespace",
+                "Landlock"
+              ]
+            },
+            "cleanup": {
+              "complete": true,
+              "error": null
+            }
+          }
+        }
+      }
+    },
+    "nono": {
+      "qualified": true,
+      "fixtures": {
+        "known-good": {
+          "checks": {
+            "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": {
+              "status": "passed",
+              "exit_code": 0
+            },
+            "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": {
+              "status": "passed",
+              "exit_code": 0
+            },
+            "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": {
+              "status": "passed",
+              "exit_code": 0
+            },
+            "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": {
+              "status": "passed",
+              "exit_code": 0
+            }
+          },
+          "all_passed": true,
+          "layout": {
+            "created": [],
+            "modified": [],
+            "out_of_layout": []
+          },
+          "sandbox": {
+            "provider": "nono",
+            "package_revision": "0.16.0",
+            "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+            "agent_profile_sha256": "ca2c477c6a383b38bbdf6952a773c2640e4e81cfad415724b561debf9ae2e5ad",
+            "verifier_profile_sha256": "dc9bab889890340efd7a4c6d6af77bfaf68971b809e80b95add113e432234903",
+            "inference_profile_sha256": "2b83e504f415279360800977f8a7affd3b8cbfb39f1636ba4ba7cf075bc68927",
+            "host_profile_sha256": "4262b6007d2c49b60ee1616d625edf04bb268afd60afb027c2a3e2ae3ba2d02f",
+            "platform": "Linux",
+            "architecture": "x86_64",
+            "hardware": {
+              "requested": false,
+              "qualified": false,
+              "offload_evidence": ""
+            },
+            "preflight": {
+              "qualified": true,
+              "capabilities": [
+                "linux",
+                "python-sdk"
+              ]
+            },
+            "cleanup": {
+              "complete": true,
+              "error": null
+            }
+          }
+        },
+        "known-broken": {
+          "checks": {
+            "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": {
+              "status": "passed",
+              "exit_code": 0
+            },
+            "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": {
+              "status": "failed",
+              "exit_code": 1
+            },
+            "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": {
+              "status": "passed",
+              "exit_code": 0
+            },
+            "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": {
+              "status": "passed",
+              "exit_code": 0
+            }
+          },
+          "all_passed": false,
+          "layout": {
+            "created": [],
+            "modified": [],
+            "out_of_layout": []
+          },
+          "sandbox": {
+            "provider": "nono",
+            "package_revision": "0.16.0",
+            "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+            "agent_profile_sha256": "3038ddcae735c2393ef77f1ca319f33bf259e9774f4bd9edb6fec42344e47208",
+            "verifier_profile_sha256": "772036003c9baedfd2820bf92ec6fa032c86d80a48eacb6232a951cf8bbc7c12",
+            "inference_profile_sha256": "e4f21f40991edd7c75366eec6ff4f4010797e6b9f26d6493c2bfbf0ebf788a67",
+            "host_profile_sha256": "4262b6007d2c49b60ee1616d625edf04bb268afd60afb027c2a3e2ae3ba2d02f",
+            "platform": "Linux",
+            "architecture": "x86_64",
+            "hardware": {
+              "requested": false,
+              "qualified": false,
+              "offload_evidence": ""
+            },
+            "preflight": {
+              "qualified": true,
+              "capabilities": [
+                "linux",
+                "python-sdk"
+              ]
+            },
+            "cleanup": {
+              "complete": true,
+              "error": null
+            }
+          }
+        }
+      }
+    }
+  },
+  "qualified": true
+}

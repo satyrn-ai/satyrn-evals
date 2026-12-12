@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-10",
+  "source": {
+    "name": "mellum-worker AgentClinic Easy phase 1",
+    "url": "https://github.com/andrevanzuydam/mellum-worker",
+    "revision": "f6e5f48a706b8e98e74d82e526c1934f022e169a",
+    "path": "learn/code/suites/easy",
+    "license": "MIT",
+    "license_file": "SUITE-LICENSE"
+  },
+  "agent": {
+    "name": "Pi",
+    "version": "1.6.1"
+  },
+  "model": {
+    "name": "openrouter/qwen/qwen3.8-27b",
+    "reasoning": "off",
+    "license": "Apache-2.0",
+    "provider": "openrouter",
+    "terms_review": "../../../docs/research/2026-12-10-qwen-openrouter-terms-review.md",
+    "terms_review_date": "2026-12-10",
+    "terms_decision": "Permitted for public-fixture eval and harness inference; local fine-tuning under Apache-2.0."
+  },
+  "image": {
+    "name": "satyrn-agentclinic-spike:latest",
+    "id": "sha256:f6d29e3992ba902c4a4ba4555b51155efd33776832ce45318c6832055ca97dd5"
+  },
+  "engines": {
+    "custom": "Python subprocess orchestration",
+    "pydantic-evals": "2.80.0",
+    "harbor": "0.28.0"
+  },
+  "sample_count_per_engine": 1,
+  "grader_qualification": "grader-qualification.json",
+  "trials": [
+    {
+      "engine": "custom",
+      "run_id": "custom-20261210T193958Z-2b3d79",
+      "status": "passed",
+      "checks": {
+        "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": "passed",
+        "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": "passed",
+        "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": "passed",
+        "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": "passed"
+      },
+      "out_of_layout": [],
+      "public_evidence": "custom-result.json",
+      "raw_artifact_root": "runs/custom-20261210T193958Z-2b3d79",
+      "raw_artifact_hashes": {
+        "agent.trace.jsonl": "297cb6d928b99f664f71d3ac86517a060b7584a80f224af99e2c8174822b1a50",
+        "agent.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "grader.json": "53fbef9a8b8f1ff631af39555911be1f2ba64a331b1855853c7d811e73ba91d7",
+        "result.json": "dfb7efbd89fc1e09ea1a4c7d53d69a203c69bcb19cbdfa71988c653227fabc67"
+      }
+    },
+    {
+      "engine": "pydantic-evals",
+      "run_id": "pydantic-evals-20261210T212212Z-f4b4ec",
+      "status": "passed",
+      "checks": {
+        "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": "passed",
+        "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": "passed",
+        "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": "passed",
+        "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": "passed"
+      },
+      "out_of_layout": [],
+      "public_evidence": "pydantic-result.json",
+      "raw_artifact_root": "runs/pydantic-evals-20261210T212212Z-f4b4ec",
+      "raw_artifact_hashes": {
+        "agent.trace.jsonl": "e3b9d04a13bafdc951c296630227d18e4795eb45d1fb703d05acd971b6430094",
+        "agent.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "grader.json": "53fbef9a8b8f1ff631af39555911be1f2ba64a331b1855853c7d811e73ba91d7",
+        "result.json": "9081ff6c614d0168a8ee38549f5a4d6c75d68d4031ed8a9f4afe7ee75e47e2ce",
+        "report.txt": "516b498a127a60c35f8ba2a2801a37b345462f52b3bdc5e3572ea709de3f5a35"
+      }
+    },
+    {
+      "engine": "harbor",
+      "run_id": "harbor-agentclinic-harbor-final",
+      "status": "passed",
+      "checks": {
+        "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": "passed",
+        "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": "passed",
+        "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": "passed",
+        "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": "passed"
+      },
+      "out_of_layout": [],
+      "public_evidence": "harbor-result.json",
+      "raw_artifact_root": "runs/harbor-jobs/agentclinic-harbor-final/agentclinic__HoHcKb6",
+      "raw_artifact_hashes": {
+        "agent/trajectory.json": "4458679a7863ced28cf3da27febe7fb319c454981fbdd00998f139314b99163c",
+        "verifier/checks.json": "53fbef9a8b8f1ff631af39555911be1f2ba64a331b1855853c7d811e73ba91d7",
+        "verifier/layout.json": "6f641a0f52c1459d89b94f51d7ea2983571a53b43b45fac8b0439478c3be0bca",
+        "result.json": "0db8bb3c02177bd593e5f3814a6ee413acd83fc52fc93e515f8b6b8078b68dbe",
+        "public-result.json": "e4078005bd39e540cae53595e1666947b746dec2109d9c55e4000a3a6d6f44b1"
+      }
+    }
+  ],
+  "limitations": [
+    "One exploratory sample per engine.",
+    "No Fence or host-native execution.",
+    "Harbor does not reproduce the custom Docker security profile or grader network isolation in this spike.",
+    "No comparative performance, variance, or adoption claim."
+  ],
+  "raw_artifact_retention": "Local ignored runs/ and workspaces/ directories in the m3-eval-framework-docs worktree on the research host.",
+  "raw_artifact_retention_policy": "Retain only while the spike is active. Delete after the framework decision.",
+  "raw_artifact_retention_owner": "Spike operator"
+}

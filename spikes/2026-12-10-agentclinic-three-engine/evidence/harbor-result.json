@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "task": "satyrn/mellum-agentclinic-easy-phase1",
+  "engine": "harbor",
+  "run_id": "harbor-agentclinic-harbor-final",
+  "status": "passed",
+  "agent": {
+    "name": "pi",
+    "version": "1.6.1",
+    "model": "openrouter/qwen/qwen3.8-27b",
+    "reasoning": "off"
+  },
+  "model": "openrouter/qwen/qwen3.8-27b",
+  "agent_exit_code": 0,
+  "checks": {
+    "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": {
+      "status": "passed",
+      "exit_code": 0
+    },
+    "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": {
+      "status": "passed",
+      "exit_code": 0
+    },
+    "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": {
+      "status": "passed",
+      "exit_code": 0
+    },
+    "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": {
+      "status": "passed",
+      "exit_code": 0
+    }
+  },
+  "layout": {
+    "created": [
+      "app.py",
+      "templates/base.html",
+      "templates/home.html",
+      "tests/test_home.py"
+    ],
+    "modified": [],
+    "out_of_layout": []
+  },
+  "artifacts": {
+    "root": "runs/harbor-jobs/agentclinic-harbor-final/agentclinic__HoHcKb6",
+    "trace": "agent/trajectory.json",
+    "stderr": "trial.log",
+    "grader": "verifier/checks.json",
+    "native_trial": "result.json"
+  },
+  "timing": {
+    "started_at": "2026-12-10T20:06:47.856147Z",
+    "finished_at": "2026-12-10T20:07:35.176646Z",
+    "duration_seconds": 47.320499
+  }
+}

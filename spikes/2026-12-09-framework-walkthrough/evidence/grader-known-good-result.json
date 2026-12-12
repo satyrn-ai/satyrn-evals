@@ -1,0 +1,13 @@
+{
+  "run_id": "grader-known-good-20261209T150729Z-bfd05a",
+  "candidate": "grader-known-good",
+  "model": "openrouter/qwen/qwen3.8-27b",
+  "image": "satyrn-eval-spike:latest",
+  "passed": true,
+  "oracle_passed": true,
+  "tests_unchanged": true,
+  "agent_exit_code": 0,
+  "test_exit_code": 0,
+  "workspace": "<spike-worktree>/workspaces/grader-known-good-20261209T150729Z-bfd05a",
+  "trace": "<spike-worktree>/runs/grader-known-good-20261209T150729Z-bfd05a/agent.trace.jsonl"
+}

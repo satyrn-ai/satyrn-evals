@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-09",
+  "source": {
+    "repository": "https://github.com/andrevanzuydam/mellum-worker",
+    "revision": "f6e5f48a706b8e98e74d82e526c1934f022e169a",
+    "license": "MIT"
+  },
+  "agent": {
+    "name": "Pi",
+    "version": "1.6.1"
+  },
+  "model": {
+    "name": "openrouter/qwen/qwen3.8-27b",
+    "license": "Apache-2.0",
+    "reasoning": "off",
+    "provider": "openrouter",
+    "terms_review": "../../../docs/research/2026-12-10-qwen-openrouter-terms-review.md",
+    "terms_review_date": "2026-12-10",
+    "terms_decision": "Permitted for public-fixture eval and harness inference; local fine-tuning under Apache-2.0."
+  },
+  "frameworks": {
+    "harbor": "0.28.0",
+    "pydantic-evals": "2.80.0",
+    "custom": "no framework"
+  },
+  "trials": [
+    {
+      "candidate": "custom",
+      "run_id": "custom-20261209T150743Z-e54d22",
+      "result": "pass",
+      "evidence": "custom-result.json"
+    },
+    {
+      "candidate": "pydantic-evals",
+      "run_id": "pydantic-evals-20261209T150757Z-3a1786",
+      "result": "pass",
+      "evidence": "pydantic-first-result.json"
+    },
+    {
+      "candidate": "pydantic-evals",
+      "run_id": "pydantic-evals-20261209T151205Z-4e9d05",
+      "result": "pass",
+      "evidence": "pydantic-result.json"
+    },
+    {
+      "candidate": "harbor",
+      "run_id": "harbor-calculator",
+      "result": "reward 1.0",
+      "evidence": "harbor-job-result.json"
+    }
+  ],
+  "grader_qualification": [
+    {
+      "fixture": "untouched",
+      "run_id": "grader-known-broken-20261209T150728Z-7f1ddd",
+      "expected": "fail",
+      "observed": "fail",
+      "evidence": "grader-known-broken-result.json"
+    },
+    {
+      "fixture": "minimal quantity fix",
+      "run_id": "grader-known-good-20261209T150729Z-bfd05a",
+      "expected": "pass",
+      "observed": "pass",
+      "evidence": "grader-known-good-result.json"
+    }
+  ],
+  "raw_artifact_retention": ".worktrees/m3-eval-framework-spike/runs/ on the original research host; generated raw artifacts are not redistributed in this PR",
+  "raw_artifact_hashes": {
+    "custom-20261209T150743Z-e54d22": [
+      {
+        "path": "agent.stderr.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "agent.trace.jsonl",
+        "sha256": "1eca6c1126f2f81de6bd553b5572bb1baff23f0a416a1ea58f57f02ca1d1277f"
+      },
+      {
+        "path": "grader.stderr.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "grader.stdout.log",
+        "sha256": "519a951de9c4722b175c2b77b687a683990e93a6f541555d1f002c2a90426def"
+      }
+    ],
+    "pydantic-evals-20261209T150757Z-3a1786": [
+      {
+        "path": "agent.stderr.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "agent.trace.jsonl",
+        "sha256": "d9a2fc958069b696e8953ad7d0e17d02ad9ad8dc96fd76c9fff5553692612de4"
+      },
+      {
+        "path": "grader.stderr.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "grader.stdout.log",
+        "sha256": "5e8347c05113f1ee7c4f47d31e36a8f17e6c6004fd4b9e9e0fc93002137e86bc"
+      }
+    ],
+    "pydantic-evals-20261209T151205Z-4e9d05": [
+      {
+        "path": "agent.stderr.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "agent.trace.jsonl",
+        "sha256": "318670b4dc885994fe45dffe2697b9a7bde5214be73b542eb4e506c57977cb9d"
+      },
+      {
+        "path": "grader.stderr.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "grader.stdout.log",
+        "sha256": "3811f92f4506ddb6dbb039f6c6d84cea5388dc2f4a0041dac35c58321fda5f7b"
+      }
+    ],
+    "harbor-calculator": [
+      {
+        "path": "calculator__ng8Fo6h/agent/trajectory.json",
+        "sha256": "064204f14f9384001d895ca0d14c4799a9ae492d1859660c3c3e5276b6714426"
+      }
+    ]
+  },
+  "raw_artifact_retention_policy": "Retain only while the spike is active. Delete after the framework decision.",
+  "raw_artifact_retention_owner": "Spike operator"
+}

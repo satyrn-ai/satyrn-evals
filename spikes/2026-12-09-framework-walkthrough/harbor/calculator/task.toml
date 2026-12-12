@@ -1,0 +1,26 @@
+schema_version = "1.4"
+
+artifacts = ["/app"]
+
+[task]
+name = "satyrn-spike/calculator"
+version = "1.0.0"
+authors = []
+keywords = ["spike", "mellum-worker"]
+
+[metadata]
+difficulty = "easy"
+category = "programming"
+tags = ["trivial"]
+
+[verifier]
+environment_mode = "separate"
+timeout_sec = 120.0
+
+[agent]
+timeout_sec = 600.0
+
+[environment]
+workdir = "/app"
+network_mode = "no-network"
+mcp_servers = []

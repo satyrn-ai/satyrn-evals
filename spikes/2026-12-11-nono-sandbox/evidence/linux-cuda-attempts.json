@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "kind": "nono-cuda-diagnostic-attempts",
+  "date": "2026-12-11",
+  "final_result": "linux-cuda.json",
+  "attempts": [
+    {
+      "status": "failed",
+      "raw_log_sha256": "358b205dc708814146c2295ed2200ff322001873701a8ffb37245671a776d4cc",
+      "observed": "The version gate stopped before model loading. llama.cpp reports a seven-character commit, not the full commit."
+    },
+    {
+      "status": "failed",
+      "raw_log_sha256": "42cebf2b494dc41eba4d23b78282a50cc0443789ff058b41f3733531e16a4932",
+      "runtime_log_sha256": "11a4c5234c1067a9c8bdf8b7ab615b5465502dd4b51049c5aaedebd742e09120",
+      "observed": "CUDA initialization failed with error 304. The CPU fallback returned the marker, so generation alone was not a pass."
+    },
+    {
+      "status": "failed",
+      "raw_log_sha256": "1fb26a552560b2ca82568bc360ddbe3a41aa2ce7548d713dc01f9ab34794cc03",
+      "runtime_log_sha256": "e3fed6c20bd522f30bc4be9ebe93b8dfddf6f7667b300b185f7e510dc679182c",
+      "observed": "CUDA initialized after the inference-only proc and device grants. Info-level logs did not show tensor placement."
+    },
+    {
+      "status": "failed",
+      "raw_log_sha256": "248d11692cf2b06224554e18f935c9d445cdb8ca61eff96d3ea87eccb04323b1",
+      "runtime_log_sha256": "34feb72bbc4c20b240b67d5d1b8b4233989e526f99a1d2ba55e87251e44e37f0",
+      "observed": "The repeat confirmed that info-level logging omitted tensor placement. The gate remained failed."
+    },
+    {
+      "status": "passed",
+      "raw_log_sha256": "c72273ed2f8ed2fcf64d6987eb33b912b25d0818f98570c0f118b52d479704ab",
+      "runtime_log_sha256": "f7d74b86656741f939014f90d5df27dce4293ed080fd3e01f77969148b903e49",
+      "observed": "Debug logging showed 66 of 66 layers on CUDA0 and a 15339.44 MiB CUDA model buffer. Two sandboxed responses were identical and contained the marker."
+    }
+  ]
+}

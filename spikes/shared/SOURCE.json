@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "fence": {
+    "version": "0.1.68",
+    "module": "github.com/fencesandbox/fence/cmd/fence",
+    "source_repository": "https://github.com/fencesandbox/fence",
+    "source_tag": "v0.1.68",
+    "source_commit": "3e0a1b871bc4187731f55b92de039751214a0032",
+    "source_tarball": "https://github.com/fencesandbox/fence/archive/refs/tags/v0.1.68.tar.gz",
+    "source_tarball_sha256": "e8a6dc03cf8e01f1ec18baa237c39c23971c51776e1c352cc16b2481f23b42b8",
+    "go_version": "1.26.10",
+    "build_ldflags": [
+      "-X main.version=0.1.68",
+      "-X main.gitCommit=3e0a1b871bc4187731f55b92de039751214a0032",
+      "-X main.buildTime=source-pinned+patch.40dfbb44c019"
+    ],
+    "patches": [
+      {
+        "path": "patches/fence-proc-self-write.patch",
+        "sha256": "40dfbb44c019d5510a1ef618e49956108aacf8236f620cb859600766c494be51"
+      }
+    ]
+  },
+  "nono-py": {
+    "version": "0.16.0"
+  },
+  "llama_cpp": {
+    "version": "b9190",
+    "source_repository": "https://github.com/ggml-org/llama.cpp",
+    "source_tag": "b9190",
+    "source_commit": "b64739ea393b3c9d07cc9907e0a611f707838051",
+    "source_tarball": "https://github.com/ggml-org/llama.cpp/archive/refs/tags/b9190.tar.gz",
+    "source_tarball_sha256": "cdaeccf71b2af64847eb0b06dd0e852c0a2330c0983b7327cd257d3d1cd03694",
+    "build_flags": {
+      "linux": [
+        "GGML_CUDA=ON"
+      ],
+      "macos": [
+        "GGML_METAL=ON"
+      ]
+    }
+  },
+  "model": {
+    "id": "qwen3.8-27b",
+    "path": "/home/roche/projects/satyrn/models/Qwen3.8-27B-Q4_K_M.gguf",
+    "sha256": "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
+    "context_window": 32768,
+    "max_output_tokens": 4096,
+    "seed": 1,
+    "temperature": 0,
+    "top_p": 1
+  }
+}

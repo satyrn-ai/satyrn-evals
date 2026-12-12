@@ -1,0 +1,139 @@
+{
+    "schema_version": 1,
+    "id": "be113d2e-d136-4792-b477-48470e409a11",
+    "task_name": "satyrn-spike/calculator",
+    "trial_name": "calculator__ng8Fo6h",
+    "trial_uri": "file://<spike-worktree>/runs/harbor-jobs/harbor-calculator/calculator__ng8Fo6h",
+    "task_id": {
+        "path": "harbor/calculator"
+    },
+    "source": null,
+    "task_checksum": "2d15a6a59fac4913bc0e85afafb3243c32f4fcb0eefbc5519ce652ad87bb558f",
+    "config": {
+        "schema_version": 1,
+        "task": {
+            "path": "harbor/calculator",
+            "git_url": null,
+            "git_commit_id": null,
+            "name": null,
+            "ref": null,
+            "overwrite": false,
+            "download_dir": null,
+            "source": null
+        },
+        "trial_name": "calculator__ng8Fo6h",
+        "trials_dir": "runs/harbor-jobs/harbor-calculator",
+        "install_only": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": null,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": null,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": "pi",
+            "import_path": null,
+            "model_name": "openrouter/qwen/qwen3.8-27b",
+            "base_url": null,
+            "model_api_key_name": null,
+            "model_api_format": null,
+            "skip_model_parsing": false,
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {
+                "version": "1.6.1",
+                "skip_install": true,
+                "reasoning_effort": "off"
+            },
+            "mcp_servers": []
+        },
+        "user_agent": null,
+        "environment": {
+            "type": "docker",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "stream": false,
+            "record": false,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [],
+            "kwargs": {},
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": false
+        },
+        "override_error_policy": {},
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "extra_instructions": [],
+        "job_id": "fa10e377-8921-40b8-8bef-9a7c1c704c73",
+        "source_trial": null
+    },
+    "agent_info": {
+        "name": "pi",
+        "version": "1.6.1",
+        "model_info": {
+            "name": "qwen/qwen3.8-27b",
+            "provider": "openrouter"
+        }
+    },
+    "agent_result": {
+        "n_input_tokens": 13485,
+        "n_cache_tokens": 9472,
+        "n_output_tokens": 527,
+        "cost_usd": 0.00197198,
+        "model_usage": {
+            "openrouter/qwen/qwen3.8-27b": {
+                "n_input_tokens": 13485,
+                "n_cache_tokens": 9472,
+                "n_output_tokens": 527,
+                "cost_usd": 0.0019719800000000003
+            }
+        },
+        "rollout_details": null,
+        "metadata": null
+    },
+    "verifier_result": {
+        "rewards": {
+            "reward": 1.0
+        }
+    },
+    "verifier_environment_mode": "separate",
+    "exception_info": null,
+    "started_at": "2026-12-09T15:09:14.042663Z",
+    "finished_at": "2026-12-09T15:10:21.749405Z",
+    "environment_setup": {
+        "started_at": "2026-12-09T15:09:14.068613Z",
+        "finished_at": "2026-12-09T15:09:27.948895Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-12-09T15:09:27.948963Z",
+        "finished_at": "2026-12-09T15:09:28.348623Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-12-09T15:09:28.348902Z",
+        "finished_at": "2026-12-09T15:09:36.651720Z"
+    },
+    "verifier": {
+        "started_at": "2026-12-09T15:09:59.844277Z",
+        "finished_at": "2026-12-09T15:10:21.749390Z"
+    },
+    "step_results": null,
+    "reward_valid": true
+}

@@ -1,0 +1,232 @@
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from dataclasses import replace
+from pathlib import Path
+from unittest.mock import patch
+
+from satyrn_nono.profile import build_profile, preflight
+from satyrn_sandbox.contract import HostProfile, NonoProviderConfig
+from satyrn_sandbox.profile import ProfileRequest
+
+
+class NonoProfileTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.trial = self.root / "trial"
+        self.workspace = self.trial / "workspace"
+        self.verifier = self.trial / "verifier"
+        self.scratch = self.trial / "scratch"
+        self.pi_state = self.trial / "pi"
+        self.model = self.root / "model.gguf"
+        self.model.write_bytes(b"model")
+        self.host = HostProfile(
+            providers={"nono": NonoProviderConfig("0.16.0")},
+            inference_executable=self.root / "llama-server",
+            inference_package_revision="b9190+commit",
+            model_path=self.model,
+            model_sha256="0" * 64,
+            toolchain_paths={
+                "pi": (self.root / "pi-runtime",),
+                "python": (self.root / "python-runtime",),
+                "llama.cpp": (self.root / "llama-runtime",),
+                "shell": (self.root / "shell-runtime",),
+            },
+        )
+
+    def tearDown(self) -> None:
+        self.temporary.cleanup()
+
+    def request(self, phase: str, hardware: bool = False) -> ProfileRequest:
+        return ProfileRequest(
+            phase=phase,
+            trial_root=self.trial,
+            workspace=self.workspace,
+            verifier_root=self.verifier,
+            scratch_root=self.scratch,
+            pi_state=self.pi_state if phase == "agent" else None,
+            inference_port=9931 if phase != "verifier" else None,
+            hardware=hardware,
+        )
+
+    def grants(self, profile: dict) -> dict[str, dict]:
+        return {grant["path"]: grant for grant in profile["filesystem"]}
+
+    def test_agent_uses_proxy_without_inference_or_hidden_grants(self) -> None:
+        profile = build_profile(self.request("agent"), self.host)
+        self.assertEqual(profile["schema_version"], 1)
+        self.assertEqual(profile["phase"], "agent")
+        self.assertEqual(profile["network"]["mode"], "proxy_only")
+        self.assertEqual(
+            profile["network"]["allowed_hosts"], ["127.0.0.1", "localhost"]
+        )
+        self.assertEqual(
+            profile["environment"], {"NO_PROXY": "", "no_proxy": ""}
+        )
+        serialized = json.dumps(profile)
+        for forbidden in (
+            str(self.model),
+            str(self.verifier),
+            "/proc",
+            "/dev/nvidia",
+            "API_KEY",
+            "llama-runtime",
+        ):
+            self.assertNotIn(forbidden, serialized)
+
+    def test_verifier_has_no_agent_or_network_capability(self) -> None:
+        profile = build_profile(self.request("verifier"), self.host)
+        self.assertEqual(profile["network"], {"mode": "block_network"})
+        serialized = json.dumps(profile)
+        self.assertNotIn(str(self.pi_state), serialized)
+        self.assertNotIn(str(self.model), serialized)
+        self.assertNotIn("allowed_hosts", serialized)
+        self.assertNotIn("loopback_ports", serialized)
+        grants = self.grants(profile)
+        self.assertEqual(grants[str(self.verifier)]["access"], "read")
+        self.assertEqual(
+            grants[str(self.verifier / "logs")]["access"], "read_write"
+        )
+        self.assertEqual(grants[str(self.scratch)]["access"], "read_write")
+
+    def test_declared_toolchains_control_verifier_grants(self) -> None:
+        self.host = replace(
+            self.host,
+            toolchain_paths={
+                **self.host.toolchain_paths,
+                "node": (self.root / "node-runtime",),
+            },
+        )
+        request = replace(self.request("verifier"), toolchains=("node",))
+        grants = self.grants(build_profile(request, self.host))
+        self.assertEqual(grants[str(self.root / "node-runtime")]["access"], "read")
+        self.assertNotIn(str(self.root / "python-runtime"), grants)
+
+    def test_undeclared_toolchain_is_rejected(self) -> None:
+        request = replace(self.request("verifier"), toolchains=("ruby",))
+        with self.assertRaisesRegex(ValueError, "toolchain"):
+            build_profile(request, self.host)
+
+    def test_agent_and_verifier_reject_hardware_grants(self) -> None:
+        for phase in ("agent", "verifier"):
+            with self.subTest(phase=phase):
+                with self.assertRaisesRegex(ValueError, "inference"):
+                    build_profile(self.request(phase, hardware=True), self.host)
+
+    def test_linux_inference_has_model_loopback_and_cuda_grants(self) -> None:
+        with (
+            patch("satyrn_nono.profile.platform.system", return_value="Linux"),
+            patch("satyrn_nono.profile._path_exists", return_value=True),
+        ):
+            profile = build_profile(self.request("inference", True), self.host)
+        self.assertEqual(profile["enforcement_mode"], "seccomp")
+        self.assertEqual(
+            profile["network"],
+            {"mode": "block_network", "loopback_ports": [9931]},
+        )
+        grants = self.grants(profile)
+        self.assertEqual(grants[str(self.model)]["access"], "read")
+        self.assertEqual(grants[str(self.model)]["kind"], "file")
+        self.assertIn(str(self.root / "llama-runtime"), grants)
+        self.assertEqual(grants[str(self.scratch)]["access"], "read_write")
+        self.assertEqual(
+            grants[str(self.trial / "inference.stdout.log")]["access"], "write"
+        )
+        self.assertEqual(
+            grants[str(self.trial / "inference.stderr.log")]["access"], "write"
+        )
+        self.assertEqual(grants["/proc"]["access"], "read_write")
+        self.assertEqual(
+            grants["/sys/devices/system/cpu/online"],
+            {
+                "path": "/sys/devices/system/cpu/online",
+                "kind": "file",
+                "access": "read",
+            },
+        )
+        self.assertEqual(grants["/run/opengl-driver"]["access"], "read")
+        self.assertEqual(
+            {path for path in grants if path.startswith("/dev/nvidia")},
+            {
+                "/dev/nvidia0",
+                "/dev/nvidiactl",
+                "/dev/nvidia-uvm",
+                "/dev/nvidia-uvm-tools",
+                "/dev/nvidia-caps",
+            },
+        )
+        for path in (
+            "/dev/nvidia0",
+            "/dev/nvidiactl",
+            "/dev/nvidia-uvm",
+            "/dev/nvidia-uvm-tools",
+        ):
+            self.assertEqual(grants[path], {"path": path, "kind": "file", "access": "read_write"})
+        self.assertEqual(grants["/dev/nvidia-caps"]["access"], "read")
+
+    def test_macos_inference_uses_default_mode_and_metal_runtime(self) -> None:
+        with patch("satyrn_nono.profile.platform.system", return_value="Darwin"):
+            profile = build_profile(self.request("inference", True), self.host)
+        self.assertEqual(profile["enforcement_mode"], "auto")
+        grants = self.grants(profile)
+        for path in (
+            "/System/Library/Frameworks/Metal.framework",
+            "/System/Library/PrivateFrameworks/MetalTools.framework",
+        ):
+            self.assertEqual(grants[path]["access"], "read")
+        serialized = json.dumps(profile)
+        for forbidden in ("/proc", "/sys/", "/run/opengl-driver", "/dev/nvidia"):
+            self.assertNotIn(forbidden, serialized)
+
+
+class NonoPreflightTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.host = HostProfile(
+            providers={"nono": NonoProviderConfig("0.16.0")},
+            inference_executable=Path("/llama-server"),
+            inference_package_revision="b9190+commit",
+            model_path=Path("/model.gguf"),
+            model_sha256="0" * 64,
+            toolchain_paths={
+                "pi": (),
+                "python": (),
+                "llama.cpp": (),
+                "shell": (),
+            },
+        )
+
+    def test_accepts_declared_installed_revision_without_cli(self) -> None:
+        with (
+            patch("satyrn_nono.profile.metadata.version", return_value="0.16.0"),
+            patch("satyrn_nono.profile.platform.system", return_value="Linux"),
+            patch("nono_py.limited.run") as limited_run,
+            patch("subprocess.run") as subprocess_run,
+        ):
+            result = preflight(self.host)
+        self.assertEqual(result.version, "0.16.0")
+        self.assertEqual(result.package_revision, "0.16.0")
+        limited_run.assert_not_called()
+        subprocess_run.assert_not_called()
+
+    def test_rejects_installed_revision_drift(self) -> None:
+        with (
+            patch("satyrn_nono.profile.metadata.version", return_value="0.15.0"),
+            patch("satyrn_nono.profile.platform.system", return_value="Linux"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "revision"):
+                preflight(self.host)
+
+    def test_rejects_unsupported_platform(self) -> None:
+        with (
+            patch("satyrn_nono.profile.metadata.version", return_value="0.16.0"),
+            patch("satyrn_nono.profile.platform.system", return_value="FreeBSD"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "platform"):
+                preflight(self.host)
+
+
+if __name__ == "__main__":
+    unittest.main()
