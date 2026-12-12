@@ -137,6 +137,39 @@ python3 -m agentclinic.harbor_record \
 The public records use the same top-level schema. Native Pydantic reports and
 Harbor job records stay outside that schema.
 
+## Trial matrix results on Linux
+
+Run on the RTX 3090 host with the local Qwen3.8-27B server.
+
+| Engine | Fence | Nono |
+| --- | --- | --- |
+| Custom | passed, four of four checks | agent failed |
+| Pydantic Evals | passed, four of four checks | agent failed |
+| Harbor | not complete | not complete |
+
+One sample per cell. These results show mechanics. They do not rank the engines.
+
+### Nono cannot start the Pi agent
+
+The Pi binary is a Bun application. Under Nono it aborts after 2 ms with
+`panic(main thread): abort() called` and exit status 250. Fence starts the same
+binary and completes the task.
+
+Nono needs `seccomp` or `auto` enforcement for a `proxy_only` network, and
+`landlock` alone is rejected. Both accepted modes abort Bun. `seccomp` denies
+`io_uring` and raw sockets, which the Bun runtime expects.
+
+Record this as a provider limit. Nono is not a candidate for the agent phase
+until a later Nono release or a Bun setting changes this result.
+
+### Harbor does not complete a trial
+
+Both Harbor providers stop before the agent starts. The environment reports
+`inference readiness failed: Connection refused`, and a later transfer step
+resolves `runs/harbor-jobs/...` relative to the wrong working directory. The
+custom and Pydantic engines start the same local server, so the cause is in the
+Harbor environment startup, not in the model or the sandbox.
+
 ## Limits
 
 This spike uses one sample per engine. It does not measure variance or compare
