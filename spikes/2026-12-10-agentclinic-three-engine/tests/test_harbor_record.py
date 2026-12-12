@@ -48,7 +48,7 @@ class HarborRecordTests(unittest.TestCase):
             run_id="harbor-test",
             artifact_root="runs/harbor-jobs/harbor-test",
         )
-        self.assertEqual(record["schema_version"], 2)
+        self.assertEqual(record["schema_version"], 3)
         self.assertEqual(record["engine"], "harbor")
         self.assertEqual(record["status"], "passed")
         self.assertEqual(record["agent"]["model"], "satyrn-local/qwen3.8-27b")

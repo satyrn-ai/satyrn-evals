@@ -10,7 +10,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from agentclinic.attempt import Attempt
-from agentclinic.pydantic_engine import FenceOracle, execute
+from agentclinic.config import EngineConfig
+from agentclinic.pydantic_engine import SandboxOracle, execute
 from agentclinic.sandbox import AttemptStageError
 from tests.schema_helpers import sandbox_metadata, validate_record
 
@@ -19,6 +20,7 @@ class PydanticCancellationTests(unittest.IsolatedAsyncioTestCase):
     def attempt(self, root: Path) -> Attempt:
         attempt = Attempt(
             engine="pydantic-evals",
+            config=EngineConfig("fence", root / "host.json"),
             run_id="pydantic-cancelled",
             workspace=root / "workspace",
             artifacts=root / "artifacts",
@@ -58,7 +60,7 @@ class PydanticCancellationTests(unittest.IsolatedAsyncioTestCase):
                 "agentclinic.pydantic_engine.grade_attempt_async",
                 new=AsyncMock(return_value=grade),
             ) as grading:
-                passed = await FenceOracle().evaluate(SimpleNamespace(output=attempt))
+                passed = await SandboxOracle().evaluate(SimpleNamespace(output=attempt))
             self.assertTrue(passed)
             grading.assert_awaited_once_with(attempt)
             validate_record(attempt.grade and json.loads((attempt.artifacts / "result.json").read_text()))
@@ -71,7 +73,7 @@ class PydanticCancellationTests(unittest.IsolatedAsyncioTestCase):
                 "agentclinic.pydantic_engine.grade_attempt_async",
                 new=AsyncMock(side_effect=AttemptStageError("verifier", "pytest missing")),
             ):
-                passed = await FenceOracle().evaluate(SimpleNamespace(output=attempt))
+                passed = await SandboxOracle().evaluate(SimpleNamespace(output=attempt))
             self.assertFalse(passed)
             record = json.loads((attempt.artifacts / "result.json").read_text())
             self.assertEqual(record["status"], "grader_failed")

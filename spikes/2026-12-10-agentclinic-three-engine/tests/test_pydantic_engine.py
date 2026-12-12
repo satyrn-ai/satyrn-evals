@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from agentclinic.attempt import Attempt
+from agentclinic.config import EngineConfig
 from agentclinic.pydantic_engine import finalize_evaluation
 from tests.schema_helpers import sandbox_metadata, validate_record
 
@@ -17,6 +18,7 @@ class PydanticConversionTests(unittest.TestCase):
         root = Path(self.temporary.name)
         self.attempt = Attempt(
             engine="pydantic-evals",
+            config=EngineConfig("fence", root / "host.json"),
             run_id="pydantic-test",
             workspace=root / "workspace",
             artifacts=root / "artifacts",

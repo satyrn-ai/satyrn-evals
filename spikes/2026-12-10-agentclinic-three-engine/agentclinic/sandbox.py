@@ -11,18 +11,19 @@ import socket
 from pathlib import Path, PurePath
 from typing import TYPE_CHECKING
 
-from satyrn_fence.contract import HostProfile, load_host_profile
-from satyrn_fence.inference import LocalQwenServer
-from satyrn_fence.pi_config import write_pi_models
-from satyrn_fence.process import CommandRequest, FenceProcessRunner
-from satyrn_fence.profile import ProfileRequest, build_profile, preflight, write_profile
-from satyrn_fence.transfer import (
+from satyrn_sandbox.contract import HostProfile, load_host_profile
+from satyrn_sandbox.inference import LocalQwenServer
+from satyrn_sandbox.pi_config import write_pi_models
+from satyrn_sandbox.process import CommandRequest, ProcessRunner
+from satyrn_sandbox.profile import ProfileRequest
+from satyrn_sandbox.provider import SandboxProvider, create_provider
+from satyrn_sandbox.transfer import (
     copy_declared_tree,
     resolve_declared_path,
     snapshot_agent_workspace,
 )
 
-from agentclinic.task import ROOT, SUITE
+from agentclinic.task import SUITE
 
 if TYPE_CHECKING:
     from agentclinic.attempt import Attempt
@@ -41,17 +42,16 @@ def _loopback_port() -> int:
 
 
 class AttemptSandbox:
-    def __init__(self, attempt: Attempt, host_profile_path: Path | None = None) -> None:
+    def __init__(self, attempt: Attempt) -> None:
         self.attempt = attempt
-        self.host_profile_path = host_profile_path or (
-            ROOT.parent / "shared/host-profile.local.json"
-        )
+        self.host_profile_path = attempt.config.host_profile_path
         self.host: HostProfile | None = None
-        self.runner: FenceProcessRunner | None = None
+        self.provider: SandboxProvider | None = None
+        self.runner: ProcessRunner | None = None
         self.server: LocalQwenServer | None = None
-        self.agent_profile_path = attempt.artifacts / "fence-agent.json"
-        self.verifier_profile_path = attempt.artifacts / "fence-verifier.json"
-        self.inference_profile_path = attempt.artifacts / "fence-inference.json"
+        self.agent_profile_path = attempt.artifacts / "sandbox-agent.json"
+        self.verifier_profile_path = attempt.artifacts / "sandbox-verifier.json"
+        self.inference_profile_path = attempt.artifacts / "sandbox-inference.json"
         self.verifier_root = attempt.artifacts / "verifier"
         self.verifier_workspace = self.verifier_root / "verifier-workspace"
         self.scratch = attempt.artifacts / "scratch"
@@ -59,11 +59,12 @@ class AttemptSandbox:
         self.port: int | None = None
         self._snapshot_ready = False
         self._metadata = {
-            "provider": "fence",
-            "fence_package_revision": "unavailable",
+            "provider": attempt.config.sandbox_provider,
+            "package_revision": "unavailable",
             "inference_package_revision": "unavailable",
             "agent_profile_sha256": "",
             "verifier_profile_sha256": "",
+            "inference_profile_sha256": "",
             "host_profile_sha256": "",
             "platform": platform.system(),
             "architecture": platform.machine(),
@@ -81,25 +82,25 @@ class AttemptSandbox:
     def metadata(self) -> dict:
         return copy.deepcopy(self._metadata)
 
-    async def start(self) -> None:
-        stage = "preflight"
+    async def start_verifier(self) -> None:
+        """Prepare all profiles without starting inference or an agent."""
         try:
             host = load_host_profile(self.host_profile_path)
             self.host = host
-            provider = host.provider_config("fence")
+            provider = create_provider(self.attempt.config.sandbox_provider, host)
+            self.provider = provider
             self._metadata.update({
-                "fence_package_revision": provider.package_revision,
+                "package_revision": provider.package_revision(),
                 "inference_package_revision": host.inference_package_revision,
                 "host_profile_sha256": hashlib.sha256(
                     self.host_profile_path.read_bytes()
                 ).hexdigest(),
             })
-            result = preflight(host)
+            result = provider.preflight()
             self._metadata["preflight"] = {
                 "qualified": True,
                 "capabilities": list(result.capabilities),
             }
-            stage = "hardware"
             self.port = _loopback_port()
             self.scratch.mkdir(parents=True, exist_ok=True)
             self.pi_state.mkdir(parents=True, exist_ok=True)
@@ -133,19 +134,39 @@ class AttemptSandbox:
                 inference_port=self.port,
                 hardware=True,
             )
-            self._metadata["agent_profile_sha256"] = write_profile(
-                build_profile(agent_request, host), self.agent_profile_path
+            self._metadata["agent_profile_sha256"] = provider.write_profile(
+                agent_request, self.agent_profile_path
             )
-            self._metadata["verifier_profile_sha256"] = write_profile(
-                build_profile(verifier_request, host), self.verifier_profile_path
+            self._metadata["verifier_profile_sha256"] = provider.write_profile(
+                verifier_request, self.verifier_profile_path
             )
-            write_profile(
-                build_profile(inference_request, host), self.inference_profile_path
+            self._metadata["inference_profile_sha256"] = provider.write_profile(
+                inference_request, self.inference_profile_path
             )
             write_pi_models(self.pi_state / "agent/models.json", self.port)
-            self.runner = FenceProcessRunner(provider.executable)
+            self.runner = provider.create_runner()
+            self._metadata["hardware"] = {
+                "requested": False,
+                "qualified": False,
+                "offload_evidence": "",
+            }
+        except Exception as error:
+            if isinstance(error, AttemptStageError):
+                raise
+            raise AttemptStageError("preflight", str(error)) from error
+
+    async def start(self) -> None:
+        await self.start_verifier()
+        try:
+            self._metadata["hardware"] = {
+                "requested": True,
+                "qualified": False,
+                "offload_evidence": "",
+            }
+            assert self.host is not None and self.runner is not None
+            assert self.port is not None
             self.server = await LocalQwenServer.start(
-                host,
+                self.host,
                 self.runner,
                 self.inference_profile_path,
                 self.attempt.artifacts,
@@ -159,7 +180,7 @@ class AttemptSandbox:
         except Exception as error:
             if isinstance(error, AttemptStageError):
                 raise
-            raise AttemptStageError(stage, str(error)) from error
+            raise AttemptStageError("hardware", str(error)) from error
 
     def _executable(self, name: str) -> Path:
         if self.host is None:
@@ -214,7 +235,10 @@ class AttemptSandbox:
                 timeout_seconds=600,
             )
             assert self.runner is not None
-            return await self.runner.run(request)
+            result = await self.runner.run(request)
+            if result.cleanup_error and result.cleanup_error.startswith("proxy:"):
+                raise AttemptStageError("proxy", result.cleanup_error)
+            return result
         except Exception as error:
             if isinstance(error, AttemptStageError):
                 raise

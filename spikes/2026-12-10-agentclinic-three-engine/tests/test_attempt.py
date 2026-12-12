@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from agentclinic.attempt import Attempt, status_for, write_public_record
+from agentclinic.config import EngineConfig
 from tests.schema_helpers import sandbox_metadata, validate_record
 
 
@@ -27,6 +28,7 @@ class PublicRecordTests(unittest.TestCase):
         root = Path(self.temporary.name)
         return Attempt(
             engine="custom",
+            config=EngineConfig("fence", root / "host.json"),
             run_id="custom-test",
             workspace=root / "workspace",
             artifacts=root / "artifacts",
@@ -67,12 +69,20 @@ class PublicRecordTests(unittest.TestCase):
         self.assertEqual(record["checks"], {})
         validate_record(record)
 
+    def test_sandbox_error_stages_share_public_status(self) -> None:
+        for stage in ("preflight", "proxy", "hardware", "cleanup"):
+            with self.subTest(stage=stage):
+                self.assertEqual(
+                    status_for(None, {"checks": {}, "all_passed": False}, {"stage": stage}),
+                    "sandbox_failed",
+                )
+
     def test_public_record_has_shared_json_fields(self) -> None:
         attempt = self.attempt(0, checks())
         attempt.workspace.mkdir(parents=True)
         attempt.artifacts.mkdir(parents=True)
         record = write_public_record(attempt)
-        self.assertEqual(record["schema_version"], 2)
+        self.assertEqual(record["schema_version"], 3)
         self.assertEqual(record["engine"], "custom")
         self.assertEqual(record["task"], "satyrn/mellum-agentclinic-easy-phase1")
         self.assertEqual(record["status"], "passed")

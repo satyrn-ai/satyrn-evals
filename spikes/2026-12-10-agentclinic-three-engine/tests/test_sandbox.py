@@ -8,131 +8,188 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from agentclinic.attempt import Attempt
-from agentclinic.sandbox import AttemptStageError, AttemptSandbox
-from satyrn_fence.process import CommandResult
-from satyrn_fence.profile import PreflightResult
+from agentclinic.config import EngineConfig
+from agentclinic.sandbox import AttemptSandbox, AttemptStageError
+from satyrn_sandbox.process import CommandResult
+from satyrn_sandbox.profile import PreflightResult
 
 
 class FakeRunner:
     def __init__(self) -> None:
         self.requests = []
         self.fail_phase = None
+        self.proxy_error = False
 
     async def run(self, request) -> CommandResult:
         self.requests.append(request)
-        if self.fail_phase and self.fail_phase in request.profile_path.name:
-            raise RuntimeError(f"injected {self.fail_phase} failure")
-        return CommandResult(0, "start", "finish", None)
+        phase = "verifier" if "pytest" in request.argv else "agent"
+        if self.fail_phase == phase:
+            raise RuntimeError(f"{phase} failed")
+        if self.proxy_error and phase == "agent":
+            return CommandResult(125, "start", "stop", "proxy: startup failed")
+        return CommandResult(0, "start", "stop", None)
 
 
-class FakeServer:
-    def __init__(self) -> None:
-        self.close = AsyncMock()
-        self.offload_evidence = "CUDA fake-server evidence"
+class FakeProvider:
+    def __init__(self, runner: FakeRunner) -> None:
+        self.runner = runner
+        self.preflight_error = None
+        self.preflight_calls = 0
+
+    def preflight(self) -> PreflightResult:
+        self.preflight_calls += 1
+        if self.preflight_error is not None:
+            raise RuntimeError(self.preflight_error)
+        return PreflightResult("1", "selected+commit", ("qualified",))
+
+    def write_profile(self, request, destination: Path) -> str:
+        content = json.dumps({
+            "phase": request.phase,
+            "hardware": request.hardware,
+        }, sort_keys=True) + "\n"
+        destination.write_text(content)
+        return hashlib.sha256(destination.read_bytes()).hexdigest()
+
+    def create_runner(self) -> FakeRunner:
+        return self.runner
+
+    def package_revision(self) -> str:
+        return "selected+commit"
 
 
-class FenceSandboxTests(unittest.IsolatedAsyncioTestCase):
+class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
+        self.executables = {}
+        for name in ("pi", "python", "llama-server", "fence"):
+            executable = self.root / name
+            executable.write_text("#!/bin/sh\nexit 0\n")
+            executable.chmod(0o755)
+            self.executables[name] = executable
         self.model = self.root / "model.gguf"
         self.model.write_bytes(b"model")
-        self.executables = {}
-        for name in ("fence", "pi", "python", "llama-server"):
-            path = self.root / name
-            path.write_text("")
-            path.chmod(0o755)
-            self.executables[name] = path
         self.host_path = self.root / "host.json"
         self.host_path.write_text(json.dumps({
             "schema_version": 2,
             "providers": {
                 "fence": {
                     "executable": str(self.executables["fence"]),
-                    "package_revision": "0.1.68+3e0a1b871bc4187731f55b92de039751214a0032",
+                    "package_revision": "0.1.68+commit",
                 },
+                "nono": {"package_revision": "0.16.0"},
             },
             "inference_executable": str(self.executables["llama-server"]),
-            "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+            "inference_package_revision": "b9190+commit",
             "model_path": str(self.model),
             "model_sha256": hashlib.sha256(b"model").hexdigest(),
             "toolchain_paths": {
                 "pi": [str(self.executables["pi"])],
-                "python": [str(self.executables["python"]), str(self.root / "site-packages")],
+                "python": [str(self.executables["python"])],
                 "llama.cpp": [str(self.executables["llama-server"])],
             },
         }))
-        workspace = self.root / "workspace"
-        artifacts = self.root / "artifacts"
-        workspace.mkdir()
-        artifacts.mkdir()
-        (workspace / "app.py").write_text("print('ok')")
-        self.attempt = Attempt(
-            engine="custom",
-            run_id="test",
-            workspace=workspace,
-            artifacts=artifacts,
-            pristine={},
-        )
+        self.attempt = self.make_attempt("fence")
         self.runner = FakeRunner()
-        self.server = FakeServer()
-        self.preflight = patch(
-            "agentclinic.sandbox.preflight",
-            return_value=PreflightResult(
-                "0.1.68", "0.1.68+commit", ("Network namespace", "Socat")
-            ),
+        self.provider = FakeProvider(self.runner)
+        self.server = type("FakeServer", (), {
+            "offload_evidence": "CUDA offload",
+            "endpoint": "http://127.0.0.1:9931/v1",
+            "close": AsyncMock(),
+        })()
+        self.factory = patch(
+            "agentclinic.sandbox.create_provider", return_value=self.provider
         ).start()
         self.inference_start = patch(
             "agentclinic.sandbox.LocalQwenServer.start",
             new=AsyncMock(return_value=self.server),
         ).start()
-        patch("agentclinic.sandbox.FenceProcessRunner", return_value=self.runner).start()
-        self.sandbox = AttemptSandbox(self.attempt, host_profile_path=self.host_path)
+        self.sandbox = AttemptSandbox(self.attempt)
+
+    def make_attempt(self, provider: str) -> Attempt:
+        workspace = self.root / f"workspace-{provider}"
+        artifacts = self.root / f"artifacts-{provider}"
+        workspace.mkdir(exist_ok=True)
+        artifacts.mkdir(exist_ok=True)
+        (workspace / "app.py").write_text("print('ok')")
+        return Attempt(
+            engine="custom",
+            config=EngineConfig(provider, self.host_path),
+            run_id=f"test-{provider}",
+            workspace=workspace,
+            artifacts=artifacts,
+            pristine={},
+        )
 
     def tearDown(self) -> None:
         patch.stopall()
         self.temporary.cleanup()
 
-    async def test_agent_and_verifier_use_distinct_safe_requests(self) -> None:
+    async def test_agent_verifier_and_inference_use_separate_profiles(self) -> None:
         await self.sandbox.start()
         await self.sandbox.run_agent("instruction")
         await self.sandbox.run_grader("grader_tests/test_phase1_home.py::test_home", 1)
+        self.assertEqual(self.factory.call_args.args[0], "fence")
         agent, verifier = self.runner.requests
         self.assertNotEqual(agent.profile_path, verifier.profile_path)
-        self.assertNotEqual(
+        self.assertNotEqual(agent.profile_path, self.sandbox.inference_profile_path)
+        self.assertEqual(
             json.loads(agent.profile_path.read_text()),
-            json.loads(verifier.profile_path.read_text()),
+            {"phase": "agent", "hardware": False},
         )
-        self.assertEqual(agent.cwd, self.attempt.workspace)
-        self.assertNotEqual(verifier.cwd, self.attempt.workspace)
-        self.assertIn("verifier-workspace", str(verifier.cwd))
-        self.assertTrue((verifier.cwd / "app.py").is_file())
+        self.assertEqual(
+            json.loads(verifier.profile_path.read_text()),
+            {"phase": "verifier", "hardware": False},
+        )
+        self.assertEqual(
+            json.loads(self.sandbox.inference_profile_path.read_text()),
+            {"phase": "inference", "hardware": True},
+        )
+        self.assertEqual(
+            self.inference_start.await_args.args[2],
+            self.sandbox.inference_profile_path,
+        )
+        metadata = self.sandbox.metadata()
+        self.assertEqual(metadata["package_revision"], "selected+commit")
+        self.assertEqual(len(metadata["inference_profile_sha256"]), 64)
         for request in (agent, verifier):
             self.assertNotIn("OPENROUTER_API_KEY", request.env)
             self.assertFalse(any("docker" in argument for argument in request.argv))
-            self.assertNotIn("docker", request.profile_path.read_text())
-        self.assertIn("scratch", str(agent.env["UV_PROJECT_ENVIRONMENT"]))
-        self.assertNotIn(str(self.attempt.workspace), str(agent.env["UV_PROJECT_ENVIRONMENT"]))
         await self.sandbox.close()
         self.server.close.assert_awaited_once()
         self.assertTrue(self.sandbox.metadata()["cleanup"]["complete"])
 
-    async def test_inference_uses_dedicated_hardware_profile(self) -> None:
-        await self.sandbox.start()
-        profile_path = self.inference_start.await_args.args[2]
-        self.assertEqual(profile_path, self.sandbox.inference_profile_path)
-        inference = json.loads(profile_path.read_text())
-        agent = json.loads(self.sandbox.agent_profile_path.read_text())
-        self.assertIn(str(self.model), inference["filesystem"]["allowRead"])
-        self.assertNotIn(str(self.model), agent["filesystem"]["allowRead"])
-        await self.sandbox.close()
+    async def test_nono_is_passed_to_public_provider_factory(self) -> None:
+        attempt = self.make_attempt("nono")
+        sandbox = AttemptSandbox(attempt)
+        await sandbox.start_verifier()
+        self.assertEqual(self.factory.call_args.args[0], "nono")
+        self.assertEqual(sandbox.metadata()["provider"], "nono")
 
-    async def test_preflight_failure_is_distinct(self) -> None:
-        self.preflight.side_effect = RuntimeError("missing namespace")
+    async def test_start_verifier_starts_neither_agent_nor_inference(self) -> None:
+        await self.sandbox.start_verifier()
+        self.inference_start.assert_not_awaited()
+        self.assertEqual(self.runner.requests, [])
+        self.assertFalse(self.sandbox.metadata()["hardware"]["requested"])
+        await self.sandbox.run_grader("grader_tests/test_phase1_home.py::test_home", 1)
+        self.assertEqual(len(self.runner.requests), 1)
+        self.assertIn("pytest", self.runner.requests[0].argv)
+
+    async def test_preflight_failure_prevents_agent_startup(self) -> None:
+        self.provider.preflight_error = "missing namespace"
         with self.assertRaises(AttemptStageError) as caught:
             await self.sandbox.start()
         self.assertEqual(caught.exception.stage, "preflight")
-        self.assertFalse(self.sandbox.metadata()["preflight"]["qualified"])
+        self.assertEqual(self.runner.requests, [])
+        self.inference_start.assert_not_awaited()
+
+    async def test_proxy_failure_is_distinct(self) -> None:
+        await self.sandbox.start()
+        self.runner.proxy_error = True
+        with self.assertRaises(AttemptStageError) as caught:
+            await self.sandbox.run_agent("instruction")
+        self.assertEqual(caught.exception.stage, "proxy")
+        await self.sandbox.close()
 
     async def test_hardware_failure_is_distinct(self) -> None:
         self.inference_start.side_effect = RuntimeError("missing CUDA")

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from pydantic_evals.evaluators import Evaluator, EvaluatorContext
 
+from agentclinic.config import EngineConfig, parse_engine_args
 from agentclinic.attempt import (
     Attempt,
     close_attempt,
@@ -23,7 +24,7 @@ def finalize_evaluation(attempt: Attempt, grade: dict) -> bool:
 
 
 @dataclass
-class FenceOracle(Evaluator):
+class SandboxOracle(Evaluator):
     async def evaluate(self, ctx: EvaluatorContext) -> bool:
         attempt = ctx.output
         if attempt.grade is None and attempt.error is None:
@@ -67,15 +68,15 @@ async def execute(attempt: Attempt) -> Attempt:
     return attempt
 
 
-async def main() -> None:
+async def main(config: EngineConfig) -> None:
     from pydantic_evals import Case, Dataset
     from rich.console import Console
 
-    attempt = prepare_attempt("pydantic-evals")
+    attempt = prepare_attempt("pydantic-evals", config)
     dataset = Dataset(
         name="agentclinic-easy-phase1",
         cases=[Case(name="home-page", inputs=attempt)],
-        evaluators=[FenceOracle()],
+        evaluators=[SandboxOracle()],
     )
     report = await dataset.evaluate(execute, task_timeout=660)
     with (attempt.artifacts / "report.txt").open("w") as stream:
@@ -89,4 +90,4 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    asyncio.run(main(parse_engine_args()))

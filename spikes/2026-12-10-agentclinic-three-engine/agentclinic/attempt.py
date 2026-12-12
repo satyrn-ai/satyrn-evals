@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from agentclinic.config import EngineConfig
 from agentclinic.grading import layout_report, snapshot_hashes
 from agentclinic.sandbox import AttemptStageError, AttemptSandbox
 from agentclinic.task import ROOT, load_instruction, prepare_workspace
@@ -21,6 +22,7 @@ TASK_ID = "satyrn/mellum-agentclinic-easy-phase1"
 @dataclass
 class Attempt:
     engine: str
+    config: EngineConfig
     run_id: str
     workspace: Path
     artifacts: Path
@@ -35,7 +37,7 @@ class Attempt:
     grader_started: bool = False
 
 
-def prepare_attempt(engine: str) -> Attempt:
+def prepare_attempt(engine: str, config: EngineConfig) -> Attempt:
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     run_id = f"{engine}-{stamp}-{uuid.uuid4().hex[:6]}"
     workspace = ROOT / "workspaces" / run_id
@@ -56,7 +58,7 @@ def prepare_attempt(engine: str) -> Attempt:
         )
         + "\n"
     )
-    return Attempt(engine, run_id, workspace, artifacts, pristine)
+    return Attempt(engine, config, run_id, workspace, artifacts, pristine)
 
 
 async def run_pi_async(attempt: Attempt) -> int:
@@ -97,7 +99,7 @@ async def grade_attempt_async(attempt: Attempt) -> dict:
 
 def status_for(agent_exit_code: int | None, grade: dict, error: dict | None = None) -> str:
     stage = (error or {}).get("stage")
-    if stage in {"preflight", "hardware", "cleanup"}:
+    if stage in {"preflight", "proxy", "hardware", "cleanup"}:
         return "sandbox_failed"
     exit_codes = [check["exit_code"] for check in grade["checks"].values()]
     if agent_exit_code == 125 or 125 in exit_codes:
@@ -139,7 +141,7 @@ def write_public_record(attempt: Attempt) -> dict:
         else {"created": [], "modified": [], "out_of_layout": []}
     )
     record = {
-        "schema_version": 2,
+        "schema_version": 3,
         "task": TASK_ID,
         "engine": attempt.engine,
         "run_id": attempt.run_id,

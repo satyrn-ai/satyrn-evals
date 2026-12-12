@@ -3,6 +3,7 @@
 import asyncio
 import json
 
+from agentclinic.config import EngineConfig, parse_engine_args
 from agentclinic.attempt import (
     close_attempt,
     empty_grade,
@@ -14,8 +15,8 @@ from agentclinic.attempt import (
 from agentclinic.sandbox import AttemptStageError
 
 
-async def run() -> None:
-    attempt = prepare_attempt("custom")
+async def run(config: EngineConfig) -> None:
+    attempt = prepare_attempt("custom", config)
     try:
         await run_pi_async(attempt)
         await grade_attempt_async(attempt)
@@ -43,7 +44,7 @@ async def run() -> None:
 
 
 def main() -> None:
-    asyncio.run(run())
+    asyncio.run(run(parse_engine_args()))
 
 
 if __name__ == "__main__":

@@ -114,7 +114,7 @@ def convert_harbor_record(
     if sandbox is None:
         raise ValueError("Harbor trial has no Fence sandbox metadata")
     record = {
-        "schema_version": 2,
+        "schema_version": 3,
         "task": TASK_ID,
         "engine": "harbor",
         "run_id": run_id,

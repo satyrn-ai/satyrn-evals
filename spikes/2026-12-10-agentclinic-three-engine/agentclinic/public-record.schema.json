@@ -20,7 +20,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": 2
+      "const": 3
     },
     "task": {
       "type": "string"
@@ -186,10 +186,11 @@
       "additionalProperties": false,
       "required": [
         "provider",
-        "fence_package_revision",
+        "package_revision",
         "inference_package_revision",
         "agent_profile_sha256",
         "verifier_profile_sha256",
+        "inference_profile_sha256",
         "host_profile_sha256",
         "platform",
         "architecture",
@@ -199,9 +200,9 @@
       ],
       "properties": {
         "provider": {
-          "const": "fence"
+          "enum": ["fence", "nono"]
         },
-        "fence_package_revision": {
+        "package_revision": {
           "type": "string",
           "minLength": 1
         },
@@ -214,6 +215,10 @@
           "pattern": "^([0-9a-f]{64})?$"
         },
         "verifier_profile_sha256": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{64})?$"
+        },
+        "inference_profile_sha256": {
           "type": "string",
           "pattern": "^([0-9a-f]{64})?$"
         },
