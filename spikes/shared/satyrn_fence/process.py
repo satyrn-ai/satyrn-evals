@@ -123,10 +123,15 @@ class FenceProcessRunner:
             fence_arguments.extend(("--port", str(port)))
         fence_arguments.extend(("--", *request.argv))
         environment = dict(request.env)
+        # A short private tmp path avoids Unix socket limits from long artifact roots.
+        environment["TMPDIR"] = "/tmp"
+        path = environment.get("PATH", "")
+        system_bin = Path("/run/current-system/sw/bin")
+        system_path = str(system_bin.resolve()) if system_bin.exists() else str(system_bin)
+        if system_path not in path.split(os.pathsep):
+            path = path + os.pathsep + system_path
         environment["PATH"] = (
-            str(self.fence_executable.parent)
-            + os.pathsep
-            + environment.get("PATH", "")
+            str(self.fence_executable.parent) + os.pathsep + path
         )
         with request.stdout_path.open("wb") as stdout, request.stderr_path.open("wb") as stderr:
             process = await asyncio.create_subprocess_exec(

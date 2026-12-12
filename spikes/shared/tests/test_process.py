@@ -70,6 +70,28 @@ os.execvpe(command[0], command, os.environ)
         self.assertEqual((self.root / "trial.stderr").read_text().strip(), "stderr")
         self.assertLessEqual(result.started_at, result.finished_at)
 
+    async def test_tmpdir_uses_private_short_fence_tmp(self) -> None:
+        request = self.request([sys.executable, "-c", "import os; print(os.environ['TMPDIR'])"])
+        request.env["TMPDIR"] = str(self.root / "long-artifact-path")
+        result = await self.runner.run(request)
+        self.assertEqual(result.exit_code, 0)
+        self.assertEqual((self.root / "trial.stdout").read_text().strip(), "/tmp")
+
+    async def test_path_includes_system_shell_runtime(self) -> None:
+        request = self.request([
+            "/run/current-system/sw/bin/python", "-c",
+            "import os; print(os.environ['PATH'])",
+        ])
+        request.env["PATH"] = "/usr/bin:/bin"
+        result = await self.runner.run(request)
+        self.assertEqual(
+            result.exit_code, 0, (self.root / "trial.stderr").read_text()
+        )
+        self.assertIn(
+            str(Path("/run/current-system/sw/bin").resolve()),
+            (self.root / "trial.stdout").read_text().strip().split(os.pathsep),
+        )
+
     async def test_missing_fence_executable_fails_before_start(self) -> None:
         runner = FenceProcessRunner(self.root / "missing")
         with self.assertRaises(FileNotFoundError):

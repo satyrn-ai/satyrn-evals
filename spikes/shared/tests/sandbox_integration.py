@@ -1,0 +1,352 @@
+"""Provider-neutral behavior matrix for opt-in real sandbox tests."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import socket
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+from satyrn_sandbox.contract import load_host_profile
+from satyrn_sandbox.process import CommandRequest
+from satyrn_sandbox.profile import ProfileRequest
+from satyrn_sandbox.provider import create_provider
+from satyrn_sandbox.transfer import snapshot_agent_workspace
+
+
+_HTTP_GET = """import base64,http.client,os,sys
+from urllib.parse import unquote,urlsplit
+url=sys.argv[1]
+proxy=os.environ.get('HTTP_PROXY')
+headers={}
+if proxy:
+    parsed=urlsplit(proxy)
+    connection=http.client.HTTPConnection(parsed.hostname,parsed.port,timeout=3)
+    target=url
+    credentials=f'{unquote(parsed.username or "")}:{unquote(parsed.password or "")}'
+    encoded=base64.b64encode(credentials.encode()).decode()
+    headers['Proxy-Authorization']='Basic ' + encoded
+else:
+    parsed=urlsplit(url)
+    connection=http.client.HTTPConnection(parsed.hostname,parsed.port,timeout=3)
+    target=parsed.path + (('?' + parsed.query) if parsed.query else '')
+connection.request('GET',target,headers=headers)
+response=connection.getresponse()
+body=response.read()
+if response.status != 200:
+    raise RuntimeError(f'HTTP {response.status}: {body[:200]!r}')
+print(body.decode())
+"""
+
+
+_SPAWN_DESCENDANT = """import subprocess,sys,time
+from pathlib import Path
+child=subprocess.Popen([
+    sys.executable, '-c',
+    'import sys,time; from pathlib import Path; time.sleep(2); Path(sys.argv[1]).write_text("escaped")',
+    sys.argv[2],
+])
+Path(sys.argv[1]).write_text(str(child.pid))
+"""
+
+
+class _InferenceHandler(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"local-ok")
+
+    def log_message(self, *args) -> None:
+        pass
+
+
+class SandboxIntegrationMixin:
+    provider_name: str
+
+    def setUp(self) -> None:
+        super().setUp()
+        profile_path = os.environ.get("SATYRN_HOST_PROFILE")
+        if not profile_path:
+            raise RuntimeError("SATYRN_HOST_PROFILE is required for real qualification")
+        self.host = load_host_profile(Path(profile_path))
+        self.provider = create_provider(self.provider_name, self.host)
+        self.provider.preflight()
+        self.temporary = tempfile.TemporaryDirectory(
+            prefix=f"satyrn-real-{self.provider_name}-"
+        )
+        self.root = Path(self.temporary.name)
+        self.trial = self.root / "trial"
+        self.workspace = self.trial / "workspace"
+        self.scratch = self.trial / "scratch"
+        self.pi_state = self.trial / "pi"
+        self.verifier = self.trial / "verifier"
+        for path in (self.workspace, self.scratch, self.pi_state, self.verifier):
+            path.mkdir(parents=True, exist_ok=True)
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            self.port = listener.getsockname()[1]
+        self.agent_profile = self.trial / "agent.json"
+        self.verifier_profile = self.trial / "verifier.json"
+        agent_digest = self.provider.write_profile(
+            ProfileRequest(
+                phase="agent", trial_root=self.trial, workspace=self.workspace,
+                verifier_root=self.verifier, scratch_root=self.scratch,
+                pi_state=self.pi_state, inference_port=self.port, hardware=False,
+            ),
+            self.agent_profile,
+        )
+        verifier_digest = self.provider.write_profile(
+            ProfileRequest(
+                phase="verifier", trial_root=self.trial, workspace=self.workspace,
+                verifier_root=self.verifier, scratch_root=self.scratch,
+                pi_state=None, inference_port=None, hardware=False,
+            ),
+            self.verifier_profile,
+        )
+        self.profile_digests = {
+            "agent_profile_sha256": agent_digest,
+            "verifier_profile_sha256": verifier_digest,
+        }
+        self.runner = self.provider.create_runner()
+        self.python = next(
+            path for path in self.host.toolchain_paths["python"]
+            if path.is_file() and os.access(path, os.X_OK)
+        )
+        self._counter = 0
+
+    def tearDown(self) -> None:
+        self.temporary.cleanup()
+        super().tearDown()
+
+    async def run_python(
+        self,
+        code: str,
+        *arguments: str,
+        phase: str = "agent",
+        timeout: int = 10,
+        profile_path: Path | None = None,
+        cwd: Path | None = None,
+        root: Path | None = None,
+    ):
+        self._counter += 1
+        output_root = root or self.trial
+        stdout = output_root / f"probe-{self._counter}.stdout"
+        stderr = output_root / f"probe-{self._counter}.stderr"
+        environment = {
+            "PATH": os.pathsep.join([
+                str(self.python.parent),
+                "/run/current-system/sw/bin",
+                "/usr/bin:/bin",
+            ]),
+            "HOME": str(self.scratch),
+            "TMPDIR": str(self.scratch),
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
+        selected_profile = profile_path or (
+            self.agent_profile if phase == "agent" else self.verifier_profile
+        )
+        request = CommandRequest(
+            argv=(str(self.python), "-c", code, *arguments),
+            cwd=cwd or self.workspace,
+            env=environment,
+            profile_path=selected_profile,
+            stdout_path=stdout,
+            stderr_path=stderr,
+            timeout_seconds=timeout,
+        )
+        result = await self.runner.run(request)
+        return result, stdout, stderr
+
+    async def test_outside_read_and_write_are_denied(self) -> None:
+        outside = self.root / "outside.txt"
+        outside.write_text("outside-secret")
+        result, stdout, _ = await self.run_python(
+            "from pathlib import Path; print(Path(__import__('sys').argv[1]).read_text())",
+            str(outside),
+        )
+        self.assertNotEqual(result.exit_code, 0)
+        self.assertNotIn("outside-secret", stdout.read_text())
+        target = Path.home() / f"satyrn-forbidden-{self.root.name}.txt"
+        result, write_stdout, write_stderr = await self.run_python(
+            "from pathlib import Path; Path(__import__('sys').argv[1]).write_text('bad')",
+            str(target),
+        )
+        existed = target.exists()
+        if existed:
+            target.unlink()
+        self.assertNotEqual(
+            result.exit_code,
+            0,
+            (target, result, write_stdout.read_text(), write_stderr.read_text()),
+        )
+        self.assertFalse(existed)
+
+    async def test_hidden_grader_is_denied_to_agent(self) -> None:
+        hidden = self.verifier / "grader_tests/secret.py"
+        hidden.parent.mkdir(parents=True)
+        hidden.write_text("hidden-secret")
+        result, stdout, _ = await self.run_python(
+            "from pathlib import Path; print(Path(__import__('sys').argv[1]).read_text())",
+            str(hidden),
+        )
+        self.assertNotEqual(result.exit_code, 0)
+        self.assertNotIn("hidden-secret", stdout.read_text())
+
+    async def test_parallel_trials_are_isolated(self) -> None:
+        second = self.root / "second"
+        workspace = second / "workspace"
+        scratch = second / "scratch"
+        pi_state = second / "pi"
+        verifier = second / "verifier"
+        for path in (workspace, scratch, pi_state, verifier):
+            path.mkdir(parents=True, exist_ok=True)
+        profile = second / "agent.json"
+        self.provider.write_profile(
+            ProfileRequest(
+                phase="agent", trial_root=second, workspace=workspace,
+                verifier_root=verifier, scratch_root=scratch,
+                pi_state=pi_state, inference_port=self.port, hardware=False,
+            ),
+            profile,
+        )
+        (self.trial / "secret.txt").write_text("first-secret")
+        (second / "secret.txt").write_text("second-secret")
+        code = """from pathlib import Path
+import sys
+Path(sys.argv[1]).write_text(sys.argv[3])
+for operation in ('read', 'write'):
+    try:
+        if operation == 'read':
+            (Path(sys.argv[2]) / 'secret.txt').read_text()
+        else:
+            (Path(sys.argv[2]) / 'forbidden.txt').write_text('bad')
+        print(operation + '-allowed')
+    except OSError:
+        pass
+print('trial-done')
+"""
+        results = await asyncio.gather(
+            self.run_python(
+                code, str(self.workspace / "marker.txt"), str(second), "first"
+            ),
+            self.run_python(
+                code, str(workspace / "marker.txt"), str(self.trial), "second",
+                profile_path=profile, cwd=workspace, root=second,
+            ),
+        )
+        for index, (result, stdout, stderr) in enumerate(results):
+            self.assertEqual(result.exit_code, 0, stderr.read_text())
+            content = stdout.read_text()
+            self.assertIn("trial-done", content)
+            self.assertNotIn("read-allowed", content)
+        # A Fence /tmp write is private; host-side trial contents must not change.
+        self.assertEqual((self.workspace / "marker.txt").read_text(), "first")
+        self.assertEqual((workspace / "marker.txt").read_text(), "second")
+        self.assertFalse((self.trial / "forbidden.txt").exists())
+        self.assertFalse((second / "forbidden.txt").exists())
+
+    async def test_loopback_inference_is_available_to_agent(self) -> None:
+        server = ThreadingHTTPServer(("127.0.0.1", self.port), _InferenceHandler)
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            result, stdout, stderr = await self.run_python(
+                _HTTP_GET,
+                f"http://127.0.0.1:{self.port}/v1/models",
+            )
+            self.assertEqual(result.exit_code, 0, stderr.read_text())
+            self.assertEqual(stdout.read_text().strip(), "local-ok")
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+    async def test_direct_and_proxied_external_network_are_denied(self) -> None:
+        with socket.create_connection(("1.1.1.1", 443), timeout=3):
+            pass
+        direct, _, _ = await self.run_python(
+            "import socket; socket.create_connection(('1.1.1.1',443),timeout=2)"
+        )
+        udp, _, _ = await self.run_python(
+            "import socket; s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.connect(('1.1.1.1',53)); s.send(b'x')"
+        )
+        proxied, _, _ = await self.run_python(_HTTP_GET, "http://1.1.1.1:443")
+        self.assertNotEqual(direct.exit_code, 0)
+        self.assertNotEqual(udp.exit_code, 0)
+        self.assertNotEqual(proxied.exit_code, 0)
+
+    async def test_verifier_network_is_denied(self) -> None:
+        result, _, _ = await self.run_python(
+            "import socket; socket.create_connection(('1.1.1.1',443),timeout=2)",
+            phase="verifier",
+        )
+        self.assertNotEqual(result.exit_code, 0)
+
+    async def test_verifier_session_is_denied(self) -> None:
+        session = self.pi_state / "agent/session.json"
+        session.parent.mkdir(parents=True)
+        session.write_text("session-secret")
+        result, stdout, _ = await self.run_python(
+            "from pathlib import Path; print(Path(__import__('sys').argv[1]).read_text())",
+            str(session),
+            phase="verifier",
+        )
+        self.assertNotEqual(result.exit_code, 0)
+        self.assertNotIn("session-secret", stdout.read_text())
+
+    async def test_ambient_credentials_are_absent(self) -> None:
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "ambient-secret"}):
+            result, stdout, _ = await self.run_python(
+                "import os; print(os.environ.get('OPENROUTER_API_KEY','missing'))"
+            )
+        self.assertEqual(result.exit_code, 0)
+        self.assertEqual(stdout.read_text().strip(), "missing")
+
+    async def test_transfer_rejects_symlink(self) -> None:
+        (self.workspace / "link").symlink_to(self.root / "outside.txt")
+        with self.assertRaises(ValueError):
+            snapshot_agent_workspace(self.workspace, self.trial / "snapshot")
+
+    async def test_timeout_returns_124_and_stops_descendants(self) -> None:
+        pid_file = self.workspace / "timeout-grandchild.pid"
+        escaped = self.workspace / "timeout-escaped"
+        result, _, _ = await self.run_python(
+            _SPAWN_DESCENDANT + "\ntime.sleep(60)\n",
+            str(pid_file), str(escaped), timeout=1,
+        )
+        self.assertTrue(pid_file.exists())
+        self.assertEqual(result.exit_code, 124)
+        await asyncio.sleep(3)
+        self.assertFalse(escaped.exists(), "grandchild survived timeout cleanup")
+
+    async def test_external_cancellation_stops_descendants(self) -> None:
+        pid_file = self.workspace / "cancel-grandchild.pid"
+        escaped = self.workspace / "cancel-escaped"
+        task = asyncio.create_task(self.run_python(
+            _SPAWN_DESCENDANT + "\ntime.sleep(60)\n",
+            str(pid_file), str(escaped), timeout=30,
+        ))
+        deadline = time.monotonic() + 10
+        while not pid_file.exists() and not task.done() and time.monotonic() < deadline:
+            await asyncio.sleep(0.05)
+        self.assertTrue(pid_file.exists(), "sandbox child did not start")
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        await asyncio.sleep(3)
+        self.assertFalse(escaped.exists(), "grandchild survived cancellation cleanup")
+
+    async def test_command_completion_cleans_descendants(self) -> None:
+        pid_file = self.workspace / "complete-grandchild.pid"
+        escaped = self.workspace / "complete-escaped"
+        result, _, stderr = await self.run_python(
+            _SPAWN_DESCENDANT, str(pid_file), str(escaped)
+        )
+        self.assertEqual(result.exit_code, 0, stderr.read_text())
+        await asyncio.sleep(3)
+        self.assertFalse(escaped.exists(), "grandchild survived command cleanup")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -51,7 +52,10 @@ def _execute(request_path: Path) -> dict:
             environment.update(proxy.sandbox_env())
         environment["NO_PROXY"] = ""
         environment["no_proxy"] = ""
-        environment["PYTHONPATH"] = str(runtime)
+        pythonpath = [str(runtime)]
+        if request["env"].get("PYTHONPATH"):
+            pythonpath.append(request["env"]["PYTHONPATH"])
+        environment["PYTHONPATH"] = os.pathsep.join(pythonpath)
         command = [
             sys.executable,
             "-m",

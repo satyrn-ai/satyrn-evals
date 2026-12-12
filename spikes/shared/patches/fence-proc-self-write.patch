@@ -1,0 +1,17 @@
+--- a/internal/sandbox/linux_landlock.go
++++ b/internal/sandbox/linux_landlock.go
+@@ -126,6 +126,14 @@ func applyLandlock(config *LandlockConfig) error {
+ 		fencelog.Printf("[fence:landlock] Warning: failed to add /tmp write path: %v\n", err)
+ 	}
+ 
++	// CUDA and other runtimes name worker threads through
++	// /proc/self/task/<tid>/comm. Permit writes only to the current process's
++	// proc subtree. Do not express this through filesystem.allowWrite: that
++	// would also change the bwrap mount plan.
++	if err := ruleset.AllowReadWrite("/proc/self"); err != nil && debug {
++		fencelog.Printf("[fence:landlock] Warning: failed to add own proc write path: %v\n", err)
++	}
++
+ 	// /dev needs read+write for /dev/null, /dev/zero, /dev/tty, etc. PTY setup
+ 	// also relies on device ioctls, so include IOCTL_DEV when the kernel supports it.
+ 	// Landlock doesn't support rules on device files directly, so we allow the whole /dev.

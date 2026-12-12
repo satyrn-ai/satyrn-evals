@@ -1,68 +1,238 @@
 {
+  "schema_version": 2,
   "expected_ids": [
     "grader_tests/test_phase1_home.py::test_home_has_html5_doctype",
     "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language",
     "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline",
     "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links"
   ],
-  "fixtures": {
-    "known-good": {
-      "checks": {
-        "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": {
-          "status": "passed",
-          "exit_code": 0
+  "providers": {
+    "fence": {
+      "qualified": true,
+      "fixtures": {
+        "known-good": {
+          "checks": {
+            "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": {
+              "status": "passed",
+              "exit_code": 0
+            },
+            "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": {
+              "status": "passed",
+              "exit_code": 0
+            },
+            "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": {
+              "status": "passed",
+              "exit_code": 0
+            },
+            "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": {
+              "status": "passed",
+              "exit_code": 0
+            }
+          },
+          "all_passed": true,
+          "layout": {
+            "created": [],
+            "modified": [],
+            "out_of_layout": []
+          },
+          "sandbox": {
+            "provider": "fence",
+            "package_revision": "0.1.68+3e0a1b871bc4187731f55b92de039751214a0032+patch.40dfbb44c019",
+            "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+            "agent_profile_sha256": "273e472564fbde449f16f09a37be4f603e24f34a83b325db4f88fa0b13afbfc6",
+            "verifier_profile_sha256": "9d62847488ee2bebd0bc9d5109e9730f6580c356fe1c0d57117d888416951eb8",
+            "inference_profile_sha256": "1135153c939afc95ee1bef685a772fa388e224c99b34caa7bb781587af8eba14",
+            "host_profile_sha256": "acd3b24e435f7c2f2cefb7233d1dd2cef7078c0b0642411f8f5af20dd785363f",
+            "platform": "Linux",
+            "architecture": "x86_64",
+            "hardware": {
+              "requested": false,
+              "qualified": false,
+              "offload_evidence": ""
+            },
+            "preflight": {
+              "qualified": true,
+              "capabilities": [
+                "Bubblewrap",
+                "Socat",
+                "Network namespace",
+                "Landlock"
+              ]
+            },
+            "cleanup": {
+              "complete": true,
+              "error": null
+            }
+          }
         },
-        "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": {
-          "status": "passed",
-          "exit_code": 0
-        },
-        "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": {
-          "status": "passed",
-          "exit_code": 0
-        },
-        "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": {
-          "status": "passed",
-          "exit_code": 0
+        "known-broken": {
+          "checks": {
+            "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": {
+              "status": "passed",
+              "exit_code": 0
+            },
+            "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": {
+              "status": "failed",
+              "exit_code": 1
+            },
+            "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": {
+              "status": "passed",
+              "exit_code": 0
+            },
+            "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": {
+              "status": "passed",
+              "exit_code": 0
+            }
+          },
+          "all_passed": false,
+          "layout": {
+            "created": [],
+            "modified": [],
+            "out_of_layout": []
+          },
+          "sandbox": {
+            "provider": "fence",
+            "package_revision": "0.1.68+3e0a1b871bc4187731f55b92de039751214a0032+patch.40dfbb44c019",
+            "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+            "agent_profile_sha256": "018f517db3ac9d4e8262c7c55e7cad6e5d436ab44b70fa4205f71d3e7b6a7c4e",
+            "verifier_profile_sha256": "3efc840b0657ff859642f2ea70784cd159129bd30b752a7020e8a09837de6c08",
+            "inference_profile_sha256": "0fa9c572fb0f74cf7988354749126f44cba5408361b81f912c0edbef57968499",
+            "host_profile_sha256": "acd3b24e435f7c2f2cefb7233d1dd2cef7078c0b0642411f8f5af20dd785363f",
+            "platform": "Linux",
+            "architecture": "x86_64",
+            "hardware": {
+              "requested": false,
+              "qualified": false,
+              "offload_evidence": ""
+            },
+            "preflight": {
+              "qualified": true,
+              "capabilities": [
+                "Bubblewrap",
+                "Socat",
+                "Network namespace",
+                "Landlock"
+              ]
+            },
+            "cleanup": {
+              "complete": true,
+              "error": null
+            }
+          }
         }
-      },
-      "all_passed": true,
-      "layout": {
-        "created": [],
-        "modified": [],
-        "out_of_layout": []
       }
     },
-    "known-broken": {
-      "checks": {
-        "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": {
-          "status": "passed",
-          "exit_code": 0
+    "nono": {
+      "qualified": true,
+      "fixtures": {
+        "known-good": {
+          "checks": {
+            "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": {
+              "status": "passed",
+              "exit_code": 0
+            },
+            "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": {
+              "status": "passed",
+              "exit_code": 0
+            },
+            "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": {
+              "status": "passed",
+              "exit_code": 0
+            },
+            "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": {
+              "status": "passed",
+              "exit_code": 0
+            }
+          },
+          "all_passed": true,
+          "layout": {
+            "created": [],
+            "modified": [],
+            "out_of_layout": []
+          },
+          "sandbox": {
+            "provider": "nono",
+            "package_revision": "0.16.0",
+            "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+            "agent_profile_sha256": "d0f14489bd240ffae2bc362f6b5bcf9aea832456a57688b4455406a82f5720de",
+            "verifier_profile_sha256": "757f9e2812d1c7421eacafe13a92570f0216b23ae7a91520a4bb200f46f0effa",
+            "inference_profile_sha256": "472ad2e3ee815eea3c9c421b66b28e6d4713997faa7721e1ab48119458300dcc",
+            "host_profile_sha256": "acd3b24e435f7c2f2cefb7233d1dd2cef7078c0b0642411f8f5af20dd785363f",
+            "platform": "Linux",
+            "architecture": "x86_64",
+            "hardware": {
+              "requested": false,
+              "qualified": false,
+              "offload_evidence": ""
+            },
+            "preflight": {
+              "qualified": true,
+              "capabilities": [
+                "linux",
+                "python-sdk"
+              ]
+            },
+            "cleanup": {
+              "complete": true,
+              "error": null
+            }
+          }
         },
-        "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": {
-          "status": "failed",
-          "exit_code": 1
-        },
-        "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": {
-          "status": "passed",
-          "exit_code": 0
-        },
-        "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": {
-          "status": "passed",
-          "exit_code": 0
+        "known-broken": {
+          "checks": {
+            "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": {
+              "status": "passed",
+              "exit_code": 0
+            },
+            "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": {
+              "status": "failed",
+              "exit_code": 1
+            },
+            "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": {
+              "status": "passed",
+              "exit_code": 0
+            },
+            "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": {
+              "status": "passed",
+              "exit_code": 0
+            }
+          },
+          "all_passed": false,
+          "layout": {
+            "created": [],
+            "modified": [],
+            "out_of_layout": []
+          },
+          "sandbox": {
+            "provider": "nono",
+            "package_revision": "0.16.0",
+            "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+            "agent_profile_sha256": "df88c2822b97c405416614dde2d57666176c5d21a507025f397cb93cffbafd2b",
+            "verifier_profile_sha256": "a568d62f9ff7a1aa3c3fc8d5f4b68bfcb2b0f6c7dab1f50e756c0ad3b06e98f6",
+            "inference_profile_sha256": "c8f55e45a0eab35c2f5f6fdadee954eb8357d0333989176ed5f8a2ce692abd15",
+            "host_profile_sha256": "acd3b24e435f7c2f2cefb7233d1dd2cef7078c0b0642411f8f5af20dd785363f",
+            "platform": "Linux",
+            "architecture": "x86_64",
+            "hardware": {
+              "requested": false,
+              "qualified": false,
+              "offload_evidence": ""
+            },
+            "preflight": {
+              "qualified": true,
+              "capabilities": [
+                "linux",
+                "python-sdk"
+              ]
+            },
+            "cleanup": {
+              "complete": true,
+              "error": null
+            }
+          }
         }
-      },
-      "all_passed": false,
-      "layout": {
-        "created": [],
-        "modified": [],
-        "out_of_layout": []
       }
     }
   },
-  "qualified": true,
-  "suite": "mellum-worker AgentClinic Easy phase 1",
-  "source_revision": "f6e5f48a706b8e98e74d82e526c1934f022e169a",
-  "image": "satyrn-agentclinic-spike:latest",
-  "image_id": "sha256:f6d29e3992ba902c4a4ba4555b51155efd33776832ce45318c6832055ca97dd5",
-  "command": "python3 -m agentclinic.qualify"
+  "qualified": true
 }

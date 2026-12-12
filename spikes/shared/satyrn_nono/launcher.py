@@ -28,7 +28,8 @@ def main(request_path: Path) -> int:
             process = subprocess.Popen(
                 argv,
                 cwd=request["cwd"],
-                env=request["env"],
+                # The worker environment includes the request, profile, and proxy values.
+                env=dict(os.environ),
                 stdin=subprocess.DEVNULL,
                 stdout=stdout,
                 stderr=stderr,

@@ -48,6 +48,38 @@ def _http_request(
         return error.code, body
 
 
+def _driver_libraries(host: HostProfile) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(
+        str(path / "lib")
+        for path in host.toolchain_paths["llama.cpp"]
+        if path.is_dir() and (path / "lib/libcuda.so.1").exists()
+    ))
+
+
+def _elf_interpreter(executable: Path) -> Path | None:
+    result = subprocess.run(
+        ["readelf", "-l", str(executable)],
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    match = re.search(r"Requesting program interpreter: ([^]]+)", result.stdout)
+    return Path(match.group(1)) if match else None
+
+
+def _with_driver_loader(host: HostProfile, argv: tuple[str, ...]) -> tuple[str, ...]:
+    libraries = _driver_libraries(host)
+    if not libraries:
+        return argv
+    interpreter = _elf_interpreter(host.inference_executable)
+    if interpreter is None:
+        raise RuntimeError("The CUDA server has no readable ELF interpreter")
+    return (
+        str(interpreter), "--library-path", os.pathsep.join(libraries), *argv,
+    )
+
+
 class LocalQwenServer:
     def __init__(
         self,
@@ -120,8 +152,13 @@ class LocalQwenServer:
         home.mkdir(exist_ok=True)
         stdout_path = trial_root / "inference.stdout.log"
         stderr_path = trial_root / "inference.stderr.log"
+        environment = {
+            "PATH": str(host.inference_executable.parent) + os.pathsep + "/usr/bin:/bin",
+            "HOME": str(home),
+            "TMPDIR": str(scratch),
+        }
         request = CommandRequest(
-            argv=(
+            argv=_with_driver_loader(host, (
                 str(host.inference_executable),
                 "--model",
                 str(host.model_path),
@@ -139,13 +176,9 @@ class LocalQwenServer:
                 "4",
                 "--alias",
                 "qwen3.8-27b",
-            ),
+            )),
             cwd=trial_root,
-            env={
-                "PATH": str(host.inference_executable.parent) + os.pathsep + "/usr/bin:/bin",
-                "HOME": str(home),
-                "TMPDIR": str(scratch),
-            },
+            env=environment,
             profile_path=profile_path,
             stdout_path=stdout_path,
             stderr_path=stderr_path,

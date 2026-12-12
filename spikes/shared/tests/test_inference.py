@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from satyrn_fence.contract import FenceProviderConfig, HostProfile
 from satyrn_fence.process import CommandRequest, FenceProcessRunner
-from satyrn_sandbox.inference import LocalQwenServer
+from satyrn_sandbox.inference import LocalQwenServer, _with_driver_loader
 
 
 class RecordingRunner:
@@ -194,6 +194,28 @@ HTTPServer((host, port), Handler).serve_forever()
             self.assertIn("32768", argv)
         finally:
             await server.close()
+
+    def test_declared_cuda_driver_uses_explicit_elf_library_path(self) -> None:
+        driver = self.root / "driver"
+        (driver / "lib").mkdir(parents=True)
+        (driver / "lib/libcuda.so.1").touch()
+        host = self.host()
+        host.toolchain_paths["llama.cpp"] = (driver,)
+        with patch(
+            "satyrn_sandbox.inference._elf_interpreter",
+            return_value=Path("/glibc/ld-linux-x86-64.so.2"),
+        ):
+            argv = _with_driver_loader(host, (str(self.inference), "--version"))
+        self.assertEqual(
+            argv,
+            (
+                "/glibc/ld-linux-x86-64.so.2",
+                "--library-path",
+                str(driver / "lib"),
+                str(self.inference),
+                "--version",
+            ),
+        )
 
     async def test_readiness_timeout_cleans_server(self) -> None:
         self.fake_server(startup_delay=5)

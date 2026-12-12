@@ -1,0 +1,121 @@
+{
+  "schema_version": 2,
+  "kind": "nono-qualification",
+  "provider": "nono",
+  "package_revision": "0.16.0",
+  "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+  "host_profile_sha256": "acd3b24e435f7c2f2cefb7233d1dd2cef7078c0b0642411f8f5af20dd785363f",
+  "platform": "linux",
+  "architecture": "x86_64",
+  "profiles": {
+    "agent_profile_sha256": "0f7cfec64dfc3bc1b6a8473f2a28b8cb24a4e2a77865a77b44d8ea78d07aaf62",
+    "verifier_profile_sha256": "2474e914361ec7be32fd0a25a4cd5d1977bf547b4a3e5670f739d518adb6721a"
+  },
+  "overall_status": "passed",
+  "records": [
+    {
+      "kind": "nono-behavior",
+      "behavior": "test_ambient_credentials_are_absent",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "f0685be305f1607ab163ce94460613b782190954e53cb135af8767419cac6d33"
+    },
+    {
+      "kind": "nono-behavior",
+      "behavior": "test_command_completion_cleans_descendants",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "f0685be305f1607ab163ce94460613b782190954e53cb135af8767419cac6d33"
+    },
+    {
+      "kind": "nono-behavior",
+      "behavior": "test_direct_and_proxied_external_network_are_denied",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "f0685be305f1607ab163ce94460613b782190954e53cb135af8767419cac6d33"
+    },
+    {
+      "kind": "nono-behavior",
+      "behavior": "test_external_cancellation_stops_descendants",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "f0685be305f1607ab163ce94460613b782190954e53cb135af8767419cac6d33"
+    },
+    {
+      "kind": "nono-behavior",
+      "behavior": "test_hidden_grader_is_denied_to_agent",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "f0685be305f1607ab163ce94460613b782190954e53cb135af8767419cac6d33"
+    },
+    {
+      "kind": "nono-behavior",
+      "behavior": "test_loopback_inference_is_available_to_agent",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "f0685be305f1607ab163ce94460613b782190954e53cb135af8767419cac6d33"
+    },
+    {
+      "kind": "nono-behavior",
+      "behavior": "test_outside_read_and_write_are_denied",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "f0685be305f1607ab163ce94460613b782190954e53cb135af8767419cac6d33"
+    },
+    {
+      "kind": "nono-behavior",
+      "behavior": "test_parallel_trials_are_isolated",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "f0685be305f1607ab163ce94460613b782190954e53cb135af8767419cac6d33"
+    },
+    {
+      "kind": "nono-behavior",
+      "behavior": "test_timeout_returns_124_and_stops_descendants",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "f0685be305f1607ab163ce94460613b782190954e53cb135af8767419cac6d33"
+    },
+    {
+      "kind": "nono-behavior",
+      "behavior": "test_transfer_rejects_symlink",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "f0685be305f1607ab163ce94460613b782190954e53cb135af8767419cac6d33"
+    },
+    {
+      "kind": "nono-behavior",
+      "behavior": "test_verifier_network_is_denied",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "f0685be305f1607ab163ce94460613b782190954e53cb135af8767419cac6d33"
+    },
+    {
+      "kind": "nono-behavior",
+      "behavior": "test_verifier_session_is_denied",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "f0685be305f1607ab163ce94460613b782190954e53cb135af8767419cac6d33"
+    },
+    {
+      "kind": "nono-suite-cleanup",
+      "behavior": "all test processes cleaned",
+      "status": "passed",
+      "expected": "no cleanup errors or unexpected skips",
+      "observed": "unittest completed",
+      "raw_artifact_sha256": "f0685be305f1607ab163ce94460613b782190954e53cb135af8767419cac6d33"
+    }
+  ]
+}

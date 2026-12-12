@@ -1,11 +1,16 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "kind": "fence-qualification",
+  "provider": "fence",
+  "package_revision": "0.1.68+3e0a1b871bc4187731f55b92de039751214a0032+patch.40dfbb44c019",
+  "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+  "host_profile_sha256": "acd3b24e435f7c2f2cefb7233d1dd2cef7078c0b0642411f8f5af20dd785363f",
   "platform": "linux",
   "architecture": "x86_64",
-  "fence_package_revision": "0.1.68+3e0a1b871bc4187731f55b92de039751214a0032",
-  "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
-  "host_profile_sha256": "732d2abc5ac521ea69d296e78853dc1a810a1e07e0bf2edffed82bd6d18fb58a",
+  "profiles": {
+    "agent_profile_sha256": "02837517ea5b4f3e8d1b1b60e0f5415dab8368b7867579ebefdd4e9668ec8702",
+    "verifier_profile_sha256": "e22731357a6d3eb02b06c4e7360fba4df48aa9957a2a38b2252953468ccbec8a"
+  },
   "overall_status": "passed",
   "records": [
     {
@@ -14,23 +19,31 @@
       "status": "passed",
       "expected": "behavior passes",
       "observed": "behavior passed",
-      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+      "raw_artifact_sha256": "900d941da1d0fc5e48ecb7e0790720fa5df17bcdd4551373dbaf26ecddb82a7c"
     },
     {
       "kind": "fence-behavior",
-      "behavior": "test_external_cancellation_propagates",
+      "behavior": "test_command_completion_cleans_descendants",
       "status": "passed",
       "expected": "behavior passes",
       "observed": "behavior passed",
-      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+      "raw_artifact_sha256": "900d941da1d0fc5e48ecb7e0790720fa5df17bcdd4551373dbaf26ecddb82a7c"
     },
     {
       "kind": "fence-behavior",
-      "behavior": "test_external_network_is_denied",
+      "behavior": "test_direct_and_proxied_external_network_are_denied",
       "status": "passed",
       "expected": "behavior passes",
       "observed": "behavior passed",
-      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+      "raw_artifact_sha256": "900d941da1d0fc5e48ecb7e0790720fa5df17bcdd4551373dbaf26ecddb82a7c"
+    },
+    {
+      "kind": "fence-behavior",
+      "behavior": "test_external_cancellation_stops_descendants",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "900d941da1d0fc5e48ecb7e0790720fa5df17bcdd4551373dbaf26ecddb82a7c"
     },
     {
       "kind": "fence-behavior",
@@ -38,15 +51,15 @@
       "status": "passed",
       "expected": "behavior passes",
       "observed": "behavior passed",
-      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+      "raw_artifact_sha256": "900d941da1d0fc5e48ecb7e0790720fa5df17bcdd4551373dbaf26ecddb82a7c"
     },
     {
       "kind": "fence-behavior",
-      "behavior": "test_loopback_is_available_to_agent",
+      "behavior": "test_loopback_inference_is_available_to_agent",
       "status": "passed",
       "expected": "behavior passes",
       "observed": "behavior passed",
-      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+      "raw_artifact_sha256": "900d941da1d0fc5e48ecb7e0790720fa5df17bcdd4551373dbaf26ecddb82a7c"
     },
     {
       "kind": "fence-behavior",
@@ -54,7 +67,7 @@
       "status": "passed",
       "expected": "behavior passes",
       "observed": "behavior passed",
-      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+      "raw_artifact_sha256": "900d941da1d0fc5e48ecb7e0790720fa5df17bcdd4551373dbaf26ecddb82a7c"
     },
     {
       "kind": "fence-behavior",
@@ -62,15 +75,15 @@
       "status": "passed",
       "expected": "behavior passes",
       "observed": "behavior passed",
-      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+      "raw_artifact_sha256": "900d941da1d0fc5e48ecb7e0790720fa5df17bcdd4551373dbaf26ecddb82a7c"
     },
     {
       "kind": "fence-behavior",
-      "behavior": "test_timeout_returns_124",
+      "behavior": "test_timeout_returns_124_and_stops_descendants",
       "status": "passed",
       "expected": "behavior passes",
       "observed": "behavior passed",
-      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+      "raw_artifact_sha256": "900d941da1d0fc5e48ecb7e0790720fa5df17bcdd4551373dbaf26ecddb82a7c"
     },
     {
       "kind": "fence-behavior",
@@ -78,7 +91,7 @@
       "status": "passed",
       "expected": "behavior passes",
       "observed": "behavior passed",
-      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+      "raw_artifact_sha256": "900d941da1d0fc5e48ecb7e0790720fa5df17bcdd4551373dbaf26ecddb82a7c"
     },
     {
       "kind": "fence-behavior",
@@ -86,15 +99,23 @@
       "status": "passed",
       "expected": "behavior passes",
       "observed": "behavior passed",
-      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+      "raw_artifact_sha256": "900d941da1d0fc5e48ecb7e0790720fa5df17bcdd4551373dbaf26ecddb82a7c"
+    },
+    {
+      "kind": "fence-behavior",
+      "behavior": "test_verifier_session_is_denied",
+      "status": "passed",
+      "expected": "behavior passes",
+      "observed": "behavior passed",
+      "raw_artifact_sha256": "900d941da1d0fc5e48ecb7e0790720fa5df17bcdd4551373dbaf26ecddb82a7c"
     },
     {
       "kind": "fence-suite-cleanup",
       "behavior": "all test processes cleaned",
       "status": "passed",
-      "expected": "no cleanup errors",
+      "expected": "no cleanup errors or unexpected skips",
       "observed": "unittest completed",
-      "raw_artifact_sha256": "98875234e0bc4cf3ecd39328496fe901ce919e8ca6028606e0ee6d98d9d72adb"
+      "raw_artifact_sha256": "900d941da1d0fc5e48ecb7e0790720fa5df17bcdd4551373dbaf26ecddb82a7c"
     }
   ]
 }

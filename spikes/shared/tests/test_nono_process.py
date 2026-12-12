@@ -36,7 +36,9 @@ class LauncherTests(unittest.IsolatedAsyncioTestCase):
                     pass
         self.temporary.cleanup()
 
-    async def start_launcher(self, argv: list[str]) -> tuple[asyncio.subprocess.Process, dict]:
+    async def start_launcher(
+        self, argv: list[str], extra_env: dict[str, str] | None = None
+    ) -> tuple[asyncio.subprocess.Process, dict]:
         request = {
             "argv": argv,
             "cwd": str(self.root),
@@ -56,6 +58,7 @@ class LauncherTests(unittest.IsolatedAsyncioTestCase):
             env={
                 **os.environ,
                 "PYTHONPATH": str(Path(__file__).resolve().parents[1]),
+                **(extra_env or {}),
             },
             start_new_session=True,
         )
@@ -98,6 +101,17 @@ class LauncherTests(unittest.IsolatedAsyncioTestCase):
             json.loads(Path(request["stdout_path"]).read_text()), arguments
         )
         self.assertFalse((self.root / "injected").exists())
+
+    async def test_child_receives_prepared_proxy_environment(self) -> None:
+        process, request = await self.start_launcher(
+            [sys.executable, "-c", "import os; print(os.environ.get('HTTP_PROXY', 'missing'))"],
+            extra_env={"HTTP_PROXY": "http://127.0.0.1:1234"},
+        )
+        self.assertEqual(await asyncio.wait_for(process.wait(), 3), 0)
+        self.assertEqual(
+            Path(request["stdout_path"]).read_text().strip(),
+            "http://127.0.0.1:1234",
+        )
 
     async def test_missing_executable_returns_127_and_closes_files(self) -> None:
         missing = self.root / "missing-executable"
@@ -269,7 +283,9 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("injected", result.cleanup_error)
 
 
-def write_worker_request(root: Path, phase: str = "agent") -> Path:
+def write_worker_request(
+    root: Path, phase: str = "agent", env: dict[str, str] | None = None
+) -> Path:
     profile = root / "profile.json"
     network = {"mode": "block_network"}
     if phase == "agent":
@@ -291,7 +307,7 @@ def write_worker_request(root: Path, phase: str = "agent") -> Path:
     request = {
         "argv": [sys.executable, "-c", "print('ok')"],
         "cwd": str(root),
-        "env": {},
+        "env": env or {},
         "profile_path": str(profile),
         "stdout_path": str(root / "stdout.log"),
         "stderr_path": str(root / "stderr.log"),
@@ -318,8 +334,8 @@ class WorkerTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temporary.cleanup()
 
-    def execute(self):
-        return worker.execute(write_worker_request(self.root))
+    def execute(self, env: dict[str, str] | None = None):
+        return worker.execute(write_worker_request(self.root, env=env))
 
     def test_proxy_environment_is_scoped_and_shutdown_runs(self) -> None:
         with (
@@ -335,6 +351,19 @@ class WorkerTests(unittest.TestCase):
         self.proxy.shutdown.assert_called_once_with()
         result = json.loads((self.root / "result.json").read_text())
         self.assertEqual(result["exit_code"], 0)
+
+    def test_launcher_runtime_preserves_declared_pythonpath(self) -> None:
+        with (
+            patch("satyrn_nono.worker.start_proxy", return_value=self.proxy),
+            patch("satyrn_nono.worker.capabilities_from_profile", return_value=self.caps),
+            patch("satyrn_nono.worker.sandboxed_exec", return_value=self.exec_result) as execute,
+        ):
+            self.execute({"PYTHONPATH": "/declared/site-packages"})
+        environment = dict(execute.call_args.kwargs["env"])
+        self.assertIn(
+            "/declared/site-packages",
+            environment["PYTHONPATH"].split(os.pathsep),
+        )
 
     def test_sandbox_failure_still_shuts_down_proxy(self) -> None:
         with (
