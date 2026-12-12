@@ -48,6 +48,12 @@ def child_environment(scratch: Path, state: Path) -> dict[str, str]:
     return environment
 
 
+# macOS: exec inside the sandbox fails with EPERM when the interpreter path
+# crosses a symbolic link whose directory is not granted. Resolve the path
+# before the sandboxed child starts.
+INTERPRETER = os.path.realpath(sys.executable)
+
+
 def execute_python(
     caps: CapabilitySet,
     code: str,
@@ -58,7 +64,7 @@ def execute_python(
 ):
     return sandboxed_exec(
         caps,
-        [sys.executable, "-c", code, *arguments],
+        [INTERPRETER, "-c", code, *arguments],
         cwd=str(cwd),
         timeout_secs=timeout,
         env=list(env.items()),
