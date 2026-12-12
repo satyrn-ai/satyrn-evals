@@ -33,6 +33,7 @@
 - Do not use OpenRouter or external agent networking.
 - Do not rewrite shell strings to translate paths and do not create global `/app`, `/tests`, or `/logs` directories.
 - Record package revisions, profile digests, host-profile digest, platform, architecture, preflight, hardware, and cleanup.
+- Build Fence from its pinned source with the recorded `/proc/self` write patch. CUDA uses this path to name worker threads. Do not disable Landlock or seccomp.
 - Retain raw artifacts outside Git until the framework decision, then delete them. Commit only sanitized records and source hashes.
 - Preserve failed results. Do another run only for diagnosis and retain both results.
 - Preserve the preregistered run counts in the approved Fence plan. Do not add comparison runs without a protocol amendment.
@@ -546,6 +547,10 @@
 - Modify: `spikes/shared/tests/test_fence_integration.py`
 - Create: `spikes/shared/satyrn_sandbox/qualify.py`
 - Create: `spikes/shared/satyrn_sandbox/hardware.py`
+- Create: `spikes/shared/build_fence.py`
+- Create: `spikes/shared/patches/fence-proc-self-write.patch`
+- Modify: `spikes/shared/SOURCE.json`
+- Modify: `spikes/shared/satyrn_fence/profile.py`
 - Modify: `spikes/shared/satyrn_fence/qualify.py`
 - Modify: `spikes/2026-12-10-agentclinic-three-engine/agentclinic/qualify.py`
 - Create: `spikes/2026-12-10-agentclinic-three-engine/tests/test_qualify.py`

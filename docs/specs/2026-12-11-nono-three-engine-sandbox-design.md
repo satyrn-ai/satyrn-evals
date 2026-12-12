@@ -172,7 +172,7 @@ Host profile schema version 2 contains provider-specific sections:
   "providers": {
     "fence": {
       "executable": "/absolute/path/to/fence",
-      "package_revision": "0.1.68+<source-revision>"
+      "package_revision": "0.1.68+<source-revision>+patch.<digest>"
     },
     "nono": {
       "package_revision": "0.16.0"
@@ -185,24 +185,29 @@ Host profile schema version 2 contains provider-specific sections:
   "toolchain_paths": {
     "pi": ["/absolute/path/to/pi"],
     "python": ["/absolute/path/to/python"],
-    "llama.cpp": ["/absolute/path/to/llama.cpp/runtime"]
+    "llama.cpp": ["/absolute/path/to/llama.cpp/runtime"],
+    "node": ["/absolute/path/to/node", "/nix/store/<node-runtime-closure>"]
   }
 }
 ```
 
+`pi`, `python`, and `llama.cpp` are required. `node` is optional and carries the Node runtime closure. A task that needs another runtime must declare it in `toolchain_paths` first. The loader rejects an unknown toolchain name.
+
 A host profile can contain one or both providers. The selected provider section is required. The Nono preflight uses `importlib.metadata` to compare the installed `nono-py` distribution with the declared revision. The Fence preflight uses the pinned executable and package revision.
+
+Fence 0.1.68 denies the `/proc/self/task/<tid>/comm` write that CUDA uses to name a worker thread. The pinned Fence source build adds a Landlock rule for writes in the `/proc/self` subtree of the current process. The build does not change the bwrap mount plan or disable Landlock or seccomp. `SOURCE.json` records the patch and its digest. The package revision and the binary build marker contain the digest. Preflight rejects a build-marker mismatch.
 
 The host profile remains a trusted local input. It cannot add task permissions. The public record contains its digest rather than its local paths.
 
 ## Profiles and permissions
 
-`ProfileRequest` supports three phases: `agent`, `verifier`, and `inference`.
+`ProfileRequest` supports three phases: `agent`, `verifier`, and `inference`. It also accepts a `toolchains` tuple. When the tuple is empty, each phase uses its default toolchain names. When the tuple is present, the selected toolchains replace the defaults for that phase.
 
 The agent profile permits the trial workspace, scratch directory, Pi state, and required toolchains. It permits loopback inference access. It does not permit GPU devices or inference-specific host grants.
 
 The inference profile permits the model, inference runtime, trial log files, scratch directory, and required loopback port. It permits the required CUDA or Metal devices. On Linux with Nono, it also permits the `/proc` and CPU-topology paths established by the Nono CUDA qualification.
 
-The verifier profile permits the artifact snapshot, hidden grader, result directory, and required Python toolchain. It denies network access and contains no model credential or agent session location.
+The verifier profile permits the artifact snapshot, hidden grader, result directory, and required toolchains. It denies network access and contains no model credential or agent session location. The calculator task declares `python` and `node` because its grader runs Node and Fence starts its helper shell from the Python runtime tree.
 
 Each provider writes a trusted profile outside the agent workspace. `write_profile()` returns the profile SHA-256 digest. The public record contains agent, verifier, and inference profile digests.
 
