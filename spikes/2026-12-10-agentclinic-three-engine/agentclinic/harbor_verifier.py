@@ -1,4 +1,4 @@
-"""Verify the shared AgentClinic snapshot through a Fence environment."""
+"""Verify the shared AgentClinic snapshot through a sandbox environment."""
 
 from __future__ import annotations
 

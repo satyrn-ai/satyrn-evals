@@ -11,6 +11,25 @@ from pathlib import Path
 from agentclinic.attempt import MODEL, TASK_ID, status_for
 from agentclinic.task import ROOT
 
+_SANDBOX_FIELDS = {
+    "provider",
+    "package_revision",
+    "inference_package_revision",
+    "agent_profile_sha256",
+    "verifier_profile_sha256",
+    "inference_profile_sha256",
+    "host_profile_sha256",
+    "platform",
+    "architecture",
+    "hardware",
+    "preflight",
+    "cleanup",
+}
+
+
+def _public_sandbox(metadata: dict) -> dict:
+    return {key: copy.deepcopy(value) for key, value in metadata.items() if key in _SANDBOX_FIELDS}
+
 
 def _time(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
@@ -21,15 +40,20 @@ def artifact_root_for(trial_dir: Path) -> str:
 
 
 def sandbox_from_trial(trial_dir: Path, trial: dict) -> dict:
-    configured = trial["config"]["environment"].get("sandbox")
+    environment = trial["config"]["environment"]
+    configured = environment.get("sandbox")
     if configured is not None:
-        return configured
-    records = [
-        json.loads(path.read_text())
-        for path in sorted((trial_dir / "fence-metadata").glob("*.json"))
+        return _public_sandbox(configured)
+    provider = environment.get("type")
+    providers = (provider,) if provider in {"fence", "nono"} else ("fence", "nono")
+    paths = [
+        path
+        for name in providers
+        for path in sorted((trial_dir / f"{name}-metadata").glob("*.json"))
     ]
+    records = [json.loads(path.read_text()) for path in paths]
     if not records:
-        raise ValueError("Harbor trial has no persistent Fence sandbox metadata")
+        raise ValueError("Harbor trial has no persistent sandbox metadata")
     agent = next(
         (record for record in records if record.get("agent_profile_sha256")),
         records[0],
@@ -58,7 +82,7 @@ def sandbox_from_trial(trial_dir: Path, trial: dict) -> dict:
     combined["preflight"]["qualified"] = all(
         record["preflight"]["qualified"] for record in records
     )
-    return combined
+    return _public_sandbox(combined)
 
 
 def convert_harbor_record(
@@ -66,6 +90,7 @@ def convert_harbor_record(
 ) -> dict:
     exception = trial.get("exception_info") or {}
     exception_type = exception.get("exception_type", "")
+    error_message = exception_type
     verifier_errors = {
         "RegradeError",
         "RewardFileEmptyError",
@@ -82,6 +107,18 @@ def convert_harbor_record(
         error_stage = "verifier"
         agent_exit_code = 0
         status = "grader_failed"
+    elif exception_type.startswith("Proxy"):
+        error_stage = "proxy"
+        agent_exit_code = 125
+        status = "sandbox_failed"
+    elif exception_type.startswith("Hardware"):
+        error_stage = "hardware"
+        agent_exit_code = 125
+        status = "sandbox_failed"
+    elif exception_type.startswith("Cleanup"):
+        error_stage = "cleanup"
+        agent_exit_code = 125
+        status = "sandbox_failed"
     elif exception_type.startswith("Environment"):
         error_stage = "preflight"
         agent_exit_code = None
@@ -112,7 +149,23 @@ def convert_harbor_record(
     )
     sandbox = trial["config"]["environment"].get("sandbox")
     if sandbox is None:
-        raise ValueError("Harbor trial has no Fence sandbox metadata")
+        raise ValueError("Harbor trial has no sandbox metadata")
+    sandbox = _public_sandbox(sandbox)
+    if error_stage is None and not sandbox["preflight"]["qualified"]:
+        error_stage = "preflight"
+        error_message = "sandbox preflight failed"
+        agent_exit_code = None
+        status = "sandbox_failed"
+    elif error_stage is None and sandbox["hardware"]["requested"] and not sandbox["hardware"]["qualified"]:
+        error_stage = "hardware"
+        error_message = "hardware qualification failed"
+        agent_exit_code = 125
+        status = "sandbox_failed"
+    elif error_stage is None and not sandbox["cleanup"]["complete"]:
+        error_stage = "cleanup"
+        error_message = sandbox["cleanup"].get("error") or "sandbox cleanup failed"
+        agent_exit_code = 125
+        status = "sandbox_failed"
     record = {
         "schema_version": 3,
         "task": TASK_ID,
@@ -148,7 +201,7 @@ def convert_harbor_record(
         },
     }
     if error_stage is not None:
-        record["error"] = {"stage": error_stage, "message": exception_type}
+        record["error"] = {"stage": error_stage, "message": error_message}
     return record
 
 
