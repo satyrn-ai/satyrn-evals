@@ -2,37 +2,16 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import platform
 import re
 import subprocess
 import tempfile
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
 from satyrn_fence.contract import HostProfile
-
-
-@dataclass(frozen=True)
-class ProfileRequest:
-    phase: Literal["agent", "verifier"]
-    trial_root: Path
-    workspace: Path
-    verifier_root: Path | None
-    scratch_root: Path
-    pi_state: Path | None
-    inference_port: int | None
-    hardware: bool
-
-
-@dataclass(frozen=True)
-class PreflightResult:
-    fence_version: str
-    package_revision: str
-    capabilities: tuple[str, ...]
+from satyrn_sandbox.profile import PreflightResult, ProfileRequest, write_profile
 
 
 def _paths(values: tuple[Path, ...]) -> list[str]:
@@ -118,14 +97,6 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
         },
         "devices": {"mode": "minimal", "allow": devices},
     }
-
-
-def write_profile(profile: dict, destination: Path) -> str:
-    """Write canonical profile JSON and return its content digest."""
-    content = (json.dumps(profile, indent=2, sort_keys=True) + "\n").encode()
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_bytes(content)
-    return hashlib.sha256(content).hexdigest()
 
 
 def _invoke(host: HostProfile, arguments: list[str]) -> subprocess.CompletedProcess[str]:

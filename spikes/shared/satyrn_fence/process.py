@@ -5,29 +5,10 @@ from __future__ import annotations
 import asyncio
 import os
 import signal
-from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-
-@dataclass(frozen=True)
-class CommandRequest:
-    argv: tuple[str, ...]
-    cwd: Path
-    env: dict[str, str]
-    profile_path: Path
-    stdout_path: Path
-    stderr_path: Path
-    timeout_seconds: float
-    expose_ports: tuple[int, ...] = ()
-
-
-@dataclass(frozen=True)
-class CommandResult:
-    exit_code: int
-    started_at: str
-    finished_at: str
-    cleanup_error: str | None
+from satyrn_sandbox.process import CommandRequest, CommandResult
 
 
 def _utc_now() -> str:
