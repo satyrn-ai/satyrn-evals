@@ -13,8 +13,18 @@ from pathlib import Path
 from unittest.mock import patch
 
 from satyrn_fence.contract import FenceProviderConfig, HostProfile
-from satyrn_fence.inference import LocalQwenServer
-from satyrn_fence.process import FenceProcessRunner
+from satyrn_fence.process import CommandRequest, FenceProcessRunner
+from satyrn_sandbox.inference import LocalQwenServer
+
+
+class RecordingRunner:
+    def __init__(self, runner: FenceProcessRunner) -> None:
+        self.runner = runner
+        self.request: CommandRequest | None = None
+
+    async def start(self, request: CommandRequest):
+        self.request = request
+        return await self.runner.start(request)
 
 
 def free_port() -> int:
@@ -38,7 +48,7 @@ class InferenceTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
-        self.profile = self.root / "profile.json"
+        self.profile = self.root / "inference.json"
         self.profile.write_text("{}")
         self.model = self.root / "model.gguf"
         self.model.write_bytes(b"model")
@@ -164,8 +174,15 @@ HTTPServer((host, port), Handler).serve_forever()
     async def test_generation_and_command_configuration(self) -> None:
         self.fake_server()
         port = free_port()
+        runner = RecordingRunner(self.runner)
+        self.runner = runner
         server = await self.start(port)
         try:
+            self.assertEqual(runner.request.profile_path, self.profile)
+            self.assertEqual(runner.request.expose_ports, (port,))
+            arguments = runner.request.argv
+            self.assertIn("-lv", arguments)
+            self.assertEqual(arguments[arguments.index("-lv") + 1], "4")
             result = await server.generate("Return SATYRN_FENCE_OK", 2)
             self.assertEqual(result.response_text, "SATYRN_FENCE_OK")
             self.assertEqual(result.endpoint, f"http://127.0.0.1:{port}/v1")
@@ -262,7 +279,7 @@ HTTPServer((host, port), Handler).serve_forever()
 
     async def test_metal_offload_evidence_is_accepted(self) -> None:
         self.fake_server(evidence="metal")
-        with patch("satyrn_fence.inference.platform.system", return_value="Darwin"):
+        with patch("satyrn_sandbox.inference.platform.system", return_value="Darwin"):
             server = await self.start(free_port())
             try:
                 result = await server.generate("test", 2)

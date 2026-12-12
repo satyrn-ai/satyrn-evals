@@ -1,0 +1,248 @@
+"""Serve and validate pinned local Qwen inference in a selected sandbox."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import platform
+import re
+import socket
+import subprocess
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+
+from satyrn_sandbox.contract import HostProfile
+from satyrn_sandbox.process import CommandRequest, ProcessRunner, RunningCommand
+
+
+@dataclass(frozen=True)
+class InferenceResult:
+    endpoint: str
+    response_text: str
+    runtime_log: Path
+    offload_evidence: str
+
+
+def _http_request(
+    url: str,
+    timeout: float,
+    payload: dict | None = None,
+) -> tuple[int, bytes]:
+    data = None if payload is None else json.dumps(payload).encode()
+    request = urllib.request.Request(
+        url,
+        data=data,
+        headers={"Content-Type": "application/json"} if data else {},
+        method="POST" if data else "GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as error:
+        body = error.read()
+        error.close()
+        return error.code, body
+
+
+class LocalQwenServer:
+    def __init__(
+        self,
+        running: RunningCommand,
+        trial_root: Path,
+        runtime_log: Path,
+        port: int,
+    ) -> None:
+        self._running = running
+        self._trial_root = trial_root
+        self._runtime_log = runtime_log
+        self._port = port
+        self._closed = False
+        self.endpoint = f"http://127.0.0.1:{port}/v1"
+        self.offload_evidence = ""
+
+    @staticmethod
+    def _check_package(host: HostProfile) -> None:
+        if not host.inference_executable.is_absolute():
+            raise ValueError("inference_executable must be absolute")
+        source = json.loads(
+            (Path(__file__).resolve().parents[1] / "SOURCE.json").read_text()
+        )["llama_cpp"]
+        expected_version = source["version"].lstrip("b")
+        expected_commit = source["source_commit"]
+        expected_revision = f"{source['version']}+{expected_commit}"
+        if host.inference_package_revision != expected_revision:
+            raise RuntimeError("inference package revision mismatch")
+        result = subprocess.run(
+            [str(host.inference_executable), "--version"],
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+        output = result.stdout + result.stderr
+        if result.returncode != 0:
+            raise RuntimeError(f"inference version probe exit {result.returncode}")
+        if expected_version not in output or expected_commit[:7] not in output:
+            raise RuntimeError(
+                "inference version or source commit does not match SOURCE.json"
+            )
+
+    @staticmethod
+    def _check_port(port: int) -> None:
+        if not 1 <= port <= 65535:
+            raise ValueError(f"Invalid loopback port: {port}")
+        with socket.socket() as listener:
+            try:
+                listener.bind(("127.0.0.1", port))
+            except OSError as error:
+                raise RuntimeError(f"loopback port {port} is occupied") from error
+
+    @classmethod
+    async def start(
+        cls,
+        host: HostProfile,
+        runner: ProcessRunner,
+        profile_path: Path,
+        trial_root: Path,
+        port: int,
+        ready_timeout_seconds: float = 300.0,
+    ) -> "LocalQwenServer":
+        cls._check_port(port)
+        cls._check_package(host)
+        trial_root.mkdir(parents=True, exist_ok=True)
+        scratch = trial_root / "scratch"
+        home = trial_root / "home"
+        scratch.mkdir(exist_ok=True)
+        home.mkdir(exist_ok=True)
+        stdout_path = trial_root / "inference.stdout.log"
+        stderr_path = trial_root / "inference.stderr.log"
+        request = CommandRequest(
+            argv=(
+                str(host.inference_executable),
+                "--model",
+                str(host.model_path),
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(port),
+                "-ngl",
+                "all",
+                "--ctx-size",
+                "32768",
+                "--seed",
+                "1",
+                "-lv",
+                "4",
+                "--alias",
+                "qwen3.8-27b",
+            ),
+            cwd=trial_root,
+            env={
+                "PATH": str(host.inference_executable.parent) + os.pathsep + "/usr/bin:/bin",
+                "HOME": str(home),
+                "TMPDIR": str(scratch),
+            },
+            profile_path=profile_path,
+            stdout_path=stdout_path,
+            stderr_path=stderr_path,
+            timeout_seconds=max(ready_timeout_seconds + 3600, 3660),
+            expose_ports=(port,),
+        )
+        running = await runner.start(request)
+        server = cls(running, trial_root, stderr_path, port)
+        try:
+            await server._wait_ready(ready_timeout_seconds)
+        except asyncio.CancelledError:
+            cleanup = asyncio.create_task(server.close())
+            while not cleanup.done():
+                try:
+                    await asyncio.shield(cleanup)
+                except asyncio.CancelledError:
+                    continue
+            await cleanup
+            raise
+        except Exception:
+            await server.close()
+            raise
+        server.offload_evidence = server._offload_evidence()
+        return server
+
+    def _offload_evidence(self) -> str:
+        text = self._runtime_log.read_text(errors="replace") if self._runtime_log.exists() else ""
+        lines = [
+            line
+            for line in text.splitlines()
+            if re.search(r"offload|CUDA|Metal", line, re.IGNORECASE)
+        ]
+        backend = "Metal" if platform.system() == "Darwin" else "CUDA"
+        has_backend = any(backend.lower() in line.lower() for line in lines)
+        has_offload = any("offload" in line.lower() for line in lines)
+        if not has_backend or not has_offload:
+            raise RuntimeError(f"missing {backend} GPU offload evidence")
+        return "\n".join(lines[-30:])
+
+    async def _wait_ready(self, timeout: float) -> None:
+        deadline = time.monotonic() + timeout
+        last_error = "server did not become ready"
+        while time.monotonic() < deadline:
+            try:
+                status, _ = await asyncio.to_thread(
+                    _http_request,
+                    f"http://127.0.0.1:{self._port}/health",
+                    min(1.0, max(timeout, 0.01)),
+                )
+                if status == 200:
+                    self._offload_evidence()
+                    return
+                last_error = f"health endpoint returned {status}"
+            except (OSError, urllib.error.URLError) as error:
+                last_error = str(error)
+            except RuntimeError as error:
+                last_error = str(error)
+            await asyncio.sleep(0.1)
+        raise RuntimeError(f"inference readiness failed: {last_error}")
+
+    async def generate(self, prompt: str, timeout_seconds: float) -> InferenceResult:
+        if self._closed:
+            raise RuntimeError("The inference server is closed")
+        status, body = await asyncio.to_thread(
+            _http_request,
+            self.endpoint + "/chat/completions",
+            timeout_seconds,
+            {
+                "model": "qwen3.8-27b",
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": 0,
+                "top_p": 1,
+                "max_tokens": 4096,
+                "seed": 1,
+            },
+        )
+        if status != 200:
+            raise RuntimeError(f"inference HTTP status {status}: {body[:500]!r}")
+        try:
+            response = json.loads(body)
+            text = response["choices"][0]["message"]["content"]
+        except (json.JSONDecodeError, KeyError, IndexError, TypeError) as error:
+            raise RuntimeError(f"malformed inference response: {body[:500]!r}") from error
+        if not isinstance(text, str) or not text:
+            raise RuntimeError("malformed inference response: missing response text")
+        return InferenceResult(
+            endpoint=self.endpoint,
+            response_text=text,
+            runtime_log=self._runtime_log,
+            offload_evidence=self._offload_evidence(),
+        )
+
+    async def close(self) -> None:
+        if self._closed:
+            return
+        await self._running.stop()
+        result = await self._running.wait()
+        self._closed = True
+        if result.cleanup_error:
+            raise RuntimeError(f"inference cleanup failed: {result.cleanup_error}")
