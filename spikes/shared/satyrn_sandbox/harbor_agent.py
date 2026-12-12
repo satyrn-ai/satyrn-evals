@@ -40,8 +40,11 @@ class SandboxCommandAgent(BaseAgent):
         Fence happens to expose the toolchain directory on PATH; Nono does
         not, so a bare name fails there.
         """
-        if self.executable is not None:
-            return Path(self.executable)
+        if self.executable:
+            candidate_executable = Path(self.executable)
+            # Harbor may supply a placeholder such as "." rather than a path.
+            if candidate_executable.is_absolute() and candidate_executable.is_file():
+                return candidate_executable
         host = getattr(environment, "host", None)
         candidates = getattr(host, "toolchain_paths", {}) or {}
         for candidate in candidates.get(self.spec.toolchain, []):
@@ -55,7 +58,7 @@ class SandboxCommandAgent(BaseAgent):
         assignments: dict[str, str] | None = None,
         executable: Path | None = None,
     ) -> str:
-        executable = executable or Path(self.executable or self.spec.toolchain)
+        executable = executable or Path(self.spec.toolchain)
         argv = self.spec.command_factory(executable, instruction)
         command = " ".join(shlex.quote(argument) for argument in argv)
         if not assignments:

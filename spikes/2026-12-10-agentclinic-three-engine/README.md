@@ -143,12 +143,13 @@ Run on the RTX 3090 host with the local Qwen3.8-27B server.
 
 | Engine | Fence | Nono |
 | --- | --- | --- |
-| Custom | passed, four of four checks | agent failed |
-| Pydantic Evals | passed, four of four checks | agent failed |
-| Harbor | passed, reward 1.0 | agent failed |
+| Custom | passed 3/3, four of four checks each | agent failed |
+| Pydantic Evals | passed 3/3, four of four checks each | agent failed |
+| Harbor | passed 3/3, reward 1.0 each | agent does not start |
 
-One sample per cell. These results show mechanics. They do not rank the
-engines.
+Three runs per Fence cell, one run per Nono cell, because Nono fails before
+the agent starts and a repeat adds no information. These results show
+mechanics. They do not rank the engines.
 
 ### Nono cannot start the Pi agent
 
@@ -180,6 +181,9 @@ Each fault hid the next one, so the order matters:
    and `/logs` to host paths.
 8. Pytest searched for a root directory above the granted tree. Pinning
    `--rootdir` and `--confcutdir` to the tests tree fixes it.
+9. Harbor supplies `.` rather than a path for the agent executable, which the
+   shell reads as the `.` builtin. Only an absolute existing file is accepted
+   now, and the toolchain path is used otherwise.
 
 The readiness error now reports the runtime's own error lines. Without that,
 a CUDA allocation failure appeared as `Connection refused` and sent the
