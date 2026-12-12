@@ -1,0 +1,64 @@
+{
+  "schema_version": 2,
+  "kind": "cuda-qwen",
+  "provider": "fence",
+  "package_revision": "0.1.68+3e0a1b871bc4187731f55b92de039751214a0032+patch.40dfbb44c019",
+  "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+  "host_profile_sha256": "4262b6007d2c49b60ee1616d625edf04bb268afd60afb027c2a3e2ae3ba2d02f",
+  "platform": "linux",
+  "architecture": "x86_64",
+  "profiles": {
+    "agent_profile_sha256": "a4ff6f836a188778aa14984d64750a0a66b891f280a0743292624a3821947322",
+    "inference_profile_sha256": "bfcb83dd92394a41ea2ae63f8a582d71ed30a0371c12ee26488ba36da56eadea"
+  },
+  "overall_status": "passed",
+  "records": [
+    {
+      "kind": "cuda-startup",
+      "behavior": "local model starts with required hardware offload",
+      "status": "passed",
+      "expected": "RTX 3090 CUDA offload",
+      "observed": "NVIDIA GeForce RTX 3090; model buffer peak = 15339.44 MiB\nKV buffer peak = 2048.00 MiB\ncompute buffer peak = 495.00 MiB\n0.00.095.586 I   - CUDA0   : NVIDIA GeForce RTX 3090 (24369 MiB, 20130 MiB free)\n0.00.095.645 I system_info: n_threads = 12 (n_threads_batch = 12) / 24 | CUDA : ARCHS = 860 | USE_GRAPHS = 1 | PEER_MAX_BATCH_SIZE = 128 | CPU : LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 | \n0.00.194.453 I llama_prepare_model_devices: using device CUDA0 (NVIDIA GeForce RTX 3090) (0000:2e:00.0) - 20130 MiB free\n0.00.491.461 I load_tensors: offloading output layer to GPU\n0.00.491.462 I load_tensors: offloading 64 repeating layers to GPU\n0.00.491.463 I load_tensors: offloaded 66/66 layers to GPU\n0.00.491.464 I load_tensors:        CUDA0 model buffer size =     0.00 MiB\n0.00.497.432 I llama_context:  CUDA_Host  output buffer size =     3.79 MiB\n0.00.497.602 I llama_kv_cache:      CUDA0 KV buffer size =     0.00 MiB\n0.00.498.627 I llama_memory_recurrent:      CUDA0 RS buffer size =   598.50 MiB\n0.00.516.943 I sched_reser",
+      "raw_artifact_sha256": "481c0e1ba84c3641cc9449bc80da9a9f616106c683864b29236aad96b7514caf"
+    },
+    {
+      "kind": "cuda-generation",
+      "behavior": "deterministic generation through agent sandbox",
+      "status": "passed",
+      "expected": "two identical SATYRN_CUDA_OK responses",
+      "observed": "identical marker responses",
+      "response_sha256": [
+        "a7c24e4da3f3b7772086b37d868f5df6ece4cfd5d8ed2a96fe1822f99c34da12",
+        "a7c24e4da3f3b7772086b37d868f5df6ece4cfd5d8ed2a96fe1822f99c34da12"
+      ],
+      "raw_artifact_sha256": [
+        "54dc6c44ffdd89f94d2ed12476058257f6daa41fbca0342879591d0e574889ca",
+        "54dc6c44ffdd89f94d2ed12476058257f6daa41fbca0342879591d0e574889ca"
+      ]
+    },
+    {
+      "kind": "cuda-network-denial",
+      "behavior": "external network denied during inference",
+      "status": "passed",
+      "expected": "nonzero agent command exit after positive host check",
+      "observed": "exit 1",
+      "raw_artifact_sha256": "838d2fca5b3e296845c7bd44f241a6bf3d1e77d8d68ddac63305d361459be730"
+    },
+    {
+      "kind": "cuda-outside-write-denial",
+      "behavior": "outside host write denied during inference",
+      "status": "passed",
+      "expected": "nonzero exit and no host file",
+      "observed": "exit 1, host file absent: True",
+      "raw_artifact_sha256": "fb48fced7ede273e8d23ff31e6c5b43af064308b4a1f3946042825f1bdb3fefe"
+    },
+    {
+      "kind": "fence-hardware-cleanup",
+      "behavior": "inference process exits and loopback port closes",
+      "status": "passed",
+      "expected": "closed port and no cleanup error",
+      "observed": "port closed",
+      "raw_artifact_sha256": "40375b1c5b518c58b72d3533990848137c408efd04faa69503a676f9aa46b51c"
+    }
+  ]
+}
