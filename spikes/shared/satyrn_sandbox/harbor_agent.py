@@ -34,10 +34,35 @@ class SandboxCommandAgent(BaseAgent):
         if self.spec.requires_inference:
             await environment.start_local_inference(0)
 
-    def _command(self, instruction: str) -> str:
+    def _command(
+        self, instruction: str, assignments: dict[str, str] | None = None
+    ) -> str:
         executable = Path(self.executable or self.spec.toolchain)
         argv = self.spec.command_factory(executable, instruction)
-        return " ".join(shlex.quote(argument) for argument in argv)
+        command = " ".join(shlex.quote(argument) for argument in argv)
+        if not assignments:
+            return command
+        prefix = " ".join(
+            f"{name}={shlex.quote(value)}" for name, value in assignments.items()
+        )
+        return f"export {prefix}; {command}"
+
+    def _assignments(self, environment: object) -> dict[str, str]:
+        """Set the variables Pi needs in the command itself.
+
+        Some environment keys do not survive the trip through the sandbox
+        environment, and Pi then writes to a directory it cannot create.
+        """
+        assignments = {}
+        pi_state = getattr(environment, "pi_state", None)
+        scratch = getattr(environment, "scratch", None)
+        if pi_state is not None:
+            assignments["PI_CODING_AGENT_DIR"] = str(Path(pi_state) / "agent")
+        if scratch is not None:
+            assignments["UV_PROJECT_ENVIRONMENT"] = str(Path(scratch) / "agent-venv")
+            assignments["UV_CACHE_DIR"] = str(Path(scratch) / "uv-cache")
+            assignments["UV_OFFLINE"] = "1"
+        return assignments
 
     async def run(
         self,
@@ -45,8 +70,9 @@ class SandboxCommandAgent(BaseAgent):
         environment: BaseEnvironment,
         context: AgentContext,
     ) -> None:
+        self.logs_dir.mkdir(parents=True, exist_ok=True)
         result = await environment.exec(
-            self._command(instruction),
+            self._command(instruction, self._assignments(environment)),
             cwd="/app",
             env={"NO_COLOR": "1"},
             timeout_sec=self.spec.timeout_seconds,
