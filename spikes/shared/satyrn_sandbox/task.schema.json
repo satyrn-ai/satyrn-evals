@@ -54,16 +54,12 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "provider",
         "hardware",
         "network",
         "artifacts",
         "toolchains"
       ],
       "properties": {
-        "provider": {
-          "const": "fence"
-        },
         "hardware": {
           "const": "local-qwen"
         },

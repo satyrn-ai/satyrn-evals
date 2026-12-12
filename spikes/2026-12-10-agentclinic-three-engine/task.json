@@ -13,7 +13,6 @@
   "expected_checks": "suite/expected.json",
   "layout": "suite/layout.json",
   "sandbox": {
-    "provider": "fence",
     "hardware": "local-qwen",
     "network": "loopback-only",
     "artifacts": [

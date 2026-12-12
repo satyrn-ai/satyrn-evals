@@ -6,7 +6,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from satyrn_fence.contract import load_host_profile, load_sandbox_declaration
+from satyrn_sandbox.contract import (
+    ProviderConfigError,
+    load_host_profile,
+    load_sandbox_declaration,
+)
 
 
 def valid_task() -> dict:
@@ -20,7 +24,6 @@ def valid_task() -> dict:
         "expected_checks": "suite/expected.json",
         "layout": "suite/layout.json",
         "sandbox": {
-            "provider": "fence",
             "hardware": "local-qwen",
             "network": "loopback-only",
             "artifacts": ["workspace"],
@@ -35,46 +38,47 @@ class SandboxDeclarationTests(unittest.TestCase):
         path.write_text(json.dumps(task))
         return path
 
-    def test_loads_version_two_fence_declaration(self) -> None:
+    def load(self, task: dict):
         with tempfile.TemporaryDirectory() as temporary:
-            declaration = load_sandbox_declaration(
-                self.write_task(Path(temporary), valid_task())
-            )
-        self.assertEqual(declaration.provider, "fence")
+            return load_sandbox_declaration(self.write_task(Path(temporary), task))
+
+    def test_task_capabilities_do_not_select_a_provider(self) -> None:
+        declaration = self.load(valid_task())
         self.assertEqual(declaration.hardware, "local-qwen")
         self.assertEqual(declaration.network, "loopback-only")
         self.assertEqual(declaration.artifacts, ("workspace",))
-        self.assertEqual(
-            declaration.toolchains, ("pi", "python", "llama.cpp")
-        )
+        self.assertEqual(declaration.toolchains, ("pi", "python", "llama.cpp"))
+        self.assertNotIn("provider", valid_task()["sandbox"])
+
+    def test_rejects_provider_in_task_capabilities(self) -> None:
+        task = valid_task()
+        task["sandbox"]["provider"] = "fence"
+        with self.assertRaisesRegex(ValueError, "provider"):
+            self.load(task)
 
     def test_rejects_version_one_task(self) -> None:
         task = valid_task()
         task["schema_version"] = 1
-        with tempfile.TemporaryDirectory() as temporary:
-            with self.assertRaisesRegex(ValueError, "schema_version"):
-                load_sandbox_declaration(self.write_task(Path(temporary), task))
-
-    def test_rejects_unknown_provider(self) -> None:
-        task = valid_task()
-        task["sandbox"]["provider"] = "docker"
-        with tempfile.TemporaryDirectory() as temporary:
-            with self.assertRaisesRegex(ValueError, "fence"):
-                load_sandbox_declaration(self.write_task(Path(temporary), task))
+        with self.assertRaisesRegex(ValueError, "schema_version"):
+            self.load(task)
 
     def test_rejects_external_network(self) -> None:
         task = valid_task()
         task["sandbox"]["network"] = "external"
-        with tempfile.TemporaryDirectory() as temporary:
-            with self.assertRaisesRegex(ValueError, "loopback-only"):
-                load_sandbox_declaration(self.write_task(Path(temporary), task))
+        with self.assertRaisesRegex(ValueError, "loopback-only"):
+            self.load(task)
+
+    def test_rejects_missing_toolchains(self) -> None:
+        task = valid_task()
+        task["sandbox"]["toolchains"] = ["pi", "llama.cpp"]
+        with self.assertRaisesRegex(ValueError, "toolchains"):
+            self.load(task)
 
     def test_rejects_engine_specific_permission(self) -> None:
         task = valid_task()
         task["sandbox"]["harbor_allowed_domains"] = ["example.com"]
-        with tempfile.TemporaryDirectory() as temporary:
-            with self.assertRaisesRegex(ValueError, "harbor_allowed_domains"):
-                load_sandbox_declaration(self.write_task(Path(temporary), task))
+        with self.assertRaisesRegex(ValueError, "harbor_allowed_domains"):
+            self.load(task)
 
 
 class HostProfileTests(unittest.TestCase):
@@ -90,9 +94,14 @@ class HostProfileTests(unittest.TestCase):
 
     def valid_profile(self) -> dict:
         return {
-            "schema_version": 1,
-            "fence_executable": str(self.root / "fence"),
-            "fence_package_revision": "0.1.68+commit",
+            "schema_version": 2,
+            "providers": {
+                "fence": {
+                    "executable": str(self.root / "fence"),
+                    "package_revision": "0.1.68+commit",
+                },
+                "nono": {"package_revision": "0.16.0"},
+            },
             "inference_executable": str(self.root / "llama-server"),
             "inference_package_revision": "b9190+commit",
             "model_path": str(self.model),
@@ -109,16 +118,46 @@ class HostProfileTests(unittest.TestCase):
         path.write_text(json.dumps(profile))
         return path
 
-    def test_loads_absolute_host_profile(self) -> None:
+    def test_loads_two_provider_host_profile(self) -> None:
         profile = load_host_profile(self.write_profile(self.valid_profile()))
-        self.assertEqual(profile.fence_executable, self.root / "fence")
+        fence = profile.provider_config("fence")
+        nono = profile.provider_config("nono")
+        self.assertEqual(fence.executable, self.root / "fence")
+        self.assertEqual(fence.package_revision, "0.1.68+commit")
+        self.assertEqual(nono.package_revision, "0.16.0")
         self.assertEqual(profile.model_sha256, self.digest)
         self.assertEqual(profile.toolchain_paths["python"], (self.root / "python",))
 
+    def test_loads_fence_only_and_nono_only_profiles(self) -> None:
+        for provider in ("fence", "nono"):
+            with self.subTest(provider=provider):
+                data = self.valid_profile()
+                data["providers"] = {provider: data["providers"][provider]}
+                profile = load_host_profile(self.write_profile(data))
+                self.assertIsNotNone(profile.provider_config(provider))
+
+    def test_rejects_version_one_host_profile(self) -> None:
+        data = self.valid_profile()
+        data["schema_version"] = 1
+        with self.assertRaisesRegex(ValueError, "schema_version"):
+            load_host_profile(self.write_profile(data))
+
+    def test_rejects_unknown_provider_section(self) -> None:
+        data = self.valid_profile()
+        data["providers"]["docker"] = {"package_revision": "1"}
+        with self.assertRaisesRegex(ValueError, "providers"):
+            load_host_profile(self.write_profile(data))
+
     def test_rejects_relative_fence_executable(self) -> None:
         data = self.valid_profile()
-        data["fence_executable"] = "fence"
-        with self.assertRaisesRegex(ValueError, "fence_executable"):
+        data["providers"]["fence"]["executable"] = "fence"
+        with self.assertRaisesRegex(ValueError, "executable"):
+            load_host_profile(self.write_profile(data))
+
+    def test_rejects_empty_nono_revision(self) -> None:
+        data = self.valid_profile()
+        data["providers"]["nono"]["package_revision"] = ""
+        with self.assertRaisesRegex(ValueError, "package_revision"):
             load_host_profile(self.write_profile(data))
 
     def test_rejects_model_digest_mismatch(self) -> None:
@@ -126,6 +165,13 @@ class HostProfileTests(unittest.TestCase):
         data["model_sha256"] = "0" * 64
         with self.assertRaisesRegex(ValueError, "model_sha256"):
             load_host_profile(self.write_profile(data))
+
+    def test_missing_selected_provider_has_a_specific_error(self) -> None:
+        data = self.valid_profile()
+        del data["providers"]["nono"]
+        profile = load_host_profile(self.write_profile(data))
+        with self.assertRaisesRegex(ProviderConfigError, "nono"):
+            profile.provider_config("nono")
 
 
 if __name__ == "__main__":

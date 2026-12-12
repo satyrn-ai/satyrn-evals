@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from satyrn_fence.contract import HostProfile
+from satyrn_fence.contract import FenceProviderConfig, HostProfile
 from satyrn_fence.inference import LocalQwenServer
 from satyrn_fence.process import FenceProcessRunner
 
@@ -138,8 +138,12 @@ HTTPServer((host, port), Handler).serve_forever()
 
     def host(self) -> HostProfile:
         return HostProfile(
-            fence_executable=self.fence,
-            fence_package_revision="0.1.68+commit",
+            providers={
+                "fence": FenceProviderConfig(
+                    executable=self.fence,
+                    package_revision="0.1.68+commit",
+                ),
+            },
             inference_executable=self.inference,
             inference_package_revision="b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
             model_path=self.model,

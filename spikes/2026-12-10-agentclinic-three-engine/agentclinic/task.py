@@ -6,7 +6,7 @@ import json
 import shutil
 from pathlib import Path
 
-from satyrn_fence.contract import load_sandbox_declaration
+from satyrn_sandbox.contract import load_sandbox_declaration
 
 ROOT = Path(__file__).resolve().parents[1]
 SANDBOX = load_sandbox_declaration(ROOT / "task.json")

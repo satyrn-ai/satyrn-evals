@@ -15,6 +15,9 @@
       "-X main.buildTime=source-pinned"
     ]
   },
+  "nono-py": {
+    "version": "0.16.0"
+  },
   "llama_cpp": {
     "version": "b9190",
     "source_repository": "https://github.com/ggml-org/llama.cpp",

@@ -46,7 +46,7 @@ class RealFenceTests(unittest.IsolatedAsyncioTestCase):
             verifier_root=self.verifier, scratch_root=self.scratch,
             pi_state=None, inference_port=None, hardware=False,
         ), self.host), self.verifier_profile)
-        self.runner = FenceProcessRunner(self.host.fence_executable)
+        self.runner = FenceProcessRunner(self.host.provider_config("fence").executable)
         self.python = self.host.toolchain_paths["python"][0]
         self._counter = 0
 

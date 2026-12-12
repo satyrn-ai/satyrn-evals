@@ -151,8 +151,9 @@ class FenceEnvironment(BaseEnvironment):
 
     async def start(self, force_build: bool) -> None:
         self.host = load_host_profile(self.host_profile_path)
+        provider = self.host.provider_config("fence")
         self._metadata.update({
-            "fence_package_revision": self.host.fence_package_revision,
+            "fence_package_revision": provider.package_revision,
             "inference_package_revision": self.host.inference_package_revision,
             "host_profile_sha256": hashlib.sha256(self.host_profile_path.read_bytes()).hexdigest(),
         })
@@ -161,7 +162,7 @@ class FenceEnvironment(BaseEnvironment):
         if self._phase == "agent" and self.inference_port is None:
             self.inference_port = _port()
         self._write_profile()
-        self.runner = FenceProcessRunner(self.host.fence_executable)
+        self.runner = FenceProcessRunner(provider.executable)
         self._started = True
 
     async def start_local_inference(self, port: int) -> None:

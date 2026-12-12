@@ -85,8 +85,9 @@ class AttemptSandbox:
         try:
             host = load_host_profile(self.host_profile_path)
             self.host = host
+            provider = host.provider_config("fence")
             self._metadata.update({
-                "fence_package_revision": host.fence_package_revision,
+                "fence_package_revision": provider.package_revision,
                 "inference_package_revision": host.inference_package_revision,
                 "host_profile_sha256": hashlib.sha256(
                     self.host_profile_path.read_bytes()
@@ -128,7 +129,7 @@ class AttemptSandbox:
                 build_profile(verifier_request, host), self.verifier_profile_path
             )
             write_pi_models(self.pi_state / "agent/models.json", self.port)
-            self.runner = FenceProcessRunner(host.fence_executable)
+            self.runner = FenceProcessRunner(provider.executable)
             self.server = await LocalQwenServer.start(
                 host,
                 self.runner,

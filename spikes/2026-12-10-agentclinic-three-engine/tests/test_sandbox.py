@@ -45,9 +45,13 @@ class FenceSandboxTests(unittest.IsolatedAsyncioTestCase):
             self.executables[name] = path
         self.host_path = self.root / "host.json"
         self.host_path.write_text(json.dumps({
-            "schema_version": 1,
-            "fence_executable": str(self.executables["fence"]),
-            "fence_package_revision": "0.1.68+3e0a1b871bc4187731f55b92de039751214a0032",
+            "schema_version": 2,
+            "providers": {
+                "fence": {
+                    "executable": str(self.executables["fence"]),
+                    "package_revision": "0.1.68+3e0a1b871bc4187731f55b92de039751214a0032",
+                },
+            },
             "inference_executable": str(self.executables["llama-server"]),
             "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
             "model_path": str(self.model),

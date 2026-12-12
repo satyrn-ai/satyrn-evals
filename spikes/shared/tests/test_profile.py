@@ -8,7 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from satyrn_fence.contract import HostProfile
+from satyrn_fence.contract import FenceProviderConfig, HostProfile
 from satyrn_fence.profile import (
     ProfileRequest,
     build_profile,
@@ -29,8 +29,12 @@ class ProfileTests(unittest.TestCase):
         self.model = self.root / "model.gguf"
         self.model.write_bytes(b"model")
         self.host = HostProfile(
-            fence_executable=self.root / "fence",
-            fence_package_revision="0.1.68+3e0a1b871bc4187731f55b92de039751214a0032",
+            providers={
+                "fence": FenceProviderConfig(
+                    executable=self.root / "fence",
+                    package_revision="0.1.68+3e0a1b871bc4187731f55b92de039751214a0032",
+                ),
+            },
             inference_executable=self.root / "llama-server",
             inference_package_revision="b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
             model_path=self.model,
@@ -114,8 +118,12 @@ class PreflightTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
         self.host = HostProfile(
-            fence_executable=self.root / "fence",
-            fence_package_revision="0.1.68+3e0a1b871bc4187731f55b92de039751214a0032",
+            providers={
+                "fence": FenceProviderConfig(
+                    executable=self.root / "fence",
+                    package_revision="0.1.68+3e0a1b871bc4187731f55b92de039751214a0032",
+                ),
+            },
             inference_executable=self.root / "llama-server",
             inference_package_revision="b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
             model_path=self.root / "model.gguf",
@@ -177,7 +185,15 @@ raise SystemExit(0)
 
     def test_preflight_rejects_relative_executable(self) -> None:
         with self.assertRaisesRegex(ValueError, "absolute"):
-            preflight(replace(self.host, fence_executable=Path("fence")))
+            preflight(replace(
+                self.host,
+                providers={
+                    "fence": FenceProviderConfig(
+                        Path("fence"),
+                        self.host.provider_config("fence").package_revision,
+                    ),
+                },
+            ))
 
     def test_failed_preflight_does_not_start_agent(self) -> None:
         self.fake_fence(feature_exit=1)

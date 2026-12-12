@@ -100,12 +100,13 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
 
 
 def _invoke(host: HostProfile, arguments: list[str]) -> subprocess.CompletedProcess[str]:
-    if not host.fence_executable.is_absolute():
-        raise ValueError("fence_executable must be absolute")
+    provider = host.provider_config("fence")
+    if not provider.executable.is_absolute():
+        raise ValueError("fence executable must be absolute")
     env = os.environ.copy()
-    env["PATH"] = str(host.fence_executable.parent) + os.pathsep + env.get("PATH", "")
+    env["PATH"] = str(provider.executable.parent) + os.pathsep + env.get("PATH", "")
     result = subprocess.run(
-        [str(host.fence_executable), *arguments],
+        [str(provider.executable), *arguments],
         text=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -126,9 +127,10 @@ def preflight(host: HostProfile) -> PreflightResult:
     expected_version = source["version"]
     expected_commit = source["source_commit"]
     expected_revision = f"{expected_version}+{expected_commit}"
-    if host.fence_package_revision != expected_revision:
+    provider = host.provider_config("fence")
+    if provider.package_revision != expected_revision:
         raise RuntimeError(
-            f"Fence package revision mismatch: {host.fence_package_revision}"
+            f"Fence package revision mismatch: {provider.package_revision}"
         )
     version_output = _invoke(host, ["--version"]).stdout
     version_match = re.search(r"Version:\s*(\S+)", version_output)
@@ -176,6 +178,6 @@ def preflight(host: HostProfile) -> PreflightResult:
         raise RuntimeError(f"Unsupported Fence platform: {system}")
     return PreflightResult(
         fence_version=actual_version,
-        package_revision=host.fence_package_revision,
+        package_revision=provider.package_revision,
         capabilities=capabilities,
     )

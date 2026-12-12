@@ -30,7 +30,7 @@ def _common(host: HostProfile, host_path: Path) -> dict:
     return {
         "platform": platform.system().lower(),
         "architecture": platform.machine(),
-        "fence_package_revision": host.fence_package_revision,
+        "fence_package_revision": host.provider_config("fence").package_revision,
         "inference_package_revision": host.inference_package_revision,
         "host_profile_sha256": _sha256(host_path.read_bytes()),
     }
@@ -158,7 +158,7 @@ async def qualify_hardware(host: HostProfile, host_path: Path, output: Path) -> 
             verifier_root=verifier, scratch_root=scratch,
             pi_state=pi_state, inference_port=port, hardware=True,
         ), host), profile_path)
-        runner = FenceProcessRunner(host.fence_executable)
+        runner = FenceProcessRunner(host.provider_config("fence").executable)
         runtime_log = root / "inference.stderr.log"
         try:
             server = await LocalQwenServer.start(
