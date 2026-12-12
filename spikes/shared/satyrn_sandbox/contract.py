@@ -10,8 +10,6 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any, Literal
 
-import jsonschema
-
 ProviderName = Literal["fence", "nono"]
 
 
@@ -67,6 +65,8 @@ def _read_object(path: Path) -> dict[str, Any]:
 
 def load_sandbox_declaration(task_path: Path) -> SandboxDeclaration:
     """Return the capabilities declared by public task schema version 2."""
+    import jsonschema
+
     task = _read_object(task_path)
     schema = json.loads(files(__package__).joinpath("task.schema.json").read_text())
     try:
