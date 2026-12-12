@@ -39,7 +39,7 @@ class PydanticCancellationTests(unittest.IsolatedAsyncioTestCase):
             async def cancel_run(_: Attempt) -> int:
                 raise asyncio.CancelledError
 
-            with patch("agentclinic.pydantic_engine.run_pi_async", cancel_run):
+            with patch("agentclinic.pydantic_engine.run_agent_async", cancel_run):
                 with self.assertRaises(asyncio.CancelledError):
                     await execute(attempt)
             record = json.loads((attempt.artifacts / "result.json").read_text())

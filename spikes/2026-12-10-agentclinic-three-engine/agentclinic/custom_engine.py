@@ -9,7 +9,7 @@ from agentclinic.attempt import (
     empty_grade,
     grade_attempt_async,
     prepare_attempt,
-    run_pi_async,
+    run_agent_async,
     write_public_record,
 )
 from agentclinic.sandbox import AttemptStageError
@@ -18,7 +18,7 @@ from agentclinic.sandbox import AttemptStageError
 async def run(config: EngineConfig) -> None:
     attempt = prepare_attempt("custom", config)
     try:
-        await run_pi_async(attempt)
+        await run_agent_async(attempt)
         await grade_attempt_async(attempt)
     except asyncio.CancelledError:
         attempt.agent_exit_code = 124

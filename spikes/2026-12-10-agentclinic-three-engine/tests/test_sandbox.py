@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -174,6 +175,24 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         await self.sandbox.run_grader("grader_tests/test_phase1_home.py::test_home", 1)
         self.assertEqual(len(self.runner.requests), 1)
         self.assertIn("pytest", self.runner.requests[0].argv)
+        self.assertIn(
+            "/run/current-system/sw/bin",
+            self.runner.requests[0].env["PATH"].split(os.pathsep),
+        )
+
+    async def test_substitute_agent_skips_inference_and_uses_its_toolchain(self) -> None:
+        from satyrn_sandbox.agent import SUBSTITUTE_AGENT
+
+        self.attempt.agent = SUBSTITUTE_AGENT
+        sandbox = AttemptSandbox(self.attempt)
+        await sandbox.start()
+        self.inference_start.assert_not_awaited()
+        self.assertFalse(sandbox.metadata()["hardware"]["requested"])
+        await sandbox.run_agent("instruction")
+        request = self.runner.requests[0]
+        self.assertEqual(request.argv[0], str(self.executables["python"]))
+        self.assertNotIn("satyrn-local/qwen3.8-27b", request.argv)
+        await sandbox.close()
 
     async def test_preflight_failure_prevents_agent_startup(self) -> None:
         self.provider.preflight_error = "missing namespace"

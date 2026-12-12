@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Sequence
 
+from satyrn_sandbox.agent import PI_AGENT, AgentSpec, select_agent
 from satyrn_sandbox.contract import ProviderName
 
 DEFAULT_HOST_PROFILE = (
@@ -18,6 +19,7 @@ DEFAULT_HOST_PROFILE = (
 class EngineConfig:
     sandbox_provider: ProviderName
     host_profile_path: Path
+    agent: AgentSpec = PI_AGENT
 
 
 def parse_engine_args(argv: Sequence[str] | None = None) -> EngineConfig:
@@ -28,5 +30,12 @@ def parse_engine_args(argv: Sequence[str] | None = None) -> EngineConfig:
         type=Path,
         default=DEFAULT_HOST_PROFILE,
     )
+    parser.add_argument(
+        "--agent",
+        default="pi",
+        choices=("pi", "deterministic-substitute"),
+    )
     arguments = parser.parse_args(argv)
-    return EngineConfig(arguments.sandbox, arguments.host_profile)
+    return EngineConfig(
+        arguments.sandbox, arguments.host_profile, select_agent(arguments.agent)
+    )

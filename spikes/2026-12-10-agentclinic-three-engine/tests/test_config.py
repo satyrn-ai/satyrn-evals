@@ -39,6 +39,22 @@ class EngineConfigTests(unittest.TestCase):
         with self.assertRaises(FrozenInstanceError):
             config.sandbox_provider = "fence"
 
+    def test_agent_defaults_to_pi(self) -> None:
+        config = parse_engine_args(["--sandbox", "fence"])
+        self.assertEqual(config.agent.name, "pi")
+        self.assertTrue(config.agent.requires_inference)
+
+    def test_agent_accepts_the_deterministic_substitute(self) -> None:
+        config = parse_engine_args([
+            "--sandbox", "fence", "--agent", "deterministic-substitute",
+        ])
+        self.assertEqual(config.agent.name, "deterministic-substitute")
+        self.assertFalse(config.agent.requires_inference)
+
+    def test_unknown_agent_is_rejected(self) -> None:
+        with self.assertRaises(SystemExit):
+            parse_engine_args(["--sandbox", "fence", "--agent", "codex"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -12,7 +12,7 @@ from agentclinic.attempt import (
     empty_grade,
     grade_attempt_async,
     prepare_attempt,
-    run_pi_async,
+    run_agent_async,
     write_public_record,
 )
 from agentclinic.sandbox import AttemptStageError
@@ -41,7 +41,7 @@ class SandboxOracle(Evaluator):
 
 async def execute(attempt: Attempt) -> Attempt:
     try:
-        await run_pi_async(attempt)
+        await run_agent_async(attempt)
     except asyncio.CancelledError:
         attempt.agent_exit_code = 124
         attempt.error = {"stage": "stopped", "message": "External cancellation"}

@@ -98,6 +98,17 @@ class PublicRecordTests(unittest.TestCase):
         json.dumps(record)
         self.assertEqual(json.loads((attempt.artifacts / "result.json").read_text()), record)
 
+    def test_public_record_uses_the_selected_agent(self) -> None:
+        from satyrn_sandbox.agent import SUBSTITUTE_AGENT
+
+        attempt = self.attempt(0, checks())
+        attempt.agent = SUBSTITUTE_AGENT
+        attempt.workspace.mkdir(parents=True)
+        attempt.artifacts.mkdir(parents=True)
+        record = write_public_record(attempt)
+        self.assertEqual(record["agent"]["name"], "deterministic-substitute")
+        self.assertEqual(record["agent"]["model"], "none")
+
 
 if __name__ == "__main__":
     unittest.main()

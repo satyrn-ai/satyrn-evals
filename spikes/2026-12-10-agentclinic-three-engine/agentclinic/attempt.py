@@ -13,6 +13,7 @@ from agentclinic.config import EngineConfig
 from agentclinic.grading import layout_report, snapshot_hashes
 from agentclinic.sandbox import AttemptStageError, AttemptSandbox
 from agentclinic.task import ROOT, load_instruction, prepare_workspace
+from satyrn_sandbox.agent import PI_AGENT, AgentSpec
 from agentclinic.verifier_common import build_check_results
 
 MODEL = "satyrn-local/qwen3.8-27b"
@@ -35,9 +36,12 @@ class Attempt:
     sandbox_metadata: dict | None = None
     error: dict | None = None
     grader_started: bool = False
+    agent: AgentSpec = PI_AGENT
 
 
-def prepare_attempt(engine: str, config: EngineConfig) -> Attempt:
+def prepare_attempt(
+    engine: str, config: EngineConfig, agent: AgentSpec = PI_AGENT
+) -> Attempt:
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     run_id = f"{engine}-{stamp}-{uuid.uuid4().hex[:6]}"
     workspace = ROOT / "workspaces" / run_id
@@ -51,17 +55,19 @@ def prepare_attempt(engine: str, config: EngineConfig) -> Attempt:
     (artifacts / "agent-config.json").write_text(
         json.dumps(
             {
-                "name": "pi", "version": "1.6.1", "model": MODEL,
-                "reasoning": "off", "session": "disabled", "timeout_seconds": 600,
+                **agent.metadata(),
+                "session": "disabled",
+                "timeout_seconds": agent.timeout_seconds,
+                "command_sha256": agent.digest(),
             },
             indent=2,
         )
         + "\n"
     )
-    return Attempt(engine, config, run_id, workspace, artifacts, pristine)
+    return Attempt(engine, config, run_id, workspace, artifacts, pristine, agent=agent)
 
 
-async def run_pi_async(attempt: Attempt) -> int:
+async def run_agent_async(attempt: Attempt) -> int:
     attempt.started_at = datetime.now(UTC)
     if attempt.sandbox is None:
         AttemptSandbox(attempt)
@@ -146,9 +152,7 @@ def write_public_record(attempt: Attempt) -> dict:
         "engine": attempt.engine,
         "run_id": attempt.run_id,
         "status": status_for(attempt.agent_exit_code, attempt.grade, attempt.error),
-        "agent": {
-            "name": "pi", "version": "1.6.1", "model": MODEL, "reasoning": "off",
-        },
+        "agent": attempt.agent.metadata(),
         "model": MODEL,
         "agent_exit_code": attempt.agent_exit_code,
         "checks": attempt.grade["checks"],

@@ -157,6 +157,13 @@ class AttemptSandbox:
 
     async def start(self) -> None:
         await self.start_verifier()
+        if not self.attempt.agent.requires_inference:
+            self._metadata["hardware"] = {
+                "requested": False,
+                "qualified": False,
+                "offload_evidence": "",
+            }
+            return
         try:
             self._metadata["hardware"] = {
                 "requested": True,
@@ -199,15 +206,19 @@ class AttemptSandbox:
             if path.is_file()
         })
         return {
-            "PATH": os.pathsep.join([*parents, "/usr/bin:/bin"]),
+            "PATH": os.pathsep.join([
+                *parents, "/run/current-system/sw/bin", "/usr/bin:/bin",
+            ]),
             "NO_COLOR": "1",
             "PYTHONDONTWRITEBYTECODE": "1",
         }
 
     async def run_agent(self, instruction: str):
         try:
-            if self.server is None or self.port is None:
+            if self.attempt.agent.requires_inference and self.server is None:
                 raise AttemptStageError("hardware", "Local inference is not ready")
+            if self.port is None:
+                raise AttemptStageError("hardware", "No loopback port was reserved")
             home = self.pi_state / "home"
             home.mkdir(parents=True, exist_ok=True)
             environment = self._base_environment()
@@ -218,21 +229,17 @@ class AttemptSandbox:
                 "UV_PROJECT_ENVIRONMENT": str(self.scratch / "agent-venv"),
                 "UV_CACHE_DIR": str(self.scratch / "uv-cache"),
             })
+            agent = self.attempt.agent
             request = CommandRequest(
-                argv=(
-                    str(self._executable("pi")),
-                    "--print", "--mode", "json", "--no-session",
-                    "--model", "satyrn-local/qwen3.8-27b",
-                    "--no-extensions", "--no-skills", "--no-prompt-templates",
-                    "--no-themes", "--no-context-files", "--no-approve", "--no-mcp",
-                    "--tools", "read,bash,edit,write", "--thinking", "off", instruction,
+                argv=agent.command_factory(
+                    self._executable(agent.toolchain), instruction
                 ),
                 cwd=self.attempt.workspace,
                 env=environment,
                 profile_path=self.agent_profile_path,
                 stdout_path=self.attempt.artifacts / "agent.trace.jsonl",
                 stderr_path=self.attempt.artifacts / "agent.stderr.log",
-                timeout_seconds=600,
+                timeout_seconds=agent.timeout_seconds,
             )
             assert self.runner is not None
             result = await self.runner.run(request)
