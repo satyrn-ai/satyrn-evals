@@ -188,7 +188,7 @@ class HarborEnvironmentTests(unittest.IsolatedAsyncioTestCase):
             result = await environment.exec("printf ok", cwd="/app")
             self.assertEqual(result.return_code, 0)
             self.assertEqual(result.stdout, "ok")
-            self.assertEqual(runner.requests[0].argv, ("bash", "-lc", "printf ok"))
+            self.assertEqual(runner.requests[0].argv, ("sh", "-lc", "printf ok"))
             self.assertEqual(runner.requests[0].cwd, environment.workspace)
             self.assertNotIn("OPENROUTER_API_KEY", runner.requests[0].env)
 

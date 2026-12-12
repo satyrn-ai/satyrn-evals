@@ -42,7 +42,7 @@ def _port() -> int:
 
 
 class SandboxEnvironment(BaseEnvironment):
-    agent_toolchains: tuple[str, ...] = ("pi", "python")
+    agent_toolchains: tuple[str, ...] = ("pi", "python", "shell")
     verifier_toolchains: tuple[str, ...] = ("python",)
 
     def __init__(
@@ -73,6 +73,7 @@ class SandboxEnvironment(BaseEnvironment):
         self.scratch = self.trial_root / "scratch"
         self.pi_state = self.trial_root / "pi"
         self.profile_path = self.trial_root / "profile.json"
+        self.verifier_profile_path = self.trial_root / "verifier-profile.json"
         self.inference_profile_path = self.trial_root / "inference-profile.json"
         self.server = None
         self.inference_port: int | None = None
@@ -162,7 +163,17 @@ class SandboxEnvironment(BaseEnvironment):
                 else self.verifier_toolchains
             ),
         )
-        digest = self.provider.write_profile(request, self.profile_path)
+        destination = (
+            self.profile_path
+            if self._phase == "agent"
+            else self.verifier_profile_path
+        )
+        digest = self.provider.write_profile(request, destination)
+        # Copy outside the trial root: cleanup deletes that root, and the
+        # profile is the only record of what the sandbox granted.
+        preserved = self.metadata_path.parent / "profiles" / self.metadata_path.stem
+        preserved.mkdir(parents=True, exist_ok=True)
+        (preserved / f"{self._phase}.json").write_text(destination.read_text())
         key = "agent_profile_sha256" if self._phase == "agent" else "verifier_profile_sha256"
         self._metadata[key] = digest
 
@@ -177,6 +188,18 @@ class SandboxEnvironment(BaseEnvironment):
         if self._phase == "agent" and self.inference_port is None:
             self.inference_port = _port()
         self._write_profile()
+        # Create the writable roots on the host first: the sandbox may write
+        # inside them but cannot create them, because that needs write access
+        # to their parent directories.
+        for directory in (
+            self.workspace,
+            self.scratch,
+            self.tests_root,
+            self.logs_root,
+            self.pi_state / "home",
+            self.pi_state / "agent",
+        ):
+            directory.mkdir(parents=True, exist_ok=True)
         self.runner = self.provider.create_runner()
         self._started = True
 
@@ -253,6 +276,10 @@ class SandboxEnvironment(BaseEnvironment):
         environment = {
             "PATH": os.pathsep.join([*parents, "/usr/bin:/bin"]),
             "HOME": str(self.pi_state / "home" if self._phase == "agent" else self.scratch),
+            "PI_CODING_AGENT_DIR": str(self.pi_state / "agent"),
+            "UV_PROJECT_ENVIRONMENT": str(self.scratch / "agent-venv"),
+            "UV_CACHE_DIR": str(self.scratch / "uv-cache"),
+            "UV_OFFLINE": "1",
             "TMPDIR": str(self.scratch),
             "PYTHONDONTWRITEBYTECODE": "1",
             "NO_COLOR": "1",
@@ -288,10 +315,14 @@ class SandboxEnvironment(BaseEnvironment):
         stdout_path = self.logs_root / f"exec-{self._exec_index}.stdout.log"
         stderr_path = self.logs_root / f"exec-{self._exec_index}.stderr.log"
         request = CommandRequest(
-            argv=("bash", "-lc", command),
+            argv=("sh", "-lc", command),
             cwd=self._map_path(cwd or "/app"),
             env=self._environment(env),
-            profile_path=self.profile_path,
+            profile_path=(
+                self.profile_path
+                if self._phase == "agent"
+                else self.verifier_profile_path
+            ),
             stdout_path=stdout_path,
             stderr_path=stderr_path,
             timeout_seconds=timeout_sec or 600,
