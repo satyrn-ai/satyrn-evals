@@ -24,7 +24,12 @@ class FenceProviderTests(unittest.TestCase):
             inference_package_revision="b9190+commit",
             model_path=self.root / "model.gguf",
             model_sha256="0" * 64,
-            toolchain_paths={"pi": (), "python": (), "llama.cpp": ()},
+            toolchain_paths={
+                "pi": (),
+                "python": (),
+                "llama.cpp": (),
+                "shell": (),
+            },
         )
 
     def tearDown(self) -> None:

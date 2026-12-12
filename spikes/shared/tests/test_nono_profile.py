@@ -33,6 +33,7 @@ class NonoProfileTests(unittest.TestCase):
                 "pi": (self.root / "pi-runtime",),
                 "python": (self.root / "python-runtime",),
                 "llama.cpp": (self.root / "llama-runtime",),
+                "shell": (self.root / "shell-runtime",),
             },
         )
 
@@ -189,7 +190,12 @@ class NonoPreflightTests(unittest.TestCase):
             inference_package_revision="b9190+commit",
             model_path=Path("/model.gguf"),
             model_sha256="0" * 64,
-            toolchain_paths={"pi": (), "python": (), "llama.cpp": ()},
+            toolchain_paths={
+                "pi": (),
+                "python": (),
+                "llama.cpp": (),
+                "shell": (),
+            },
         )
 
     def test_accepts_declared_installed_revision_without_cli(self) -> None:

@@ -20,6 +20,13 @@ from satyrn_sandbox.profile import (
 )
 
 
+_BASE_READ_PATHS: list[str] = [
+    path
+    for path in ("/bin", "/usr", "/lib", "/lib64", "/etc")
+    if Path(path).is_dir()
+]
+
+
 def _paths(values: tuple[Path, ...]) -> list[str]:
     return [str(value) for value in values]
 
@@ -41,7 +48,7 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
 
     if request.phase == "agent":
         toolchain_names = require_toolchains(
-            request, ("pi", "python"), host.toolchain_paths
+            request, ("pi", "python", "shell"), host.toolchain_paths
         )
         allow_write = [
             str(request.workspace),
@@ -52,7 +59,7 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
             path
             for name in toolchain_names
             for path in _paths(host.toolchain_paths[name])
-        ]
+        ] + _BASE_READ_PATHS
         deny_read = [str(request.verifier_root)] if request.verifier_root else []
         deny_write = [str(request.verifier_root)] if request.verifier_root else []
     elif request.phase == "inference":
@@ -136,6 +143,12 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
             ),
         },
         "devices": {"mode": "minimal", "allow": devices},
+        "command": {
+            # Coreutils ships one binary with many aliases, and Fence denies that
+            # binary because the same file implements `chroot`. Accept the
+            # missing deny so the agent keeps cat, ls, head, and the rest.
+            "acceptSharedBinaryCannotRuntimeDeny": ["chroot"],
+        },
     }
 
 

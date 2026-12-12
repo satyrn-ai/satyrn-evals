@@ -44,6 +44,7 @@ def write_host_profile(root: Path) -> Path:
             "pi": [str(executables["pi"])],
             "python": [str(executables["python"])],
             "llama.cpp": [str(executables["llama-server"])],
+            "shell": [str(executables["pi"])],
             "node": [str(executables["node"])],
         },
     }))
@@ -125,6 +126,7 @@ class CalculatorSandboxTests(unittest.IsolatedAsyncioTestCase):
                 "pi": [str(self.executables["pi"])],
                 "python": [str(self.executables["python"])],
                 "llama.cpp": [str(self.executables["llama-server"])],
+                "shell": [str(self.executables["pi"])],
                 "node": [str(self.executables["node"])],
             },
         }))

@@ -43,6 +43,7 @@ class ProfileTests(unittest.TestCase):
                 "pi": (self.root / "pi-runtime",),
                 "python": (self.root / "python-runtime",),
                 "llama.cpp": (self.root / "llama-runtime",),
+                "shell": (self.root / "shell-runtime",),
             },
         )
 
@@ -197,7 +198,12 @@ class PreflightTests(unittest.TestCase):
             inference_package_revision="b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
             model_path=self.root / "model.gguf",
             model_sha256="0" * 64,
-            toolchain_paths={"pi": (), "python": (), "llama.cpp": ()},
+            toolchain_paths={
+                "pi": (),
+                "python": (),
+                "llama.cpp": (),
+                "shell": (),
+            },
         )
 
     def tearDown(self) -> None:

@@ -88,6 +88,7 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
                 "pi": [str(self.executables["pi"])],
                 "python": [str(self.executables["python"])],
                 "llama.cpp": [str(self.executables["llama-server"])],
+                "shell": [str(self.executables["pi"])],
             },
         }))
         self.attempt = self.make_attempt("fence")

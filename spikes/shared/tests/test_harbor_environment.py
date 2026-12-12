@@ -82,6 +82,7 @@ class HarborEnvironmentTests(unittest.IsolatedAsyncioTestCase):
                 "pi": ["/bin/true"],
                 "python": ["/bin/true"],
                 "llama.cpp": ["/bin/true"],
+                "shell": ["/bin/true"],
             },
         }))
 

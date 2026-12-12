@@ -7,7 +7,9 @@ import hashlib
 import json
 import os
 import platform
+import shutil
 import socket
+import subprocess
 from pathlib import Path, PurePath
 from typing import TYPE_CHECKING
 
@@ -229,6 +231,7 @@ class AttemptSandbox:
                 "UV_PROJECT_ENVIRONMENT": str(self.scratch / "agent-venv"),
                 "UV_CACHE_DIR": str(self.scratch / "uv-cache"),
             })
+            environment.update(self._seed_project_environment(environment))
             agent = self.attempt.agent
             request = CommandRequest(
                 argv=agent.command_factory(
@@ -250,6 +253,52 @@ class AttemptSandbox:
             if isinstance(error, AttemptStageError):
                 raise
             raise AttemptStageError("agent", str(error)) from error
+
+    def _seed_project_environment(self, environment: dict[str, str]) -> dict[str, str]:
+        """Copy a prepared Python environment into the trial, offline.
+
+        The sandbox has no package index. A project with a lock file gets a
+        cached environment built on the host, copied into the scratch space,
+        and pinned with UV_OFFLINE so the agent can run its tests.
+        """
+        lock = self.attempt.workspace / "uv.lock"
+        if not lock.exists():
+            return {}
+        interpreter = self.host.toolchain_paths["python"][0]
+        key = hashlib.sha256(
+            lock.read_bytes() + str(interpreter).encode()
+        ).hexdigest()[:16]
+        cache = Path.home() / ".cache" / "satyrn-evals" / "venvs" / key
+        target = self.scratch / "agent-venv"
+        if not cache.exists():
+            build = self.scratch / "venv-build"
+            shutil.copytree(
+                self.attempt.workspace,
+                build,
+                ignore=shutil.ignore_patterns(".venv", "agent-venv"),
+            )
+            uv = next(
+                path
+                for path in self.host.toolchain_paths["python"]
+                if path.name == "uv" and path.is_file()
+            )
+            subprocess.run(
+                [
+                    str(uv),
+                    "sync",
+                    "--frozen",
+                    "--python",
+                    str(interpreter),
+                ],
+                cwd=build,
+                check=True,
+                capture_output=True,
+            )
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(build / ".venv", cache, symlinks=True)
+            shutil.rmtree(build, ignore_errors=True)
+        shutil.copytree(cache, target, symlinks=True, dirs_exist_ok=True)
+        return {"UV_OFFLINE": "1"}
 
     def _prepare_verifier_snapshot(self) -> None:
         if self._snapshot_ready:

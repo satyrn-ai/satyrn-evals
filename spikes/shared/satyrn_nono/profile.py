@@ -117,7 +117,9 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
             _grant(request.pi_state, "read_write"),
             *_toolchain_grants(
                 host,
-                require_toolchains(request, ("pi", "python"), host.toolchain_paths),
+                require_toolchains(
+                    request, ("pi", "python", "shell"), host.toolchain_paths
+                ),
             ),
         ]
         network = {

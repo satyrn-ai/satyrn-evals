@@ -25,6 +25,10 @@
     "llama.cpp": [
       "/absolute/path/to/llama.cpp/runtime"
     ],
+    "shell": [
+      "/absolute/path/to/shell/bin/sh",
+      "/absolute/path/to/shell/runtime"
+    ],
     "node": [
       "/absolute/path/to/node"
     ]

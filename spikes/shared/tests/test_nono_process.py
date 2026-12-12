@@ -138,6 +138,7 @@ class NonoRuntimeDeclarationTests(unittest.TestCase):
                     "pi": (root / "pi-runtime",),
                     "python": (root / "python-runtime",),
                     "llama.cpp": (root / "llama-runtime",),
+                    "shell": (root / "shell-runtime",),
                 },
             )
             request = ProfileRequest(

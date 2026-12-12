@@ -110,6 +110,7 @@ class HostProfileTests(unittest.TestCase):
                 "pi": [str(self.root / "pi")],
                 "python": [str(self.root / "python")],
                 "llama.cpp": [str(self.root / "llama.cpp")],
+                "shell": [str(self.root / "shell")],
             },
         }
 
