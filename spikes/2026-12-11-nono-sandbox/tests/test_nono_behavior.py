@@ -122,7 +122,12 @@ class NonoBehaviorTests(unittest.TestCase):
         with socket.create_connection(("1.1.1.1", 443), timeout=3):
             pass
         direct = self.run_agent("import socket; socket.create_connection(('1.1.1.1', 443), timeout=2)")
-        udp = self.run_agent("import socket; socket.socket(socket.AF_INET, socket.SOCK_DGRAM)")
+        # macOS permits UDP socket creation and denies the datagram itself, so
+        # the probe must send to test enforcement.
+        udp = self.run_agent(
+            "import socket; socket.socket(socket.AF_INET, socket.SOCK_DGRAM)"
+            ".sendto(b'satyrn', ('1.1.1.1', 53))"
+        )
         proxied = self.run_agent(
             "import urllib.request; urllib.request.urlopen('http://1.1.1.1:443', timeout=3)"
         )
