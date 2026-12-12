@@ -260,7 +260,21 @@ class LocalQwenServer:
             except RuntimeError as error:
                 last_error = str(error)
             await asyncio.sleep(0.1)
-        raise RuntimeError(f"inference readiness failed: {last_error}")
+        raise RuntimeError(
+            "inference readiness failed: "
+            f"{last_error}{self._runtime_failure_detail()}"
+        )
+
+    def _runtime_failure_detail(self) -> str:
+        """Return the runtime's last error lines so a start failure is legible."""
+        try:
+            lines = self._runtime_log.read_text(errors="replace").splitlines()
+        except OSError:
+            return ""
+        errors = [line for line in lines if " E " in line or "error" in line.lower()]
+        if not errors:
+            return ""
+        return "; runtime log: " + " | ".join(errors[-3:])
 
     async def generate(self, prompt: str, timeout_seconds: float) -> InferenceResult:
         if self._closed:

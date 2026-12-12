@@ -62,10 +62,11 @@ class SandboxEnvironment(BaseEnvironment):
         self.host = host
         self.host_profile_path = host_profile_path
         self.runner: ProcessRunner | None = None
-        self.trial_root = trial_paths.trial_dir / provider_name / safe_session
-        self.metadata_path = (
-            trial_paths.trial_dir / f"{provider_name}-metadata" / f"{safe_session}.json"
-        )
+        # Harbor supplies a relative trial directory and later changes directory,
+        # so every sandbox path must be absolute before a profile uses it.
+        trial_dir = Path(trial_paths.trial_dir).resolve()
+        self.trial_root = trial_dir / provider_name / safe_session
+        self.metadata_path = trial_dir / f"{provider_name}-metadata" / f"{safe_session}.json"
         self.workspace = self.trial_root / "workspace"
         self.tests_root = self.trial_root / "tests"
         self.logs_root = self.trial_root / "logs"
@@ -200,11 +201,15 @@ class SandboxEnvironment(BaseEnvironment):
         self._metadata["inference_profile_sha256"] = self.provider.write_profile(
             inference_request, self.inference_profile_path
         )
+        # Keep runtime logs outside the trial root: cleanup deletes that root,
+        # and a failed start is exactly when the logs are needed.
+        preserved = self.metadata_path.parent / "inference-logs" / self.metadata_path.stem
+        preserved.mkdir(parents=True, exist_ok=True)
         self.server = await LocalQwenServer.start(
             self.host,
             self.runner,
             self.inference_profile_path,
-            self.trial_root,
+            preserved,
             self.inference_port,
         )
         self.inference_endpoint = self.server.endpoint

@@ -136,6 +136,14 @@ elif EVIDENCE == "cuda-two-cycles":
     print("llm_load_tensors: CUDA0 KV buffer size =  2048.00 MiB", file=sys.stderr, flush=True)
     for index in range(40):
         print(f"llm_load_tensors: CUDA filler line {index}", file=sys.stderr, flush=True)
+elif EVIDENCE == "runtime-error":
+    print(
+        "0.10.590.345 E ggml_backend_cuda_buffer_type_alloc_buffer: "
+        "allocating 2048.00 MiB on device 0: cudaMalloc failed: out of memory",
+        file=sys.stderr,
+        flush=True,
+    )
+    raise SystemExit(1)
 elif EVIDENCE == "metal":
     print("llm_load_tensors: offloaded 49/49 layers to Metal", file=sys.stderr, flush=True)
 HTTPServer((host, port), Handler).serve_forever()
@@ -274,6 +282,12 @@ HTTPServer((host, port), Handler).serve_forever()
             self.assertIn("model buffer", server.offload_evidence)
         finally:
             await server.close()
+    async def test_readiness_failure_reports_the_runtime_error(self) -> None:
+        self.fake_server(evidence="runtime-error")
+        port = free_port()
+        with self.assertRaisesRegex(RuntimeError, "out of memory"):
+            await self.start(port, ready_timeout=0.3)
+
     async def test_missing_offload_evidence_fails_and_cleans_up(self) -> None:
         self.fake_server(evidence="none")
         port = free_port()
