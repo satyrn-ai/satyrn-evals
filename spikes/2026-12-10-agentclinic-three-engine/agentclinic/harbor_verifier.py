@@ -21,10 +21,14 @@ class AgentClinicVerifier(BaseVerifier):
         exit_codes = {}
         for node_id in expected:
             mounted_id = node_id.replace(
-                "grader_tests/", "../tests/grader_tests/", 1
+                "grader_tests/", "/tests/grader_tests/", 1
+            )
+            command = (
+                "python3 -m pytest -q -p no:cacheprovider --rootdir /tests "
+                "--confcutdir /tests " + shlex.quote(mounted_id)
             )
             result = await self.environment.exec(
-                "python -m pytest -q -p no:cacheprovider " + shlex.quote(mounted_id),
+                command,
                 cwd="/app",
                 timeout_sec=60,
             )

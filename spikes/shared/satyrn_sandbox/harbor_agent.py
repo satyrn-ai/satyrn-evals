@@ -34,10 +34,28 @@ class SandboxCommandAgent(BaseAgent):
         if self.spec.requires_inference:
             await environment.start_local_inference(0)
 
+    def _resolve(self, environment: object) -> Path:
+        """Return an absolute executable path, because PATH is not portable.
+
+        Fence happens to expose the toolchain directory on PATH; Nono does
+        not, so a bare name fails there.
+        """
+        if self.executable is not None:
+            return Path(self.executable)
+        host = getattr(environment, "host", None)
+        candidates = getattr(host, "toolchain_paths", {}) or {}
+        for candidate in candidates.get(self.spec.toolchain, []):
+            if candidate.name == self.spec.toolchain and candidate.is_file():
+                return candidate
+        return Path(self.spec.toolchain)
+
     def _command(
-        self, instruction: str, assignments: dict[str, str] | None = None
+        self,
+        instruction: str,
+        assignments: dict[str, str] | None = None,
+        executable: Path | None = None,
     ) -> str:
-        executable = Path(self.executable or self.spec.toolchain)
+        executable = executable or Path(self.executable or self.spec.toolchain)
         argv = self.spec.command_factory(executable, instruction)
         command = " ".join(shlex.quote(argument) for argument in argv)
         if not assignments:
@@ -72,7 +90,9 @@ class SandboxCommandAgent(BaseAgent):
     ) -> None:
         self.logs_dir.mkdir(parents=True, exist_ok=True)
         result = await environment.exec(
-            self._command(instruction, self._assignments(environment)),
+            self._command(
+                instruction, self._assignments(environment), self._resolve(environment)
+            ),
             cwd="/app",
             env={"NO_COLOR": "1"},
             timeout_sec=self.spec.timeout_seconds,

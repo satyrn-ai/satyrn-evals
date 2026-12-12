@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import copy
+import getpass
 import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 from pathlib import Path, PurePath
@@ -43,7 +45,7 @@ def _port() -> int:
 
 class SandboxEnvironment(BaseEnvironment):
     agent_toolchains: tuple[str, ...] = ("pi", "python", "shell")
-    verifier_toolchains: tuple[str, ...] = ("python",)
+    verifier_toolchains: tuple[str, ...] = ("python", "shell")
 
     def __init__(
         self,
@@ -152,7 +154,7 @@ class SandboxEnvironment(BaseEnvironment):
             phase=self._phase,
             trial_root=self.trial_root,
             workspace=self.workspace,
-            verifier_root=self.trial_root,
+            verifier_root=self.tests_root,
             scratch_root=self.scratch,
             pi_state=self.pi_state if self._phase == "agent" else None,
             inference_port=self.inference_port if self._phase == "agent" else None,
@@ -188,18 +190,7 @@ class SandboxEnvironment(BaseEnvironment):
         if self._phase == "agent" and self.inference_port is None:
             self.inference_port = _port()
         self._write_profile()
-        # Create the writable roots on the host first: the sandbox may write
-        # inside them but cannot create them, because that needs write access
-        # to their parent directories.
-        for directory in (
-            self.workspace,
-            self.scratch,
-            self.tests_root,
-            self.logs_root,
-            self.pi_state / "home",
-            self.pi_state / "agent",
-        ):
-            directory.mkdir(parents=True, exist_ok=True)
+        self._ensure_roots()
         self.runner = self.provider.create_runner()
         self._started = True
 
@@ -215,7 +206,7 @@ class SandboxEnvironment(BaseEnvironment):
             phase="inference",
             trial_root=self.trial_root,
             workspace=self.workspace,
-            verifier_root=self.trial_root,
+            verifier_root=self.tests_root,
             scratch_root=self.scratch,
             pi_state=None,
             inference_port=self.inference_port,
@@ -228,6 +219,11 @@ class SandboxEnvironment(BaseEnvironment):
         # and a failed start is exactly when the logs are needed.
         preserved = self.metadata_path.parent / "inference-logs" / self.metadata_path.stem
         preserved.mkdir(parents=True, exist_ok=True)
+        # Some providers validate the log paths from the profile, so the
+        # trial-level files must exist even though the real logs live outside
+        # the trial root, which cleanup deletes.
+        for name in ("inference.stdout.log", "inference.stderr.log"):
+            (self.trial_root / name).touch()
         self.server = await LocalQwenServer.start(
             self.host,
             self.runner,
@@ -260,6 +256,40 @@ class SandboxEnvironment(BaseEnvironment):
             tests_root=self.tests_root,
             logs_root=self.logs_root,
         )
+
+    def _ensure_roots(self) -> None:
+        """Create the writable roots, because the sandbox cannot create them.
+
+        Creating a directory needs write access to its parent, and no profile
+        grants that. Harbor also recreates the trial directory, so this runs
+        before every command and not only at start.
+        """
+        for directory in (
+            self.workspace,
+            self.scratch,
+            self.tests_root,
+            self.logs_root,
+            self.pi_state / "home",
+            self.pi_state / "agent",
+        ):
+            directory.mkdir(parents=True, exist_ok=True)
+
+    def _translate_paths(self, command: str) -> str:
+        """Replace container paths in a command with the declared host paths.
+
+        Harbor builds shell commands that name /app, /tests, and /logs. This
+        environment has no container, so each path is rewritten to the host
+        directory it stands for.
+        """
+        translated = command
+        for container in ("/app", "/tests", "/logs"):
+            host = str(self._map_path(container))
+            translated = re.sub(
+                rf"(?<![\w.]){re.escape(container)}(?=/|\b)",
+                lambda _match, target=host: target,
+                translated,
+            )
+        return translated
 
     def _environment(self, extra: dict[str, str] | None) -> dict[str, str]:
         assert self.host is not None
@@ -305,18 +335,36 @@ class SandboxEnvironment(BaseEnvironment):
         timeout_sec: int | None = None,
         user: str | int | None = None,
     ) -> ExecResult:
-        if user is not None or self.default_user is not None:
-            raise ValueError("Sandbox environments do not support user overrides")
-        if _CONTAINER_COMMAND_PATH.search(command):
-            raise ValueError("Use path parameters instead of container paths in commands")
+        # There is no container user here: the sandbox runs as the invoking
+        # user. Harbor asks for root, which this environment satisfies by
+        # running unsandboxed-by-user but sandboxed-by-profile.
+        requested_user = user if user is not None else self.default_user
+        if requested_user is not None and str(requested_user) not in {
+            getpass.getuser(),
+            str(os.getuid()),
+            "root",
+            "0",
+            "",
+        }:
+            raise ValueError(
+                "Sandbox environments run as the invoking user only: "
+                f"{requested_user} requested"
+            )
+        command = self._translate_paths(command)
         if self.runner is None:
             raise RuntimeError("The sandbox environment has not started")
+        self._ensure_roots()
         self._exec_index += 1
         stdout_path = self.logs_root / f"exec-{self._exec_index}.stdout.log"
         stderr_path = self.logs_root / f"exec-{self._exec_index}.stderr.log"
+        # Fence starts the command at its own root, so change directory here
+        # rather than relying on the spawn working directory.
+        working = self._map_path(cwd or "/app")
+        working.mkdir(parents=True, exist_ok=True)
+        command = f"cd {shlex.quote(str(working))} || exit 1; {command}"
         request = CommandRequest(
             argv=("sh", "-lc", command),
-            cwd=self._map_path(cwd or "/app"),
+            cwd=working,
             env=self._environment(env),
             profile_path=(
                 self.profile_path

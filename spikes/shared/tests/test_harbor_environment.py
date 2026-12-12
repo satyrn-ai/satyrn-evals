@@ -170,15 +170,18 @@ class HarborEnvironmentTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaisesRegex(ValueError, "interpolation"):
                     self.environment(self.config(env={"HOME_OVERRIDE": "${HOME}"}), provider)
 
-    async def test_rejects_user_override_and_container_paths_in_commands(self) -> None:
+    async def test_translates_container_paths_and_rejects_unknown_users(self) -> None:
         for provider in ("fence", "nono"):
             environment = self.environment(provider=provider)
-            with self.assertRaisesRegex(ValueError, "user"):
-                await environment.exec("true", user="root")
-            for command in ("cd /app", "python /tests/grade.py", "cat /logs/verifier/reward.txt"):
-                with self.subTest(provider=provider, command=command):
-                    with self.assertRaisesRegex(ValueError, "path parameters"):
-                        await environment.exec(command)
+            with self.assertRaisesRegex(ValueError, "invoking user"):
+                await environment.exec("true", user="nobody")
+            runner = FakeRunner()
+            environment.runner = runner
+            await environment.exec("python /tests/grade.py --out /logs/reward.txt")
+            command = runner.requests[0].argv[2]
+            self.assertIn(f"{environment.tests_root}/grade.py", command)
+            self.assertIn(f"{environment.logs_root}/reward.txt", command)
+            self.assertNotIn(" /tests/", command)
 
     async def test_exec_uses_shared_runner_and_structured_cwd(self) -> None:
         for provider in ("fence", "nono"):
@@ -188,7 +191,10 @@ class HarborEnvironmentTests(unittest.IsolatedAsyncioTestCase):
             result = await environment.exec("printf ok", cwd="/app")
             self.assertEqual(result.return_code, 0)
             self.assertEqual(result.stdout, "ok")
-            self.assertEqual(runner.requests[0].argv, ("sh", "-lc", "printf ok"))
+            argv = runner.requests[0].argv
+            self.assertEqual(argv[:2], ("sh", "-lc"))
+            self.assertIn("cd ", argv[2])
+            self.assertTrue(argv[2].endswith("printf ok"))
             self.assertEqual(runner.requests[0].cwd, environment.workspace)
             self.assertNotIn("OPENROUTER_API_KEY", runner.requests[0].env)
 

@@ -145,9 +145,10 @@ Run on the RTX 3090 host with the local Qwen3.8-27B server.
 | --- | --- | --- |
 | Custom | passed, four of four checks | agent failed |
 | Pydantic Evals | passed, four of four checks | agent failed |
-| Harbor | not complete | not complete |
+| Harbor | passed, reward 1.0 | agent failed |
 
-One sample per cell. These results show mechanics. They do not rank the engines.
+One sample per cell. These results show mechanics. They do not rank the
+engines.
 
 ### Nono cannot start the Pi agent
 
@@ -162,22 +163,27 @@ Nono needs `seccomp` or `auto` enforcement for a `proxy_only` network, and
 Record this as a provider limit. Nono is not a candidate for the agent phase
 until a later Nono release or a Bun setting changes this result.
 
-### Harbor does not complete a trial yet
+### Harbor needed eight fixes, and it now passes
 
-Both Harbor providers stop before the agent starts. Three faults were found,
-and the first hid the third:
+Each fault hid the next one, so the order matters:
 
-1. Harbor supplies a relative trial directory and later changes directory, so
-   profiles and transfer paths resolved to the wrong place.
-2. The trial root is deleted on cleanup, which removed the inference log that
-   explains a failed start.
-3. `llama-server` ran out of GPU memory: `cudaMalloc failed: out of memory`.
-   The trial needs 18.5 GiB and the card held other work.
+1. Harbor supplies a relative trial directory and then changes directory.
+2. Cleanup deletes the trial root, which held the runtime log that explains a
+   failed start.
+3. `bash` was used although only `sh` is granted.
+4. The agent toolchain list omitted `shell`.
+5. The agent and verifier phases shared one profile file.
+6. `verifier_root` was the whole trial root, so its deny rule also covered the
+   workspace and the Pi state directory.
+7. The sandbox starts commands at its own root, so relative paths broke; the
+   environment now changes directory explicitly and rewrites `/app`, `/tests`,
+   and `/logs` to host paths.
+8. Pytest searched for a root directory above the granted tree. Pinning
+   `--rootdir` and `--confcutdir` to the tests tree fixes it.
 
-The first two are fixed. The readiness error now reports the runtime's own
-error lines, so the third fault is visible instead of appearing as
-`Connection refused`. The Harbor cell is unblocked by an empty GPU, not by a
-code change.
+The readiness error now reports the runtime's own error lines. Without that,
+a CUDA allocation failure appeared as `Connection refused` and sent the
+investigation in the wrong direction.
 
 ## Limits
 
