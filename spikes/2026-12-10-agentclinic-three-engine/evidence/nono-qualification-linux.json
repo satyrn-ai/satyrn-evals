@@ -4,12 +4,12 @@
   "provider": "nono",
   "package_revision": "0.16.0",
   "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
-  "host_profile_sha256": "acd3b24e435f7c2f2cefb7233d1dd2cef7078c0b0642411f8f5af20dd785363f",
+  "host_profile_sha256": "4262b6007d2c49b60ee1616d625edf04bb268afd60afb027c2a3e2ae3ba2d02f",
   "platform": "linux",
   "architecture": "x86_64",
   "profiles": {
-    "agent_profile_sha256": "0f7cfec64dfc3bc1b6a8473f2a28b8cb24a4e2a77865a77b44d8ea78d07aaf62",
-    "verifier_profile_sha256": "2474e914361ec7be32fd0a25a4cd5d1977bf547b4a3e5670f739d518adb6721a"
+    "agent_profile_sha256": "5d12b6b52ae31d04e0ba59d395039326b3b38dfa725de80041eb533ab5e05557",
+    "verifier_profile_sha256": "be0cbd16fdc9139a8ff62453389741ec1a4d8913591b54e8bcc8b63fabc54414"
   },
   "overall_status": "passed",
   "records": [

@@ -4,12 +4,12 @@
   "provider": "fence",
   "package_revision": "0.1.68+3e0a1b871bc4187731f55b92de039751214a0032+patch.40dfbb44c019",
   "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
-  "host_profile_sha256": "acd3b24e435f7c2f2cefb7233d1dd2cef7078c0b0642411f8f5af20dd785363f",
+  "host_profile_sha256": "4262b6007d2c49b60ee1616d625edf04bb268afd60afb027c2a3e2ae3ba2d02f",
   "platform": "linux",
   "architecture": "x86_64",
   "profiles": {
-    "agent_profile_sha256": "02837517ea5b4f3e8d1b1b60e0f5415dab8368b7867579ebefdd4e9668ec8702",
-    "verifier_profile_sha256": "e22731357a6d3eb02b06c4e7360fba4df48aa9957a2a38b2252953468ccbec8a"
+    "agent_profile_sha256": "2c09998e8c133f2de337673d2ddc68664cf0cec4d814f68fc8648b427925c1fd",
+    "verifier_profile_sha256": "8e88eca75346f4836382c6c0a7a9938dcc3b132eb8f2c4a14ccfc14ec6158554"
   },
   "overall_status": "passed",
   "records": [
