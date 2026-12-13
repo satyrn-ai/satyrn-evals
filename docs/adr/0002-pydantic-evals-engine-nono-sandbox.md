@@ -50,18 +50,24 @@ separate the candidates.
 ### The engine trade
 
 The preregistered contract-fidelity measure counts engine-specific code. The
-separate tie-break prefers the smaller adapter. On that count the custom runner
-wins: 51 lines against 93.
+separate tie-break prefers the smaller adapter. On that measure the custom
+runner wins: 51 lines against 93.
 
 This decision overrides that measure, and it records the override here. The
-measure covers engine code only. It excludes the case and report layer that a
-contributor needs before they can author a case. The custom runner has no such
-layer, so it would need a case registry, a loader, and a report first. My
-estimate for that work is 250 to 350 lines. Pydantic Evals supplies the case and
-report objects inside the same 93 lines.
+measure covers engine code only. It excludes the case and report layer that the
+[case format](https://github.com/satyrn-ai/satyrn-evals/blob/83c0468/docs/specs/2026-12-13-eval-case-format-design.md)
+requires before a contributor can author a case.
 
-The estimate is not a measurement. Measure it if the custom runner is ever
-chosen.
+Both engines need some new code for that layer:
+
+| Work | Custom runner | Pydantic Evals |
+| --- | --- | --- |
+| Case and report objects | write a case type and a report | supplied by the package |
+| Loader from case directories | included above | builds `Case(...)` and a `Dataset`, an estimated 100 to 150 lines |
+| Estimated total | 301 to 401 lines | 193 to 243 lines |
+
+The ranges do not overlap. Both figures are estimates, not measurements. Measure
+them when the loader exists.
 
 Neither engine repaired an engine-specific fault to reach a valid trial. The
 wrapper is removable, so the shared attempt code stays the contract.
@@ -130,5 +136,7 @@ Open gaps, named rather than hidden:
    [issue 20](https://github.com/satyrn-ai/satyrn-evals/issues/20) excludes it.
 
 Three conditions replace this decision. An engine fails a gate on macOS. A
-second coding agent exposes a gap that only one engine handles. The case format
-shows that one engine cannot carry a case without a change to the case.
+second coding agent exposes a gap that only one engine handles. That condition is
+measured when the agent cannot run behind the engine command shape without a
+change to shared types. The case format shows that one engine cannot carry a case
+without a change to the case.
