@@ -130,23 +130,46 @@ from the run to the type check. These rules apply to every module.
 10. Generate a committed schema from its model. A test compares the committed
     file with the model output, so the file cannot drift.
 
-Example of the rule for a value that a source can omit:
+The rule for a value that a source can omit applies to every field that a
+source can omit, not only to a whole block:
 
 ```python
 type Measured[T] = T | Literal["missing"]
 
+class TokenCounts(BaseModel):
+    input: int
+    output: int
+    total: int
+
 class TokenRate(BaseModel):
     requests: int
-    output_median: float
+    output_median: Measured[float]
+    prompt_median: Measured[float]
+
+class BudgetPeak(BaseModel):
+    peak_prompt_tokens: int
+    window: int
+    fraction: float
+
+class Compactions(BaseModel):
+    count: Measured[int]
+    exercised: bool
 
 class RunMetrics(BaseModel):
-    turns: int
-    failed_tool_calls: int
-    tokens: TokenCounts
+    turns: Measured[int]
+    tool_calls: Measured[int]
+    failed_tool_calls: Measured[int]
+    tokens: Measured[TokenCounts]
     tokens_per_second: Measured[TokenRate]
     budget: Measured[BudgetPeak]
     compactions: Compactions
 ```
+
+The trace is the source that can go absent as a whole. When the trial holds no
+trace, `turns`, `tool_calls`, `failed_tool_calls`, and `tokens` report
+`missing`, and `compactions.count` reports `missing`. The record still writes.
+The inference log can hold one rate form and not the other, so each rate field
+carries its own `Measured` union.
 
 ## The case layer
 
@@ -155,8 +178,7 @@ the code that reads them, and it adds one field to the case record.
 
 ### The case record
 
-The design adds `grading.layout`. The grading rule for the workspace needs the
-allow list and the ignore list, and the case format names no home for them.
+`task.json` does not move. `case.yaml` replaces it.
 
 ```yaml
 id: m3-home-page
@@ -167,23 +189,39 @@ inputs:
   limits:
     agent_timeout_seconds: 600
     grader_timeout_seconds: 60
-grading:
-  layout: grader/layout.json
+sandbox:
+  hardware: local-qwen
+  network: loopback-only
+  artifacts: [workspace]
+  toolchains: [pi, python, llama.cpp, shell, node]
 expected_output:
   checks:
-    - test_home_has_html5_doctype
-    - test_home_html_element_declares_english_language
-    - test_home_still_returns_200_and_tagline
-    - test_home_still_has_navigation_links
+    - grader_tests/test_phase1_home.py::test_home_has_html5_doctype
+    - grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language
+    - grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline
+    - grader_tests/test_phase1_home.py::test_home_still_has_navigation_links
 metadata:
   tags: [web, templating]
   source: provenance.json
   model: satyrn-local/qwen3.8-27b
 ```
 
-`task.json` does not move. `case.yaml` replaces it. The sandbox declaration
-moves to the `sandbox` key of the case record, and the three path keys
-(`base_fixture`, `hidden_grader`, `expected_checks`) become the case layout.
+Rules:
+
+1. The case id is the directory name. It uses lower case, digits, and hyphens.
+   The spike id `satyrn/mellum-agentclinic-easy-phase1` does not fit that
+   pattern, and the directory name replaces it.
+2. `expected_output.checks` holds pytest node ids. The grader reports node ids
+   and `build_check_results` looks them up by node id, so a bare function name
+   does not match. The node ids come from `suite/expected.json`.
+3. `sandbox` holds the declaration that `task.json` held. The Nono profile
+   reads it, so the network policy and the toolchain list stay in the case.
+4. The other files below the case directory have fixed paths, so the record
+   names none of them: `grader/expected.json`, `grader/layout.json`,
+   `grader/tests/`, `grader/canary`, `baseline/known-good/`, and
+   `baseline/known-broken/`. The layout rule keeps its fixed path because
+   every case needs one, and a field that always holds the same value adds no
+   information.
 
 ### The registry
 
@@ -203,9 +241,11 @@ the manifest does not load, and the command stops with
 `UnapprovedCaseError`. A case directory whose hash differs from the manifest
 stops with `CaseDriftError`.
 
-The hash covers every file in the case directory, in sorted order, with the
-relative path and the content length as input. The digest is one value per
-case, so an edit to one file returns the case to review.
+The hash feeds the relative posix path, one null byte, and the file bytes into
+one `sha256`, file by file in sorted order. `content_hash` is the single owner
+of this recipe, and `recorded_session.py` imports it instead of holding a
+second copy. The digest is one value per case, so an edit to one file returns
+the case to review.
 
 ### The loader
 
@@ -274,6 +314,17 @@ The metrics block holds the values in acceptance criterion 4 of the issue:
 
 A source that does not hold a value reports `missing`. No field reports `0`
 for a value that no source holds.
+
+Three v3 shapes stay as they are, so the version note above is the full list
+of the public changes:
+
+1. `checks` stays an object keyed by the check node id, and each value holds a
+   `status` and an `exit_code`. The internal `CheckResult` tuple serializes to
+   that object. The kept `test_public_schema.py` changes only for the version
+   and the case identity.
+2. `error` stays an optional block with a `stage` and a `message`.
+3. `engine` narrows from the three comparison engines to
+   `Literal["pydantic-evals"]`, because one engine ships.
 
 ## Runtime changes
 
@@ -347,7 +398,9 @@ These items need direct verification, and they get no new test:
 1. Fence. It is not the decision, and it fails the macOS network row.
 2. Harbor, the record conversion, and the custom runner.
 3. A second coding agent. Pi is the only agent in this slice.
-4. macOS provider constraints. The Metal screen record holds that evidence.
+4. macOS provider constraints. The records `docs/research/2026-12-13-macos-metal-gate.md`
+   and `docs/research/2026-12-11-nono-sandbox-qualification.md` move into this
+   repository in Task 11, and they hold that evidence.
 5. A report over several cases. One case ships.
 
 ## Consequences
