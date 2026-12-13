@@ -32,9 +32,9 @@ That branch does not merge.
 | Nine runtime modules, from `attempt.py` to `recorded_session.py` | `spikes/2026-12-10-agentclinic-three-engine/agentclinic/` | 1,034 |
 | Pydantic entry point | same directory, `pydantic_engine.py` | 93 |
 | AgentClinic task and baselines | same directory, `suite/` | 1,695 |
-| Sandbox core | `spikes/shared/satyrn_sandbox/`, without `qualify.py` | 1,404 |
+| Sandbox core | `spikes/shared/satyrn_sandbox/`, without `qualify.py` and `task.schema.json` | 1,391 |
 | Nono provider | `spikes/shared/satyrn_nono/` | 705 |
-| Tests for the kept modules | both test directories | 3,432 across 20 files, with the behaviour matrix |
+| Tests for the kept modules | both test directories | 3,101 across 19 files, with the behaviour matrix |
 
 The counts come from `wc -l` on `origin/m3-eval-framework`. Measure them again
 before you cite them in a later record.
@@ -63,7 +63,7 @@ The issue leaves five questions open. This design answers them.
 | --- | --- | --- |
 | Package layout | One distribution, `satyrn_evals`, with a `src/` tree | 0.1a5 publishes once. The sandbox and the agent stay internal. |
 | Case location | `cases/` at the repository root | The case is the artifact that a contributor authors. It does not belong below a package directory. |
-| Schema version | Bump `schema_version` from 3 to 4 | The case id replaces `task`, the record gains `case_sha256` and `metrics`, and the two provider enums narrow to the one engine and the one sandbox that ship. |
+| Schema version | Bump `schema_version` from 3 to 4 | The case id replaces `task`. The record gains `case_sha256` and `metrics`. Both provider enums narrow to the engine and the sandbox that ship. |
 | `recorded_session.py` | It ships | It holds the session-to-case converter, and the case format names conversion as a scripted step. The pull request must state that no real session exercised it. |
 | Python and tooling | Python 3.14 with `uv`, `basedpyright` in strict mode, and `ruff` with the annotation rules | The spike ran on 3.14. `basedpyright` installs from PyPI with `uv`, so the check needs no Node runtime. |
 
@@ -98,6 +98,7 @@ cases/
     ├── case.yaml  instruction.md  provenance.json
     ├── workspace/  grader/  baseline/known-good/  baseline/known-broken/
 tests/
+├── conftest.py  test_cli.py
 ├── sandbox/  nono/  runtime/  cases/
 ```
 
@@ -359,9 +360,10 @@ changes:
    the run root as an argument, and the command line gives it a default of
    `runs/`. The package holds no module constant for it.
 
-`runtime/config.py` reads the host profile. The default host profile path no
-longer points at `spikes/shared`. The caller passes the path, and the command
-line requires it, so the profile has one owner and one way in.
+`runtime/config.py` holds `EngineConfig` and reads no host profile. The host
+profile arrives as an argument to `evaluate`, and the command line requires it
+through `--host-profile`. The default path that pointed at `spikes/shared` is
+gone.
 
 The provider set narrows. `ProviderName` becomes `Literal["nono"]`, and
 `create_provider` loses the Fence branch. The `SandboxProvider` protocol stays,

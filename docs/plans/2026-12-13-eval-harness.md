@@ -2,7 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Ship the first eval harness: one Pydantic Evals dataset over the AgentClinic case, the typed public record with run capture metrics, the Nono sandbox, and a model-free fixture proof.
+**Goal:** Ship the first eval harness. It holds one Pydantic Evals dataset over
+the AgentClinic case, the typed public record with run capture metrics, the Nono
+sandbox, and a model-free fixture proof.
 
 **Architecture:** The code in `spikes/` on the comparison branch moves into one `satyrn_evals` distribution. The runtime owns the attempt and never names a case. The case layer owns the manifest, the case record, and the loader. Pydantic Evals wraps the runtime, and the public record stays the authority.
 
@@ -39,7 +41,7 @@
 ### Task 1: Scaffold the distribution and the check suite
 
 **Files:**
-- Create: `pyproject.toml`, `src/satyrn_evals/__init__.py`, `src/satyrn_evals/runtime/__init__.py`, `src/satyrn_evals/cases/__init__.py`, `src/satyrn_evals/sandbox/__init__.py`, `src/satyrn_evals/nono/__init__.py`, `src/satyrn_evals/runtime/json.py`, `tests/__init__.py`, `tests/sandbox/__init__.py`, `tests/nono/__init__.py`
+- Create: `pyproject.toml`, `src/satyrn_evals/__init__.py`, `src/satyrn_evals/runtime/__init__.py`, `src/satyrn_evals/cases/__init__.py`, `src/satyrn_evals/sandbox/__init__.py`, `src/satyrn_evals/nono/__init__.py`, `src/satyrn_evals/runtime/json.py`, `tests/__init__.py`, `tests/conftest.py`, `tests/sandbox/__init__.py`, `tests/nono/__init__.py`
 - Create: `uv.lock` (generated)
 
 **Interfaces:**
@@ -94,7 +96,11 @@ uv run python -c "from pathlib import Path; from satyrn_evals.runtime.json impor
 
 Expected: `{'a': [1, 'b', None]}`. Before Step 4 it fails with `ModuleNotFoundError: No module named 'satyrn_evals'`.
 
-- [ ] **Step 3: Write `json.py`**
+- [ ] **Step 3: Write `json.py` and the host-profile fixture**
+
+`tests/conftest.py` holds one fixture that writes a host profile with absolute
+paths and a model hash, so the command-line tests can pass `--host-profile`
+without a real host.
 
 ```python
 """The one alias for untyped JSON data, and the one function that reads it."""
@@ -190,9 +196,7 @@ modules. Change `from satyrn_sandbox` to `from satyrn_evals.sandbox`.
 Copy `sandbox_integration.py` to `tests/sandbox/behavior_matrix.py`. It is
 provider neutral: it imports `satyrn_sandbox` only, and its one Fence mention
 is a comment. It holds the 12 behaviour rows in `SandboxIntegrationMixin`, and
-`tests/nono/test_nono_integration.py` subclasses it. The mixin requires
-`SATYRN_HOST_PROFILE`, and the subclass requires `SATYRN_REAL_NONO=1`, so both
-skip with a stated reason when the variable is absent.
+`tests/nono/test_nono_integration.py` subclasses it.
 
 The spike has three `tests/nono` test modules, not four, and no module named
 `test_nono_behavior.py`. The new path is the mixin, not a new test module.
@@ -481,7 +485,9 @@ the package holds one trace reader and the type check sees one parser.
 
 - [ ] **Step 4: Move `verifier_common.py` and `grading.py` into `grade.py`**
 
-Fold the 64 lines into one module. `build_check_results` returns `tuple[CheckResult, ...]`, not a `dict`.
+Fold the 64 lines into one module. `build_check_results` returns
+`tuple[CheckResult, ...]`, not a `dict`. Add `GRADER_TIMEOUT_SECONDS = 60` and
+pass it to the grader call, because the spike passes the bare literal.
 
 - [ ] **Step 5: Update the tests to the new return types**
 
@@ -709,7 +715,13 @@ Run: `uv run pytest tests/cases/test_fixture.py -v`
 
 - [ ] **Step 3: Write the proof**
 
-Copy the workspace into a temporary directory, apply one baseline with `git apply --binary` or a file copy, do the grader in the provider sandbox, and compare the `CheckResult` values with `case.expected_checks`. Build `ProofResult(passed=...)` from the three conditions in the spec.
+Copy the workspace into a temporary directory. Apply one baseline with
+`git apply --binary` or a file copy. Do the grader in the provider sandbox, and
+compare the `CheckResult` values with `case.expected_checks`. Build
+`ProofResult(passed=...)` from the three conditions in the spec.
+
+Raise `ProofFault(stage=...)` where the stage separates a provider fault from a
+case fault, and make the fault text state which one.
 
 - [ ] **Step 4: Make the canary load-bearing**
 
@@ -768,7 +780,11 @@ Replace the spike `pydantic_engine.py`. The evaluator calls `prepare_attempt`, `
 
 - [ ] **Step 4: Write the command line**
 
-`qualify --case <id>` calls `prove` and prints one JSON line. `run --case <id> --provider nono` calls `evaluate`. Both take `--run-root`, which defaults to `runs/`, and both take `--host-profile`, which is required.
+`qualify --case <id>` calls `prove` and prints one JSON line. `run --case <id>
+--provider nono` calls `evaluate` and prints the record path as one JSON line on
+standard output. `run` takes `--run-root`, which defaults to `runs/`. The proof
+works in a temporary directory, so `qualify` takes no run root. Both take
+`--host-profile`, which is required.
 
 - [ ] **Step 5: Run the tests, the type check, and the lint, then commit**
 
@@ -903,7 +919,9 @@ Expected: one JSON line with `passed: true`, and exit code 0.
 uv run satyrn-evals run --case m3-home-page --provider nono --host-profile ~/.pi/host-profile.json --run-root runs/2026-12-13-nono
 ```
 
-Make sure that the trial passes the mechanical trial rule. Copy the record to `docs/research/` as a reduced excerpt, and state the run count, the host, the model, the sandbox revision, and the retention path of the raw artifacts.
+Make sure that the trial passes the mechanical trial rule. Copy the record to
+`docs/research/` as a reduced excerpt. State the run count, the host, the model,
+the sandbox revision, and the retention path of the raw artifacts.
 
 - [ ] **Step 3: Operate the Nono behaviour rows**
 
