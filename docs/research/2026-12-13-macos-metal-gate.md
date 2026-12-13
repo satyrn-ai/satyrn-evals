@@ -138,5 +138,7 @@ the six trials in `MACOS.md`.
 
 The Nono Metal path has its own preregistered verification plan in
 [2026-12-13-nono-metal-verification.md](../plans/2026-12-13-nono-metal-verification.md).
+The [verification result](../research/2026-12-13-nono-metal-verification-result.md)
+records the first run.
 
 No tool can guarantee ASD-STE100 compliance.

@@ -1,6 +1,6 @@
 # Nono Metal verification plan
 
-Status: active
+Status: closed
 Date: 2026-12-13
 
 ## Amendments before trial 1
@@ -914,3 +914,10 @@ Require every record to pass. Confirm no remaining inference process.
 8. Sanitize the public evidence.
 9. Apply the fixed decision rule without changes.
 10. Record Yes or No, with the failed gate or remaining limits.
+
+## Result
+
+Run 2 stopped at trial 3. Custom and Pydantic Evals were valid with Metal
+offload. Harbor stopped at the 600 second agent limit. The fixed rule returns
+No. Read the [verification
+result](../research/2026-12-13-nono-metal-verification-result.md).
