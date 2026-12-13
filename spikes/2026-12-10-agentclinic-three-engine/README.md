@@ -90,7 +90,7 @@ PROVIDER=fence
 ENVIRONMENT=satyrn_fence.harbor_environment:FenceEnvironment
 # Nono: PROVIDER=nono, ENVIRONMENT=satyrn_nono.harbor_environment:NonoEnvironment
 
-PYTHONPATH=../shared uv run --no-project --python 3.14 \
+HARBOR_TELEMETRY=0 PYTHONPATH=../shared uv run --no-project --python 3.14 \
   --with harbor==0.28.0 --with nono-py==0.16.0 harbor run \
   --path harbor/agentclinic \
   --env "$ENVIRONMENT" \

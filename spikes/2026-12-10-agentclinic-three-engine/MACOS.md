@@ -56,7 +56,7 @@ record under `runs/`.
 ## Run Harbor
 
 ```sh
-PYTHONPATH=../shared:. uv run --no-project --python 3.14 \
+HARBOR_TELEMETRY=0 PYTHONPATH=../shared:. uv run --no-project --python 3.14 \
   --with jsonschema==4.25.1 --with nono-py==0.16.0 --with harbor==0.28.0 \
   harbor run --path harbor/agentclinic \
   --env satyrn_fence.harbor_environment:FenceEnvironment \

@@ -93,9 +93,44 @@ A candidate that fails one gate is out. Do not score it.
 | Integration cost | number of faults repaired to reach a mechanically valid trial | the spike record supplies the number |
 | Failure transparency | does the record separate a sandbox failure from a failed check | a reader must not read a failed check as a failed provider |
 | Session to eval | time and files to turn one recorded session into a case with a custom grader | this is the requirement in issue 8 |
+| Run capture | which facts a trial records, and whether a real session can enter the same path | the evidence for the requirement in issue 8 |
 
-Weight contract fidelity and session to eval highest. They carry the
-maintenance cost and the requirement.
+Weight contract fidelity, session to eval, and run capture highest. They carry
+the maintenance cost and the requirement.
+
+### Run capture, stated as a requirement
+
+A candidate must record these facts for every trial, without a second tool:
+
+1. The agent transcript, one event per tool call, with a timestamp.
+2. The agent error output and its exit code.
+3. The model name and the agent name and version.
+4. The duration of each phase: agent, transfer, grader.
+5. The grader output and the check identifiers.
+6. The sandbox profile digest for each phase.
+
+A real session enters the same path when these hold:
+
+1. A recorded session converts to a case with a scripted step, not manual
+   transcription.
+2. Redaction runs on that path.
+3. The case runs again and produces the same check identifiers.
+
+### Third-party egress is a gate
+
+Run capture must not send data to a third party. A candidate that reports usage
+data by default fails this gate unless one documented switch turns it off and a
+run with the switch shows no outgoing connection from the harness process.
+
+Harbor reports usage to PostHog by default. The Python package holds a project
+key, records the command and the job event, and reads agent environment markers.
+The switch is `HARBOR_TELEMETRY=0`. The run commands in this repository now set
+it. Verify the switch with a run, not with the documentation.
+
+Pydantic Evals records spans through OpenTelemetry and holds the span tree in
+the evaluator context. Its online path evaluates stored traces, and the
+documentation names Logfire as the store. It needs no network unless that
+export is configured.
 
 ### Capability probe
 
