@@ -3,8 +3,10 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ship the first eval harness. It holds one Pydantic Evals dataset over
-the AgentClinic case, the typed public record with run capture metrics, the Nono
-sandbox, and a model-free fixture proof.
+the AgentClinic case. It also holds the typed public record with run capture
+metrics, the Nono sandbox, and a model-free fixture proof.
+
+The slice is small on purpose. It proves one path end to end.
 
 **Architecture:** The code in `spikes/` on the comparison branch moves into one `satyrn_evals` distribution. The runtime owns the attempt and never names a case. The case layer owns the manifest, the case record, and the loader. Pydantic Evals wraps the runtime, and the public record stays the authority.
 
@@ -100,9 +102,9 @@ Expected: `{'a': [1, 'b', None]}`. Before Step 3 the second command fails with
 
 - [ ] **Step 3: Write `json.py` and the host-profile fixture**
 
-`tests/conftest.py` holds one fixture that writes a host profile with absolute
-paths and a model hash, so the command-line tests can pass `--host-profile`
-without a real host.
+`tests/conftest.py` holds one fixture. It writes a host profile with absolute
+paths and a model hash. The command-line tests pass `--host-profile` with it,
+so they need no real host.
 
 ```python
 """The one alias for untyped JSON data, and the one function that reads it."""
@@ -173,11 +175,15 @@ files to the package root and keep the `parents[1]` reads:
 ```bash
 git show "origin/m3-eval-framework:spikes/shared/SOURCE.json" > src/satyrn_evals/SOURCE.json
 git show "origin/m3-eval-framework:spikes/shared/pi-models.template.json" > src/satyrn_evals/pi-models.template.json
+git show "origin/m3-eval-framework:spikes/shared/host-profile.example.json" > docs/host-profile.example.json
 ```
 
 `SOURCE.json` holds a `fence` block. Delete that block and keep the `nono`
 block, because Fence does not ship and the absent-code search must stay empty
-under `src`. Two modules read this file with the same code, so give them one
+under `src`.
+
+The file also holds an absolute model path from the host that made the spike.
+Replace it with `null`, because the host profile supplies the model path. Two modules read this file with the same code, so give them one
 helper in `satyrn_evals/sandbox/pinned.py`.
 
 Three sites are not imports, and a blanket string replacement breaks them:
@@ -250,10 +256,10 @@ the move is not a copy alone. Work this table one row at a time:
 | `test_inference.py` | `FenceProviderConfig`, `FenceProcessRunner` | Rewrite against `NonoProviderConfig` and `NonoProcessRunner` |
 | `test_pi_config.py`, `test_transfer.py` | `satyrn_fence` re-export shims | Change the import to `satyrn_evals.sandbox` |
 
-Change the comment on line 247 of the copied matrix from
-`# A Fence /tmp write is private; host-side trial contents must not change.` to
-`# A private /tmp write. Host-side trial contents must not change.` The Fence
-and Harbor search has to come out empty, and a comment is not code.
+Change the comment on line 247 of the copied matrix. The old text is
+`# A Fence /tmp write is private; host-side trial contents must not change.` The
+new text is `# A private /tmp write. Host-side trial contents must not change.`
+The Fence and Harbor search has to come out empty, and a comment is not code.
 
 `spikes/shared/tests` holds three `test_nono_*` modules, and it holds no
 `test_nono_behavior.py`. An older spike at
@@ -269,20 +275,29 @@ Do not copy `test_fence_provider.py`, `test_fence_integration.py`,
 
 - [ ] **Step 4: Type the boundary of the moved code**
 
-The moved code holds three `Any` annotations and ten signatures that take or
-return a bare `dict`: `_read_object`, `_absolute_path`, and
-`_non_empty_string` in `contract.py`, `_load_providers`, `write_profile`,
-`_worker_result`, the two `dict` returns in `nono/worker.py`, the two in
-`nono/profile.py`, `metadata()`, and `pi_config`. Rule 1 and rule 2 ban both.
+Work through the files one at a time and fix every site. Do not trust a count
+in this step, because the numbers below are a guide and not a proof.
 
-The list is not complete. `inference.py` also has
-`payload: dict | None = None`, which strict mode rejects, and `reportAny`
-rejects an `Any` expression in a body as well as in an annotation.
+These functions take or return a bare `dict`, or they carry an `Any`
+annotation:
 
-Twelve `json.loads` calls return `Any`: one in `contract.py`, two in
-`inference.py`, one in `pi_config.py`, one in `nono/launcher.py`, one in
-`nono/process.py`, two in `nono/profile.py`, and three in `nono/worker.py`.
-Send each one through `read_json`, a `cast("JsonValue", ...)`, or a model.
+1. `contract.py`: `_read_object`, `_absolute_path`, `_non_empty_string`, and
+   `_load_providers`.
+2. `profile.py`: `write_profile`.
+3. `nono/process.py`: `_worker_result`.
+4. `nono/worker.py`: the returns.
+5. `nono/profile.py`: the returns.
+6. `inference.py`: the `payload` parameter.
+7. `agent.py`: `metadata()`.
+8. `pi_config.py`: the return.
+
+Rule 1 and rule 2 ban all of them.
+
+`json.loads` returns `Any`, and `reportAny` rejects it in a body as well as in
+an annotation. The sites are in `contract.py`, `inference.py`, `pi_config.py`,
+`nono/launcher.py`, `nono/process.py`, `nono/profile.py`, and
+`nono/worker.py`. Send each result through `read_json`, a
+`cast("JsonValue", ...)`, or a model.
 
 Convert each `Any` and each bare `dict` to `JsonValue` or to a model from
 `contract.py`. Where a boundary function needs an exception, turn off one rule
@@ -349,9 +364,8 @@ Expected: FAIL with `ModuleNotFoundError: No module named 'satyrn_evals.cases.mo
 `source`, and `model`, and `case.spec.metadata.model` is an attribute read.
 The dependency points one way. `runtime/record.py` imports `CaseId`,
 `Sha256Hex`, and `CheckId` from `cases/model.py`. `CaseOutput` is `PublicRecord`,
-which Task 6 defines, and `cases/loader.py` imports it under `TYPE_CHECKING`, so
-`Dataset[CaseInput, CaseOutput, CaseMetadata]` appears only in an annotation and
-no cycle exists at runtime.
+which Task 6 defines. `cases/loader.py` imports it under `TYPE_CHECKING`, so the
+type appears only in an annotation. No cycle exists at runtime.
 
 `Provenance` holds `source`, `commit`, and `license`, and `load_case` parses
 `provenance.json` with a second reader call. A case with no provenance file
@@ -427,12 +441,14 @@ class LoadedCase:
     known_good: Path
     known_broken: Path
     expected_checks: tuple[CheckId, ...]
+    provenance: Provenance
     sha256: Sha256Hex
 ```
 
 `load_case` reads `case.yaml`, parses `CaseSpec`, reads `provenance.json` into
 `Provenance`, resolves each path, makes sure that both baselines and the grader
-exist, and returns `LoadedCase`.
+exist, and returns `LoadedCase`. Parse `grader/layout.json` into `Layout` and
+hold it on `LoadedCase`.
 
 `task.py` does not move. Its three jobs become the loader: the instruction
 join, the workspace copy, and the workspace checks. `test_task.py` holds seven
@@ -501,7 +517,7 @@ Expected: FAIL, because the modules do not exist yet
 
 - [ ] **Step 2: Move `metrics.py` and give the return a model**
 
-Replace the `dict` return with `RunMetrics`. A source that holds no value sets `"missing"`. Each field that a source can omit carries `Measured[...]`, as the specification's model does: `turns`, `tool_calls`, `failed_tool_calls`, `tokens`, both `compactions` fields, `tokens_per_second`, and `budget`. The rate fields `output_median` and `prompt_median` each carry their own union, because one inference form can be present without the other. Keep the regexes and the window constant.
+Replace the `dict` return with `RunMetrics`. A source that holds no value sets `"missing"`. Each field that a source can omit carries `Measured[...]`, as the specification's model does: `turns`, `tool_calls`, `failed_tool_calls`, `tokens`, both `compactions` fields, `tokens_per_second`, and `budget`. The rate fields `output_median` and `prompt_median` each carry their own union, because one inference form can be present without the other. Keep the regexes and the window constant. Delete `main` and its `sys.argv` block, because `satyrn-evals` is the only entry point.
 
 - [ ] **Step 3: Move `trajectory.py` and parse the events into a union**
 
@@ -535,6 +551,9 @@ The failure flag is read from `isError` on the event or on `message`, because
 the Pi trace writes both forms. `parse_trace` returns
 `tuple[TraceEvent, ...]`. It does not return `dict[str, Any]`.
 
+`grade.py` drops the `SUITE/layout.json` read, because `LoadedCase` holds the
+parsed `Layout` now.
+
 `run_metrics` then consumes `parse_trace`. Remove its own `json.loads` loop, so
 the package holds one trace reader and the type check sees one parser.
 
@@ -542,7 +561,8 @@ the package holds one trace reader and the type check sees one parser.
 
 Fold the 64 lines into one module. `build_check_results` returns
 `tuple[CheckResult, ...]`, not a `dict`. Add `GRADER_TIMEOUT_SECONDS = 60` and
-pass it to the grader call, because the spike passes the bare literal.
+pass it to the grader call, because the spike passes the bare literal. Change
+the `verifier_common.py` docstring, which names Harbor.
 
 - [ ] **Step 5: Update the tests to the new return types**
 
@@ -682,15 +702,15 @@ Run: `uv run pytest tests/runtime/test_attempt.py -v`
 
 Delete `parse_engine_args` and `DEFAULT_HOST_PROFILE` in `config.py`. Task 9's
 command line replaces the first, and the host profile arrives as an argument
-now. All seven cases in `tests/runtime/test_config.py` call the parser, or they
-test the default path that this task deletes, so delete the whole module and
-remove `tests/runtime/test_config.py` from the file list.
+now. Every case in `tests/runtime/test_config.py` calls the parser, or it tests the
+default path that this task deletes. Delete the whole module. Remove
+`tests/runtime/test_config.py` from the file list.
 
 Five sites name Fence in the two moved test modules, and each needs its own
 edit:
 
-1. `test_attempt.py:31`: a `fence` provider entry in the host profile. Replace
-   it with a `nono` entry.
+1. `test_attempt.py:31`: a positional `EngineConfig("fence", ...)` call.
+   Replace the argument with `"nono"`, and pass the new `run_root`.
 2. `test_sandbox.py:66`: the toolchain executables tuple names a Fence
    executable. Remove that entry, because Fence does not ship.
 3. `test_sandbox.py:77-78`: the host profile holds a `fence` provider block.
@@ -698,8 +718,9 @@ edit:
 4. `test_sandbox.py:94`: `make_attempt("fence")` becomes
    `make_attempt("nono")`.
 5. `test_sandbox.py:134`: the assertion that reads `"fence"` from the factory
-   call argument becomes `"nono"`. Change the `verifier_common.py`
-docstring, which names Harbor, when the module folds into `grade.py`. Remove `TASK_ID` and `MODEL`. Read the model from `case.spec.metadata.model`. Take the workspace, the instruction, and the expected checks from `LoadedCase`. Replace the workspace and artifact path constants with paths below `config.run_root`.
+   call argument becomes `"nono"`.
+
+Remove `TASK_ID` and `MODEL`. Read the model from `case.spec.metadata.model`. Take the workspace, the instruction, and the expected checks from `LoadedCase`. Replace the workspace and artifact path constants with paths below `config.run_root`.
 
 `Attempt` stays a mutable dataclass. The spike writes to it from `sandbox.py`,
 `attempt.py`, and the grade step, and this cycle does not make the stages pure.
@@ -723,9 +744,9 @@ returns `dict` today, so give it the `JsonValue` treatment: read with
 `read_json`, and parse with a model.
 
 Keep the two digest forms. `content_hash` from `cases/registry.py` covers the
-directory form, and the single-file form stays the plain `sha256` of the bytes,
-because the kept test asserts that value and an existing session file declares
-it. State why in a comment on the file branch.
+directory form. The single-file form stays the plain `sha256` of the bytes. The
+kept test asserts that value, and an existing session file declares it. State
+why in a comment on the file branch.
 
 - [ ] **Step 6: Make sure that the host profile serves the case**
 
@@ -777,9 +798,8 @@ def test_known_broken_that_fails_two_checks_fails_the_proof(tmp_path): ...
 def test_canary_is_absent_from_every_workspace_snapshot(tmp_path): ...
 ```
 
-These four tests use a runner double for the sandbox, so they prove the
-comparison logic: that one failing check fails the proof, and that a leaked
-canary fails it. They cannot prove that the real grader is honest. Task 10's
+These four tests use a runner double for the sandbox. They prove the comparison
+logic. One failing check fails the proof, and a leaked canary fails it. They cannot prove that the real grader is honest. Task 10's
 `test_the_agentclinic_case_proves_in_the_sandbox` does that, with Nono and a
 host profile.
 
@@ -975,6 +995,9 @@ this harness:
 7. Replace the `workspace.json {repo, commit}` form. The workspace is a
    directory, and `load_case` reads no manifest for it.
 8. Add `grader/layout.json` to the tree, because the loader requires it.
+9. Replace the "on every pull request" row of the review table. This repository
+   has no workflow. The schema check, the redaction scan, and the hash check
+   are reviewer steps in this cycle, and the text says so.
 
 Add glossary terms: case, case id, manifest, fixture proof, public record, run
 capture metrics. Keep each definition to two sentences and link the related

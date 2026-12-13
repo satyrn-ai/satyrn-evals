@@ -83,6 +83,7 @@ src/satyrn_evals/
 │   ├── attempt.py  engine.py  sandbox.py  grade.py
 │   ├── record.py   record.schema.json
 │   ├── metrics.py  trajectory.py  config.py  json.py
+│   ├── recorded_session.py
 ├── cases/
 │   ├── model.py  registry.py  loader.py  fixture.py
 │   └── case.schema.json
@@ -129,9 +130,9 @@ from the run to the type check. These rules apply to every module.
 5. Use a union with `Literal["missing"]` for a value that a source can omit.
    `0` is a measurement, and `None` says nothing. The alias is
    `Measured[T]`. The union makes the rule visible in the type.
-6. Use an `Annotated` type for a value that carries a rule: `CaseId` for the
-   directory name pattern, `Sha256Hex` for a content hash, and
-   `RelativePosixPath` for a path inside a case.
+6. Use an `Annotated` type for a value that carries a rule. `CaseId` carries
+   the directory name pattern, and `Sha256Hex` carries a content hash.
+   `RelativePosixPath` carries a path inside a case.
 7. Use a `Protocol` for a provider interface. Do not use inheritance for the
    interface.
 8. Parse a trace event into a discriminated union on the `type` field. The
@@ -141,7 +142,8 @@ from the run to the type check. These rules apply to every module.
    that must read untyped data can turn off one rule for one function, and the
    comment states why.
 10. Generate a committed schema from its model. A test compares the committed
-    file with the model output, so the file cannot drift.
+    file with the model output, so the file cannot drift. The file exists for
+    editors and for review, and no command reads it.
 
 The rule for a value that a source can omit applies to every field that a
 source can omit, not only to a whole block:
@@ -232,9 +234,9 @@ Rules:
    profile lacks stops at the `preflight` stage. The case states what it needs,
    and the host profile states what exists. The `network` value records the
    policy that the case needs, and it is `Literal["loopback-only", "open"]`. The
-   phase fixes the policy that the provider builds, so the preflight also
-   compares the declared policy with the phase policy, and a mismatch stops the
-   trial. A case cannot widen its own sandbox.
+   phase fixes the policy that the provider builds. The preflight compares the
+   declared policy with the phase policy, and a mismatch stops the trial. A case
+   cannot widen its own sandbox.
 4. The case sets no time limit. The agent timeout is a field of `AgentSpec`,
    and the grader timeout is a module constant. A case that could set either
    one would need a reader, and this slice has none.
@@ -242,10 +244,10 @@ Rules:
    names none of them: `grader/expected.json`, `grader/layout.json`,
    `grader/test_<name>.py`, `grader/canary`, `baseline/known-good/`, and
    `baseline/known-broken/`. The layout rule keeps its fixed path because
-   every case needs one, and a field that always holds the same value adds no
-   information. The grader test modules sit in `grader/` itself, one level
-   above the `grader_tests/` directory that the grader copies them into, so
-   the node ids in `expected.json` keep their form.
+   every case needs one. A field that always holds the same value adds no
+   information. The grader test modules sit in `grader/` itself. The grader
+   copies them into `grader_tests/`, one level below, so the node ids in
+   `expected.json` keep their form.
 
 ### The registry
 
@@ -287,8 +289,8 @@ text, the expected check ids, and the content hash. The attempt code reads a
 
 ### The fixture proof
 
-The proof applies each baseline to a copy of the workspace, does the grader in
-the selected sandbox, and compares the result with the expected check ids. It
+The proof applies each baseline to a copy of the workspace. It does the grader
+in the selected sandbox. It compares the result with the expected check ids. It
 needs no model, no network, and no GPU.
 
 ```python
