@@ -34,7 +34,7 @@ That branch does not merge.
 | AgentClinic task and baselines | same directory, `suite/` | 1,695 |
 | Sandbox core | `spikes/shared/satyrn_sandbox/` | 1,503 |
 | Nono provider | `spikes/shared/satyrn_nono/` | 705 |
-| Tests for the kept modules | both test directories | 3,684 across 23 files, with the behaviour matrix |
+| Tests for the kept modules | both test directories | 3,432 across 20 files, with the behaviour matrix |
 
 The counts come from `wc -l` on `origin/m3-eval-framework`. Measure them again
 before you cite them in a later record.
@@ -111,10 +111,10 @@ from the run to the type check. These rules apply to every module.
 
 1. Annotate every function, method, and module constant. Do not rely on
    inferred return types in the public surface.
-2. Do not use `Any` in a signature. The JSON boundary has one alias for
+2. Do not use `Any` in a signature. The data boundary has one alias for
    untyped data. That alias is `JsonValue`. One function per authored file
-   reads the file and returns `JsonValue`. A Pydantic model then owns the
-   data.
+   reads the file and returns `JsonValue`, whether the file holds JSON or
+   YAML. A Pydantic model then owns the data.
 3. Use a Pydantic model for every file that a contributor authors or the
    package writes: `CaseSpec`, `Provenance`, `Manifest`, `ManifestEntry`, and
    `PublicRecord`. The model is the schema source, and it validates at the
@@ -197,9 +197,6 @@ title: The home page renders with an HTML5 document
 inputs:
   instruction: instruction.md
   workspace: workspace
-  limits:
-    agent_timeout_seconds: 600
-    grader_timeout_seconds: 60
 sandbox:
   hardware: local-qwen
   network: loopback-only
@@ -230,7 +227,10 @@ Rules:
    starts, and a case that needs a toolchain or a network policy that the host
    profile does not offer stops at the `preflight` stage. The case states what
    it needs, and the host profile states what exists.
-4. The other files below the case directory have fixed paths, so the record
+4. The case sets no time limit. The agent timeout is a field of `AgentSpec`,
+   and the grader timeout is a module constant. A case that could set either
+   one would need a reader, and this slice has none.
+5. The other files below the case directory have fixed paths, so the record
    names none of them: `grader/expected.json`, `grader/layout.json`,
    `grader/test_<name>.py`, `grader/canary`, `baseline/known-good/`, and
    `baseline/known-broken/`. The layout rule keeps its fixed path because
@@ -358,8 +358,8 @@ changes:
    `runs/`. The package holds no module constant for it.
 
 `runtime/config.py` reads the host profile. The default host profile path no
-longer points at `spikes/shared`. The path is an explicit argument, or a value
-below the run root.
+longer points at `spikes/shared`. The caller passes the path, and the command
+line requires it, so the profile has one owner and one way in.
 
 The provider set narrows. `ProviderName` becomes `Literal["nono"]`, and
 `create_provider` loses the Fence branch. The `SandboxProvider` protocol stays,
@@ -371,8 +371,10 @@ One entry point, `satyrn-evals`, with two subcommands:
 
 | Command | Effect | Exit code |
 | --- | --- | --- |
-| `satyrn-evals qualify --case m3-home-page` | Does the fixture proof and the grader check in the sandbox | 0 on pass, 1 on a fault |
-| `satyrn-evals run --case m3-home-page --provider nono` | Builds the dataset and calls `Dataset.evaluate` | 0 on a valid trial, 1 on a mechanical fault |
+| `satyrn-evals qualify --case m3-home-page --host-profile <path>` | Does the fixture proof and the grader check in the sandbox | 0 on pass, 1 on a fault |
+| `satyrn-evals run --case m3-home-page --provider nono --host-profile <path>` | Builds the dataset and calls `Dataset.evaluate` | 0 on a valid trial, 1 on a mechanical fault |
+
+Both subcommands require `--host-profile`.
 
 The `run` subcommand writes one public record for each trial, below the run
 root. The record path is printed as one JSON line on standard output.
@@ -411,9 +413,10 @@ These items need direct verification, and they get no new test:
 
 ## Risks
 
-1. The strict type check reports many faults in 3,500 lines of moved code. The
-   plan gives that work its own task. Each exception is one rule turned off for
-   one function at the JSON boundary, with a comment that states why.
+1. The strict type check reports many faults in 3,500 lines of moved code.
+   Task 2 carries a step that does that work, and Task 7 finishes the runtime
+   side. Each exception is one rule turned off for one function at the data
+   boundary, with a comment that states why.
 2. The record rename breaks the records in the spike evidence. The version bump
    states the break, and the spike records stay in the comparison branch.
 3. The case hash makes every case edit a review step. That is the intent. A
