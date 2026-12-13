@@ -29,10 +29,10 @@ That branch does not merge.
 
 | Piece | Where it lives | Lines |
 | --- | --- | --- |
-| Ten runtime modules, from `attempt.py` to `recorded_session.py` | `spikes/2026-12-10-agentclinic-three-engine/agentclinic/` | 1,133 |
+| Nine runtime modules, from `attempt.py` to `recorded_session.py` | `spikes/2026-12-10-agentclinic-three-engine/agentclinic/` | 1,034 |
 | Pydantic entry point | same directory, `pydantic_engine.py` | 93 |
 | AgentClinic task and baselines | same directory, `suite/` | 1,695 |
-| Sandbox core | `spikes/shared/satyrn_sandbox/` | 1,503 |
+| Sandbox core | `spikes/shared/satyrn_sandbox/`, without `qualify.py` | 1,404 |
 | Nono provider | `spikes/shared/satyrn_nono/` | 705 |
 | Tests for the kept modules | both test directories | 3,432 across 20 files, with the behaviour matrix |
 
@@ -88,7 +88,7 @@ src/satyrn_evals/
 ├── sandbox/
 │   ├── contract.py  provider.py  process.py   profile.py
 │   ├── agent.py     pi_config.py  inference.py hardware.py
-│   ├── evidence.py  transfer.py   qualify.py
+│   ├── evidence.py  transfer.py
 └── nono/
     ├── provider.py  launcher.py  process.py
     ├── process_groups.py  profile.py  worker.py
@@ -383,8 +383,9 @@ root. The record path is printed as one JSON line on standard output.
 
 The [Testing Value Gate](../../.agents/skills/testing-value-gate/SKILL.md)
 decides each test. The kept tests prove behaviour that this work does not
-change. They move with the code, and the only edits are the import paths and
-the new return types from rule 3.
+change. They move with the code, and three kinds of edit are allowed: the
+import paths, the return types from rule 3, and the deletion of a case that
+names a provider other than Nono.
 
 | New test | The test proves |
 | --- | --- |

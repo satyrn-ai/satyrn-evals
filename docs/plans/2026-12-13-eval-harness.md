@@ -105,7 +105,9 @@ import json
 from pathlib import Path
 from typing import cast
 
-type JsonValue = None | bool | int | float | str | list["JsonValue"] | dict[str, "JsonValue"]
+type JsonValue = (
+    None | bool | int | float | str | list["JsonValue"] | dict[str, "JsonValue"]
+)
 
 
 def read_json(path: Path) -> JsonValue:
@@ -134,10 +136,10 @@ git commit -m "build: scaffold the satyrn_evals distribution"
 ### Task 2: Move the sandbox core and the Nono provider
 
 **Files:**
-- Create: `src/satyrn_evals/sandbox/{contract,provider,process,profile,agent,pi_config,inference,hardware,evidence,transfer,qualify}.py`, `src/satyrn_evals/nono/{provider,launcher,process,process_groups,profile,worker}.py`
+- Create: `src/satyrn_evals/sandbox/{contract,provider,process,profile,agent,pi_config,inference,hardware,evidence,transfer}.py`, `src/satyrn_evals/nono/{provider,launcher,process,process_groups,profile,worker}.py`
 - Create: `tests/sandbox/{behavior_matrix,test_contract,test_provider,test_process,test_profile,test_agent,test_inference,test_transfer,test_pi_config}.py`, `tests/nono/{test_nono_process,test_nono_profile,test_nono_integration}.py`
 - Modify: every import of `satyrn_sandbox` and `satyrn_nono`
-- Do not copy: `harbor_agent.py`, `harbor_environment.py`, `harbor_paths.py`, `nono/harbor_environment.py`, `test_fence_provider.py`, `test_fence_integration.py`, `test_harbor_agent.py`, `test_harbor_environment.py`, `test_nono_legacy*`
+- Do not copy: `harbor_agent.py`, `harbor_environment.py`, `harbor_paths.py`, `nono/harbor_environment.py`, `test_fence_provider.py`, `test_fence_integration.py`, `test_harbor_agent.py`, `test_harbor_environment.py`
 
 **Interfaces:**
 - Consumes: the import roots from Task 1.
@@ -146,7 +148,7 @@ git commit -m "build: scaffold the satyrn_evals distribution"
 - [ ] **Step 1: Copy the modules and change the imports**
 
 ```bash
-for name in contract provider process profile agent pi_config inference hardware evidence transfer qualify; do
+for name in contract provider process profile agent pi_config inference hardware evidence transfer; do
   git show "origin/m3-eval-framework:spikes/shared/satyrn_sandbox/$name.py" > "src/satyrn_evals/sandbox/$name.py"
 done
 for name in provider launcher process process_groups profile worker; do
@@ -163,9 +165,9 @@ and the schema read from the copy. Keep `jsonschema` as a dev dependency,
 because the record schema tests use it. Delete the `SandboxDeclarationTests`
 cases.
 
-`qualify.py` loads the test module by name. Rewrite the string from
-`tests.test_{provider_name}_integration` to
-`tests.nono.test_nono_integration` and drop the format.
+`qualify.py` does not move. It is the spike qualification CLI with its own
+`argparse` `main`, and nothing tests it. The behaviour matrix and the fixture
+proof cover what it did, so the package keeps one entry point.
 
 Annotate `SandboxIntegrationMixin.provider_name` as `ProviderName` in
 `tests/sandbox/behavior_matrix.py`, because `create_provider` takes that type.
@@ -178,9 +180,7 @@ Annotate `SandboxIntegrationMixin.provider_name` as `ProviderName` in
 
 `contract.py`: `_load_providers` loses its `if name == "fence"` branch, its
 `FenceProviderConfig` call, and its `set(raw) <= {"fence", "nono"}` guard.
-The message names one provider. `qualify.py` loses its own `argparse` `main`,
-because the design has one entry point, and its `--sandbox` choices become
-`("nono",)`.
+The message names one provider.
 
 - [ ] **Step 3: Copy the tests, including the behaviour matrix**
 
@@ -212,6 +212,11 @@ the move is not a copy alone. Work this table one row at a time:
 | `test_profile.py` | `satyrn_fence.profile` builders and `patch("satyrn_fence.profile...")` | Do not copy. `test_nono_profile.py` covers the provider profile |
 | `test_inference.py` | `FenceProviderConfig`, `FenceProcessRunner` | Rewrite against `NonoProviderConfig` and `NonoProcessRunner` |
 | `test_pi_config.py`, `test_transfer.py` | `satyrn_fence` re-export shims | Change the import to `satyrn_evals.sandbox` |
+
+Change the comment on line 247 of the copied matrix from
+`# A Fence /tmp write is private; host-side trial contents must not change.` to
+`# A private /tmp write. Host-side trial contents must not change.` The Fence
+and Harbor search has to come out empty, and a comment is not code.
 
 `spikes/shared/tests` holds three `test_nono_*` modules, and it holds no
 `test_nono_behavior.py`. An older spike at
@@ -279,9 +284,11 @@ def test_registry_accepts_an_approved_case(tmp_path): ...
 
 ```python
 # tests/cases/test_model.py
-def test_case_spec_rejects_an_unknown_field(): ...
 def test_generated_schema_matches_the_committed_case_schema(): ...
 ```
+
+The schema-drift test already fails when a model field or a config line
+changes, so a separate test for `extra="forbid"` would only restate the model.
 
 - [ ] **Step 2: Run the tests to make sure that they fail**
 
@@ -405,6 +412,10 @@ git commit -m "feat(cases): load a case directory into a Pydantic Evals case"
 `test_qualify.py` and `agentclinic/qualify.py` do not move. `cases/fixture.py`
 in Task 8 replaces that module, and its own tests cover the proof.
 
+Rename `class HarborLayoutTests` in the copied `test_metrics.py` to
+`TrialLayoutTests`. The class tests trace and log discovery under a trial
+layout, and the Fence and Harbor search has to come out empty.
+
 Copy `test_metrics.py` and `test_trajectory.py`. The spike has no
 `test_grade.py`. Take the two grading cases from `tests/test_task.py`
 (`test_missing_expected_id_is_a_failed_check` and
@@ -441,7 +452,17 @@ Fold the 64 lines into one module. `build_check_results` returns `tuple[CheckRes
 
 - [ ] **Step 5: Update the tests to the new return types**
 
-Change `metrics["turns"]` to `metrics.turns`, and keep each existing assertion. Add two tests for the `missing` union:
+Three assertions change shape, and the rest stay:
+
+1. `metrics["turns"] == "missing"` becomes `metrics.turns == "missing"`. The
+   union keeps the value legal.
+2. `metrics["compactions"] == {"count": 1, "exercised": True}` becomes
+   `metrics.compactions == Compactions(count=1, exercised=True)`.
+3. `metrics["tokens_per_second"]["requests"]` becomes a narrowed read:
+   `rate = metrics.tokens_per_second`, then `assert rate != "missing"`, then
+   `rate.requests`. A union subscript is a type error.
+
+Add two tests for the `missing` union:
 
 ```python
 def test_absent_inference_log_reports_missing_not_zero(): ...
@@ -470,7 +491,6 @@ git commit -m "refactor(runtime): type the metrics, the trajectory, and the grad
 - [ ] **Step 1: Write the failing tests**
 
 ```python
-def test_record_requires_the_case_identity_and_hash(): ...
 def test_run_metrics_flows_from_the_trial_into_the_record(): ...
 def test_committed_record_schema_matches_the_model(): ...
 def test_public_schema_accepts_a_version_four_record(): ...
@@ -766,7 +786,7 @@ Copy `docs/specs/2026-12-13-eval-case-format-design.md` and the two research
 records from branch `m3-eval-framework`. Issue #20 names both research records
 on the `Docs` row.
 
-Then amend the copied case format design in three places, so it agrees with
+Then amend the copied case format design in four places, so it agrees with
 this harness:
 
 1. The case record gains the `sandbox` key.
@@ -781,7 +801,16 @@ Add glossary terms: case, case id, manifest, fixture proof, public record, run
 capture metrics. Keep each definition to two sentences and link the related
 terms.
 
-- [ ] **Step 2: Do one trial under Nono on this host**
+- [ ] **Step 2: Operate the fixture proof and one trial under Nono on this host**
+
+Criterion 2 names the proof command, so run it and record the output:
+
+```bash
+uv run satyrn-evals qualify --case m3-home-page --host-profile ~/.pi/host-profile.json
+```
+
+Expected: one JSON line with `passed: true`, and exit code 0.
+
 
 ```bash
 uv run satyrn-evals run --case m3-home-page --provider nono --host-profile ~/.pi/host-profile.json --run-root runs/2026-12-13-nono
