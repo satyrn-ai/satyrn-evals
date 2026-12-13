@@ -32,6 +32,48 @@ several records. Link the related records instead.
   [Testing Value Gate](.agents/skills/testing-value-gate/SKILL.md) before you
   add an automated test or choose direct verification.
 
+## Development environment
+
+Install [devenv](https://devenv.sh/getting-started/) before you install project
+tooling. Enter the shell before you run a project command:
+
+```bash
+devenv shell
+```
+
+Synchronize the locked dependencies and install the Git hooks one time:
+
+```bash
+uv sync --frozen
+uv run --frozen prek install
+```
+
+`devenv.lock` pins the Nix inputs and the Python 3.14 interpreter. `uv.lock`
+pins the Python tools. The shell sets `UV_PYTHON` to the devenv interpreter and
+sets `UV_PYTHON_DOWNLOADS=never`, so uv does not download a second interpreter.
+Do not install a second hook runner or a second Python environment.
+
+## Quality gate
+
+Run the complete gate after a change:
+
+```bash
+uv run --frozen prek run --all-files --show-diff-on-failure
+```
+
+The gate runs Ruff lint and format, ty, pyproject-fmt, yamllint, the file
+hygiene hooks, and the `TypeGuard` ban.
+
+Run the unit tests:
+
+```bash
+uv run --frozen pytest
+```
+
+The repository has no tests yet, so `pytest` exits with code 5. The first test
+arrives with the first production module. Add a test only when it obeys the
+[Testing Value Gate](.agents/skills/testing-value-gate/SKILL.md).
+
 ## Documentation language
 
 Use ASD-STE100 Simplified Technical English, Issue 9, in Strict mode for all
