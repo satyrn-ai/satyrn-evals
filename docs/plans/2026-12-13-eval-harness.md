@@ -235,7 +235,7 @@ Add `tests/cases/test_model.py::test_generated_schema_matches_the_committed_case
 uv run python -c "import json,pathlib; from satyrn_evals.cases.model import CaseSpec; pathlib.Path('src/satyrn_evals/cases/case.schema.json').write_text(json.dumps(CaseSpec.model_json_schema(), indent=2, sort_keys=True) + '\n')"
 ```
 
-- [ ] **Step 6: Run the tests, the type check, and the lint** 
+- [ ] **Step 6: Run the tests, the type check, and the lint**
 
 Run: `uv run pytest tests/cases -v`. Expected PASS
 Run: `uv run basedpyright` and `uv run ruff check .`. Expected pass
