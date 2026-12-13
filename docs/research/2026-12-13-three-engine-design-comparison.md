@@ -28,20 +28,35 @@ The custom runner and Pydantic Evals use one directory tree. Harbor uses two
 sandboxes and one artifact round trip.
 
 ```text
-Custom runner, Pydantic Evals                  Harbor
-  runs/<run>/                                    runs/<job>/<trial>/
-  +-- workspace/          agent writes here      +-- env/
-  +-- artifacts/                                 ¦     +-- workspace/     agent writes here
-  ¦     +-- verifier/                            +-- artifacts/
-  ¦     ¦     +-- grader_tests/                  ¦     +-- app/          declared output
-  ¦     ¦     +-- verifier-workspace/  <--- copy  +-- tests/            grader_tests
-  ¦     +-- checks.json                          +-- verifier-workspace/
-  +-- result.json  public record                 +-- verifier/checks.json
-                                                 +-- result.json   Harbor native
-                                                 +-- <provider>-metadata/
+Custom runner and Pydantic Evals, one sandbox
+
+runs/<run>/
+├── workspace/                  agent writes here
+├── artifacts/
+│   ├── verifier/
+│   │   ├── grader_tests/       hidden tests
+│   │   └── verifier-workspace/ copy of the workspace
+│   └── checks.json
+└── result.json                 public record
 ```
 
-The arrow shows the difference that caused a fault. In the two engines the
+```text
+Harbor, two sandboxes and one artifact round trip
+
+runs/<job>/<trial>/
+├── env/
+│   └── workspace/              agent writes here
+├── artifacts/
+│   └── app/                    declared output
+├── tests/                      hidden tests
+├── verifier-workspace/         copy made after the upload
+├── verifier/
+│   └── checks.json
+├── result.json                 Harbor native
+└── <provider>-metadata/
+```
+
+The two trees show the difference that caused a fault. In the engines the
 workspace copy sits inside the verifier root, so one read grant covers the code
 under test. In Harbor the workspace sits beside the tests root, so the verifier
 profile must grant it.
