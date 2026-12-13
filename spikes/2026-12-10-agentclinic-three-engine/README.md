@@ -273,3 +273,11 @@ OpenRouter model from the exploration phase are superseded. Do not use them.
 The trial matrix is an engine and provider pair: custom, Pydantic Evals, and
 Harbor, each with Fence and with Nono. A Linux result alone does not complete
 the matrix. The macOS Metal gate needs a contributor on Apple hardware.
+
+## macOS result
+
+The macOS preflight did not qualify either provider. The Fence agent profile
+permits an external connection. Both inference profiles hide the Metal device.
+The [macOS Metal gate
+record](../../docs/research/2026-12-13-macos-metal-gate.md) holds the result and
+the evidence. The six trials did not operate.

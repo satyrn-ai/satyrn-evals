@@ -54,9 +54,11 @@ The Linux gate is complete. Both providers qualify the grader fixtures.
 
 ## What remains
 
-1. The macOS contributor runs the same six trials with Metal. The steps, the
-   expected result, and the failure signatures are in
-   `spikes/2026-12-10-agentclinic-three-engine/MACOS.md`.
+1. The macOS preflight stopped at two provider faults. The Fence agent
+   profile permits an external connection, and both inference profiles hide
+   the Metal device. Read the [macOS Metal gate
+   record](../research/2026-12-13-macos-metal-gate.md). The six trials must
+   wait for the two changes.
 2. The review loop records every finding and its outcome.
 3. The decision record states the provider choice after the Metal result.
 

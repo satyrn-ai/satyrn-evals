@@ -1,0 +1,33 @@
+{
+  "schema_version": 2,
+  "kind": "metal-qwen",
+  "provider": "nono",
+  "package_revision": "0.16.0",
+  "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+  "host_profile_sha256": "3d6da8c432990a81821b8a23a46eeae74362011b1e03192954e774278eb95c00",
+  "platform": "darwin",
+  "architecture": "arm64",
+  "profiles": {
+    "agent_profile_sha256": "279243374440214177b15cd6c5c3c88dd21b35b369817daebd6f4b9d2b33154e",
+    "inference_profile_sha256": "2b4e3748c260126f5a4df52b309b6c378a81316ef4a266e1c7985b5966428945"
+  },
+  "overall_status": "failed",
+  "records": [
+    {
+      "kind": "nono-hardware-error",
+      "behavior": "hardware qualification",
+      "status": "failed",
+      "expected": "all hardware behaviors pass",
+      "observed": "RuntimeError: inference readiness failed: <urlopen error [Errno 61] Connection refused>; runtime log: 0.00.176.914 E ggml_backend_metal_device_init_backend: error: failed to allocate context | 0.00.176.960 E llama_init_from_model: failed to initialize the context: failed to initialize  backend | 0.00.190.200 E common_fit_params: encountered an error while trying to fit params to free device memory: failed to create llama_context from model",
+      "raw_artifact_sha256": "7c9959590ad14779b2e32dd1a6c43bc25acc83daa3f9bf0450bb9f0261aab56b"
+    },
+    {
+      "kind": "nono-hardware-cleanup",
+      "behavior": "inference process exits and loopback port closes",
+      "status": "passed",
+      "expected": "closed port and no cleanup error",
+      "observed": "port closed",
+      "raw_artifact_sha256": "7c9959590ad14779b2e32dd1a6c43bc25acc83daa3f9bf0450bb9f0261aab56b"
+    }
+  ]
+}

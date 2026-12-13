@@ -1,0 +1,33 @@
+{
+  "schema_version": 2,
+  "kind": "metal-qwen",
+  "provider": "fence",
+  "package_revision": "0.1.68+3e0a1b871bc4187731f55b92de039751214a0032+patch.40dfbb44c019",
+  "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+  "host_profile_sha256": "3d6da8c432990a81821b8a23a46eeae74362011b1e03192954e774278eb95c00",
+  "platform": "darwin",
+  "architecture": "arm64",
+  "profiles": {
+    "agent_profile_sha256": "d1ebed45834d40cb9b644a38fa929869fcf32fa11fe8f499f362abc8b04844a0",
+    "inference_profile_sha256": "fdab30543974a745ab0e1fb7dd0f14759542e6225839f144201b0d27b5d29e8a"
+  },
+  "overall_status": "failed",
+  "records": [
+    {
+      "kind": "fence-hardware-error",
+      "behavior": "hardware qualification",
+      "status": "failed",
+      "expected": "all hardware behaviors pass",
+      "observed": "RuntimeError: inference readiness failed: <urlopen error [Errno 61] Connection refused>; runtime log: 0.00.184.307 E ggml_backend_metal_device_init_backend: error: failed to allocate context | 0.00.184.354 E llama_init_from_model: failed to initialize the context: failed to initialize  backend | 0.00.195.890 E common_fit_params: encountered an error while trying to fit params to free device memory: failed to create llama_context from model",
+      "raw_artifact_sha256": "cb418403d7bdf0c1e1d449f2412a1d1a3016baa439ee276edf0e98801a47d25e"
+    },
+    {
+      "kind": "fence-hardware-cleanup",
+      "behavior": "inference process exits and loopback port closes",
+      "status": "passed",
+      "expected": "closed port and no cleanup error",
+      "observed": "port closed",
+      "raw_artifact_sha256": "cb418403d7bdf0c1e1d449f2412a1d1a3016baa439ee276edf0e98801a47d25e"
+    }
+  ]
+}
