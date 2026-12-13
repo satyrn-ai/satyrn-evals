@@ -44,6 +44,7 @@ class ProfileTests(unittest.TestCase):
                 "python": (self.root / "python-runtime",),
                 "llama.cpp": (self.root / "llama-runtime",),
                 "shell": (self.root / "shell-runtime",),
+                "node": (self.root / "node-runtime",),
             },
         )
 
@@ -60,6 +61,17 @@ class ProfileTests(unittest.TestCase):
             pi_state=self.pi_state,
             inference_port=9931,
             hardware=hardware,
+        )
+
+    def test_agent_grants_node_for_the_pi_runtime(self) -> None:
+        agent = build_profile(self.request("agent"), self.host)
+        self.assertIn(str(self.root / "node-runtime"), agent["filesystem"]["allowRead"])
+        self.assertIn(
+            str(self.root / "node-runtime"), agent["filesystem"]["allowExecute"]
+        )
+        verifier = build_profile(self.request("verifier"), self.host)
+        self.assertNotIn(
+            str(self.root / "node-runtime"), verifier["filesystem"]["allowRead"]
         )
 
     def test_agent_profile_has_only_declared_writes_and_loopback(self) -> None:

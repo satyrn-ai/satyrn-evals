@@ -34,6 +34,7 @@ class NonoProfileTests(unittest.TestCase):
                 "python": (self.root / "python-runtime",),
                 "llama.cpp": (self.root / "llama-runtime",),
                 "shell": (self.root / "shell-runtime",),
+                "node": (self.root / "node-runtime",),
             },
         )
 
@@ -54,6 +55,14 @@ class NonoProfileTests(unittest.TestCase):
 
     def grants(self, profile: dict) -> dict[str, dict]:
         return {grant["path"]: grant for grant in profile["filesystem"]}
+
+    def test_agent_grants_node_for_the_pi_runtime(self) -> None:
+        agent = build_profile(self.request("agent"), self.host)
+        self.assertEqual(
+            self.grants(agent)[str(self.root / "node-runtime")]["access"], "read"
+        )
+        verifier = build_profile(self.request("verifier"), self.host)
+        self.assertNotIn(str(self.root / "node-runtime"), self.grants(verifier))
 
     def test_agent_uses_proxy_without_inference_or_hidden_grants(self) -> None:
         profile = build_profile(self.request("agent"), self.host)

@@ -15,6 +15,7 @@ from satyrn_fence.contract import HostProfile
 from satyrn_sandbox.profile import (
     PreflightResult,
     ProfileRequest,
+    agent_toolchains,
     require_toolchains,
     write_profile,
 )
@@ -47,9 +48,7 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
         raise ValueError("The verifier requires a verifier root")
 
     if request.phase == "agent":
-        toolchain_names = require_toolchains(
-            request, ("pi", "python", "shell"), host.toolchain_paths
-        )
+        toolchain_names = agent_toolchains(request, host.toolchain_paths)
         allow_write = [
             str(request.workspace),
             str(request.scratch_root),

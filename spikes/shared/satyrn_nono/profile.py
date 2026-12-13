@@ -15,7 +15,12 @@ from satyrn_sandbox.contract import (
     NonoProviderConfig,
     ProviderConfigError,
 )
-from satyrn_sandbox.profile import PreflightResult, ProfileRequest, require_toolchains
+from satyrn_sandbox.profile import (
+    PreflightResult,
+    ProfileRequest,
+    agent_toolchains,
+    require_toolchains,
+)
 
 _ACCESS = {
     "read": AccessMode.READ,
@@ -145,9 +150,7 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
             _grant(request.pi_state, "read_write"),
             *_toolchain_grants(
                 host,
-                require_toolchains(
-                    request, ("pi", "python", "shell"), host.toolchain_paths
-                ),
+                agent_toolchains(request, host.toolchain_paths),
             ),
         ]
         network = {

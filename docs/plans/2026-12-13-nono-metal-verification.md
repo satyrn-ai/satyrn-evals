@@ -24,6 +24,20 @@ Review finding R1-4 is deferred. The run uses the current Nono profile. Record
 this decision before trial 1. The verification also supplies the evidence that
 a later grant reduction must not break the Metal path.
 
+### A3: Agent node grant
+
+Attempt 1, Custom repeat 1, failed. The run ID was
+`custom-20261213T163352Z-28741d`. The agent exited with code `245`. The Node
+runtime crashed in its process-title setter because the agent profile did not
+grant the `node` toolchain. Metal offload was 66 of 66 layers.
+
+The fix adds the `node` toolchain to the agent profile when the host declares
+it. Profile tests cover both providers. Attempt 1 is a recorded failed attempt.
+It does not count as a trial.
+
+Run 2 starts after the fix. The input freeze and the decision rule apply to run
+2. Report attempt 1 with the run 2 result.
+
 ## 1. Purpose and fixed decision rule
 
 ### Purpose

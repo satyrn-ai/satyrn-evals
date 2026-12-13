@@ -35,6 +35,17 @@ def require_toolchains(
     return names
 
 
+def agent_toolchains(
+    request: ProfileRequest,
+    host_toolchains: dict[str, tuple[Path, ...]],
+) -> tuple[str, ...]:
+    """Return the agent toolchains, including the runtime that Pi needs."""
+    names = require_toolchains(request, ("pi", "python", "shell"), host_toolchains)
+    if "pi" in names and "node" in host_toolchains and "node" not in names:
+        names = (*names, "node")
+    return names
+
+
 @dataclass(frozen=True)
 class PreflightResult:
     version: str
