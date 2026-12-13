@@ -1,118 +1,138 @@
+- Mirror: this copy matches the ADR proposed in
+  [PR #21](https://github.com/satyrn-ai/satyrn-evals/pull/21), which is the
+  authoritative record. Keep this copy for reference only.
+
 # 2026-12-13 - Use Pydantic Evals as the eval engine and Nono as the sandbox
 
 ## Decision
 
-Use Pydantic Evals as the eval engine and Nono as the default sandbox. Keep
-the shared attempt code and the public trial record as the authority: the
-engine wraps them, and the engine report is derived from them. Fence stays
-available on Linux and is unqualified on macOS.
+Use Pydantic Evals as the eval engine and Nono as the default sandbox. Keep the
+public trial record as the authority. The engine report is derived from the
+record.
 
 This governs the eval suite in this repository and the case format that
-contributors author against.
+contributors author against. The case format design is part of
+[issue 20](https://github.com/satyrn-ai/satyrn-evals/issues/20).
 
 ## Context & Rationale
 
-Three engines ran the same task, the same agent, and the same two sandboxes in
-eighteen Linux trials. All eighteen trials are mechanically valid, and sixteen
-pass every check. The engine choice cannot come from those check results,
-because custom and Pydantic Evals drive the same attempt code and produce the
-same behaviour.
+The decision plan fixed the criteria and the decision rule before any score
+existed. The [verdict](../research/2026-12-13-eval-framework-verdict.md) states
+the inputs, the method, the results, and the measurements. The comparison
+worktree stays in
+[PR #18](https://github.com/satyrn-ai/satyrn-evals/pull/18) and is not part of
+this repository.
 
-The criteria were preregistered before any score existed:
-[the decision plan](../plans/2026-12-12-m3-eval-framework-decision.md).
+Three engines ran the same task in eighteen Linux trials. All eighteen trials
+are mechanically valid. The custom runner and Pydantic Evals share one attempt
+path, so any check difference between them comes from the model. They differ in
+the Nono cell: the custom runner passed the checks in two of three trials and
+Pydantic Evals in three of three. The recorded cause of the failing trial is a
+model fault. The agent wrote `def home(request):` with no type annotation, and
+FastAPI answered 422. The same failure reproduces outside every sandbox.
+
+The preregistered Nono Metal verification ran one trial per engine on an Apple
+M5 Max. The custom runner and Pydantic Evals were valid with four of four
+checks. Harbor was
+invalid: the agent reached the fixed 600 second limit, and its four checks
+failed. The local model file was not the pinned file, so that run does not
+compare directly with the Linux matrix.
 
 ### Hard gates
 
-| Gate | Custom | Pydantic Evals | Harbor |
+| Gate | Custom runner | Pydantic Evals | Harbor |
 | --- | --- | --- | --- |
 | Public record without a second set of shared types | pass | pass | pass, through a 247-line conversion |
-| Any coding agent behind the same command shape | pass for Pi; `satyrn-agent` untested | pass for Pi | pass for Pi |
+| Any coding agent behind the same command shape | pass for Pi. `satyrn-agent` untested | pass for Pi | pass for Pi |
 | Sandbox chosen by configuration | pass, both providers | pass, both providers | pass, both providers |
-| Agent cannot read the hidden tests or the credentials | pass, 12 behavior rows on Linux | pass | pass |
-| Model and license policy from ADR 0001 | pass, local Qwen | pass | pass |
+| Agent cannot read the hidden tests or the credentials | pass, 12 behavior rows | pass | pass |
+| Model and license policy from [ADR 0001](0001-use-open-weight-models.md) | pass, local Qwen | pass | pass |
 
-No candidate fails a gate. The `satyrn-agent` row is a shared gap, not a
-difference between candidates.
+No candidate fails a gate. The `satyrn-agent` row is a shared gap. It does not
+separate the candidates.
 
-### Scored criteria
+### The engine trade
 
-| Criterion | Custom | Pydantic Evals | Harbor |
-| --- | --- | --- | --- |
-| Contract fidelity, engine-specific code | 51 lines | 93 lines, a wrapper | 861 lines across three files |
-| Integration cost, faults to a valid trial | 0 | 0 | 10 |
-| Failure transparency | record written directly | record written directly | record converted from a foreign document |
-| Run capture | trace plus inference log | trace, inference log, span tree | trajectory plus inference log |
+The preregistered contract-fidelity measure counts engine-specific code. The
+separate tie-break prefers the smaller adapter. On that count the custom runner
+wins: 51 lines against 93.
 
-Evidence: [the eighteen-trial matrix and faults](../../spikes/2026-12-10-agentclinic-three-engine/README.md),
-[the measured run capture rows](../../spikes/2026-12-10-agentclinic-three-engine/RUN-METRICS.md),
-and [the design comparison](../research/2026-12-13-three-engine-design-comparison.md).
+This decision overrides that measure, and it records the override here. The
+measure covers engine code only. It excludes the case and report layer that a
+contributor needs before they can author a case. The custom runner has no such
+layer, so it would need a case registry, a loader, and a report first. My
+estimate for that work is 250 to 350 lines. Pydantic Evals supplies the case and
+report objects inside the same 93 lines.
 
-Pydantic Evals wins on contract fidelity and integration cost while matching
-the custom runner on behaviour. Its 93 lines are a wrapper, so the shared
-attempt code stays the contract and the engine can be removed without a
-rewrite. Harbor's ten faults came from splitting argv ownership and from
-filling a verifier workspace after the snapshot call.
+The estimate is not a measurement. Measure it if the custom runner is ever
+chosen.
+
+Neither engine repaired an engine-specific fault to reach a valid trial. The
+wrapper is removable, so the shared attempt code stays the contract.
+
+The verdict holds the comparison table. PR #18 lists the ten Harbor faults and
+the four Nono faults.
 
 ### The sandbox
 
-| Evidence | Fence | Nono |
-| --- | --- | --- |
-| Linux behavior, 12 rows | pass | pass |
-| Linux CUDA inference on the RTX 3090 | pass | pass |
-| macOS behavior, 12 rows | fail, external network reachable | pass |
-| macOS Metal inference | fail, no Metal device client | pass |
+Fence failed the macOS external network row. The cause is in our own profile:
+the agent profile sets `allowLocalOutbound` to `true`. That is a policy fault we
+can change. The Metal fault is upstream, in
+[fencesandbox/fence#210](https://github.com/fencesandbox/fence/issues/210).
 
-Evidence: [the macOS gate record](../research/2026-12-13-macos-metal-gate.md) and
-[the Nono qualification note](../research/2026-12-11-nono-sandbox-qualification.md).
+Nono passed both macOS rows. It uses a strict allowlist and needs explicit
+grants.
 
-Fence fails the macOS external network row, which is a network policy defect,
-not a missing feature. Nono is a strict allowlist and needs explicit grants; the
-four faults that appeared under Nono are recorded, and each has a grant or a
-rule.
+An [exploratory screen](../glossary.md#exploratory-screen) later ran five
+qualification records on an Apple M5 Max, and all five passed. The startup record
+offloaded 66 of 66 layers to Metal. That screen needed one local grant for the
+Homebrew OpenSSL library. The documented `AGXDeviceUserClient` rule was
+sufficient for this build.
+A screen supports no comparative claim, and no engine trial ran in it. It is
+prerequisite evidence for the M3.3 harness work only.
 
-### Options considered
-
-- **The custom runner.** Smallest adapter, but it supplies no case or report
-  layer. A contributor would need a case registry and a report before authoring
-  a case, which is the work the engine choice is meant to avoid.
-- **Harbor.** Strong at orchestration across many jobs and many environments.
-  It also owns the trial, the exec request, and the record, which cost ten
-  faults and 861 lines for a comparison we do not need yet.
-- **Fence as the default sandbox.** Qualified on Linux and unqualified on
-  macOS. Keep it for Linux evidence and revisit when the network policy and the
-  Metal device client are repaired upstream.
+In the Linux matrix, four faults appeared only under Nono. Three received a
+recorded grant or rule. The fourth was a refused host read that the agent
+explored, and the instruction now names the sandbox limit. The verdict holds the
+four sandbox rows. The macOS work added two grant-only faults of its own: the
+node toolchain in the verification, and the Homebrew OpenSSL library in the
+screen.
 
 ## Impact & Next Steps
 
 Benefits:
 
-1. A contributor authors cases against
-   [the case format](../specs/2026-12-13-eval-case-format-design.md) without
-   reading engine code.
-2. The public trial record stays the single authority, so run capture and
-   failure transparency do not depend on the engine.
-3. The engine is removable: the wrapper is 93 lines over shared code.
+1. A contributor authors cases against the case format. The format stays free of
+   engine detail.
+2. The public trial record is the single authority. Run capture and failure
+   transparency do not depend on the engine.
+3. The engine is removable. The wrapper is 93 lines over shared code.
 
 Costs and risks:
 
-1. A dependency on `pydantic-evals`. The custom runner stays in the suite as the
-   reference path, because it has no evaluator dependency.
-2. Two artifacts exist: our record and the Pydantic report. The record stays
-   authoritative and the report stays derived.
-3. The engine report assumes pydantic-ai agents for its online path. Our agent
-   is Pi, so only the batch path applies.
+1. The project takes a dependency on `pydantic-evals`.
+2. Two artifacts exist: the record and the Pydantic report. The record stays
+   authoritative. The report stays derived.
+3. The online evaluation path assumes pydantic-ai agents. The agent here is Pi,
+   so only the batch path applies.
 
 Open gaps, named rather than hidden:
 
-1. The six macOS engine cells with Nono are not run. An engine that fails there
-   can replace this decision.
-2. Session-to-eval is untested. No recorded session exists from a small local
-   model driving Satyrn's agent, so the requirement in issue 8 has no
-   measurement.
-3. Compactions were never exercised, so that capture path is unproven.
-4. Fence remains unqualified on macOS until the upstream network and GPU
-   faults are repaired.
+1. The six macOS matrix trials did not complete. The three Nono cells ran as
+   the Metal verification. The custom runner and Pydantic Evals each hold one
+   valid trial, and Harbor holds one invalid trial. The three Fence cells did
+   not run.
+2. The Mac Harbor trial stopped at a fixed 600 second agent limit. A new
+   preregistered run must decide that limit before the macOS matrix finishes.
+3. Both Mac runs used a local model file that differs from the pinned digest,
+   so they do not compare directly with the Linux matrix.
+4. Session-to-eval is untested. No recorded session exists from a small local
+   model driving Satyrn's agent.
+5. Compactions never fired, so that capture path is unproven.
+6. Fence remains unqualified on macOS. This milestone does not ship the Fence
+   provider, and
+   [issue 20](https://github.com/satyrn-ai/satyrn-evals/issues/20) excludes it.
 
-This decision is replaced when an engine fails a gate on macOS, when a second
-coding agent exposes a gap that only one engine handles, or when the case
-format shows that one engine cannot carry a case without a change to the case.
+Three conditions replace this decision. An engine fails a gate on macOS. A
+second coding agent exposes a gap that only one engine handles. The case format
+shows that one engine cannot carry a case without a change to the case.
