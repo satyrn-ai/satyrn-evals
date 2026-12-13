@@ -8,7 +8,6 @@
   };
 
   packages = with pkgs; [
-    actionlint
     git
   ];
 
