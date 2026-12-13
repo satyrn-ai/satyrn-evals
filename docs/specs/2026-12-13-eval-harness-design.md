@@ -34,7 +34,7 @@ That branch does not merge.
 | AgentClinic task and baselines | same directory, `suite/` | 1,695 |
 | Sandbox core | `spikes/shared/satyrn_sandbox/`, without `qualify.py` and `task.schema.json` | 1,391 |
 | Nono provider | `spikes/shared/satyrn_nono/` | 705 |
-| Tests for the kept modules | both test directories | 3,101 across 19 files, with the behaviour matrix |
+| Tests for the kept modules | both test directories | 3,004 across 18 files, with the behaviour matrix |
 
 The counts come from `wc -l` on `origin/m3-eval-framework`. Measure them again
 before you cite them in a later record.
@@ -77,6 +77,7 @@ configuration change, because the rules below do not name a checker.
 pyproject.toml
 src/satyrn_evals/
 ├── __init__.py
+├── SOURCE.json  pi-models.template.json
 ├── cli.py
 ├── runtime/
 │   ├── attempt.py  engine.py  sandbox.py  grade.py
@@ -88,7 +89,7 @@ src/satyrn_evals/
 ├── sandbox/
 │   ├── contract.py  provider.py  process.py   profile.py
 │   ├── agent.py     pi_config.py  inference.py hardware.py
-│   ├── evidence.py  transfer.py
+│   ├── evidence.py  transfer.py  pinned.py
 └── nono/
     ├── provider.py  launcher.py  process.py
     ├── process_groups.py  profile.py  worker.py
@@ -165,7 +166,7 @@ class BudgetPeak(BaseModel):
 
 class Compactions(BaseModel):
     count: Measured[int]
-    exercised: bool
+    exercised: Measured[bool]
 
 class RunMetrics(BaseModel):
     turns: Measured[int]
@@ -179,7 +180,9 @@ class RunMetrics(BaseModel):
 
 The trace is the source that can go absent as a whole. When the trial holds no
 trace, `turns`, `tool_calls`, `failed_tool_calls`, and `tokens` report
-`missing`, and `compactions.count` reports `missing`. The record still writes.
+`missing`, and both `compactions` fields report `missing`. The record still
+writes. The spike writes `false` for `exercised` in that case, and this design
+does not, because nothing is known about a trace that does not exist.
 The inference log can hold one rate form and not the other, so each rate field
 carries its own `Measured` union.
 
@@ -394,8 +397,10 @@ plan lists every instance of each:
 2. The reads and the narrowed helpers that the new runtime types need.
 3. The deletion of a case that names a provider other than Nono, and the
    rewrite of a helper that named one.
-4. The deletion of a case whose subject does not ship: the v3 evidence
-   records, and the trajectory verdict.
+4. The deletion of a case whose subject does not ship. The plan names every
+   one: the v3 evidence records, the trajectory verdict, `test_profile.py`,
+   `test_qualify.py`, `test_pydantic_engine.py`, `test_async_pydantic.py`, and
+   the seven parser cases in `test_config.py`.
 
 | New test | The test proves |
 | --- | --- |

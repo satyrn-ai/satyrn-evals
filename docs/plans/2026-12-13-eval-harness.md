@@ -162,7 +162,33 @@ for name in provider launcher process process_groups profile worker; do
 done
 ```
 
-Replace `satyrn_sandbox` with `satyrn_evals.sandbox` and `satyrn_nono` with `satyrn_evals.nono` in each file.
+Replace `satyrn_sandbox` with `satyrn_evals.sandbox` and `satyrn_nono` with
+`satyrn_evals.nono` in each import.
+
+Three modules read a data file one level above their own directory, so copy both
+files to the package root and keep the `parents[1]` reads:
+
+```bash
+git show "origin/m3-eval-framework:spikes/shared/SOURCE.json" > src/satyrn_evals/SOURCE.json
+git show "origin/m3-eval-framework:spikes/shared/pi-models.template.json" > src/satyrn_evals/pi-models.template.json
+```
+
+`SOURCE.json` holds a `fence` block. Delete that block and keep the `nono`
+block, because Fence does not ship and the absent-code search must stay empty
+under `src`. Two modules read this file with the same code, so give them one
+helper in `satyrn_evals/sandbox/pinned.py`.
+
+Three sites are not imports, and a blanket string replacement breaks them:
+
+1. `nono/process.py` sets `PYTHONPATH` to the parent of the package and runs
+   `-m satyrn_nono.worker`. Set `PYTHONPATH` to the parent of `satyrn_evals`
+   (`parents[2]` after the move) and run `-m satyrn_evals.nono.worker`.
+2. `nono/worker.py` builds a scratch package directory named `satyrn_nono`,
+   because a module name cannot contain a dot. Build
+   `runtime/satyrn_evals/nono/` with an `__init__.py` at each level, copy
+   `launcher.py` into it, and set `PYTHONPATH=runtime`.
+3. `nono/worker.py` runs `-m satyrn_nono.launcher`. Run
+   `-m satyrn_evals.nono.launcher` instead.
 
 `task.schema.json` does not move, and `load_sandbox_declaration` does not
 either. `case.yaml` replaces `task.json`, and `CaseSpec.sandbox` validates the
@@ -191,7 +217,12 @@ The message names one provider.
 - [ ] **Step 3: Copy the tests, including the behaviour matrix**
 
 Copy the seven `tests/sandbox` test modules and the three `tests/nono` test
-modules. Change `from satyrn_sandbox` to `from satyrn_evals.sandbox`.
+modules. Change `from satyrn_sandbox` to `from satyrn_evals.sandbox`, and
+`from satyrn_nono` to `from satyrn_evals.nono`. The Nono tests also patch
+module paths by string: `test_nono_process.py` asserts `"satyrn_nono.launcher"`
+and patches `satyrn_nono.worker.*`, and `test_nono_profile.py` patches
+`satyrn_nono.profile.*`. Change each of those strings too, or the patch
+silently misses.
 
 Copy `sandbox_integration.py` to `tests/sandbox/behavior_matrix.py`. It is
 provider neutral: it imports `satyrn_sandbox` only, and its one Fence mention
@@ -410,7 +441,7 @@ git commit -m "feat(cases): load a case directory into a Pydantic Evals case"
 
 **Files:**
 - Create: `src/satyrn_evals/runtime/{metrics,trajectory,grade}.py`
-- Test: `tests/runtime/{test_metrics,test_trajectory,test_grade}.py`
+- Test: `tests/runtime/{test_metrics,test_grade}.py`
 
 **Interfaces:**
 - Consumes: `JsonValue`.
@@ -435,8 +466,7 @@ Rename `class HarborLayoutTests` in the copied `test_metrics.py` to
 `TrialLayoutTests`. The class tests trace and log discovery under a trial
 layout, and the Fence and Harbor search has to come out empty.
 
-Copy `test_metrics.py` and `test_trajectory.py`. The spike has no
-`test_grade.py`. Take the two grading cases from `tests/test_task.py`
+Copy `test_metrics.py`. The spike has no `test_grade.py`. Take the two grading cases from `tests/test_task.py`
 (`test_missing_expected_id_is_a_failed_check` and
 `test_layout_report_separates_path_violations_from_test_results`) into
 `tests/runtime/test_grade.py`.
@@ -446,7 +476,7 @@ Expected: FAIL, because the modules do not exist yet
 
 - [ ] **Step 2: Move `metrics.py` and give the return a model**
 
-Replace the `dict` return with `RunMetrics`. A source that holds no value sets `"missing"`. Each field that a source can omit carries `Measured[...]`, as the specification's model does: `turns`, `tool_calls`, `failed_tool_calls`, `tokens`, `compactions.count`, `tokens_per_second`, and `budget`. The rate fields `output_median` and `prompt_median` each carry their own union, because one inference form can be present without the other. Keep the regexes and the window constant.
+Replace the `dict` return with `RunMetrics`. A source that holds no value sets `"missing"`. Each field that a source can omit carries `Measured[...]`, as the specification's model does: `turns`, `tool_calls`, `failed_tool_calls`, `tokens`, both `compactions` fields, `tokens_per_second`, and `budget`. The rate fields `output_median` and `prompt_median` each carry their own union, because one inference form can be present without the other. Keep the regexes and the window constant.
 
 - [ ] **Step 3: Move `trajectory.py` and parse the events into a union**
 
@@ -765,8 +795,9 @@ double implements that protocol and its runner exits non-zero.
 
 The two command-line tests patch
 `satyrn_evals.runtime.engine.create_provider` for `run`, and
-`satyrn_evals.cases.fixture.create_provider` for `qualify`, because `prove`
-takes a provider too. Both still need a host-profile fixture, since both
+`satyrn_evals.cli.create_provider` for `qualify`. `prove` takes the provider as
+an argument, so the command line builds it and the test patches the builder
+there. Both still need a host-profile fixture, since both
 subcommands require `--host-profile` and `load_host_profile` checks hashes and
 absolute paths. Add that fixture to `tests/conftest.py` in Task 1.
 
