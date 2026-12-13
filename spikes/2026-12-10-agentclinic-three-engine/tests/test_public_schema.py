@@ -17,6 +17,8 @@ def public_record() -> dict:
         "engine": "custom",
         "run_id": "custom-test",
         "status": "sandbox_failed",
+        "mechanical_status": "invalid",
+        "check_status": "incomplete",
         "agent": {
             "name": "pi",
             "version": "1.6.1",

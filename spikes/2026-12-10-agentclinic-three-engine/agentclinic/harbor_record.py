@@ -166,12 +166,31 @@ def convert_harbor_record(
         error_message = sandbox["cleanup"].get("error") or "sandbox cleanup failed"
         agent_exit_code = 125
         status = "sandbox_failed"
+    layout_record = {
+        "created": layout.get("created", []),
+        "modified": layout.get("modified", []),
+        "out_of_layout": layout.get("out_of_layout", []),
+    }
     record = {
         "schema_version": 3,
         "task": TASK_ID,
         "engine": "harbor",
         "run_id": run_id,
         "status": status,
+        "mechanical_status": (
+            "valid"
+            if status not in {"sandbox_failed", "stopped", "agent_failed", "grader_failed", "engine_failed"}
+            and agent_exit_code in {0, None}
+            and len(grade["checks"]) == 4
+            and layout_record
+            and sandbox["cleanup"]["complete"]
+            else "invalid"
+        ),
+        "check_status": (
+            "incomplete"
+            if not grade["checks"]
+            else ("passed" if grade["all_passed"] else "failed")
+        ),
         "agent": {
             "name": trial["agent_info"]["name"],
             "version": trial["agent_info"]["version"],
@@ -182,11 +201,7 @@ def convert_harbor_record(
         "sandbox": sandbox,
         "agent_exit_code": agent_exit_code,
         "checks": grade["checks"],
-        "layout": {
-            "created": layout.get("created", []),
-            "modified": layout.get("modified", []),
-            "out_of_layout": layout.get("out_of_layout", []),
-        },
+        "layout": layout_record,
         "artifacts": {
             "root": artifact_root or f"runs/{run_id}",
             "trace": "agent/trajectory.jsonl",

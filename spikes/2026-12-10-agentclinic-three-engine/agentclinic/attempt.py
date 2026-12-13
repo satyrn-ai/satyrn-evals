@@ -12,7 +12,7 @@ from typing import Any
 from agentclinic.config import EngineConfig
 from agentclinic.grading import layout_report, snapshot_hashes
 from agentclinic.sandbox import AttemptStageError, AttemptSandbox
-from agentclinic.task import ROOT, load_instruction, prepare_workspace
+from agentclinic.task import ROOT, expected_ids, load_instruction, prepare_workspace
 from satyrn_sandbox.agent import PI_AGENT, AgentSpec
 from agentclinic.verifier_common import build_check_results
 
@@ -103,6 +103,46 @@ async def grade_attempt_async(attempt: Attempt) -> dict:
     return attempt.grade
 
 
+MECHANICAL_FAILURES = {"preflight", "proxy", "hardware", "cleanup", "verifier", "engine"}
+
+
+def mechanical_status_for(
+    agent_exit_code: int | None,
+    grade: dict,
+    layout: dict,
+    error: dict | None = None,
+    sandbox_metadata: dict | None = None,
+) -> str:
+    """Report what the sandbox and the harness did, apart from the result.
+
+    A valid trial shows that the engine and the sandbox completed. It says
+    nothing about the quality of the code the agent wrote.
+    """
+    stage = (error or {}).get("stage")
+    if stage in MECHANICAL_FAILURES:
+        return "invalid"
+    if agent_exit_code not in {0, None}:
+        return "invalid"
+    exit_codes = [check["exit_code"] for check in grade["checks"].values()]
+    if any(code in {123, 124, 125} for code in exit_codes if code is not None):
+        return "invalid"
+    if len(grade["checks"]) != len(expected_ids()):
+        return "invalid"
+    if not layout:
+        return "invalid"
+    cleanup = ((sandbox_metadata or {}).get("cleanup") or {})
+    if cleanup and not cleanup.get("complete", True):
+        return "invalid"
+    return "valid"
+
+
+def check_status_for(grade: dict) -> str:
+    """Report the outcome of the graded checks only."""
+    if not grade["checks"]:
+        return "incomplete"
+    return "passed" if grade["all_passed"] else "failed"
+
+
 def status_for(agent_exit_code: int | None, grade: dict, error: dict | None = None) -> str:
     stage = (error or {}).get("stage")
     if stage in {"preflight", "proxy", "hardware", "cleanup"}:
@@ -152,6 +192,14 @@ def write_public_record(attempt: Attempt) -> dict:
         "engine": attempt.engine,
         "run_id": attempt.run_id,
         "status": status_for(attempt.agent_exit_code, attempt.grade, attempt.error),
+        "mechanical_status": mechanical_status_for(
+            attempt.agent_exit_code,
+            attempt.grade,
+            layout,
+            attempt.error,
+            attempt.sandbox_metadata,
+        ),
+        "check_status": check_status_for(attempt.grade),
         "agent": attempt.agent.metadata(),
         "model": MODEL,
         "agent_exit_code": attempt.agent_exit_code,

@@ -9,6 +9,8 @@
     "engine",
     "run_id",
     "status",
+    "check_status",
+    "mechanical_status",
     "agent",
     "model",
     "sandbox",
@@ -45,6 +47,21 @@
         "grader_failed",
         "environment_failed",
         "engine_failed"
+      ]
+    },
+    "mechanical_status": {
+      "description": "What the engine and sandbox did, apart from the result.",
+      "enum": [
+        "valid",
+        "invalid"
+      ]
+    },
+    "check_status": {
+      "description": "The outcome of the graded checks only.",
+      "enum": [
+        "passed",
+        "failed",
+        "incomplete"
       ]
     },
     "agent": {
@@ -200,7 +217,10 @@
       ],
       "properties": {
         "provider": {
-          "enum": ["fence", "nono"]
+          "enum": [
+            "fence",
+            "nono"
+          ]
         },
         "package_revision": {
           "type": "string",

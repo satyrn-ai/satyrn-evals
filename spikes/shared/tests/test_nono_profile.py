@@ -88,6 +88,9 @@ class NonoProfileTests(unittest.TestCase):
         self.assertNotIn("loopback_ports", serialized)
         grants = self.grants(profile)
         self.assertEqual(grants[str(self.verifier)]["access"], "read")
+        # The grader imports the code under test from the workspace, and Nono
+        # denies every path that no grant names.
+        self.assertEqual(grants[str(self.workspace)]["access"], "read")
         self.assertEqual(
             grants[str(self.verifier / "logs")]["access"], "read_write"
         )

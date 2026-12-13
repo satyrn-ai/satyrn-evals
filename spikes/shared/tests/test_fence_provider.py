@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from satyrn_fence.contract import FenceProviderConfig, HostProfile
@@ -46,6 +47,19 @@ class FenceProviderTests(unittest.TestCase):
             inference_port=9931,
             hardware=False,
         )
+
+    def test_verifier_may_read_the_workspace(self) -> None:
+        """The grader imports the code under test from the workspace.
+
+        Fence permits reads unless a rule denies them, so this test guards the
+        deny list. A provider with a strict allowlist needs a grant instead;
+        the Nono suite guards that side of the same contract.
+        """
+        profile = build_profile(
+            replace(self.request(), phase="verifier"), self.host
+        )
+        deny_read = profile.get("denyRead") or profile.get("deny_read") or []
+        self.assertNotIn(str(self.root / "workspace"), deny_read)
 
     def test_package_revision_comes_from_selected_host_provider(self) -> None:
         provider = FenceProvider(self.host)

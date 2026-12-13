@@ -11,4 +11,4 @@
 | Storage | In-memory `list` | | Module-level, no database |
 | Testing | pytest + `TestClient` | 8.3.4 | `starlette.testclient.TestClient`, no running server needed |
 
-Run `uv sync --frozen` before a phase. Use `uv run --frozen` for commands.
+The environment already holds the dependencies. There is no network access, so do not run `uv sync` and do not install packages. Write the code and the templates. Use `uv run --frozen` only if a command needs the project environment.
