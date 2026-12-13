@@ -29,12 +29,15 @@ That branch does not merge.
 
 | Piece | Where it lives | Lines |
 | --- | --- | --- |
-| Attempt, sandbox, grading, metrics, record | `spikes/2026-12-10-agentclinic-three-engine/agentclinic/` | 1,426 |
+| Ten runtime modules, from `attempt.py` to `recorded_session.py` | `spikes/2026-12-10-agentclinic-three-engine/agentclinic/` | 1,133 |
 | Pydantic entry point | same directory, `pydantic_engine.py` | 93 |
 | AgentClinic task and baselines | same directory, `suite/` | 1,695 |
 | Sandbox core | `spikes/shared/satyrn_sandbox/` | 1,503 |
 | Nono provider | `spikes/shared/satyrn_nono/` | 705 |
-| Tests for the kept modules | both test directories | 2,909 |
+| Tests for the kept modules | both test directories | 2,909 across 15 files |
+
+The counts come from `wc -l` on `origin/m3-eval-framework`. Measure them again
+before you cite them in a later record.
 
 The code has no distribution. There is no `pyproject.toml` at the repository
 root, no package name, no entry point, and no static type check.
@@ -334,8 +337,9 @@ of the public changes:
    the model comes from the case metadata.
 2. `prepare_attempt` takes a `LoadedCase`.
 3. The record writer moves to `runtime/record.py`.
-4. The workspace and the artifacts go below one run root that the caller
-   supplies. The run root is not a path constant.
+4. The workspace and the artifacts go below one run root. The caller supplies
+   the run root as an argument, and the command line gives it a default of
+   `runs/`. The package holds no module constant for it.
 
 `runtime/config.py` reads the host profile. The default host profile path no
 longer points at `spikes/shared`. The path is an explicit argument, or a value
@@ -361,7 +365,8 @@ root. The record path is printed as one JSON line on standard output.
 
 The [Testing Value Gate](../../.agents/skills/testing-value-gate/SKILL.md)
 decides each test. The kept tests prove behaviour that this work does not
-change, so they move with the code and stay as they are.
+change. They move with the code, and the only edits are the import paths and
+the new return types from rule 3.
 
 | New test | The test proves |
 | --- | --- |
@@ -371,10 +376,12 @@ change, so they move with the code and stay as they are.
 | Fixture proof passes on known-good and fails one check on known-broken | The grader is honest before a model runs |
 | Committed schema equals the generated schema | The record model and the schema cannot drift |
 | Missing metric source reports `missing` | `0` and `missing` stay different |
+| A mechanical fault stops the command with exit code 1 | A fault does not pass as a valid trial |
 
 These items need direct verification, and they get no new test:
 
-1. The command line help and the exit codes. Operate the two subcommands.
+1. The command line help. Operate `satyrn-evals --help` and the help of each
+   subcommand.
 2. The Nono behaviour rows. `uv run pytest tests/nono` reports them.
 3. The type check and the lint. `uv run basedpyright` and `uv run ruff check .`
    report them.
