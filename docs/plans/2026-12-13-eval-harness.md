@@ -39,7 +39,7 @@
 ### Task 1: Scaffold the distribution and the check suite
 
 **Files:**
-- Create: `pyproject.toml`, `src/satyrn_evals/__init__.py`, `src/satyrn_evals/runtime/__init__.py`, `src/satyrn_evals/cases/__init__.py`, `src/satyrn_evals/sandbox/__init__.py`, `src/satyrn_evals/nono/__init__.py`, `src/satyrn_evals/runtime/json.py`, `tests/__init__.py`
+- Create: `pyproject.toml`, `src/satyrn_evals/__init__.py`, `src/satyrn_evals/runtime/__init__.py`, `src/satyrn_evals/cases/__init__.py`, `src/satyrn_evals/sandbox/__init__.py`, `src/satyrn_evals/nono/__init__.py`, `src/satyrn_evals/runtime/json.py`, `tests/__init__.py`, `tests/sandbox/__init__.py`, `tests/nono/__init__.py`
 - Create: `uv.lock` (generated)
 
 **Interfaces:**
@@ -52,13 +52,13 @@
 name = "satyrn_evals"
 version = "0.1.0a5"
 requires-python = ">=3.14"
-dependencies = ["pydantic>=2.14", "pydantic-evals>=2.81", "nono-py>=0.16"]
+dependencies = ["pydantic>=2.14", "pydantic-evals>=2.81", "nono-py>=0.16", "pyyaml>=6.0"]
 
 [project.scripts]
 satyrn-evals = "satyrn_evals.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8.4", "basedpyright>=1.31", "ruff>=0.13"]
+dev = ["pytest>=8.4", "basedpyright>=1.31", "ruff>=0.13", "jsonschema>=4.26"]
 
 [build-system]
 requires = ["hatchling"]
@@ -158,9 +158,10 @@ Replace `satyrn_sandbox` with `satyrn_evals.sandbox` and `satyrn_nono` with `sat
 
 `task.schema.json` does not move, and `load_sandbox_declaration` does not
 either. `case.yaml` replaces `task.json`, and `CaseSpec.sandbox` validates the
-block, so the second schema reader and its `jsonschema` dependency go away.
-Delete `load_sandbox_declaration`, the schema read, and the
-`SandboxDeclarationTests` cases from the copy.
+block, so the second schema reader goes away. Delete `load_sandbox_declaration`
+and the schema read from the copy. Keep `jsonschema` as a dev dependency,
+because the record schema tests use it. Delete the `SandboxDeclarationTests`
+cases.
 
 `qualify.py` loads the test module by name. Rewrite the string from
 `tests.test_{provider_name}_integration` to
@@ -174,6 +175,12 @@ Annotate `SandboxIntegrationMixin.provider_name` as `ProviderName` in
 `contract.py`: `ProviderName = Literal["nono"]`. Move `FenceProviderConfig` out. `HostProfile.providers` becomes `dict[str, NonoProviderConfig]`, and `provider_config` returns `NonoProviderConfig`.
 
 `provider.py`: remove the `if name == "fence"` branch. Keep the `SandboxProvider` protocol.
+
+`contract.py`: `_load_providers` loses its `if name == "fence"` branch, its
+`FenceProviderConfig` call, and its `set(raw) <= {"fence", "nono"}` guard.
+The message names one provider. `qualify.py` loses its own `argparse` `main`,
+because the design has one entry point, and its `--sandbox` choices become
+`("nono",)`.
 
 - [ ] **Step 3: Copy the tests, including the behaviour matrix**
 
@@ -190,26 +197,53 @@ skip with a stated reason when the variable is absent.
 The spike has three `tests/nono` test modules, not four, and no module named
 `test_nono_behavior.py`. The new path is the mixin, not a new test module.
 
-Delete the Fence cases from the modules that this task keeps. The kept test
-modules test one provider now:
+Rewrite the subclass import from `from tests.sandbox_integration import`
+to `from tests.sandbox.behavior_matrix import`, so the twelve rows import after
+the move.
 
-1. `test_provider.py` imports `satyrn_fence.provider` and
-   `FenceProviderConfig`. Replace it with a factory test for Nono only.
-2. `test_contract.py` builds a host profile with a `fence` provider and
-   asserts a Fence revision and executable path. Delete those cases.
-3. `test_public_schema.py` accepts a `fence` provider and rejects a
-   `fence_package_revision`. Rewrite the provider case for one provider.
+Six of the copied test modules import the excluded `satyrn_fence` package, so
+the move is not a copy alone. Work this table one row at a time:
+
+| Module | What it uses | What this task does |
+| --- | --- | --- |
+| `test_contract.py` | `FenceProviderConfig`, a host profile with a `fence` provider | Delete the `SandboxDeclarationTests` cases and the Fence provider-config cases |
+| `test_provider.py` | `satyrn_fence.provider`, `FenceProviderConfig` | Replace with a factory test for Nono only |
+| `test_process.py` | `satyrn_fence.process.CommandRequest`, `FenceProcessRunner` | Rewrite against `satyrn_evals.sandbox.process.CommandRequest` and `satyrn_evals.nono.process.NonoProcessRunner` |
+| `test_profile.py` | `satyrn_fence.profile` builders and `patch("satyrn_fence.profile...")` | Do not copy. `test_nono_profile.py` covers the provider profile |
+| `test_inference.py` | `FenceProviderConfig`, `FenceProcessRunner` | Rewrite against `NonoProviderConfig` and `NonoProcessRunner` |
+| `test_pi_config.py`, `test_transfer.py` | `satyrn_fence` re-export shims | Change the import to `satyrn_evals.sandbox` |
+
+`spikes/shared/tests` holds three `test_nono_*` modules, and it holds no
+`test_nono_behavior.py`. An older spike at
+`spikes/2026-12-11-nono-sandbox/tests/` holds a module of that name, and it
+imports Fence, so it does not move either.
+
+The mixin does not skip. It raises `RuntimeError` when `SATYRN_HOST_PROFILE` is
+absent. Only the subclass skips, through `SATYRN_REAL_NONO=1`. Set both
+variables before you run the rows.
 
 Do not copy `test_fence_provider.py`, `test_fence_integration.py`,
 `test_harbor_agent.py`, or `test_harbor_environment.py`.
 
-- [ ] **Step 4: Run the tests and the type check**
+- [ ] **Step 4: Type the boundary of the moved code**
+
+The moved code holds three `Any` annotations and ten signatures that take or
+return a bare `dict`: `_read_object`, `_absolute_path`, and
+`_non_empty_string` in `contract.py`, `_load_providers`, `write_profile`,
+`_worker_result`, the two `dict` returns in `nono/worker.py`, the two in
+`nono/profile.py`, `metadata()`, and `pi_config`. Rule 1 and rule 2 ban both.
+
+Convert each one to `JsonValue` or to a model from `contract.py`. Where a
+boundary function needs an exception, turn off one rule for that function and
+state the reason in the comment, as rule 9 allows.
+
+- [ ] **Step 5: Run the tests and the type check**
 
 Run: `uv run pytest tests/sandbox tests/nono -v`. Expected PASS, except the behaviour rows, which skip with a stated reason: they need `SATYRN_HOST_PROFILE` and `SATYRN_REAL_NONO=1`
 Run: `uv run basedpyright`. Expected `0 errors`
 Run: `uv run ruff check .`. Expected pass
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add src/satyrn_evals/sandbox src/satyrn_evals/nono tests/sandbox tests/nono
@@ -228,7 +262,7 @@ git commit -m "refactor: move the sandbox core and the Nono provider into satyrn
 - Consumes: `read_json` from Task 1, `SandboxProvider` from Task 2.
 - Produces:
   - `CaseId = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")]`, `Sha256Hex = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]`, `RelativePosixPath`
-  - `CaseSpec`, `Provenance`, `Manifest`, `ManifestEntry`, `Limits`, `Sandbox`, `ExpectedOutput`
+  - `CaseSpec`, `Provenance`, `Manifest`, `ManifestEntry`, `Sandbox`, `ExpectedOutput`
   - `CheckId`, `CaseInput`, `CaseOutput`, `CaseMetadata`
   - `EngineName = Literal["pydantic-evals"]`
   - `Registry.load(root: Path) -> Registry`, `Registry.approved() -> tuple[CaseId, ...]`, `Registry.entry(case_id: CaseId) -> ManifestEntry`
@@ -257,6 +291,10 @@ Expected: FAIL with `ModuleNotFoundError: No module named 'satyrn_evals.cases.mo
 - [ ] **Step 3: Write the models**
 
 `CaseSpec` holds `id`, `title`, `inputs`, `sandbox`, `expected_output`, and `metadata`. Set `model_config = ConfigDict(frozen=True, extra="forbid")` on each model. `Manifest` holds `cases: tuple[ManifestEntry, ...]`. `ManifestEntry` holds `id`, `sha256`, and `approved_by`.
+
+`read_case_file(path: Path) -> JsonValue` reads `case.yaml` with
+`yaml.safe_load`, and it casts once with the same comment as `read_json`. It is
+the one reader of an authored YAML file, and rule 2 covers it the same way.
 
 `content_hash` sorts the relative posix paths, and for each file it feeds the path, a null byte, and the file bytes into one `sha256`. This is the single recipe in the repository. `recorded_session.py` imports `content_hash` and keeps no copy.
 
@@ -364,6 +402,9 @@ git commit -m "feat(cases): load a case directory into a Pydantic Evals case"
   - `Layout`, `LayoutReport`, `pristine_map(workspace: Path) -> dict[RelativePosixPath, Sha256Hex]`, and `layout_report(workspace: Path, pristine: dict[RelativePosixPath, Sha256Hex], layout: Layout) -> LayoutReport`
 - [ ] **Step 1: Copy the tests and run them**
 
+`test_qualify.py` and `agentclinic/qualify.py` do not move. `cases/fixture.py`
+in Task 8 replaces that module, and its own tests cover the proof.
+
 Copy `test_metrics.py` and `test_trajectory.py`. The spike has no
 `test_grade.py`. Take the two grading cases from `tests/test_task.py`
 (`test_missing_expected_id_is_a_failed_check` and
@@ -450,9 +491,14 @@ Keep the v3 shape of `checks`. It is an object keyed by check node id, and each 
 Move `tests/test_public_schema.py` to `tests/runtime/test_public_schema.py`,
 and move `tests/schema_helpers.py` to `tests/runtime/schema_helpers.py`. Point
 `schema_helpers.py` at `runtime/record.schema.json`, because that file is the
-single owner now. Rewrite the provider case for one provider, so no case names
-`fence` or a `fence_package_revision`. Delete
-`agentclinic/public-record.schema.json`.
+single owner now, and set the helper's `sandbox.provider` to `nono`.
+
+Rewrite the provider case for one provider, so no case names `fence` or a
+`fence_package_revision`. Delete the case that reads the three v3 records from
+`evidence/`, because a v3 record does not validate against version 4.
+
+Do not copy `agentclinic/public-record.schema.json`. No task creates
+`agentclinic/`, so there is nothing to delete.
 
 - [ ] **Step 5: Generate the schema and run the tests**
 
@@ -465,7 +511,7 @@ Run: `uv run pytest tests/runtime -v`. Expected PASS
 - [ ] **Step 6: Type check, lint, and commit**
 
 ```bash
-git add src/satyrn_evals/runtime/record.py src/satyrn_evals/runtime/record.schema.json tests/runtime/test_record.py
+git add src/satyrn_evals/runtime/record.py src/satyrn_evals/runtime/record.schema.json tests/runtime/test_record.py tests/runtime/test_public_schema.py tests/runtime/schema_helpers.py
 git commit -m "feat(record): define schema version 4 from one Pydantic model"
 ```
 
@@ -494,7 +540,9 @@ Run: `uv run pytest tests/runtime/test_attempt.py -v`
 
 - [ ] **Step 3: Move the three modules and remove the constants**
 
-Remove `TASK_ID` and `MODEL`. Read the model from `case.spec.metadata.model`. Take the workspace, the instruction, and the expected checks from `LoadedCase`. Replace the workspace and artifact path constants with paths below `config.run_root`.
+Delete `parse_engine_args` and `DEFAULT_HOST_PROFILE` in `config.py`. Task 9's
+command line replaces the first, and the host profile arrives as an argument
+now. Remove `TASK_ID` and `MODEL`. Read the model from `case.spec.metadata.model`. Take the workspace, the instruction, and the expected checks from `LoadedCase`. Replace the workspace and artifact path constants with paths below `config.run_root`.
 
 `Attempt` stays a mutable dataclass. The spike writes to it from `sandbox.py`,
 `attempt.py`, and the grade step, and this cycle does not make the stages pure.
@@ -590,7 +638,11 @@ git commit -m "feat(cases): prove a case without a model"
 
 **Interfaces:**
 - Consumes: `build_dataset`, `Attempt` functions, `Registry`, `prove`.
-- Produces: `TrialEvaluator(Evaluator[CaseInput, CaseOutput, CaseMetadata])`, `evaluate(case_ids: Sequence[CaseId], run_root: Path, provider: ProviderName) -> tuple[PublicRecord, ...]`, `main(argv: Sequence[str] | None = None) -> int`.
+- Produces: `TrialEvaluator(Evaluator[CaseInput, CaseOutput, CaseMetadata])`, `evaluate(case_ids: Sequence[CaseId], run_root: Path, host: HostProfile, provider: ProviderName) -> tuple[PublicRecord, ...]`, `main(argv: Sequence[str] | None = None) -> int`.
+
+`test_pydantic_engine.py` and `test_async_pydantic.py` do not move. They test
+the spike entry point that this task replaces, and `test_engine.py` replaces
+them.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -732,7 +784,7 @@ terms.
 - [ ] **Step 2: Do one trial under Nono on this host**
 
 ```bash
-uv run satyrn-evals run --case m3-home-page --provider nono --run-root runs/2026-12-13-nono
+uv run satyrn-evals run --case m3-home-page --provider nono --host-profile ~/.pi/host-profile.json --run-root runs/2026-12-13-nono
 ```
 
 Make sure that the trial passes the mechanical trial rule. Copy the record to `docs/research/` as a reduced excerpt, and state the run count, the host, the model, the sandbox revision, and the retention path of the raw artifacts.
