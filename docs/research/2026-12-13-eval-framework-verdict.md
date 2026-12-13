@@ -15,8 +15,10 @@ easy to turn a real issue, challenge, workflow, or trace into a repeatable eval.
 | Suite | mellum-worker AgentClinic Easy phase 1, revision `f6e5f48`, MIT license |
 | Model | Qwen3.8-27B on a local llama.cpp server, `satyrn-local/qwen3.8-27b` |
 | Agent | Pi 1.6.1 under a sandbox profile |
-| Harness and grader | the PR #18 branch at `bb586fe` |
-| Environment | Linux host, RTX 3090, CUDA. Apple M5 Max for the provider preflight |
+| Harness and grader | commit `bb586fe` for the eighteen Linux trials and the macOS preflight |
+| Harness and grader, Mac run | commit `c60822c` for the Nono Metal verification |
+| Linux environment | RTX 3090 host with CUDA |
+| Mac environment | Apple M5 Max, macOS 27.2.1, Metal |
 | Arms | three engines against two sandboxes, three repeats per cell |
 | Baseline | the custom runner |
 | Measurements | mechanical validity, check result, run capture metrics |
@@ -33,11 +35,12 @@ Do not change them after the scores exist.
 2. A trial counts only when the mechanical trial rule passes. The rule checks a
    completed agent, a completed grader, the expected check identifiers, a layout
    result, and no sandbox or cleanup error.
-3. A contributor ran the provider preflight on macOS with Metal. The six macOS
-   engine trials did not run.
-4. Run capture metrics come from the eighteen trial records, without a rerun.
-   Raw trial artifacts are not retained. The records and the metric rows are in
-   PR #18, in `RUN-METRICS.md`.
+3. A contributor ran the provider preflight on macOS with Metal.
+4. A Nono Metal verification then ran one trial per engine. The six macOS matrix
+   trials did not run.
+5. Run capture metrics come from the eighteen Linux trial records, without a
+   rerun. Raw trial artifacts are not retained. The metric rows are in
+   [`RUN-METRICS.md`](https://github.com/satyrn-ai/satyrn-evals/blob/bb586fe/spikes/2026-12-10-agentclinic-three-engine/RUN-METRICS.md).
 
 The comparison worktree is archived in
 [PR #18](https://github.com/satyrn-ai/satyrn-evals/pull/18). This document states
@@ -47,22 +50,26 @@ the result. It does not repeat the evidence tables.
 
 | | Custom runner | Pydantic Evals | Harbor |
 | --- | --- | --- | --- |
-| Trials that are mechanically valid | 6 of 6 | 6 of 6 | 6 of 6 |
+| Linux trials that are mechanically valid | 6 of 6 | 6 of 6 | 6 of 6 |
 | Fence cell, trials that pass every check | 3 of 3 | 3 of 3 | 3 of 3 |
 | Nono cell, trials that pass every check | 2 of 3 | 3 of 3 | 2 of 3 |
+| Mac Nono verification | valid, 4 of 4 checks | valid, 4 of 4 checks | invalid, agent timeout |
 | Engine-specific code | 51 lines | 93 lines, a wrapper | 861 lines across three files |
 | Engine-specific faults to a valid trial | 0 | 0 | 10 |
 | Record path | written directly | written directly | converted from Harbor `result.json` |
 | Run capture | trace and inference log | trace, inference log, span tree | trajectory and inference log |
 
-The custom runner and Pydantic Evals share one attempt path, so they cannot
-differ by engine behavior. The two failing trials, one for the custom runner
-with Nono and one for Harbor with Nono, both wrote `def home(request):` with no
-type annotation. FastAPI answered 422, and the grader read that body as HTML.
-The same failure reproduces outside every sandbox.
+The custom runner and Pydantic Evals share one attempt path, so any check
+difference between them comes from the model. Two Linux trials failed their
+checks, one for the custom runner with Nono and one for Harbor with Nono. Both
+wrote `def home(request):` with no type annotation. FastAPI answered 422, and
+the grader read that body as HTML. The same failure reproduces outside every
+sandbox.
 
-The choice therefore rests on code the project would own. A trial result
-measures the model.
+The preregistered tie-break counts engine-specific code and prefers the smaller
+adapter. On that count the custom runner wins, 51 lines against 93. The decision
+overrides that count, and ADR 0002 records the override and its estimate. The
+count excludes the case and report layer that a contributor needs first.
 
 Four faults appeared only under Nono, and every engine shared them. Three
 received a recorded grant or rule. The fourth was a refused host read that the
@@ -81,6 +88,22 @@ Fence permits an external connection from the agent sandbox on macOS. The cause
 is in our own profile, which sets `allowLocalOutbound` to `true`. The Metal fault
 is upstream, in [fencesandbox/fence#210](https://github.com/fencesandbox/fence/issues/210).
 
+## Result: the Mac verification
+
+| Engine | Result | Checks | Metal offload |
+| --- | --- | --- | --- |
+| Custom runner | valid | 4 of 4 passed | 66 of 66 layers |
+| Pydantic Evals | valid | 4 of 4 passed | 66 of 66 layers |
+| Harbor | invalid | 0 of 4 passed | 66 of 66 layers |
+
+Harbor stopped at a fixed 600 second agent limit. It sent 115 model requests
+through Metal, at about 15.8 output tokens per second. The workspace held a
+correct route, and the four checks still failed because the agent did not
+finish. That is a time-limit fault, not a Metal fault.
+
+The run used a local model file that differs from the pinned digest, so it does
+not compare directly with the Linux matrix. It holds one trial per engine.
+
 ## Result: run capture
 
 | Metric | Range |
@@ -88,7 +111,7 @@ is upstream, in [fencesandbox/fence#210](https://github.com/fencesandbox/fence/i
 | Turns | 8 to 258 |
 | Failed tool calls | 1 to 3 in a normal trial. 65 of 80 and 243 of 259 in two trials |
 | Tokens | 39,541 to 5,049,322 |
-| Output tokens per second | 35.9 to 41.7 |
+| Output tokens per second | 35.9 to 41.7 on Linux |
 | Budget peak | 0.089 to 0.095 of the 32,000 window in seventeen trials. 0.315 in one |
 | Compactions | 0 in every trial, recorded as unexercised |
 
@@ -105,11 +128,12 @@ The decision is recorded in
 
 ## What this verdict does not claim
 
-1. It does not rank the engines on check results. Those measure the model.
+1. It does not rank the engines on Linux check results. Those measure the model.
 2. It does not measure session-to-eval. No real user session exists from a small
    local model driving Satyrn's agent.
 3. It does not prove the compaction capture path.
-4. It does not cover macOS engine trials. It covers only the macOS provider
-   preflight. Fence failed the external network check and the Metal check, and
-   Nono passed both.
-5. It does not cover `satyrn-agent`. Pi is the only agent that ran.
+4. It does not cover the six macOS matrix trials. It covers the provider
+   preflight and the three-trial Nono Metal verification only.
+5. It does not compare the Mac run with the Linux matrix, because the model file
+   differs.
+6. It does not cover `satyrn-agent`. Pi is the only agent that ran.

@@ -12,22 +12,26 @@ contributors author against. The case format design is part of
 
 ## Context & Rationale
 
-The criteria were preregistered before any score existed. The
-[verdict](../research/2026-12-13-eval-framework-verdict.md) states the method,
-the results, and the measurements. The full evidence is in
-[PR #18](https://github.com/satyrn-ai/satyrn-evals/pull/18), which stays open as
-an archive and does not merge.
+The decision plan fixed the criteria and the decision rule before any score
+existed. The [verdict](../research/2026-12-13-eval-framework-verdict.md) states
+the inputs, the method, the results, and the measurements. The comparison
+worktree stays in
+[PR #18](https://github.com/satyrn-ai/satyrn-evals/pull/18) and is not part of
+this repository.
 
 Three engines ran the same task in eighteen Linux trials. All eighteen trials
 are mechanically valid. The custom runner and Pydantic Evals share one attempt
-path. They differ in the Nono cell: the custom runner passed the checks in two
-of three trials and Pydantic Evals in three of three. The recorded cause of the
-failing trial is a model fault. The agent wrote `def home(request):` with no type
-annotation, and FastAPI answered 422. The same failure reproduces outside every
-sandbox.
+path, so any check difference between them comes from the model. They differ in
+the Nono cell: the custom runner passed the checks in two of three trials and
+Pydantic Evals in three of three. The recorded cause of the failing trial is a
+model fault. The agent wrote `def home(request):` with no type annotation, and
+FastAPI answered 422. The same failure reproduces outside every sandbox.
 
-The engine choice therefore rests on the code we would own. A trial result
-cannot separate the engines, because a trial result measures the model.
+A Nono Metal verification then ran one trial per engine on an Apple M5 Max. The
+custom runner and Pydantic Evals were valid with four of four checks. Harbor was
+invalid: the agent reached the fixed 600 second limit, and its four checks
+failed. The local model file was not the pinned file, so that run does not
+compare directly with the Linux matrix.
 
 ### Hard gates
 
@@ -44,12 +48,24 @@ separate the candidates.
 
 ### The engine trade
 
-Pydantic Evals adds 42 engine-specific lines to the custom runner: 51 lines
-against 93. In exchange it supplies the case and report layer that the custom
-runner does not have. Neither engine repaired an engine-specific fault to reach
-a valid trial. A wrapper of 93 lines is removable, so the shared attempt code
-stays the contract. The verdict holds the full comparison, including Harbor's
-861 lines and its ten faults.
+The preregistered rule counts engine-specific code and prefers the smaller
+adapter. On that count the custom runner wins: 51 lines against 93.
+
+This decision overrides that count, and it records the override here. The count
+measures engine code only. It excludes the case and report layer that a
+contributor needs before they can author a case. The custom runner has no such
+layer, so it would need a case registry, a loader, and a report first. My
+estimate for that work is 250 to 350 lines. Pydantic Evals supplies the case and
+report objects inside the same 93 lines.
+
+The estimate is not a measurement. Issue 20 states the exact lines when the case
+loader exists.
+
+Neither engine repaired an engine-specific fault to reach a valid trial. The
+wrapper is removable, so the shared attempt code stays the contract.
+
+The verdict holds the comparison table. PR #18 lists the ten Harbor faults and
+the four Nono faults.
 
 ### The sandbox
 
@@ -59,17 +75,16 @@ can change. The Metal fault is upstream, in
 [fencesandbox/fence#210](https://github.com/fencesandbox/fence/issues/210).
 
 Nono passed both macOS rows. It uses a strict allowlist and needs explicit
-grants. Three faults received a recorded grant or rule. The fourth was a refused
-host read that the agent explored, and the instruction now names the sandbox
-limit. The verdict holds the four rows.
+grants. Four faults appeared only under Nono. Three received a recorded grant or
+rule. The fourth was a refused host read that the agent explored, and the
+instruction now names the sandbox limit. The verdict holds the four sandbox rows.
 
 ## Impact & Next Steps
 
 Benefits:
 
 1. A contributor authors cases against the case format. The format stays free of
-   engine detail and is part of
-   [issue 20](https://github.com/satyrn-ai/satyrn-evals/issues/20).
+   engine detail.
 2. The public trial record is the single authority. Run capture and failure
    transparency do not depend on the engine.
 3. The engine is removable. The wrapper is 93 lines over shared code.
@@ -84,12 +99,17 @@ Costs and risks:
 
 Open gaps, named rather than hidden:
 
-1. The six macOS engine trials did not run. An engine that fails there can
-   replace this decision.
-2. Session-to-eval is untested. No recorded session exists from a small local
+1. The six macOS matrix trials did not run. The verification holds one valid
+   trial each for the custom runner and Pydantic Evals, and one invalid Harbor
+   trial.
+2. The Mac Harbor trial stopped at a fixed 600 second agent limit. A new
+   preregistered run must decide that limit before the macOS matrix finishes.
+3. The Mac run used a local model file that differs from the pinned digest, so
+   it does not compare directly with the Linux matrix.
+4. Session-to-eval is untested. No recorded session exists from a small local
    model driving Satyrn's agent.
-3. Compactions never fired, so that capture path is unproven.
-4. Fence remains unqualified on macOS. This milestone does not ship the Fence
+5. Compactions never fired, so that capture path is unproven.
+6. Fence remains unqualified on macOS. This milestone does not ship the Fence
    provider, and
    [issue 20](https://github.com/satyrn-ai/satyrn-evals/issues/20) excludes it.
 
