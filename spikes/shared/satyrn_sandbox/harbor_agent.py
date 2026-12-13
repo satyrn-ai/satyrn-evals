@@ -34,6 +34,27 @@ class SandboxCommandAgent(BaseAgent):
         if self.spec.requires_inference:
             await environment.start_local_inference(0)
 
+    def _diagnose(self, environment: object, result: object) -> None:
+        """Record what the agent command returned where cleanup cannot delete it.
+
+        The trial root is removed at the end of a trial, so a failure that
+        only writes there cannot be read afterwards.
+        """
+        marker = getattr(environment, "metadata_path", None)
+        if marker is None:
+            return
+        record = Path(marker).parent / "agent-run.log"
+        record.parent.mkdir(parents=True, exist_ok=True)
+        text = (
+            f"exit_code={getattr(result, 'return_code', None)}\n"
+            f"stdout_bytes={len(getattr(result, 'stdout', '') or '')}\n"
+            f"--- stderr ---\n{getattr(result, 'stderr', '') or ''}\n"
+        )
+        record.write_text(text)
+        (record.parent / "agent-trajectory.jsonl").write_text(
+            getattr(result, "stdout", "") or ""
+        )
+
     def _resolve(self, environment: object) -> Path:
         """Return an absolute executable path, because PATH is not portable.
 
@@ -104,6 +125,7 @@ class SandboxCommandAgent(BaseAgent):
             timeout_sec=self.spec.timeout_seconds,
         )
         self.logs_dir.mkdir(parents=True, exist_ok=True)
+        self._diagnose(environment, result)
         (logs_dir / "trajectory.jsonl").write_text(result.stdout or "")
         if result.stderr:
             (logs_dir / "stderr.log").write_text(result.stderr)

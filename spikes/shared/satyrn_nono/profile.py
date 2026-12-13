@@ -98,6 +98,23 @@ def _linux_hardware_grants() -> list[dict]:
     return grants
 
 
+def _sandbox_path(host: HostProfile) -> str:
+    """Return the search path the sandbox must use.
+
+    Nono replaces the environment it is given, so every toolchain a phase
+    grants must also appear here, or a command such as `uv` is not found.
+    """
+    parents = sorted(
+        {
+            str(path.parent)
+            for paths in host.toolchain_paths.values()
+            for path in paths
+            if path.is_file()
+        }
+    )
+    return ":".join([*parents, "/run/current-system/sw/bin", "/usr/bin", "/bin"])
+
+
 def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
     """Build one declaration with no engine-specific permissions."""
     if request.phase not in ("agent", "verifier", "inference"):
@@ -132,12 +149,15 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
             "mode": "proxy_only",
             "allowed_hosts": ["127.0.0.1", "localhost"],
         }
-        environment = {"NO_PROXY": "", "no_proxy": ""}
+        environment = {"NO_PROXY": "", "no_proxy": "", "PATH": _sandbox_path(host)}
     elif request.phase == "verifier":
         filesystem = [
             *_base_grants(),
             _grant(request.scratch_root, "read_write"),
             _grant(request.verifier_root, "read"),
+            # The verifier reads the code under test from the workspace, so
+            # it must be readable even though the tests live elsewhere.
+            _grant(request.workspace, "read"),
             *(
                 _grant(request.verifier_root / name, "read_write")
                 for name in ("logs", "results", "tmp")

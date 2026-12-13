@@ -63,9 +63,11 @@ class NonoProfileTests(unittest.TestCase):
         self.assertEqual(
             profile["network"]["allowed_hosts"], ["127.0.0.1", "localhost"]
         )
-        self.assertEqual(
-            profile["environment"], {"NO_PROXY": "", "no_proxy": ""}
-        )
+        environment = dict(profile["environment"])
+        # Nono replaces the environment it receives, so the profile carries the
+        # search path itself or tools such as uv are not found.
+        self.assertTrue(environment.pop("PATH").split(":"))
+        self.assertEqual(environment, {"NO_PROXY": "", "no_proxy": ""})
         serialized = json.dumps(profile)
         for forbidden in (
             str(self.model),

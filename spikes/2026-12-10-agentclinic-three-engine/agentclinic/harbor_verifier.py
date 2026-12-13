@@ -37,6 +37,10 @@ class AgentClinicVerifier(BaseVerifier):
                 Path("/tmp/verifier-nono.txt").write_text(
                     f"code={result.return_code}\nOUT={result.stdout}\nERR={result.stderr}"
                 )
+            if not Path("/tmp/verifier-check.txt").exists():
+                Path("/tmp/verifier-check.txt").write_text(
+                    f"code={result.return_code}\n{result.stdout}\n{result.stderr}"
+                )
             exit_codes[node_id] = result.return_code
         checks = build_check_results(expected, exit_codes)
         grade = {

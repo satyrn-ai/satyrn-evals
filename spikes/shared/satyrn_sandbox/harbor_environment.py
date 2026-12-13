@@ -243,11 +243,15 @@ class SandboxEnvironment(BaseEnvironment):
             return
         self.set_phase("verifier")
         snapshot = self.trial_root / "verifier-workspace"
-        snapshot_agent_workspace(self.workspace, snapshot)
         copy_declared_tree(self.environment_dir.parent / "tests", self.tests_root)
-        self.workspace = snapshot
+        # Harbor fills a separate verifier workspace after this call, so a
+        # snapshot taken now would freeze an empty tree.
+        if any(self.workspace.iterdir()):
+            snapshot_agent_workspace(self.workspace, snapshot)
+            self.workspace = snapshot
         self._snapshot_ready = True
         self._write_profile()
+        self._ensure_roots()
 
     def _map_path(self, value: str | PurePath) -> Path:
         return map_harbor_path(
@@ -367,7 +371,12 @@ class SandboxEnvironment(BaseEnvironment):
         # rather than relying on the spawn working directory.
         working = self._map_path(cwd or "/app")
         working.mkdir(parents=True, exist_ok=True)
-        command = f"cd {shlex.quote(str(working))} || exit 1; {command}"
+        # The working directory holds the code under test, so keep it
+        # importable even when a tool pins its own root directory.
+        command = (
+            f"cd {shlex.quote(str(working))} || exit 1; "
+            f'export PYTHONPATH=".:${{PYTHONPATH:-}}"; {command}'
+        )
         request = CommandRequest(
             argv=("sh", "-lc", command),
             cwd=working,
@@ -397,6 +406,10 @@ class SandboxEnvironment(BaseEnvironment):
         copy_declared_file(Path(source_path), self._map_path(target_path))
 
     async def upload_dir(self, source_dir: Path | str, target_dir: str) -> None:
+        record = self.metadata_path.parent / "uploads.log"
+        record.parent.mkdir(parents=True, exist_ok=True)
+        with record.open("a") as handle:
+            handle.write(f"{source_dir} -> {target_dir} ({self._map_path(target_dir)})\n")
         copy_declared_tree(Path(source_dir), self._map_path(target_dir))
 
     async def download_file(self, source_path: str, target_path: Path | str) -> None:

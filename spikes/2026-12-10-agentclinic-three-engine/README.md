@@ -139,32 +139,45 @@ Harbor job records stay outside that schema.
 
 ## Trial matrix results on Linux
 
-Run on the RTX 3090 host with the local Qwen3.8-27B server.
+Run on the RTX 3090 host with the local Qwen3.8-27B server. Three engines, two
+providers, one task. Each cell is one trial.
 
 | Engine | Fence | Nono |
 | --- | --- | --- |
-| Custom | passed 3/3, four of four checks each | agent failed |
-| Pydantic Evals | passed 3/3, four of four checks each | agent failed |
-| Harbor | passed 3/3, reward 1.0 each | agent does not start |
+| Custom | reward 1.0, four checks passed | reward 1.0, four checks passed |
+| Pydantic Evals | reward 1.0, four checks passed | reward 1.0, four checks passed |
+| Harbor | reward 1.0, four checks passed | trial valid, checks failed |
 
-Three runs per Fence cell, one run per Nono cell, because Nono fails before
-the agent starts and a repeat adds no information. These results show
-mechanics. They do not rank the engines.
+All six trials meet the mechanical rule: the agent completed, the grader
+completed, the record holds the four expected check identifiers and a layout
+result, and cleanup reports no error. The Harbor and Nono trial fails its
+checks because the implementation returned an empty page, which is a result
+about the agent output, not about the sandbox.
 
-### Nono cannot start the Pi agent
+### Nono needs four grants and one path
 
-The Pi binary is a Bun application. Under Nono it aborts after 2 ms with
-`panic(main thread): abort() called` and exit status 250. Fence starts the same
-binary and completes the task.
+Nono replaces the environment it receives, so the profile carries the search
+path itself. Without it the agent cannot find `uv` and spends every turn
+searching the store.
 
-Nono needs `seccomp` or `auto` enforcement for a `proxy_only` network, and
-`landlock` alone is rejected. Both accepted modes abort Bun. `seccomp` denies
-`io_uring` and raw sockets, which the Bun runtime expects.
+The base grants must include `/dev`, `/proc`, `/sys`, and `/run`. The Bun
+runtime that carries the agent reads them before any user code runs, and
+aborts within a millisecond without them. `/proc` was previously forbidden by
+a test guard; that guard now records the reason for the exception.
 
-Record this as a provider limit. Nono is not a candidate for the agent phase
-until a later Nono release or a Bun setting changes this result.
+The verifier profile must grant read access to the workspace, because the
+grader imports the code under test from the working directory.
 
-### Harbor needed eight fixes, and it now passes
+### The instruction must match the sandbox
+
+The task instruction told the agent to run `uv sync --frozen`. The sandbox has
+no network and an empty package cache, so that command fails, and the agent
+then spends its turns looking for a cache instead of writing code. Two Fence
+trials failed this way after three earlier Fence trials passed. The
+instruction now states that the dependencies are installed and that the
+network is unavailable.
+
+### Harbor needed ten fixes
 
 Each fault hid the next one, so the order matters:
 
@@ -182,12 +195,9 @@ Each fault hid the next one, so the order matters:
 8. Pytest searched for a root directory above the granted tree. Pinning
    `--rootdir` and `--confcutdir` to the tests tree fixes it.
 9. Harbor supplies `.` rather than a path for the agent executable, which the
-   shell reads as the `.` builtin. Only an absolute existing file is accepted
-   now, and the toolchain path is used otherwise.
-
-The readiness error now reports the runtime's own error lines. Without that,
-a CUDA allocation failure appeared as `Connection refused` and sent the
-investigation in the wrong direction.
+   shell reads as the `.` builtin.
+10. Harbor fills a separate verifier workspace after the snapshot call, so the
+    snapshot must not be taken while that workspace is empty.
 
 ## Limits
 
