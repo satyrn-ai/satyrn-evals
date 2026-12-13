@@ -100,10 +100,10 @@ Costs and risks:
 
 Open gaps, named rather than hidden:
 
-1. The six macOS matrix trials did not complete. The three Nono engine cells
-   ran as the Metal verification: one valid trial each for the custom runner and
-   Pydantic Evals, and one invalid Harbor trial. The three Fence cells did not
-   run.
+1. The six macOS matrix trials did not complete. The three Nono cells ran as
+   the Metal verification. The custom runner and Pydantic Evals each hold one
+   valid trial, and Harbor holds one invalid trial. The three Fence cells did
+   not run.
 2. The Mac Harbor trial stopped at a fixed 600 second agent limit. A new
    preregistered run must decide that limit before the macOS matrix finishes.
 3. The Mac run used a local model file that differs from the pinned digest, so
