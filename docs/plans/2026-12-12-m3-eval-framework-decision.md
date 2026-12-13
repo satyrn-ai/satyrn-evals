@@ -116,6 +116,24 @@ A real session enters the same path when these hold:
 2. Redaction runs on that path.
 3. The case runs again and produces the same check identifiers.
 
+### Agent run metrics
+
+Run capture also carries the agent cost and behaviour. These five metrics come
+from the agent stream and the inference log, so a candidate must not need a
+second tool for them.
+
+| Metric | Source | State |
+| --- | --- | --- |
+| Turns | count of `turn_end` events | measured: 9 to 12 turns in a normal trial, 141 in one Harbor trial |
+| Failed tool calls | `tool_execution_end` with `isError` | measured: 0 to 2 in a normal trial, 6 in the 141-turn trial |
+| Tokens, input and output | `usage` on the assistant message | measured: 43,408 to 62,509 tokens in a normal trial, 2,458,543 in the 141-turn trial |
+| Tokens per second | the inference log, `eval time` and `prompt eval time` per request | measured: 40.1 output tokens per second, 1,114 prompt tokens per second |
+| Budget use | prompt tokens per request against the 32,000 token window | available from the same two sources |
+| Compactions | `compaction_start` and `compaction_end` events | not observed: 0 in 18 trials, so the capture path is untested |
+
+A report that omits any row is incomplete. Record the row as missing rather
+than as zero, because zero is a measured value.
+
 ### Third-party egress is a gate
 
 Run capture must not send data to a third party. A candidate that reports usage
