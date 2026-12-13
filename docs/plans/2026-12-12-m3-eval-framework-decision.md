@@ -52,6 +52,11 @@ Three repeats per cell. Eighteen trials, one instruction for all of them.
 
 The Linux gate is complete. Both providers qualify the grader fixtures.
 
+## Run plan
+
+[The run plan](2026-12-13-m3-evaluation-run.md) states how the remaining
+evidence is collected. It does not repeat the Linux trials.
+
 ## What remains
 
 1. The macOS preflight stopped at two provider faults. The Fence agent

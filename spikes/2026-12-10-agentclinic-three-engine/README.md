@@ -143,6 +143,12 @@ Harbor job records stay outside that schema.
 draws the five boundaries where the engines differ, the lifecycle of each one,
 and the snapshot rule that caused a fault.
 
+## Run plan
+
+[The run plan](../../docs/plans/2026-12-13-m3-evaluation-run.md) states what
+remains: extract the metrics from the stored trials, run the six macOS cells
+with Nono, run the session-to-eval probe, then decide.
+
 ## Trial matrix results on Linux
 
 Run on the RTX 3090 host with the local Qwen3.8-27B server. Three engines, two
