@@ -39,7 +39,7 @@
 ### Task 1: Scaffold the distribution and the check suite
 
 **Files:**
-- Create: `pyproject.toml`, `src/satyrn_evals/__init__.py`, `src/satyrn_evals/runtime/__init__.py`, `src/satyrn_evals/cases/__init__.py`, `src/satyrn_evals/sandbox/__init__.py`, `src/satyrn_evals/nono/__init__.py`, `src/satyrn_evals/runtime/json.py`, `tests/__init__.py`, `tests/runtime/test_json.py`
+- Create: `pyproject.toml`, `src/satyrn_evals/__init__.py`, `src/satyrn_evals/runtime/__init__.py`, `src/satyrn_evals/cases/__init__.py`, `src/satyrn_evals/sandbox/__init__.py`, `src/satyrn_evals/nono/__init__.py`, `src/satyrn_evals/runtime/json.py`, `tests/__init__.py`
 - Create: `uv.lock` (generated)
 
 **Interfaces:**
@@ -81,22 +81,18 @@ src = ["src", "tests"]
 select = ["E", "F", "I", "UP", "B", "ANN", "RUF"]
 ```
 
-- [ ] **Step 2: Write the failing test for the JSON boundary**
+- [ ] **Step 2: Read one JSON file by hand**
 
-```python
-# tests/runtime/test_json.py
-from satyrn_evals.runtime.json import read_json
+The Testing Value Gate rejects a test for a one-line wrapper, so this step uses
+a direct check instead of a test.
 
-def test_read_json_returns_json_value(tmp_path):
-    path = tmp_path / "value.json"
-    path.write_text('{"a": [1, "b", null]}')
-    assert read_json(path) == {"a": [1, "b", None]}
+Run:
+
+```bash
+uv run python -c "from pathlib import Path; from satyrn_evals.runtime.json import read_json; p=Path('/tmp/probe.json'); p.write_text('{\"a\": [1, \"b\", null]}'); print(read_json(p))"
 ```
 
-- [ ] **Step 3: Run the test to make sure that it fails**
-
-Run: `uv run pytest tests/runtime/test_json.py -v`
-Expected: FAIL with `ModuleNotFoundError: No module named 'satyrn_evals'`
+Expected: `{'a': [1, 'b', None]}`. Before Step 4 it fails with `ModuleNotFoundError: No module named 'satyrn_evals'`.
 
 - [ ] **Step 4: Write `json.py`**
 
@@ -119,10 +115,10 @@ def read_json(path: Path) -> JsonValue:
     return cast("JsonValue", json.loads(path.read_text()))
 ```
 
-- [ ] **Step 5: Run the test, the type check, and the lint**
+- [ ] **Step 5: Run the direct check, the type check, and the lint**
 
 Run: `uv sync`
-Run: `uv run pytest tests/runtime/test_json.py -v`. Expected PASS
+Run: `uv run python -c "from pathlib import Path; from satyrn_evals.runtime.json import read_json; print(read_json(Path('/tmp/probe.json')))"`. Expected PASS, with `{'a': [1, 'b', None]}`
 Run: `uv run basedpyright`. Expected `0 errors`
 Run: `uv run ruff check .`. Expected `All checks passed!`
 
@@ -255,7 +251,7 @@ git commit -m "feat(cases): define the case model and the registry"
 ### Task 4: The case loader and the dataset
 
 **Files:**
-- Create: `src/satyrn_evals/cases/loader.py`
+- Create: `src/satyrn_evals/cases/loader.py`, `tests/cases/conftest.py`
 - Test: `tests/cases/test_loader.py`
 
 **Interfaces:**
@@ -267,7 +263,6 @@ git commit -m "feat(cases): define the case model and the registry"
 ```python
 def test_loader_builds_a_case_from_a_case_directory(tmp_path): ...
 def test_loader_rejects_a_missing_baseline(tmp_path): ...
-def test_dataset_holds_one_case_per_loaded_case(): ...
 ```
 
 - [ ] **Step 2: Run the test to make sure that it fails**
@@ -386,7 +381,6 @@ git commit -m "refactor(runtime): type the metrics, the trajectory, and the grad
 def test_record_requires_the_case_identity_and_hash(): ...
 def test_record_carries_the_run_capture_metrics(): ...
 def test_committed_record_schema_matches_the_model(): ...
-def test_record_schema_version_is_four(): ...
 ```
 
 - [ ] **Step 2: Run the tests to make sure that they fail**
@@ -430,7 +424,6 @@ git commit -m "feat(record): define schema version 4 from one Pydantic model"
 
 ```python
 def test_attempt_uses_the_case_id_and_hash(): ...
-def test_attempt_has_no_task_constant(): ...
 def test_attempt_writes_artifacts_below_the_run_root(): ...
 ```
 
@@ -675,9 +668,9 @@ uv run ruff check .
 git grep -niE 'fence|harbor' -- src tests || echo "absent"
 ```
 
-- [ ] **Step 5: Write the `## Result` section and set the plan status**
+- [ ] **Step 5: Write the `## Result` section, set the status, and archive the plan**
 
-State the evidence, the limits, and the one item that this cycle does not prove: `recorded_session.py` has no real session input.
+State the evidence, the limits, and the one item that this cycle does not prove: `recorded_session.py` has no real session input. Set the status line to `closed`, move the file to `docs/plans/archive/`, and update every link that points at it, as `docs/sdd.md` requires.
 
 - [ ] **Step 6: Commit**
 
