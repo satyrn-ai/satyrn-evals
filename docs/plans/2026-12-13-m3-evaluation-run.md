@@ -70,6 +70,13 @@ the failed row named. Do not substitute Linux evidence.
 Preflight: one behavior check and one hardware check for Nono. A failed
 preflight stops the step. The preflight output is evidence.
 
+## Case authoring
+
+[The case format design](../specs/2026-12-13-eval-case-format-design.md) states
+how a contributor turns a session into a case, how the case proves itself, and
+how a reviewer approves it. It applies after this milestone, when a real
+session exists.
+
 ## Step 3: the decision
 
 Write an ADR. Apply the gates first, then the scored criteria: contract

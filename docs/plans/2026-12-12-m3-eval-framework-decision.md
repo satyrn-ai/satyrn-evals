@@ -52,6 +52,12 @@ Three repeats per cell. Eighteen trials, one instruction for all of them.
 
 The Linux gate is complete. Both providers qualify the grader fixtures.
 
+## Case format
+
+[The case format design](../specs/2026-12-13-eval-case-format-design.md) states
+the authored artifact and the review path. The artifact stays free of engine
+detail, so the engine choice stays reversible.
+
 ## Run plan
 
 [The run plan](2026-12-13-m3-evaluation-run.md) states how the remaining
