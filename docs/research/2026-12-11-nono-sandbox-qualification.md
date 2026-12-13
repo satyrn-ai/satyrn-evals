@@ -72,3 +72,38 @@ SHA-256 hashes in sanitized JSON. Keep raw logs and trial files in temporary
 storage. Remove them after the sanitized record is complete. Do not store model
 weights, credentials, hidden grader contents, or raw agent sessions in the
 repository.
+
+## Linux findings
+
+Nono passed the Linux gate. The three-engine sandbox now runs every engine with
+Nono, and the AgentClinic matrix shows eighteen mechanically valid trials.
+
+Four faults appeared only under Nono. Each one is a strict-allowlist
+consequence: Fence permits a read unless a rule denies it, and Nono denies a
+path unless a grant names it.
+
+1. **The agent runtime aborted at start.** The Bun runtime that carries Pi reads
+   `/dev`, `/proc`, `/sys`, and `/run` before it runs any user code. Without
+   those grants it aborted within a millisecond, and the trial recorded a zero
+   score with no exception. The base grants now include them. A profile test
+   previously forbade `/proc`; it now records the reason for the exception and
+   keeps the data guards for the model, the verifier, and device nodes.
+2. **The sandbox replaced the environment.** Nono builds its own search path,
+   so `uv` and `git` disappeared even though the profile granted the toolchains.
+   The policy now carries the search path itself.
+3. **The verifier could not read the code under test.** The grader imports the
+   application from the working directory. The engine adapters copy that
+   directory inside the verifier root, so one grant covered it; the Harbor
+   adapter keeps it beside the tests root. The verifier profile now grants the
+   workspace read access, and a test guards that rule for both providers.
+4. **A denied path sends the agent exploring.** Probe attempts to list the trial
+   directory, the repository root, and `/` return `Permission denied`. Before
+   the instruction named that limit, no Harbor and Nono trial passed a check.
+   After it did, two of three passed.
+
+## Security difference from Fence
+
+Fence permits reads that Nono refuses. This is a property of the two policy
+models, not a defect in either adapter. State it before a provider choice: a
+stricter provider gives better isolation and produces more refusals that an
+agent must handle.

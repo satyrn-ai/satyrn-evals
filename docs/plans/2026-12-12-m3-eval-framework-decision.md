@@ -26,6 +26,9 @@ A trial counts only when all of these hold:
 5. No sandbox error and no cleanup error.
 
 A trial that fails any item is a failed trial, not evidence for the engine.
+The public trial record states this in `mechanical_status`. The field
+`check_status` holds the outcome of the graded checks and does not decide
+validity.
 
 ## Grader fixtures
 
@@ -34,28 +37,31 @@ These checks are independent of the provider choice:
 - The known-good fixture must pass.
 - The known-broken fixture must fail only the expected language check.
 
-## State on Linux
+## Linux result
 
-| Engine | Fence | Nono |
-| --- | --- | --- |
-| Custom | passes 3/3 | fails: the agent aborts |
-| Pydantic Evals | passes 3/3 | fails: the agent aborts |
-| Harbor | passes 3/3, reward 1.0 | fails: the agent does not start |
+Three repeats per cell. Eighteen trials, one instruction for all of them.
 
-The Fence column satisfies the matrix. The Nono column does not, so two of the
-six Linux trials are outstanding.
+| Engine | Provider | Mechanically valid | Checks passed |
+| --- | --- | --- | --- |
+| Custom | Fence | 3 of 3 | 3 of 3 |
+| Custom | Nono | 3 of 3 | 2 of 3 |
+| Pydantic Evals | Fence | 3 of 3 | 3 of 3 |
+| Pydantic Evals | Nono | 3 of 3 | 3 of 3 |
+| Harbor | Fence | 3 of 3 | 3 of 3 |
+| Harbor | Nono | 3 of 3 | 2 of 3 |
 
-## Steps
+The Linux gate is complete. Both providers qualify the grader fixtures.
 
-1. Record the Fence trials against the validity list above. Done for three
-   runs per engine; one recorded trial per engine is required.
-2. Make the Nono trials valid, or record why they cannot be. The blocker is a
-   seccomp policy that aborts the Bun runtime that the Pi binary uses.
-3. Run the known-good and known-broken grader fixtures.
-4. Hand the six-trial macOS matrix to a contributor with commands, expected
-   results, and failure signatures.
-5. Record the outcome, then clean up and squash merge.
+## What remains
+
+1. The macOS contributor runs the same six trials with Metal. The steps, the
+   expected result, and the failure signatures are in
+   `spikes/2026-12-10-agentclinic-three-engine/MACOS.md`.
+2. The review loop records every finding and its outcome.
+3. The decision record states the provider choice after the Metal result.
 
 ## Limits
 
 The matrix shows integration. It does not compare performance or agent quality.
+Two of the eighteen trials fail their checks because the model wrote the route
+without a type annotation.
