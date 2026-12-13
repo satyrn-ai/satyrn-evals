@@ -600,6 +600,12 @@ def test_cli_exit_code_is_one_on_a_mechanical_fault(tmp_path): ...
 def test_cli_qualify_does_the_fixture_proof(tmp_path): ...
 ```
 
+The two command-line tests patch
+`satyrn_evals.runtime.engine.create_provider` to return a runner double that
+exits non-zero, so a mechanical fault needs no host profile and no model. The
+test docstring names the patch target, so the seam is visible without reading
+the test body.
+
 - [ ] **Step 2: Run the tests to make sure that they fail**
 
 Run: `uv run pytest tests/runtime/test_engine.py tests/test_cli.py -v`
