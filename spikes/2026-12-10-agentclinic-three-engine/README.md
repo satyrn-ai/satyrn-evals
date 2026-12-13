@@ -140,19 +140,40 @@ Harbor job records stay outside that schema.
 ## Trial matrix results on Linux
 
 Run on the RTX 3090 host with the local Qwen3.8-27B server. Three engines, two
-providers, one task. Each cell is one trial.
+providers, one task, three repeats per cell: eighteen trials.
 
-| Engine | Fence | Nono |
-| --- | --- | --- |
-| Custom | reward 1.0, four checks passed | reward 1.0, four checks passed |
-| Pydantic Evals | reward 1.0, four checks passed | reward 1.0, four checks passed |
-| Harbor | reward 1.0, four checks passed | trial valid, checks failed |
+| Engine | Provider | Mechanically valid | Checks passed |
+| --- | --- | --- | --- |
+| Custom | Fence | 3 of 3 | 3 of 3 |
+| Custom | Nono | 3 of 3 | 2 of 3 |
+| Pydantic Evals | Fence | 3 of 3 | 3 of 3 |
+| Pydantic Evals | Nono | 2 of 3 | 2 of 3 |
+| Harbor | Fence | 3 of 3 | 3 of 3 |
+| Harbor | Nono | 3 of 3 | 0 of 3 |
 
-All six trials meet the mechanical rule: the agent completed, the grader
-completed, the record holds the four expected check identifiers and a layout
-result, and cleanup reports no error. The Harbor and Nono trial fails its
-checks because the implementation returned an empty page, which is a result
-about the agent output, not about the sandbox.
+Seventeen of eighteen trials meet the mechanical rule. One Pydantic and Nono
+trial stopped at the agent timeout after 620 seconds and is recorded as
+`stopped`, not as valid.
+
+Both engines and both providers run the same task with the same agent. The
+check results diverge, and the reason is the code the model wrote, not the
+sandbox.
+
+### The Harbor and Nono checks fail every time
+
+All three Harbor and Nono trials wrote `def home(request):` with no type
+annotation. FastAPI reads that as a query parameter and answers 422 with a JSON
+body, so every check fails. All three Harbor and Fence trials wrote
+`def home(request: Request):` and passed.
+
+The Nono runs also contain host paths the agent tries to list, such as the
+trial directory and the repository root. Nono denies them, so the agent reads
+an error and keeps probing. The Fence policy permits the read, so the agent
+sees nothing of interest and continues.
+
+This is the one open question. The candidate cause is that denial messages
+send the agent exploring. The next step is one instruction line: stay inside
+the project directory, and expect the sandbox to refuse anything else.
 
 ### Why Harbor and Nono interact differently
 
