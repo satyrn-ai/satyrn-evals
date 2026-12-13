@@ -70,27 +70,14 @@ the failed row named. Do not substitute Linux evidence.
 Preflight: one behavior check and one hardware check for Nono. A failed
 preflight stops the step. The preflight output is evidence.
 
-## Step 3: the session-to-eval probe
+## Step 3: the decision
 
-This is the only scored criterion where the engines are not tied.
+Write an ADR. Apply the gates first, then the scored criteria: contract
+fidelity, integration cost, failure transparency, and run capture.
 
-Input: one recorded Pi session from this project, redacted. Use the same session
-for all three engines.
-
-For each engine, record:
-
-1. The minutes from the stored session to a case that runs.
-2. The files touched outside the engine adapter.
-3. Whether the grader can be a hidden test or must be a Python function.
-4. Whether redaction is a step inside the engine or a script we own.
-5. Whether the case reproduces the four check identifiers.
-
-Label the result as a stand-in. A real user-reported issue does not exist yet.
-
-## Step 4: the decision
-
-Write an ADR. Apply the gates first, then the four scored criteria with run
-capture added.
+Record session-to-eval as untested. No real user session exists from a small
+local model driving Satyrn's agent, so there is no honest measurement for it.
+The ADR must name that gap, because the requirement in issue 8 stays unmet.
 
 The ADR states:
 
@@ -135,9 +122,11 @@ silently.
 ## Exclusions
 
 1. No Linux matrix rerun. The evidence exists.
-2. No compaction test. It measures Pi, not the engine.
-3. No engine ranking from check results. They measure the model.
-4. No new task. One task is enough for a mechanical claim.
+2. No session-to-eval probe. There is no real user session to convert, and a
+   synthetic case would measure our own test data.
+3. No compaction test. It measures Pi, not the engine.
+4. No engine ranking from check results. They measure the model.
+5. No new task. One task is enough for a mechanical claim.
 
 ## Open blockers
 
@@ -153,5 +142,4 @@ silently.
 | --- | --- | --- |
 | 1. Metrics extraction | 2 hours | no |
 | 2. macOS cells | 1 hour on the contributor host | no |
-| 3. Probe, three engines | 3 hours | yes, for the agent trials |
-| 4. Decision record | 1 hour | no |
+| 3. Decision record | 1 hour | no |

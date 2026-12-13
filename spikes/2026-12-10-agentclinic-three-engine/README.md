@@ -147,7 +147,7 @@ and the snapshot rule that caused a fault.
 
 [The run plan](../../docs/plans/2026-12-13-m3-evaluation-run.md) states what
 remains: extract the metrics from the stored trials, run the six macOS cells
-with Nono, run the session-to-eval probe, then decide.
+with Nono, then decide.
 
 ## Trial matrix results on Linux
 

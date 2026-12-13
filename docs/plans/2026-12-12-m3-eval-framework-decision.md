@@ -97,11 +97,16 @@ A candidate that fails one gate is out. Do not score it.
 | Contract fidelity | count of engine-specific files and types outside the adapter | the maintenance cost follows this count |
 | Integration cost | number of faults repaired to reach a mechanically valid trial | the spike record supplies the number |
 | Failure transparency | does the record separate a sandbox failure from a failed check | a reader must not read a failed check as a failed provider |
-| Session to eval | time and files to turn one recorded session into a case with a custom grader | this is the requirement in issue 8 |
-| Run capture | which facts a trial records, and whether a real session can enter the same path | the evidence for the requirement in issue 8 |
+| Run capture | which facts a trial records | the evidence base for the requirement in issue 8 |
 
-Weight contract fidelity, session to eval, and run capture highest. They carry
-the maintenance cost and the requirement.
+Weight contract fidelity and run capture highest. They carry the maintenance
+cost and the requirement.
+
+The session-to-eval rate is not scored. It is untested. No recorded session
+exists from a real user who drove Satyrn's agent with a small local model, so
+any number would come from a synthetic case that measures our own test data.
+Record it as untested and state that the requirement in issue 8 has no
+measurement in this milestone.
 
 ### Run capture, stated as a requirement
 
@@ -114,12 +119,15 @@ A candidate must record these facts for every trial, without a second tool:
 5. The grader output and the check identifiers.
 6. The sandbox profile digest for each phase.
 
-A real session enters the same path when these hold:
+A real session must enter the same path when these hold:
 
 1. A recorded session converts to a case with a scripted step, not manual
    transcription.
 2. Redaction runs on that path.
 3. The case runs again and produces the same check identifiers.
+
+These three conditions are a requirement for a later milestone. They are not
+measured here, because no real user session exists. Do not score them.
 
 ### Agent run metrics
 
@@ -155,13 +163,6 @@ the evaluator context. Its online path evaluates stored traces, and the
 documentation names Logfire as the store. It needs no network unless that
 export is configured.
 
-### Capability probe
-
-Use one recorded Pi session from this project as the input. Redact it. Record
-the minutes, the files touched, and whether the grader must be a Python
-function or can be a hidden test. Test each candidate the same way. Label the
-result as a stand-in until a real user-reported issue exists.
-
 ### Decision rule
 
 1. Remove every candidate that fails a gate.
@@ -174,6 +175,7 @@ result as a stand-in until a real user-reported issue exists.
 
 Do not compare trial outcomes. The 18 trials show that the engines produce the
 same checks under the same agent, so an outcome difference measures the model.
+Do not score session-to-eval. There is no real user session to measure.
 Do not judge ergonomics from documentation. This spike contradicted the
 documentation twice: Harbor needed ten repairs, and the Nono SDK hid a strict
 allowlist behind a friendly interface.
