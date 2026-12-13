@@ -34,13 +34,18 @@ That branch does not merge.
 | AgentClinic task and baselines | same directory, `suite/` | 1,695 |
 | Sandbox core | `spikes/shared/satyrn_sandbox/` | 1,503 |
 | Nono provider | `spikes/shared/satyrn_nono/` | 705 |
-| Tests for the kept modules | both test directories | 2,909 across 15 files |
+| Tests for the kept modules | both test directories | 3,684 across 23 files, with the behaviour matrix |
 
 The counts come from `wc -l` on `origin/m3-eval-framework`. Measure them again
 before you cite them in a later record.
 
 The code has no distribution. There is no `pyproject.toml` at the repository
 root, no package name, no entry point, and no static type check.
+
+Two kept modules are replaced rather than moved. `agentclinic/task.py` loads
+`task.json` and prepares the workspace, and `agentclinic/qualify.py` qualifies a
+grader. `cases/loader.py` and `cases/fixture.py` do those jobs against a case
+directory. The behaviour that their tests prove moves with them.
 
 Three parts of the kept code do not fit the case layer yet:
 
@@ -58,7 +63,7 @@ The issue leaves five questions open. This design answers them.
 | --- | --- | --- |
 | Package layout | One distribution, `satyrn_evals`, with a `src/` tree | 0.1a5 publishes once. The sandbox and the agent stay internal. |
 | Case location | `cases/` at the repository root | The case is the artifact that a contributor authors. It does not belong below a package directory. |
-| Schema version | Bump `schema_version` from 3 to 4 | The record changes in three ways: the case id replaces `task`, the record gains `case_sha256`, and the record gains `metrics`. |
+| Schema version | Bump `schema_version` from 3 to 4 | The case id replaces `task`, the record gains `case_sha256` and `metrics`, and the two provider enums narrow to the one engine and the one sandbox that ship. |
 | `recorded_session.py` | It ships | It holds the session-to-case converter, and the case format names conversion as a scripted step. The pull request must state that no real session exercised it. |
 | Python and tooling | Python 3.14 with `uv`, `basedpyright` in strict mode, and `ruff` with the annotation rules | The spike ran on 3.14. `basedpyright` installs from PyPI with `uv`, so the check needs no Node runtime. |
 
@@ -76,7 +81,7 @@ src/satyrn_evals/
 ├── runtime/
 │   ├── attempt.py  engine.py  sandbox.py  grade.py
 │   ├── record.py   record.schema.json
-│   ├── metrics.py  trajectory.py  config.py
+│   ├── metrics.py  trajectory.py  config.py  json.py
 ├── cases/
 │   ├── model.py  registry.py  loader.py  fixture.py
 │   └── case.schema.json
@@ -114,8 +119,11 @@ from the run to the type check. These rules apply to every module.
    package writes: `CaseSpec`, `Provenance`, `Manifest`, `ManifestEntry`, and
    `PublicRecord`. The model is the schema source, and it validates at the
    boundary.
-4. Use a frozen dataclass for a runtime value that no file holds: `Attempt`,
-   `LoadedCase`, `ProofResult`, `CheckResult`.
+4. Use a frozen dataclass for a runtime value that no file holds:
+   `LoadedCase`, `ProofResult`, `CheckResult`. `Attempt` is the one mutable
+   value, because the stages write to it and this cycle does not make them
+   pure. Its untyped fields become models: `GradeBlock`, `SandboxMetadata`,
+   and `ErrorBlock`.
 5. Use a union with `Literal["missing"]` for a value that a source can omit.
    `0` is a measurement, and `None` says nothing. The alias is
    `Measured[T]`. The union makes the rule visible in the type.
@@ -196,7 +204,7 @@ sandbox:
   hardware: local-qwen
   network: loopback-only
   artifacts: [workspace]
-  toolchains: [pi, python, llama.cpp, shell, node]
+  toolchains: [pi, python, llama.cpp]
 expected_output:
   checks:
     - grader_tests/test_phase1_home.py::test_home_has_html5_doctype
@@ -217,14 +225,19 @@ Rules:
 2. `expected_output.checks` holds pytest node ids. The grader reports node ids
    and `build_check_results` looks them up by node id, so a bare function name
    does not match. The node ids come from `suite/expected.json`.
-3. `sandbox` holds the declaration that `task.json` held. The Nono profile
-   reads it, so the network policy and the toolchain list stay in the case.
+3. `sandbox` holds the declaration that `task.json` held. The host profile
+   says what the host offers. The trial compares the two before the agent
+   starts, and a case that needs a toolchain or a network policy that the host
+   profile does not offer stops at the `preflight` stage. The case states what
+   it needs, and the host profile states what exists.
 4. The other files below the case directory have fixed paths, so the record
    names none of them: `grader/expected.json`, `grader/layout.json`,
-   `grader/tests/`, `grader/canary`, `baseline/known-good/`, and
+   `grader/test_<name>.py`, `grader/canary`, `baseline/known-good/`, and
    `baseline/known-broken/`. The layout rule keeps its fixed path because
    every case needs one, and a field that always holds the same value adds no
-   information.
+   information. The grader test modules sit in `grader/` itself, one level
+   above the `grader_tests/` directory that the grader copies them into, so
+   the node ids in `expected.json` keep their form.
 
 ### The registry
 
@@ -307,27 +320,30 @@ The metrics block holds the values in acceptance criterion 4 of the issue:
 
 | Field | Type | Source |
 | --- | --- | --- |
-| `turns` | `int` | Agent trace |
-| `tool_calls` | `int` | Agent trace |
-| `failed_tool_calls` | `int` | Agent trace |
-| `tokens` | `TokenCounts` | Agent trace |
+| `turns` | `Measured[int]` | Agent trace |
+| `tool_calls` | `Measured[int]` | Agent trace |
+| `failed_tool_calls` | `Measured[int]` | Agent trace |
+| `tokens` | `Measured[TokenCounts]` | Agent trace |
 | `tokens_per_second` | `Measured[TokenRate]` | Inference log |
-| `budget` | `Measured[BudgetPeak]` | Agent trace |
+| `budget` | `Measured[BudgetPeak]` | Inference log |
 | `compactions` | `Compactions` | Agent trace |
 
 A source that does not hold a value reports `missing`. No field reports `0`
 for a value that no source holds.
 
-Three v3 shapes stay as they are, so the version note above is the full list
-of the public changes:
+The version note above and these five items are the full list of public
+changes:
 
 1. `checks` stays an object keyed by the check node id, and each value holds a
    `status` and an `exit_code`. The internal `CheckResult` tuple serializes to
-   that object. The kept `test_public_schema.py` changes only for the version
-   and the case identity.
-2. `error` stays an optional block with a `stage` and a `message`.
+   that object.
+2. `error` stays an optional block with a `stage` and a `message`, and it
+   becomes the `ErrorBlock` model.
 3. `engine` narrows from the three comparison engines to
    `Literal["pydantic-evals"]`, because one engine ships.
+4. `sandbox.provider` narrows from `fence` and `nono` to `Literal["nono"]`.
+5. The kept `test_public_schema.py` moves to `tests/runtime/`, and it changes
+   for the version, the case identity, and the one provider that it accepts.
 
 ## Runtime changes
 
@@ -378,11 +394,17 @@ the new return types from rule 3.
 | Missing metric source reports `missing` | `0` and `missing` stay different |
 | A mechanical fault stops the command with exit code 1 | A fault does not pass as a valid trial |
 
+The plan also names unit tests inside each task. They pass the same gate, and
+this table records the tests that prove behaviour. A unit test that only
+restates a model is not written.
+
 These items need direct verification, and they get no new test:
 
 1. The command line help. Operate `satyrn-evals --help` and the help of each
    subcommand.
-2. The Nono behaviour rows. `uv run pytest tests/nono` reports them.
+2. The Nono behaviour rows. Run the command in Task 11 Step 3, with
+   `SATYRN_HOST_PROFILE` and `SATYRN_REAL_NONO=1`. Without those two variables
+   the rows skip, and a skip is not a pass.
 3. The type check and the lint. `uv run basedpyright` and `uv run ruff check .`
    report them.
 4. The absence of Fence and Harbor code. `git grep` reports it.
