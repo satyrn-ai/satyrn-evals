@@ -136,4 +136,7 @@ Two Fence changes are necessary. The Nono Metal grant is complete.
 After the changes, do the Fence preflight again. If Fence qualifies, operate
 the six trials in `MACOS.md`.
 
+The Nono Metal path has its own preregistered verification plan in
+[2026-12-13-nono-metal-verification.md](../plans/2026-12-13-nono-metal-verification.md).
+
 No tool can guarantee ASD-STE100 compliance.

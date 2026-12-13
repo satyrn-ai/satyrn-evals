@@ -65,11 +65,10 @@ evidence is collected. It does not repeat the Linux trials.
 
 ## What remains
 
-1. The macOS preflight stopped at two provider faults. The Fence agent
-   profile permits an external connection, and both inference profiles hide
-   the Metal device. Read the [macOS Metal gate
-   record](../research/2026-12-13-macos-metal-gate.md). The six trials must
-   wait for the two changes.
+1. The macOS preflight did not qualify Fence. Nono passes the behavior and
+   Metal preflights. Read the [macOS Metal gate
+   record](../research/2026-12-13-macos-metal-gate.md). The Fence trials must
+   wait for the upstream GPU change and the network policy change.
 2. The review loop records every finding and its outcome.
 3. The decision record states the provider choice after the Metal result.
 
