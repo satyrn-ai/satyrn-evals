@@ -50,29 +50,76 @@ the result. It does not repeat the evidence tables.
 
 ## Result: the engines
 
+### What the trials can separate
+
 | | Custom runner | Pydantic Evals | Harbor |
 | --- | --- | --- | --- |
 | Linux trials that are mechanically valid | 6 of 6 | 6 of 6 | 6 of 6 |
 | Fence cell, trials that pass every check | 3 of 3 | 3 of 3 | 3 of 3 |
 | Nono cell, trials that pass every check | 2 of 3 | 3 of 3 | 2 of 3 |
 | Mac Nono verification | valid, 4 of 4 checks | valid, 4 of 4 checks | invalid, agent timeout |
-| Engine-specific code | 51 lines | 93 lines, a wrapper | 861 lines across three files |
 | Engine-specific faults to a valid trial | 0 | 0 | 10 |
 | Record path | written directly | written directly | converted from Harbor `result.json` |
 | Run capture | trace and inference log | trace, inference log, span tree | trajectory and inference log |
+| Engine-specific code | 51 lines | 93 lines, a wrapper | 861 lines across three files |
 
-The custom runner and Pydantic Evals share one attempt path, so any check
-difference between them comes from the model. Two Linux trials failed their
-checks, one for the custom runner with Nono and one for Harbor with Nono. Both
-wrote `def home(request):` with no type annotation. FastAPI answered 422, and
-the grader read that body as HTML. The same failure reproduces outside every
-sandbox.
+The trials cannot choose between the custom runner and Pydantic Evals. Both are
+valid on Linux and on macOS, both pass four of four checks on macOS, and both
+write the record directly. The custom runner and Pydantic Evals share one
+attempt path, so any check difference between them comes from the model. Two
+Linux trials failed their checks, one for the custom runner with Nono and one for
+Harbor with Nono. Both wrote `def home(request):` with no type annotation.
+FastAPI answered 422, and the grader read that body as HTML. The same failure
+reproduces outside every sandbox.
 
-The preregistered contract-fidelity measure counts engine-specific code, and
-the separate tie-break prefers the smaller adapter. On that measure the custom
-runner wins, 51 lines against 93. The decision overrides the measure, and ADR
-0002 records the override and its estimate. The measure excludes the case and
-report layer that a contributor needs first.
+The trials do separate Harbor. It needs 861 lines across three files and
+repaired ten engine-specific faults. It converts a foreign record. Its macOS
+trial stopped at the agent limit. Harbor is not the smaller or the more direct
+choice.
+
+### What separates the custom runner from Pydantic Evals
+
+One criterion, and it is the case layer:
+
+| Criterion | Custom runner | Pydantic Evals | Which way it scores |
+| --- | --- | --- | --- |
+| Engine code to run one trial | 51 lines | 93 lines, a wrapper | custom |
+| Case and report layer | not supplied | supplied inside the wrapper | Pydantic Evals |
+| Estimated code to author and run a multi-case suite | 51 plus 250 to 350, about 350 | 93 plus a 100 to 150 line loader, about 240 | Pydantic Evals |
+| Record path, faults, run capture | direct, 0, trace and log | direct, 0, trace, log, and spans | no difference that decides |
+
+The third row is an estimate, not a measurement. It is the only row that
+changes the answer. Without it the custom runner wins on size, because 51 lines
+are fewer than 93.
+
+### Why the decision goes to Pydantic Evals
+
+1. The suite needs many cases, each with an instruction, a pinned workspace,
+   hidden tests, and two baselines.
+2. Pydantic Evals supplies the case and report objects. The custom runner
+   supplies neither, so a contributor cannot author a second case until we write
+   a registry, a loader, and a report.
+3. The preregistered contract-fidelity measure counts engine code only. It does
+   not count that missing layer. The decision overrides the measure for that
+   reason, and ADR 0002 records the override.
+4. On the measure that includes the layer, Pydantic Evals is smaller: about 240
+   lines against about 350. On every other criterion the two engines tie or the
+   difference does not decide.
+
+Pydantic Evals is the winner because it is the only engine that supplies the
+case layer while writing the record directly and repairing no fault. It is not
+the winner on trial results, and it is not the winner on adapter size.
+
+### What would reverse this
+
+1. The case layer costs less than about 140 lines. Then the custom runner is
+   smaller on both measures.
+2. The suite never needs more than one case, and never needs a report. Then the
+   case layer is not required, and the custom runner wins on size.
+3. Pydantic Evals fails a gate on macOS, or a second coding agent exposes a gap
+   that only the custom runner handles.
+
+### Nono faults, shared by both engines
 
 Four faults appeared only under Nono, and every engine shared them. Three
 received a recorded grant or rule. The fourth was a refused host read that the
