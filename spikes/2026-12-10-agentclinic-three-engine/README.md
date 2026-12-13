@@ -276,8 +276,8 @@ the matrix. The macOS Metal gate needs a contributor on Apple hardware.
 
 ## macOS result
 
-The macOS preflight did not qualify either provider. The Fence agent profile
-permits an external connection. Both inference profiles hide the Metal device.
-The [macOS Metal gate
+The macOS preflight did not qualify Fence. The Fence agent profile permits an
+external connection. The Fence inference profile hides the Metal device. Nono
+passes the behavior and Metal preflights. The [macOS Metal gate
 record](../../docs/research/2026-12-13-macos-metal-gate.md) holds the result and
 the evidence. The six trials did not operate.

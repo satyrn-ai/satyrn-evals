@@ -32,6 +32,11 @@ _METAL_DIRECTORIES = (
     "/System/Library/Frameworks/Metal.framework",
     "/System/Library/PrivateFrameworks/MetalTools.framework",
 )
+# Equivalent to the Nono `--allow-gpu` flag. Metal compute needs the AGX
+# device user client. Nono adds no other IOKit class on Apple Silicon.
+_METAL_PLATFORM_RULES = (
+    '(allow iokit-open (iokit-user-client-class "AGXDeviceUserClient"))',
+)
 
 
 def _grant(path: Path | str, access: str, kind: str = "directory") -> dict:
@@ -202,6 +207,8 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict:
         "filesystem": filesystem,
         "network": network,
     }
+    if request.phase == "inference" and request.hardware and system == "Darwin":
+        profile["platform_rules"] = list(_METAL_PLATFORM_RULES)
     if environment:
         profile["environment"] = environment
     return profile
@@ -260,4 +267,6 @@ def capabilities_from_profile(
             capabilities.allow_localhost_port(port)
     else:
         raise ValueError(f"Unsupported Nono network mode: {network['mode']}")
+    for rule in profile.get("platform_rules", []):
+        capabilities.platform_rule(rule)
     return capabilities

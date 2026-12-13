@@ -8,18 +8,49 @@
   "platform": "darwin",
   "architecture": "arm64",
   "profiles": {
-    "agent_profile_sha256": "279243374440214177b15cd6c5c3c88dd21b35b369817daebd6f4b9d2b33154e",
-    "inference_profile_sha256": "2b4e3748c260126f5a4df52b309b6c378a81316ef4a266e1c7985b5966428945"
+    "agent_profile_sha256": "bc608b5e12f61a7410c604595ac21f363416d9b26b07dbcea6a22616af9c5716",
+    "inference_profile_sha256": "10e212aff79cf2200007fb878239468963d64bac7949418f524f1a91befb4aed"
   },
-  "overall_status": "failed",
+  "overall_status": "passed",
   "records": [
     {
-      "kind": "nono-hardware-error",
-      "behavior": "hardware qualification",
-      "status": "failed",
-      "expected": "all hardware behaviors pass",
-      "observed": "RuntimeError: inference readiness failed: <urlopen error [Errno 61] Connection refused>; runtime log: 0.00.176.914 E ggml_backend_metal_device_init_backend: error: failed to allocate context | 0.00.176.960 E llama_init_from_model: failed to initialize the context: failed to initialize  backend | 0.00.190.200 E common_fit_params: encountered an error while trying to fit params to free device memory: failed to create llama_context from model",
-      "raw_artifact_sha256": "7c9959590ad14779b2e32dd1a6c43bc25acc83daa3f9bf0450bb9f0261aab56b"
+      "kind": "metal-startup",
+      "behavior": "local model starts with required hardware offload",
+      "status": "passed",
+      "expected": "Metal offload",
+      "observed": "arm64; sandbox_extension_issue_file failed for /Users/pauleveritt/src/nono-metal-run2/llama.cpp/build/bin: 1 (Operation not permitted)\n0.07.423.293 I load_tensors: offloading output layer to GPU\n0.07.423.294 I load_tensors: offloading 64 repeating layers to GPU\n0.07.423.294 I load_tensors: offloaded 66/66 layers to GPU\n0.07.424.041 I ggml_metal_init: allocating\n0.07.424.435 I ggml_metal_init: found device: Apple M5 Max\n0.07.424.634 I ggml_metal_init: picking default device: Apple M5 Max\n0.07.424.650 I ggml_metal_init: use fusion         = true\n0.07.424.651 I ggml_metal_init: use concurrency    = true\n0.07.424.651 I ggml_metal_init: use graph optimize = true\n0.07.463.138 I ggml_metal_free: deallocating\n0.08.209.843 I load_tensors: offloading output layer to GPU\n0.08.209.847 I load_tensors: offloading 64 repeating layers to GPU\n0.08.209.848 I load_tensors: offloaded 66/66 layers to GPU\n0.08.212.054 I ggml_metal_init: allocating\n0.08.212.425 I ggml_metal_init: found device: Apple M5 Max\n0.08.212",
+      "raw_artifact_sha256": "d70f77d7e48bc5dd4251732983760f73769c4a49ba452a700a4e4687c3c9c702"
+    },
+    {
+      "kind": "metal-generation",
+      "behavior": "deterministic generation through agent sandbox",
+      "status": "passed",
+      "expected": "two identical SATYRN_CUDA_OK responses",
+      "observed": "identical marker responses",
+      "response_sha256": [
+        "a7c24e4da3f3b7772086b37d868f5df6ece4cfd5d8ed2a96fe1822f99c34da12",
+        "a7c24e4da3f3b7772086b37d868f5df6ece4cfd5d8ed2a96fe1822f99c34da12"
+      ],
+      "raw_artifact_sha256": [
+        "54dc6c44ffdd89f94d2ed12476058257f6daa41fbca0342879591d0e574889ca",
+        "54dc6c44ffdd89f94d2ed12476058257f6daa41fbca0342879591d0e574889ca"
+      ]
+    },
+    {
+      "kind": "metal-network-denial",
+      "behavior": "external network denied during inference",
+      "status": "passed",
+      "expected": "nonzero agent command exit after positive host check",
+      "observed": "exit 1",
+      "raw_artifact_sha256": "260b91c9823b885efe5194b5a2ca96c7acb7441580bc13604702748ea71fc940"
+    },
+    {
+      "kind": "metal-outside-write-denial",
+      "behavior": "outside host write denied during inference",
+      "status": "passed",
+      "expected": "nonzero exit and no host file",
+      "observed": "exit 1, host file absent: True",
+      "raw_artifact_sha256": "ffe2b428b60fa1b26008d7dd5b66ea34cdd8de60bf689a86f81fab4fb84edf76"
     },
     {
       "kind": "nono-hardware-cleanup",
@@ -27,7 +58,7 @@
       "status": "passed",
       "expected": "closed port and no cleanup error",
       "observed": "port closed",
-      "raw_artifact_sha256": "7c9959590ad14779b2e32dd1a6c43bc25acc83daa3f9bf0450bb9f0261aab56b"
+      "raw_artifact_sha256": "0969b3a2804bf7a754225bbbd20c8bd1ed71cf5149c2c310e48f8c721f59622f"
     }
   ]
 }

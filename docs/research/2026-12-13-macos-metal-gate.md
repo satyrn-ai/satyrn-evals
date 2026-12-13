@@ -45,7 +45,7 @@ provider received one behavior check and one hardware check.
 | Behavior | Fence | Failed, 1 row of 12 | [macos-fence-behavior.json](../../spikes/shared/evidence/macos-fence-behavior.json) |
 | Behavior | Nono | Passed, 12 rows | [macos-nono-behavior.json](../../spikes/shared/evidence/macos-nono-behavior.json) |
 | Hardware | Fence | Failed at the Metal device | [macos-fence-hardware.json](../../spikes/shared/evidence/macos-fence-hardware.json) |
-| Hardware | Nono | Failed at the Metal device | [macos-nono-hardware.json](../../spikes/shared/evidence/macos-nono-hardware.json) |
+| Hardware | Nono | Passed, Metal offload | [macos-nono-hardware.json](../../spikes/shared/evidence/macos-nono-hardware.json) |
 
 The first behavior attempt failed on an incomplete host profile. The stored
 records are the last attempts. No failed result became a pass.
@@ -71,9 +71,9 @@ connect with `Operation not permitted`. The design states the agent profile
 The other 11 test rows pass. The loopback inference row passes. The suite
 cleanup row fails because the suite has a failed row.
 
-## Fault 2: Metal is not available in either sandbox
+## Fault 2: Fence cannot use Metal on macOS
 
-Both hardware records contain these lines:
+The Fence hardware record contains these lines:
 
 ```text
 ggml_metal_init: picking default device: (null)
@@ -84,10 +84,22 @@ ggml_backend_metal_device_init_backend: error: failed to allocate context
 The same executable on the host reports `Apple M5 Max`, offloads
 66 of 66 layers, and answers `/health` with `{"status":"ok"}`.
 
-The Fence inference profile has no `macos.mach.lookup` entry. Fence supports
-that field. The Nono profile grants the Metal framework files but no platform
-rule for the GPU service. A Seatbelt profile denies a Mach lookup unless a rule
-allows it. The two sandboxes thus hide the GPU device from llama.cpp.
+[Fence issue #210](https://github.com/fencesandbox/fence/issues/210) gives the
+cause. The Seatbelt profile allows `iokit-open` for three user-client classes.
+Metal needs the GPU device user client `AGXDeviceUserClient`. Fence has no
+configuration field for this class. The issue is open and requests an opt-in
+GPU allowance.
+
+Nono passed after the inference profile received the rule that the Nono
+`--allow-gpu` flag adds:
+
+```text
+(allow iokit-open (iokit-user-client-class "AGXDeviceUserClient"))
+```
+
+The Nono record shows Metal offload and two identical marker responses. The
+shared Nono profile now carries this rule for a Darwin inference phase with
+hardware access.
 
 ## Host profile work
 
@@ -104,13 +116,14 @@ are local configuration. They are not in Git.
 
 ## Next steps
 
-Two code changes are necessary in the shared sandbox package:
+Two Fence changes are necessary. The Nono Metal grant is complete.
 
 1. Fence: change the macOS agent network policy. The policy must permit the
    loopback inference port and deny every external destination.
-2. Fence and Nono: add the GPU service grant to the inference profile.
+2. Fence: get the GPU allowance from upstream issue #210, or patch the pinned
+   Fence build. The inference profile must permit `AGXDeviceUserClient`.
 
-After the changes, do the preflight again. If both providers qualify, operate
+After the changes, do the Fence preflight again. If Fence qualifies, operate
 the six trials in `MACOS.md`.
 
 No tool can guarantee ASD-STE100 compliance.
