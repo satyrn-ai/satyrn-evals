@@ -83,9 +83,9 @@ every pull request and on every push to `main`:
 - `quality` runs the complete gate.
 - `unit` runs the unit tests with branch coverage.
 
-The `unit` job asks the pytest collector before it runs the tests. The
-repository has no test yet, so the job skips the run and says so. The first
-test removes the skip, and a collection error fails the job.
+The `unit` job turns pytest's exit code 5 into a skip that says so, because
+the repository has no test yet. A test failure and a collection error keep
+their own exit code, and pytest prints the reason to the log.
 
 Mark both jobs as required status checks in the repository settings. The
 settings are outside the repository, so a workflow file cannot set them.

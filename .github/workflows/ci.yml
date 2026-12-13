@@ -62,23 +62,17 @@ jobs:
           "github:NixOS/nixpkgs/8edc0c72e3a38faf5434e40d1f19431125fe4b30#devenv"
 
       # pytest exits with code 5 when it collects no tests. The repository has
-      # no test yet, so this step asks the collector, skips the run, and says
-      # so. Collection is the same check that the test run uses, so the first
-      # test removes the skip without an edit to this file. A collection error
-      # fails the step and prints the collector output.
+      # no test yet, so this step turns that result into a skip that says so.
+      # A test failure or a collection error keeps its own exit code, and
+      # pytest prints the reason to the log.
       - name: Run the unit tests
         run: |
           devenv shell -- bash -s <<'SCRIPT'
-          if collect_output=$(uv run --frozen pytest --collect-only -q 2>&1); then
-            uv run --frozen pytest -q --cov=satyrn_evals --cov-branch --cov-report=term-missing
-          else
-            status=$?
-            if [ "$status" -eq 5 ]; then
-              echo "No test collected yet. Skip the pytest run."
-              exit 0
-            fi
-            echo "pytest collection failed with exit code $status." >&2
-            printf '%s\n' "$collect_output" >&2
-            exit "$status"
+          status=0
+          uv run --frozen pytest -q --cov=satyrn_evals --cov-branch --cov-report=term-missing || status=$?
+          if [ "$status" -eq 5 ]; then
+            echo "No test collected yet. Skip the pytest run."
+            exit 0
           fi
+          exit "$status"
           SCRIPT
