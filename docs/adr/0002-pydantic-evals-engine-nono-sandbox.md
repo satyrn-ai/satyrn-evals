@@ -48,18 +48,19 @@ separate the candidates.
 
 ### The engine trade
 
-The preregistered rule counts engine-specific code and prefers the smaller
-adapter. On that count the custom runner wins: 51 lines against 93.
+The preregistered contract-fidelity measure counts engine-specific code. The
+separate tie-break prefers the smaller adapter. On that count the custom runner
+wins: 51 lines against 93.
 
-This decision overrides that count, and it records the override here. The count
-measures engine code only. It excludes the case and report layer that a
+This decision overrides that measure, and it records the override here. The
+measure covers engine code only. It excludes the case and report layer that a
 contributor needs before they can author a case. The custom runner has no such
 layer, so it would need a case registry, a loader, and a report first. My
 estimate for that work is 250 to 350 lines. Pydantic Evals supplies the case and
 report objects inside the same 93 lines.
 
-The estimate is not a measurement. Issue 20 states the exact lines when the case
-loader exists.
+The estimate is not a measurement. Measure it if the custom runner is ever
+chosen.
 
 Neither engine repaired an engine-specific fault to reach a valid trial. The
 wrapper is removable, so the shared attempt code stays the contract.
@@ -99,9 +100,10 @@ Costs and risks:
 
 Open gaps, named rather than hidden:
 
-1. The six macOS matrix trials did not run. The verification holds one valid
-   trial each for the custom runner and Pydantic Evals, and one invalid Harbor
-   trial.
+1. The six macOS matrix trials did not complete. The three Nono engine cells
+   ran as the Metal verification: one valid trial each for the custom runner and
+   Pydantic Evals, and one invalid Harbor trial. The three Fence cells did not
+   run.
 2. The Mac Harbor trial stopped at a fixed 600 second agent limit. A new
    preregistered run must decide that limit before the macOS matrix finishes.
 3. The Mac run used a local model file that differs from the pinned digest, so

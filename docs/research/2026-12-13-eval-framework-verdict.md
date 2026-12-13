@@ -66,10 +66,11 @@ wrote `def home(request):` with no type annotation. FastAPI answered 422, and
 the grader read that body as HTML. The same failure reproduces outside every
 sandbox.
 
-The preregistered tie-break counts engine-specific code and prefers the smaller
-adapter. On that count the custom runner wins, 51 lines against 93. The decision
-overrides that count, and ADR 0002 records the override and its estimate. The
-count excludes the case and report layer that a contributor needs first.
+The preregistered contract-fidelity measure counts engine-specific code, and
+the separate tie-break prefers the smaller adapter. On that measure the custom
+runner wins, 51 lines against 93. The decision overrides the measure, and ADR
+0002 records the override and its estimate. The measure excludes the case and
+report layer that a contributor needs first.
 
 Four faults appeared only under Nono, and every engine shared them. Three
 received a recorded grant or rule. The fourth was a refused host read that the
@@ -132,8 +133,8 @@ The decision is recorded in
 2. It does not measure session-to-eval. No real user session exists from a small
    local model driving Satyrn's agent.
 3. It does not prove the compaction capture path.
-4. It does not cover the six macOS matrix trials. It covers the provider
-   preflight and the three-trial Nono Metal verification only.
+4. It does not cover the six macOS matrix trials. The three Nono engine cells
+   ran as the Metal verification, and the three Fence cells did not run.
 5. It does not compare the Mac run with the Linux matrix, because the model file
    differs.
 6. It does not cover `satyrn-agent`. Pi is the only agent that ran.
