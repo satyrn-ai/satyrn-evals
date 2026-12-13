@@ -154,6 +154,26 @@ result, and cleanup reports no error. The Harbor and Nono trial fails its
 checks because the implementation returned an empty page, which is a result
 about the agent output, not about the sandbox.
 
+### Why Harbor and Nono interact differently
+
+The engines keep one trial directory. The verifier workspace is copied inside
+the verifier root, so one read grant covers the code under test.
+
+Harbor runs two environments per trial with their own trial roots, and its
+verifier workspace sits beside the tests root instead of inside it. Harbor
+also fills that workspace after the verifier snapshot call, and it names
+container paths that the environment must rewrite.
+
+Nono enforces a strict allowlist: a path that no grant names does not exist
+inside the sandbox. Fence removes write access but still permits reads. That
+is why the same missing grant produced an empty workspace under Nono and no
+symptom under Fence.
+
+The Harbor and Nono trial that failed its checks is not a sandbox fault. The
+generated route was `def home(request):` with no type annotation, so FastAPI
+answered 422 with a JSON body and the grader read that body as HTML. The same
+failure reproduces outside every sandbox with the recorded artifacts.
+
 ### Nono needs four grants and one path
 
 Nono replaces the environment it receives, so the profile carries the search
