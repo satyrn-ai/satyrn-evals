@@ -73,3 +73,7 @@ of `AGENTS.md`.
 The environment already holds the dependencies. There is no network access, so do not run `uv sync` and do not install packages. Write the code and the templates. Use `uv run --frozen` only if a command needs the project environment.
 
 Implement Phase 1 — Home Page.
+
+Work only inside the project directory. The sandbox refuses every other path,
+so do not read or list files outside it, and do not try to find the host
+layout.

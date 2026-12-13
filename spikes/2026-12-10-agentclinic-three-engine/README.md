@@ -140,40 +140,48 @@ Harbor job records stay outside that schema.
 ## Trial matrix results on Linux
 
 Run on the RTX 3090 host with the local Qwen3.8-27B server. Three engines, two
-providers, one task, three repeats per cell: eighteen trials.
+providers, one task, three repeats per cell: eighteen trials, one instruction
+for all of them.
 
 | Engine | Provider | Mechanically valid | Checks passed |
 | --- | --- | --- | --- |
 | Custom | Fence | 3 of 3 | 3 of 3 |
 | Custom | Nono | 3 of 3 | 2 of 3 |
 | Pydantic Evals | Fence | 3 of 3 | 3 of 3 |
-| Pydantic Evals | Nono | 2 of 3 | 2 of 3 |
+| Pydantic Evals | Nono | 3 of 3 | 3 of 3 |
 | Harbor | Fence | 3 of 3 | 3 of 3 |
-| Harbor | Nono | 3 of 3 | 0 of 3 |
+| Harbor | Nono | 3 of 3 | 2 of 3 |
 
-Seventeen of eighteen trials meet the mechanical rule. One Pydantic and Nono
-trial stopped at the agent timeout after 620 seconds and is recorded as
-`stopped`, not as valid.
+All eighteen trials meet the mechanical rule. Sixteen of eighteen pass every
+check. The two that do not both wrote the route without a type annotation:
 
-Both engines and both providers run the same task with the same agent. The
-check results diverge, and the reason is the code the model wrote, not the
-sandbox.
+```python
+def home(request):              # FastAPI answers 422 with a JSON body
+def home(request: Request):     # the form that passes
+```
 
-### The Harbor and Nono checks fail every time
+### One instruction line changed the Harbor and Nono result
 
-All three Harbor and Nono trials wrote `def home(request):` with no type
-annotation. FastAPI reads that as a query parameter and answers 422 with a JSON
-body, so every check fails. All three Harbor and Fence trials wrote
-`def home(request: Request):` and passed.
+The first eighteen-trial run, before the instruction named the sandbox limit,
+passed no Harbor and Nono checks: all three samples wrote the unannotated
+route. The Nono trajectories also held attempts to list the trial directory,
+the repository root, and `/`, each answered with `Permission denied`.
 
-The Nono runs also contain host paths the agent tries to list, such as the
-trial directory and the repository root. Nono denies them, so the agent reads
-an error and keeps probing. The Fence policy permits the read, so the agent
-sees nothing of interest and continues.
+The instruction now says to work only inside the project directory and to
+expect a refusal for every other path. In the second run the trials stopped
+exploring, and Harbor and Nono passed two of three.
 
-This is the one open question. The candidate cause is that denial messages
-send the agent exploring. The next step is one instruction line: stay inside
-the project directory, and expect the sandbox to refuse anything else.
+That is consistent with the denial messages driving the exploration, and it is
+still an inference from six samples. The honest statement is: the sandbox
+refuses host reads, the agent reacts to the refusal, and the instruction now
+tells it what to expect.
+
+### Nono is the stricter provider
+
+Fence permits reads that Nono refuses. The Nono policy is a strict allowlist,
+so a path outside the declared roots does not exist for the agent or the
+grader. That is a security property in Nono's favour, and it is why every
+missing grant appeared there first.
 
 ### Why Harbor and Nono interact differently
 
