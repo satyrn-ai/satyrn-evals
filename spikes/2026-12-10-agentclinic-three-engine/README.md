@@ -137,6 +137,12 @@ python3 -m agentclinic.harbor_record \
 The public records use the same top-level schema. Native Pydantic reports and
 Harbor job records stay outside that schema.
 
+## How the three designs differ
+
+[Three engine design comparison](../../docs/research/2026-12-13-three-engine-design-comparison.md)
+draws the five boundaries where the engines differ, the lifecycle of each one,
+and the snapshot rule that caused a fault.
+
 ## Trial matrix results on Linux
 
 Run on the RTX 3090 host with the local Qwen3.8-27B server. Three engines, two
