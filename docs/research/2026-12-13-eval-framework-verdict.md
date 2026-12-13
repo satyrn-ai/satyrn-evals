@@ -36,7 +36,9 @@ Do not change them after the scores exist.
    completed agent, a completed grader, the expected check identifiers, a layout
    result, and no sandbox or cleanup error.
 3. A contributor ran the provider preflight on macOS with Metal.
-4. A Nono Metal verification then ran one trial per engine. The six macOS matrix
+4. A hardware screen on an Apple M5 Max then ran five qualification records. A
+   screen is an informal run, so it supports no comparative claim.
+5. A Nono Metal verification then ran one trial per engine. The six macOS matrix
    trials did not run.
 5. Run capture metrics come from the eighteen Linux trial records, without a
    rerun. Raw trial artifacts are not retained. The metric rows are in
@@ -89,6 +91,22 @@ Fence permits an external connection from the agent sandbox on macOS. The cause
 is in our own profile, which sets `allowLocalOutbound` to `true`. The Metal fault
 is upstream, in [fencesandbox/fence#210](https://github.com/fencesandbox/fence/issues/210).
 
+## Result: the Mac Metal screen
+
+| Record | Result | Observation |
+| --- | --- | --- |
+| `metal-startup` | passed | offloaded 66 of 66 layers to the GPU |
+| `metal-generation` | passed | two identical marker responses |
+| `metal-network-denial` | passed | agent exit 1 |
+| `metal-outside-write-denial` | passed | agent exit 1, no host file |
+| `nono-hardware-cleanup` | passed | loopback port closed |
+
+The pinned llama.cpp Metal path ran under Nono on an Apple M5 Max. One fault
+appeared first. The server did not start, because the pinned build links OpenSSL
+from Homebrew and the host profile granted only the build directory. One local
+grant repaired it. The screen says nothing about the task, the agent, or the
+engine.
+
 ## Result: the Mac verification
 
 | Engine | Result | Checks | Metal offload |
@@ -136,5 +154,7 @@ The decision is recorded in
 4. It does not cover the six macOS matrix trials. The three Nono engine cells
    ran as the Metal verification, and the three Fence cells did not run.
 5. It does not compare the Mac run with the Linux matrix, because the model file
-   differs.
-6. It does not cover `satyrn-agent`. Pi is the only agent that ran.
+   differs in both Mac runs.
+6. The Metal screen supports no comparative claim. It records one host and one
+   run, and the Pi agent did not run in it.
+7. It does not cover `satyrn-agent`. Pi is the only agent that ran.

@@ -76,7 +76,12 @@ can change. The Metal fault is upstream, in
 [fencesandbox/fence#210](https://github.com/fencesandbox/fence/issues/210).
 
 Nono passed both macOS rows. It uses a strict allowlist and needs explicit
-grants. Four faults appeared only under Nono. Three received a recorded grant or
+grants. A hardware screen on an Apple M5 Max then passed all five records, with
+66 of 66 layers on Metal. That screen needed one local grant for the Homebrew
+OpenSSL library, and the documented `AGXDeviceUserClient` rule was sufficient. A
+screen supports no comparative claim, so it is prerequisite evidence only.
+
+Four faults appeared only under Nono. Three received a recorded grant or
 rule. The fourth was a refused host read that the agent explored, and the
 instruction now names the sandbox limit. The verdict holds the four sandbox rows.
 
