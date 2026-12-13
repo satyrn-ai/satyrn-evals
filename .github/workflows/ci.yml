@@ -1,0 +1,83 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out satyrn-evals
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@d9186cbdca7adedf113a159fa91f725a27866771 # v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            accept-flake-config = true
+
+      - name: Install devenv
+        run: >-
+          nix profile add --accept-flake-config
+          "github:NixOS/nixpkgs/8edc0c72e3a38faf5434e40d1f19431125fe4b30#devenv"
+
+      - name: Run the quality gate
+        run: >-
+          devenv shell -- uv run --frozen prek run --all-files
+          --show-diff-on-failure
+
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out satyrn-evals
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@d9186cbdca7adedf113a159fa91f725a27866771 # v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            accept-flake-config = true
+
+      - name: Install devenv
+        run: >-
+          nix profile add --accept-flake-config
+          "github:NixOS/nixpkgs/8edc0c72e3a38faf5434e40d1f19431125fe4b30#devenv"
+
+      # pytest exits with code 5 when it collects no tests. The repository has
+      # no test yet, so this step asks the collector, skips the run, and says
+      # so. Collection is the same check that the test run uses, so the first
+      # test removes the skip without an edit to this file. A collection error
+      # fails the step.
+      - name: Run the unit tests
+        run: |
+          devenv shell -- bash -s <<'SCRIPT'
+          if uv run --frozen pytest --collect-only -q >/dev/null 2>&1; then
+            uv run --frozen pytest -q --cov=satyrn_evals --cov-branch --cov-report=term-missing
+          else
+            status=$?
+            if [ "$status" -eq 5 ]; then
+              echo "No test collected yet. Skip the pytest run."
+              exit 0
+            fi
+            echo "pytest collection failed with exit code $status." >&2
+            exit "$status"
+          fi
+          SCRIPT
