@@ -16,7 +16,7 @@ easy to turn a real issue, challenge, workflow, or trace into a repeatable eval.
 | Model | Qwen3.8-27B on a local llama.cpp server, `satyrn-local/qwen3.8-27b` |
 | Agent | Pi 1.6.1 under a sandbox profile |
 | Harness and grader | commit `bb586fe` for the eighteen Linux trials and the macOS preflight |
-| Harness and grader, Mac run | commit `c60822c` for the Nono Metal verification |
+| Harness and grader, Mac runs | commit `c60822c` for the Nono Metal verification and the Metal screen |
 | Linux environment | RTX 3090 host with CUDA |
 | Mac environment | Apple M5 Max, macOS 27.2.1, Metal |
 | Arms | three engines against two sandboxes, three repeats per cell |
@@ -101,8 +101,9 @@ is upstream, in [fencesandbox/fence#210](https://github.com/fencesandbox/fence/i
 | `metal-outside-write-denial` | passed | agent exit 1, no host file |
 | `nono-hardware-cleanup` | passed | loopback port closed |
 
-The pinned llama.cpp Metal path ran under Nono on an Apple M5 Max. One fault
-appeared first. The server did not start, because the pinned build links OpenSSL
+The pinned llama.cpp Metal path ran under Nono on an Apple M5 Max, as recorded
+in [the screen record](https://github.com/satyrn-ai/satyrn-evals/blob/9df887a/docs/research/2026-12-13-m3-metal-screen.md).
+One fault appeared first. The server did not start, because the pinned build links OpenSSL
 from Homebrew and the host profile granted only the build directory. One local
 grant repaired it. The screen says nothing about the task, the agent, or the
 engine.

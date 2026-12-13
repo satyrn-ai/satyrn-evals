@@ -27,7 +27,8 @@ Pydantic Evals in three of three. The recorded cause of the failing trial is a
 model fault. The agent wrote `def home(request):` with no type annotation, and
 FastAPI answered 422. The same failure reproduces outside every sandbox.
 
-A Nono Metal verification then ran one trial per engine on an Apple M5 Max. The
+The preregistered Nono Metal verification ran one trial per engine on an Apple
+M5 Max. The
 custom runner and Pydantic Evals were valid with four of four checks. Harbor was
 invalid: the agent reached the fixed 600 second limit, and its four checks
 failed. The local model file was not the pinned file, so that run does not
@@ -76,14 +77,19 @@ can change. The Metal fault is upstream, in
 [fencesandbox/fence#210](https://github.com/fencesandbox/fence/issues/210).
 
 Nono passed both macOS rows. It uses a strict allowlist and needs explicit
-grants. A hardware screen on an Apple M5 Max then passed all five records, with
-66 of 66 layers on Metal. That screen needed one local grant for the Homebrew
-OpenSSL library, and the documented `AGXDeviceUserClient` rule was sufficient. A
-screen supports no comparative claim, so it is prerequisite evidence only.
+grants.
 
-Four faults appeared only under Nono. Three received a recorded grant or
-rule. The fourth was a refused host read that the agent explored, and the
+An [exploratory screen](../glossary.md#exploratory-screen) later ran five
+qualification records on an Apple M5 Max, and all five passed with 66 of 66
+layers on Metal. That screen needed one local grant for the Homebrew OpenSSL
+library. The documented `AGXDeviceUserClient` rule was sufficient for this build.
+A screen supports no comparative claim, and no engine trial ran in it. It is
+prerequisite evidence for the M3.3 harness work only.
+
+In the Linux matrix, four faults appeared only under Nono. Three received a
+recorded grant or rule. The fourth was a refused host read that the agent explored, and the
 instruction now names the sandbox limit. The verdict holds the four sandbox rows.
+The macOS screen added one more grant-only fault.
 
 ## Impact & Next Steps
 
@@ -111,8 +117,8 @@ Open gaps, named rather than hidden:
    not run.
 2. The Mac Harbor trial stopped at a fixed 600 second agent limit. A new
    preregistered run must decide that limit before the macOS matrix finishes.
-3. The Mac run used a local model file that differs from the pinned digest, so
-   it does not compare directly with the Linux matrix.
+3. Both Mac runs used a local model file that differs from the pinned digest,
+   so they do not compare directly with the Linux matrix.
 4. Session-to-eval is untested. No recorded session exists from a small local
    model driving Satyrn's agent.
 5. Compactions never fired, so that capture path is unproven.
