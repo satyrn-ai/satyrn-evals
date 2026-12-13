@@ -61,8 +61,9 @@ Run the complete gate after a change:
 uv run --frozen prek run --all-files --show-diff-on-failure
 ```
 
-The gate runs Ruff lint and format, ty, pyproject-fmt, yamllint, the file
-hygiene hooks, and the `TypeGuard` ban.
+The gate runs Ruff lint and format, ty, pyproject-fmt, yamllint, actionlint,
+the GitHub workflow schema checks, the file hygiene hooks, and the `TypeGuard`
+ban.
 
 Run the unit tests:
 
@@ -73,6 +74,21 @@ uv run --frozen pytest
 The repository has no tests yet, so `pytest` exits with code 5. The first test
 arrives with the first production module. Add a test only when it obeys the
 [Testing Value Gate](.agents/skills/testing-value-gate/SKILL.md).
+
+## Continuous integration
+
+The GitHub Actions workflow in `.github/workflows/ci.yml` runs two jobs on
+every pull request and on every push to `main`:
+
+- `quality` runs the complete gate.
+- `unit` runs the unit tests with branch coverage.
+
+The `unit` job asks the pytest collector before it runs the tests. The
+repository has no test yet, so the job skips the run and says so. The first
+test removes the skip, and a collection error fails the job.
+
+Mark both jobs as required status checks in the repository settings. The
+settings are outside the repository, so a workflow file cannot set them.
 
 ## Documentation language
 
