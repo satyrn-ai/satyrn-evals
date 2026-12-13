@@ -3,6 +3,27 @@
 Status: active
 Date: 2026-12-13
 
+## Amendments before trial 1
+
+### A1: Model file deviation
+
+This host does not hold the pinned model file
+`f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d`. The
+local model file has the digest
+`e00082f779fa385cee8c68a3ec8833a75778cc87272240b942f74e0b8243e520`. That
+digest matches the public file in `lmstudio-community/Qwen3.8-27B-GGUF`.
+
+The run uses the local file. This is a recorded deviation. The result applies
+to this file. Do not compare it directly with the Linux matrix. Decision rule
+condition 1 is relaxed for the model digest only. Every other input pin stays
+in force.
+
+### A2: Review finding R1-4
+
+Review finding R1-4 is deferred. The run uses the current Nono profile. Record
+this decision before trial 1. The verification also supplies the evidence that
+a later grant reduction must not break the Metal path.
+
 ## 1. Purpose and fixed decision rule
 
 ### Purpose
