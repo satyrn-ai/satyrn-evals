@@ -28,8 +28,8 @@ model fault. The agent wrote `def home(request):` with no type annotation, and
 FastAPI answered 422. The same failure reproduces outside every sandbox.
 
 The preregistered Nono Metal verification ran one trial per engine on an Apple
-M5 Max. The
-custom runner and Pydantic Evals were valid with four of four checks. Harbor was
+M5 Max. The custom runner and Pydantic Evals were valid with four of four
+checks. Harbor was
 invalid: the agent reached the fixed 600 second limit, and its four checks
 failed. The local model file was not the pinned file, so that run does not
 compare directly with the Linux matrix.
@@ -80,16 +80,19 @@ Nono passed both macOS rows. It uses a strict allowlist and needs explicit
 grants.
 
 An [exploratory screen](../glossary.md#exploratory-screen) later ran five
-qualification records on an Apple M5 Max, and all five passed with 66 of 66
-layers on Metal. That screen needed one local grant for the Homebrew OpenSSL
-library. The documented `AGXDeviceUserClient` rule was sufficient for this build.
+qualification records on an Apple M5 Max, and all five passed. The startup record
+offloaded 66 of 66 layers to Metal. That screen needed one local grant for the
+Homebrew OpenSSL library. The documented `AGXDeviceUserClient` rule was
+sufficient for this build.
 A screen supports no comparative claim, and no engine trial ran in it. It is
 prerequisite evidence for the M3.3 harness work only.
 
 In the Linux matrix, four faults appeared only under Nono. Three received a
-recorded grant or rule. The fourth was a refused host read that the agent explored, and the
-instruction now names the sandbox limit. The verdict holds the four sandbox rows.
-The macOS screen added one more grant-only fault.
+recorded grant or rule. The fourth was a refused host read that the agent
+explored, and the instruction now names the sandbox limit. The verdict holds the
+four sandbox rows. The macOS work added two grant-only faults of its own: the
+node toolchain in the verification, and the Homebrew OpenSSL library in the
+screen.
 
 ## Impact & Next Steps
 

@@ -36,11 +36,11 @@ Do not change them after the scores exist.
    completed agent, a completed grader, the expected check identifiers, a layout
    result, and no sandbox or cleanup error.
 3. A contributor ran the provider preflight on macOS with Metal.
-4. A hardware screen on an Apple M5 Max then ran five qualification records. A
+4. The preregistered Nono Metal verification ran one trial per engine.
+5. A hardware screen later ran five qualification records on an Apple M5 Max. A
    screen is an informal run, so it supports no comparative claim.
-5. A Nono Metal verification then ran one trial per engine. The six macOS matrix
-   trials did not run.
-5. Run capture metrics come from the eighteen Linux trial records, without a
+6. The six macOS matrix trials did not run.
+7. Run capture metrics come from the eighteen Linux trial records, without a
    rerun. Raw trial artifacts are not retained. The metric rows are in
    [`RUN-METRICS.md`](https://github.com/satyrn-ai/satyrn-evals/blob/bb586fe/spikes/2026-12-10-agentclinic-three-engine/RUN-METRICS.md).
 
@@ -103,9 +103,9 @@ is upstream, in [fencesandbox/fence#210](https://github.com/fencesandbox/fence/i
 
 The pinned llama.cpp Metal path ran under Nono on an Apple M5 Max, as recorded
 in [the screen record](https://github.com/satyrn-ai/satyrn-evals/blob/9df887a/docs/research/2026-12-13-m3-metal-screen.md).
-One fault appeared first. The server did not start, because the pinned build links OpenSSL
-from Homebrew and the host profile granted only the build directory. One local
-grant repaired it. The screen says nothing about the task, the agent, or the
+One fault appeared first. The server did not start, because the pinned build
+links OpenSSL from Homebrew and the host profile granted only the build
+directory. One local grant repaired it. The screen says nothing about the task, the agent, or the
 engine.
 
 ## Result: the Mac verification
