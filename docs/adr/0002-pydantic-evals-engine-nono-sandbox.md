@@ -3,101 +3,96 @@
 ## Decision
 
 Use Pydantic Evals as the eval engine and Nono as the default sandbox. Keep the
-public trial record as the authority: the engine wraps the record, and the
-engine report is derived from it. Fence stays available on Linux and is
-unqualified on macOS.
+public trial record as the authority. The engine report is derived from the
+record.
 
 This governs the eval suite in this repository and the case format that
-contributors author against.
+contributors author against. The case format design is part of
+[issue 20](https://github.com/satyrn-ai/satyrn-evals/issues/20).
 
 ## Context & Rationale
 
-Three engines ran the same task, the same agent, and the same two sandboxes in
-eighteen Linux trials. All eighteen trials are mechanically valid, and sixteen
-pass every check. The engine choice cannot come from those check results,
-because the custom runner and Pydantic Evals drive the same attempt code and
-produce the same behaviour.
+The criteria were preregistered before any score existed. The
+[verdict](../research/2026-12-13-eval-framework-verdict.md) states the method,
+the results, and the measurements. The full evidence is in
+[PR #18](https://github.com/satyrn-ai/satyrn-evals/pull/18), which stays open as
+an archive and does not merge.
 
-The criteria were preregistered before any score existed. The verdict and the
-full evidence are in
-[the eval framework verdict](../research/2026-12-13-eval-framework-verdict.md).
-The comparison worktree is archived in
-[PR #18](https://github.com/satyrn-ai/satyrn-evals/pull/18) and does not merge.
+Three engines ran the same task in eighteen Linux trials. All eighteen trials
+are mechanically valid. The custom runner and Pydantic Evals share one attempt
+path. They differ in the Nono cell: the custom runner passed the checks in two
+of three trials and Pydantic Evals in three of three. The recorded cause of the
+failing trial is a model fault. The agent wrote `def home(request):` with no type
+annotation, and FastAPI answered 422. The same failure reproduces outside every
+sandbox.
+
+The engine choice therefore rests on the code we would own. A trial result
+cannot separate the engines, because a trial result measures the model.
 
 ### Hard gates
 
 | Gate | Custom runner | Pydantic Evals | Harbor |
 | --- | --- | --- | --- |
 | Public record without a second set of shared types | pass | pass | pass, through a 247-line conversion |
-| Any coding agent behind the same command shape | pass for Pi; `satyrn-agent` untested | pass for Pi | pass for Pi |
+| Any coding agent behind the same command shape | pass for Pi. `satyrn-agent` untested | pass for Pi | pass for Pi |
 | Sandbox chosen by configuration | pass, both providers | pass, both providers | pass, both providers |
 | Agent cannot read the hidden tests or the credentials | pass, 12 behavior rows | pass | pass |
-| Model and license policy from ADR 0001 | pass, local Qwen | pass | pass |
+| Model and license policy from [ADR 0001](0001-use-open-weight-models.md) | pass, local Qwen | pass | pass |
 
-No candidate fails a gate. The `satyrn-agent` row is a shared gap, not a
-difference between candidates.
+No candidate fails a gate. The `satyrn-agent` row is a shared gap. It does not
+separate the candidates.
 
-### Scored criteria
+### The engine trade
 
-| Criterion | Custom runner | Pydantic Evals | Harbor |
-| --- | --- | --- | --- |
-| Contract fidelity, engine-specific code | 51 lines | 93 lines, a wrapper | 861 lines across three files |
-| Integration cost, faults to a valid trial | 0 | 0 | 10 |
-| Failure transparency | record written directly | record written directly | record converted from a foreign document |
-| Run capture | trace and inference log | trace, inference log, span tree | trajectory and inference log |
-
-Pydantic Evals wins on contract fidelity and integration cost while matching the
-custom runner on behaviour. Its 93 lines are a wrapper, so the shared attempt
-code stays the contract and the engine can be removed without a rewrite.
-
-Harbor's ten faults came from splitting argv ownership and from filling a
-verifier workspace after the snapshot call. It is strong at orchestration across
-many jobs and many environments, which this project does not need yet.
+Pydantic Evals adds 42 engine-specific lines to the custom runner: 51 lines
+against 93. In exchange it supplies the case and report layer that the custom
+runner does not have. Neither engine repaired an engine-specific fault to reach
+a valid trial. A wrapper of 93 lines is removable, so the shared attempt code
+stays the contract. The verdict holds the full comparison, including Harbor's
+861 lines and its ten faults.
 
 ### The sandbox
 
-| Evidence | Fence | Nono |
-| --- | --- | --- |
-| Linux behavior, 12 rows | pass | pass |
-| Linux CUDA inference on the RTX 3090 | pass | pass |
-| macOS behavior, 12 rows | fail, external network reachable | pass |
-| macOS Metal inference | fail, no Metal device client | pass |
+Fence failed the macOS external network row. The cause is in our own profile:
+the agent profile sets `allowLocalOutbound` to `true`. That is a policy fault we
+can change. The Metal fault is upstream, in
+[fencesandbox/fence#210](https://github.com/fencesandbox/fence/issues/210).
 
-Fence fails the macOS external network row. That is a network policy defect, not
-a missing feature. Nono is a strict allowlist and needs explicit grants; each of
-the four faults that appeared under Nono has a recorded grant or rule.
+Nono passed both macOS rows. It uses a strict allowlist and needs explicit
+grants. Three faults received a recorded grant or rule. The fourth was a refused
+host read that the agent explored, and the instruction now names the sandbox
+limit. The verdict holds the four rows.
 
 ## Impact & Next Steps
 
 Benefits:
 
-1. A contributor authors cases against the case format design, which stays
-   free of engine detail. The design is part of
+1. A contributor authors cases against the case format. The format stays free of
+   engine detail and is part of
    [issue 20](https://github.com/satyrn-ai/satyrn-evals/issues/20).
-2. The public trial record is the single authority, so run capture and failure
+2. The public trial record is the single authority. Run capture and failure
    transparency do not depend on the engine.
-3. The engine is removable: the wrapper is 93 lines over shared code.
+3. The engine is removable. The wrapper is 93 lines over shared code.
 
 Costs and risks:
 
-1. A dependency on `pydantic-evals`.
+1. The project takes a dependency on `pydantic-evals`.
 2. Two artifacts exist: the record and the Pydantic report. The record stays
-   authoritative and the report stays derived.
+   authoritative. The report stays derived.
 3. The online evaluation path assumes pydantic-ai agents. The agent here is Pi,
    so only the batch path applies.
 
 Open gaps, named rather than hidden:
 
-1. The six macOS engine cells with Nono are not run. An engine that fails there
-   can replace this decision.
+1. The six macOS engine trials did not run. An engine that fails there can
+   replace this decision.
 2. Session-to-eval is untested. No recorded session exists from a small local
    model driving Satyrn's agent.
-3. Compactions were never exercised, so that capture path is unproven.
-4. Fence remains unqualified on macOS until the upstream network and GPU faults
-   are repaired.
+3. Compactions never fired, so that capture path is unproven.
+4. Fence remains unqualified on macOS. This milestone does not ship the Fence
+   provider, and
+   [issue 20](https://github.com/satyrn-ai/satyrn-evals/issues/20) excludes it.
 
-[Issue 20](https://github.com/satyrn-ai/satyrn-evals/issues/20) carries the
-implementation. This decision is replaced when an engine fails a gate on macOS,
-when a second coding agent exposes a gap that only one engine handles, or when
-the case format shows that one engine cannot carry a case without a change to
-the case.
+Three conditions replace this decision. An engine fails a gate on macOS. A
+second coding agent exposes a gap that only one engine handles. The case format
+shows that one engine cannot carry a case without a change to the case.
