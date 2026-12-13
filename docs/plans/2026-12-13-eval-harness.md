@@ -1,0 +1,623 @@
+# Eval harness implementation plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Ship the first eval harness: one Pydantic Evals dataset over the AgentClinic case, the typed public record with run capture metrics, the Nono sandbox, and a model-free fixture proof.
+
+**Architecture:** The code in `spikes/` on the comparison branch moves into one `satyrn_evals` distribution. The runtime owns the attempt and never names a case. The case layer owns the manifest, the case record, and the loader. Pydantic Evals wraps the runtime, and the public record stays the authority.
+
+**Tech Stack:** Python 3.14, `uv`, Pydantic 2, Pydantic Evals, `nono-py`, `basedpyright` strict, `ruff`, `pytest`.
+
+**Spec:** [docs/specs/2026-12-13-eval-harness-design.md](../specs/2026-12-13-eval-harness-design.md)
+
+- Status: active
+
+**Spec dependency:** The spec cites [ADR 0002](../adr/0002-pydantic-evals-engine-nono-sandbox.md), which is in pull request #21. Merge #21 before the harness pull request, or rebase the branch on it. The [case format design](../specs/2026-12-13-eval-case-format-design.md) lives only on the comparison branch. Task 11 copies it here.
+
+## Global Constraints
+
+- Python `>=3.14`. Every module starts with `from __future__ import annotations` or a bare import block in 3.14 style. Annotate every function and method.
+- `Any` does not appear in a signature. The only untyped data alias is `JsonValue` in `satyrn_evals/runtime/json.py`.
+- A value that a source can omit is `Measured[T] = T | Literal["missing"]`. Never `None`. Never `0`.
+- Pydantic model for authored or written files. Frozen dataclass for a runtime value. `Protocol` for a provider interface.
+- `basedpyright` runs in strict mode with `reportAny` and `reportExplicitAny`. `ruff` runs with the `ANN` rule set.
+- A committed schema is generated from its model. A test compares the two.
+- `ProviderName` is `Literal["nono"]`. No Fence code. No Harbor code.
+- `satyrn-evals` is the only entry point. Cases live in `cases/` at the repository root.
+- Documentation uses ASD-STE100 Simplified Technical English, Strict mode.
+
+## Review Focus
+
+- A case that is edited after approval must not operate on its old evidence. The registry refuses it, and the message names the case and the two hashes.
+- A trial whose trace lacks the inference log must report `tokens_per_second: "missing"`. It must not report `0`, and it must not fail the record.
+- A known-broken baseline that fails two checks must fail the fixture proof. It must not pass because the named check failed.
+- The grader must not be reachable from the agent workspace. The canary check states this.
+- A record whose case id is absent from the manifest must not be written.
+
+---
+
+### Task 1: Scaffold the distribution and the check suite
+
+**Files:**
+- Create: `pyproject.toml`, `src/satyrn_evals/__init__.py`, `src/satyrn_evals/runtime/__init__.py`, `src/satyrn_evals/cases/__init__.py`, `src/satyrn_evals/sandbox/__init__.py`, `src/satyrn_evals/nono/__init__.py`, `src/satyrn_evals/runtime/json.py`, `tests/__init__.py`, `tests/runtime/test_json.py`
+- Create: `uv.lock` (generated)
+
+**Interfaces:**
+- Produces: `satyrn_evals.runtime.json.JsonValue`, and the import roots that every later task uses.
+
+- [ ] **Step 1: Write `pyproject.toml`**
+
+```toml
+[project]
+name = "satyrn_evals"
+version = "0.1.0a5"
+requires-python = ">=3.14"
+dependencies = ["pydantic>=2.14", "pydantic-evals>=2.81", "nono-py>=0.16"]
+
+[project.scripts]
+satyrn-evals = "satyrn_evals.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.4", "basedpyright>=1.31", "ruff>=0.13"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/satyrn_evals"]
+
+[tool.basedpyright]
+typeCheckingMode = "strict"
+reportAny = "error"
+reportExplicitAny = "error"
+include = ["src", "tests"]
+
+[tool.ruff]
+line-length = 88
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ANN", "RUF"]
+```
+
+- [ ] **Step 2: Write the failing test for the JSON boundary**
+
+```python
+# tests/runtime/test_json.py
+from satyrn_evals.runtime.json import read_json
+
+def test_read_json_returns_json_value(tmp_path):
+    path = tmp_path / "value.json"
+    path.write_text('{"a": [1, "b", null]}')
+    assert read_json(path) == {"a": [1, "b", None]}
+```
+
+- [ ] **Step 3: Run the test to make sure that it fails**
+
+Run: `uv run pytest tests/runtime/test_json.py -v`
+Expected: FAIL with `ModuleNotFoundError: No module named 'satyrn_evals'`
+
+- [ ] **Step 4: Write `json.py`**
+
+```python
+"""The one alias for untyped JSON data, and the one function that reads it."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+type JsonValue = None | bool | int | float | str | list["JsonValue"] | dict[str, "JsonValue"]
+
+
+def read_json(path: Path) -> JsonValue:
+    """Read one JSON file without a schema. A model owns the data after this call."""
+    return json.loads(path.read_text())
+```
+
+- [ ] **Step 5: Run the test, the type check, and the lint**
+
+Run: `uv sync`
+Run: `uv run pytest tests/runtime/test_json.py -v`. Expected PASS
+Run: `uv run basedpyright`. Expected `0 errors`
+Run: `uv run ruff check .`. Expected `All checks passed!`
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add pyproject.toml uv.lock src tests
+git commit -m "build: scaffold the satyrn_evals distribution"
+```
+
+---
+
+### Task 2: Move the sandbox core and the Nono provider
+
+**Files:**
+- Create: `src/satyrn_evals/sandbox/{contract,provider,process,profile,agent,pi_config,inference,hardware,evidence,transfer,qualify}.py`, `src/satyrn_evals/nono/{provider,launcher,process,process_groups,profile,worker}.py`
+- Create: `tests/sandbox/{test_contract,test_provider,test_process,test_profile,test_agent,test_inference,test_transfer,test_pi_config}.py`, `tests/nono/{test_nono_process,test_nono_profile,test_nono_integration,test_nono_behavior}.py`
+- Modify: every import of `satyrn_sandbox` and `satyrn_nono`
+- Delete from the move: `harbor_agent.py`, `harbor_environment.py`, `harbor_paths.py`, `nono/harbor_environment.py`, `test_fence_*`, `test_harbor_*`, `test_nono_legacy*`
+
+**Interfaces:**
+- Consumes: the import roots from Task 1.
+- Produces: `satyrn_evals.sandbox.contract.ProviderName == Literal["nono"]`, `HostProfile`, `SandboxProvider`, `create_provider(name: ProviderName, host: HostProfile) -> SandboxProvider`.
+
+- [ ] **Step 1: Copy the modules and change the imports**
+
+```bash
+for name in contract provider process profile agent pi_config inference hardware evidence transfer qualify; do
+  git show "origin/m3-eval-framework:spikes/shared/satyrn_sandbox/$name.py" > "src/satyrn_evals/sandbox/$name.py"
+done
+for name in provider launcher process process_groups profile worker; do
+  git show "origin/m3-eval-framework:spikes/shared/satyrn_nono/$name.py" > "src/satyrn_evals/nono/$name.py"
+done
+```
+
+Replace `satyrn_sandbox` with `satyrn_evals.sandbox` and `satyrn_nono` with `satyrn_evals.nono` in each file.
+
+- [ ] **Step 2: Narrow the provider set**
+
+`contract.py`: `ProviderName = Literal["nono"]`. Move `FenceProviderConfig` out. `HostProfile.providers` becomes `dict[str, NonoProviderConfig]`, and `provider_config` returns `NonoProviderConfig`.
+
+`provider.py`: remove the `if name == "fence"` branch. Keep the `SandboxProvider` protocol.
+
+- [ ] **Step 3: Copy the tests and drop the excluded ones**
+
+Copy the eight `tests/sandbox` and four `tests/nono` modules. Change `from satyrn_sandbox` to `from satyrn_evals.sandbox`. Do not copy `test_fence_provider.py`, `test_fence_integration.py`, `test_harbor_agent.py`, `test_harbor_environment.py`, `sandbox_integration.py` (it imports Fence).
+
+- [ ] **Step 4: Run the tests and the type check**
+
+Run: `uv run pytest tests/sandbox tests/nono -v`. Expected PASS, except the tests that need a host profile, which skip with a stated reason
+Run: `uv run basedpyright`. Expected `0 errors`
+Run: `uv run ruff check .`. Expected pass
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add src/satyrn_evals/sandbox src/satyrn_evals/nono tests/sandbox tests/nono
+git commit -m "refactor: move the sandbox core and the Nono provider into satyrn_evals"
+```
+
+---
+
+### Task 3: The case models, the registry, and the generated case schema
+
+**Files:**
+- Create: `src/satyrn_evals/cases/model.py`, `src/satyrn_evals/cases/registry.py`, `src/satyrn_evals/cases/case.schema.json`
+- Test: `tests/cases/test_model.py`, `tests/cases/test_registry.py`
+
+**Interfaces:**
+- Consumes: `read_json` from Task 1, `SandboxProvider` from Task 2.
+- Produces:
+  - `CaseId = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")]`, `Sha256Hex = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]`, `RelativePosixPath`
+  - `CaseSpec`, `Provenance`, `Manifest`, `ManifestEntry`, `Limits`, `ExpectedOutput`, `Grading`
+  - `Registry.load(root: Path) -> Registry`, `Registry.approved() -> tuple[CaseId, ...]`, `Registry.entry(case_id: CaseId) -> ManifestEntry`
+  - `content_hash(case_dir: Path) -> Sha256Hex`, `UnapprovedCaseError`, `CaseDriftError`
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+# tests/cases/test_registry.py
+def test_registry_refuses_a_case_that_is_not_in_the_manifest(tmp_path): ...
+def test_registry_refuses_a_case_whose_content_hash_drifted(tmp_path): ...
+def test_registry_accepts_an_approved_case(tmp_path): ...
+```
+
+```python
+# tests/cases/test_model.py
+def test_case_spec_rejects_an_unknown_field(): ...
+def test_case_spec_requires_two_baselines(): ...
+def test_generated_schema_matches_the_committed_case_schema(): ...
+```
+
+- [ ] **Step 2: Run the tests to make sure that they fail**
+
+Run: `uv run pytest tests/cases -v`
+Expected: FAIL with `ModuleNotFoundError: No module named 'satyrn_evals.cases.model'`
+
+- [ ] **Step 3: Write the models**
+
+`CaseSpec` holds `id`, `title`, `inputs`, `grading`, `expected_output`, `metadata`. Set `model_config = ConfigDict(frozen=True, extra="forbid")` on each model. `Manifest` holds `cases: tuple[ManifestEntry, ...]`. `ManifestEntry` holds `id`, `sha256`, `approved_by`.
+
+`content_hash` sorts the relative posix paths, and for each file it feeds the path, a null byte, and the file bytes into one `sha256`.
+
+- [ ] **Step 4: Write the registry**
+
+`Registry.load` reads `manifest.json` with `read_json`, parses `Manifest`, and for each entry computes `content_hash` and raises `CaseDriftError(f"{case_id}: {approved} != {actual}")` on a mismatch. `entry` raises `UnapprovedCaseError` for an absent id.
+
+- [ ] **Step 5: Generate the committed schema**
+
+Add `tests/cases/test_model.py::test_generated_schema_matches_the_committed_case_schema` that compares `CaseSpec.model_json_schema()` with `json.loads(Path("src/satyrn_evals/cases/case.schema.json").read_text())`. Write the file with:
+
+```bash
+uv run python -c "import json,pathlib; from satyrn_evals.cases.model import CaseSpec; pathlib.Path('src/satyrn_evals/cases/case.schema.json').write_text(json.dumps(CaseSpec.model_json_schema(), indent=2, sort_keys=True) + '\n')"
+```
+
+- [ ] **Step 6: Run the tests, the type check, and the lint** 
+
+Run: `uv run pytest tests/cases -v`. Expected PASS
+Run: `uv run basedpyright` and `uv run ruff check .`. Expected pass
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add src/satyrn_evals/cases tests/cases
+git commit -m "feat(cases): define the case model and the registry"
+```
+
+---
+
+### Task 4: The case loader and the dataset
+
+**Files:**
+- Create: `src/satyrn_evals/cases/loader.py`
+- Test: `tests/cases/test_loader.py`
+
+**Interfaces:**
+- Consumes: `CaseSpec`, `Registry`, `ManifestEntry`.
+- Produces: `LoadedCase`, `load_case(entry: ManifestEntry, root: Path) -> LoadedCase`, `build_dataset(cases: Sequence[LoadedCase]) -> Dataset[CaseInput, CaseOutput, CaseMetadata]`, `CaseInput`, `CaseOutput`, `CaseMetadata`.
+
+- [ ] **Step 1: Write the failing test**
+
+```python
+def test_loader_builds_a_case_from_a_case_directory(tmp_path): ...
+def test_loader_rejects_a_missing_baseline(tmp_path): ...
+def test_dataset_holds_one_case_per_loaded_case(): ...
+```
+
+- [ ] **Step 2: Run the test to make sure that it fails**
+
+Run: `uv run pytest tests/cases/test_loader.py -v`
+
+- [ ] **Step 3: Write the loader**
+
+```python
+@dataclass(frozen=True)
+class LoadedCase:
+    spec: CaseSpec
+    root: Path
+    instruction: str
+    workspace: Path
+    grader: Path
+    layout: Path
+    known_good: Path
+    known_broken: Path
+    expected_checks: tuple[CheckId, ...]
+    sha256: Sha256Hex
+```
+
+`load_case` reads `case.yaml`, parses `CaseSpec`, resolves each path, makes sure that both baselines and the grader exist, and returns `LoadedCase`.
+
+- [ ] **Step 4: Write `build_dataset`**
+
+Build one `pydantic_evals.Case` per `LoadedCase` with `name=case.spec.id`, `inputs=CaseInput(instruction=..., workspace=...)`, and `metadata=CaseMetadata(...)`. The evaluator runs in Task 9.
+
+- [ ] **Step 5: Run the test, the type check, and the lint, then commit**
+
+Run: `uv run pytest tests/cases -v`. Expected PASS
+Run: `uv run basedpyright && uv run ruff check .`. Expected pass
+
+```bash
+git add src/satyrn_evals/cases/loader.py tests/cases/test_loader.py
+git commit -m "feat(cases): load a case directory into a Pydantic Evals case"
+```
+
+---
+
+### Task 5: Metrics, trajectory, and grading, with types
+
+**Files:**
+- Create: `src/satyrn_evals/runtime/{metrics,trajectory,grade}.py`
+- Test: `tests/runtime/{test_metrics,test_trajectory,test_grade}.py`
+
+**Interfaces:**
+- Consumes: `JsonValue`.
+- Produces:
+  - `Measured[T]`, `TokenCounts`, `TokenRate`, `BudgetPeak`, `Compactions`, `RunMetrics`
+  - `run_metrics(trial: Path) -> RunMetrics`
+  - `TraceEvent` as a discriminated union on `type`, and `parse_trace(path: Path) -> tuple[TraceEvent, ...]`
+  - `CheckResult`, `build_check_results(expected: tuple[CheckId, ...], exit_codes: dict[CheckId, int | None]) -> tuple[CheckResult, ...]`, `layout_report(workspace: Path, pristine: dict[RelativePosixPath, Sha256Hex], layout: Layout) -> LayoutReport`
+
+- [ ] **Step 1: Copy the three spike tests and run them**
+
+Run: `uv run pytest tests/runtime -v`
+Expected: FAIL, because the modules do not exist yet
+
+- [ ] **Step 2: Move `metrics.py` and give the return a model**
+
+Replace the `dict` return with `RunMetrics`. A source that holds no value sets `"missing"`. Keep the regexes and the window constant.
+
+- [ ] **Step 3: Move `trajectory.py` and parse the events into a union**
+
+```python
+@dataclass(frozen=True)
+class TurnEnd:
+    type: Literal["turn_end"]
+
+@dataclass(frozen=True)
+class ToolExecutionEnd:
+    type: Literal["tool_execution_end"]
+    status: str
+
+type TraceEvent = TurnEnd | ToolExecutionEnd | OtherEvent
+```
+
+`parse_trace` returns `tuple[TraceEvent, ...]`. It does not return `dict[str, Any]`.
+
+- [ ] **Step 4: Move `verifier_common.py` and `grading.py` into `grade.py`**
+
+Fold the 64 lines into one module. `build_check_results` returns `tuple[CheckResult, ...]`, not a `dict`.
+
+- [ ] **Step 5: Update the tests to the new return types**
+
+Change `metrics["turns"]` to `metrics.turns`, and keep each existing assertion. Add one test for the `missing` union:
+
+```python
+def test_absent_inference_log_reports_missing_not_zero(): ...
+```
+
+- [ ] **Step 6: Run the tests, the type check, and the lint, then commit**
+
+```bash
+git add src/satyrn_evals/runtime tests/runtime
+git commit -m "refactor(runtime): type the metrics, the trajectory, and the grading rules"
+```
+
+---
+
+### Task 6: The record model and the generated record schema
+
+**Files:**
+- Create: `src/satyrn_evals/runtime/record.py`, `src/satyrn_evals/runtime/record.schema.json`
+- Test: `tests/runtime/test_record.py`
+
+**Interfaces:**
+- Consumes: `RunMetrics`, `CheckResult`, `LayoutReport`, `CaseId`, `Sha256Hex`.
+- Produces: `PublicRecord` with `schema_version: Literal[4]`, `case: CaseId`, `case_sha256: Sha256Hex`, and `metrics: RunMetrics`. Also `write_record(record: PublicRecord, path: Path) -> None` and `record_json_schema() -> dict[str, JsonValue]`.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+def test_record_requires_the_case_identity_and_hash(): ...
+def test_record_carries_the_run_capture_metrics(): ...
+def test_committed_record_schema_matches_the_model(): ...
+def test_record_schema_version_is_four(): ...
+```
+
+- [ ] **Step 2: Run the tests to make sure that they fail**
+
+Run: `uv run pytest tests/runtime/test_record.py -v`
+
+- [ ] **Step 3: Write `PublicRecord`**
+
+Move the field set from `write_public_record` in the spike `attempt.py`. Rename `task` to `case`. Add `case_sha256` and `metrics`. Set `model_config = ConfigDict(frozen=True, extra="forbid")`. Keep the status fields: `status`, `mechanical_status`, `check_status`.
+
+- [ ] **Step 4: Generate the schema and run the tests**
+
+```bash
+uv run python -c "import json,pathlib; from satyrn_evals.runtime.record import record_json_schema; pathlib.Path('src/satyrn_evals/runtime/record.schema.json').write_text(json.dumps(record_json_schema(), indent=2, sort_keys=True) + '\n')"
+```
+
+Run: `uv run pytest tests/runtime -v`. Expected PASS
+
+- [ ] **Step 5: Type check, lint, and commit**
+
+```bash
+git add src/satyrn_evals/runtime/record.py src/satyrn_evals/runtime/record.schema.json tests/runtime/test_record.py
+git commit -m "feat(record): define schema version 4 from one Pydantic model"
+```
+
+---
+
+### Task 7: The attempt becomes a case consumer
+
+**Files:**
+- Create: `src/satyrn_evals/runtime/{attempt,sandbox,config}.py`
+- Test: `tests/runtime/{test_attempt,test_config,test_sandbox}.py`
+
+**Interfaces:**
+- Consumes: `LoadedCase`, `RunMetrics`, `PublicRecord`, `SandboxProvider`.
+- Produces: `Attempt`, `prepare_attempt(engine: str, config: EngineConfig, case: LoadedCase, agent: AgentSpec = PI_AGENT) -> Attempt`, `run_agent_async(attempt: Attempt) -> None`, `grade_attempt_async(attempt: Attempt) -> None`, `close_attempt(attempt: Attempt) -> None`, `EngineConfig` with an explicit `run_root: Path`.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+def test_attempt_uses_the_case_id_and_hash(): ...
+def test_attempt_has_no_task_constant(): ...
+def test_attempt_writes_artifacts_below_the_run_root(): ...
+```
+
+- [ ] **Step 2: Run the tests to make sure that they fail**
+
+Run: `uv run pytest tests/runtime/test_attempt.py -v`
+
+- [ ] **Step 3: Move the three modules and remove the constants**
+
+Remove `TASK_ID` and `MODEL`. Read the model from `case.spec.metadata.model`. Take the workspace, the instruction, and the expected checks from `LoadedCase`. Replace the workspace and artifact path constants with paths below `config.run_root`.
+
+- [ ] **Step 4: Call the record writer**
+
+`write_public_record` becomes a call to `PublicRecord(...)` and `write_record`. Set `case` and `case_sha256` from the `LoadedCase`.
+
+- [ ] **Step 5: Update the moved tests to construct a `LoadedCase` from a temporary case directory**
+
+Use the fixture in `tests/cases/conftest.py` from Task 4.
+
+- [ ] **Step 6: Run the tests, the type check, and the lint, then commit**
+
+```bash
+git add src/satyrn_evals/runtime tests/runtime
+git commit -m "refactor(runtime): make the attempt a case consumer"
+```
+
+---
+
+### Task 8: The fixture proof
+
+**Files:**
+- Create: `src/satyrn_evals/cases/fixture.py`
+- Test: `tests/cases/test_fixture.py`
+
+**Interfaces:**
+- Consumes: `LoadedCase`, `grade`, `SandboxProvider`, `Registry`.
+- Produces: `ProofResult`, `prove(case: LoadedCase, provider: SandboxProvider) -> ProofResult`, `ProofFault`.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+def test_known_good_passes_every_check(tmp_path): ...
+def test_known_broken_fails_only_the_named_check(tmp_path): ...
+def test_known_broken_that_fails_two_checks_fails_the_proof(tmp_path): ...
+def test_canary_is_absent_from_every_workspace_snapshot(tmp_path): ...
+```
+
+- [ ] **Step 2: Run the tests to make sure that they fail**
+
+Run: `uv run pytest tests/cases/test_fixture.py -v`
+
+- [ ] **Step 3: Write the proof**
+
+Copy the workspace into a temporary directory, apply one baseline with `git apply --binary` or a file copy, do the grader in the provider sandbox, and compare the `CheckResult` values with `case.expected_checks`. Build `ProofResult(passed=...)` from the three conditions in the spec.
+
+- [ ] **Step 4: Make the canary load-bearing**
+
+Read `case.grader / "canary"`. Make sure that its text appears in no snapshot that the proof takes from the workspace. Raise `ProofFault` with the token when it appears. Do not print the token.
+
+- [ ] **Step 5: Run the tests, the type check, and the lint, then commit**
+
+```bash
+git add src/satyrn_evals/cases/fixture.py tests/cases/test_fixture.py
+git commit -m "feat(cases): prove a case without a model"
+```
+
+---
+
+### Task 9: The engine and the command line
+
+**Files:**
+- Create: `src/satyrn_evals/runtime/engine.py`, `src/satyrn_evals/cli.py`
+- Test: `tests/runtime/test_engine.py`, `tests/test_cli.py`
+
+**Interfaces:**
+- Consumes: `build_dataset`, `Attempt` functions, `Registry`, `prove`.
+- Produces: `TrialEvaluator(Evaluator[CaseInput, CaseOutput, CaseMetadata])`, `evaluate(case_ids: Sequence[CaseId], run_root: Path, provider: ProviderName) -> tuple[PublicRecord, ...]`, `main(argv: Sequence[str] | None = None) -> int`.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+def test_engine_builds_one_trial_per_case(tmp_path): ...
+def test_cli_exit_code_is_one_on_a_mechanical_fault(tmp_path): ...
+def test_cli_qualify_does_the_fixture_proof(tmp_path): ...
+```
+
+- [ ] **Step 2: Run the tests to make sure that they fail**
+
+Run: `uv run pytest tests/runtime/test_engine.py tests/test_cli.py -v`
+
+- [ ] **Step 3: Rewrite the Pydantic entry point**
+
+Replace the spike `pydantic_engine.py`. The evaluator calls `prepare_attempt`, `run_agent_async`, `grade_attempt_async`, and `close_attempt`, and it returns the `PublicRecord` as the evaluation output. The engine report is derived from the record.
+
+- [ ] **Step 4: Write the command line**
+
+`qualify --case <id>` calls `prove` and prints one JSON line. `run --case <id> --provider nono` calls `evaluate`. Both take `--run-root`, which defaults to `runs/`.
+
+- [ ] **Step 5: Run the tests, the type check, and the lint, then commit**
+
+```bash
+git add src/satyrn_evals/runtime/engine.py src/satyrn_evals/cli.py tests/runtime/test_engine.py tests/test_cli.py
+git commit -m "feat: add the Pydantic Evals entry point and the command line"
+```
+
+---
+
+### Task 10: Author the case directory and the manifest
+
+**Files:**
+- Create: `cases/m3-home-page/{case.yaml,instruction.md,provenance.json}`, `cases/m3-home-page/workspace/`, `cases/m3-home-page/grader/`, `cases/m3-home-page/baseline/known-good/`, `cases/m3-home-page/baseline/known-broken/`, `cases/manifest.json`
+- Test: `tests/cases/test_m3_home_page.py`
+
+**Interfaces:**
+- Consumes: `CaseSpec`, `Registry`, `prove`.
+- Produces: one approved case, `m3-home-page`.
+
+- [ ] **Step 1: Move the case files**
+
+`suite/base` becomes `workspace/`. `suite/grader` becomes `grader/`, with `expected.json`, `layout.json`, and the canary. `suite/fixtures/known-good` and `known-broken` become the two baselines. The instruction is `suite/prompts/01.md` followed by the three `specs/*.md` files, as one `instruction.md`.
+
+- [ ] **Step 2: Write `case.yaml` and `provenance.json`**
+
+Copy the field values from `task.json`, `SOURCE.json`, and `SUITE-LICENSE`. `provenance.json` holds the source url, the revision, the license, the author, the reviewer, and the redaction record.
+
+- [ ] **Step 3: Write the failing test**
+
+```python
+def test_the_agentclinic_case_loads_and_proves_without_a_model(): ...
+```
+
+- [ ] **Step 4: Generate the manifest entry**
+
+```bash
+uv run python -c "from pathlib import Path; from satyrn_evals.cases.registry import content_hash; print(content_hash(Path('cases/m3-home-page')))"
+```
+
+Put the value in `cases/manifest.json` with `"approved_by": "<the approver name>"`.
+
+- [ ] **Step 5: Run the test, the type check, and the lint, then commit**
+
+```bash
+git add cases tests/cases/test_m3_home_page.py
+git commit -m "feat(cases): add the AgentClinic home page case"
+```
+
+---
+
+### Task 11: Documentation and the harness evidence
+
+**Files:**
+- Create: `docs/specs/2026-12-13-eval-case-format-design.md` (copied from the comparison branch), `docs/research/2026-12-13-m3.3-harness-verification.md`
+- Modify: `docs/glossary.md`, `README.md`, `docs/plans/2026-12-13-eval-harness.md` (the `## Result` section)
+- Test: none. This task uses direct verification.
+
+**Interfaces:**
+- Consumes: everything above.
+- Produces: the evidence record that the pull request cites.
+
+- [ ] **Step 1: Copy the case format design and add the glossary terms**
+
+Add glossary terms: case, case id, manifest, fixture proof, public record, run capture metrics. Keep each definition to two sentences and link the related terms.
+
+- [ ] **Step 2: Do one trial under Nono on this host**
+
+```bash
+uv run satyrn-evals run --case m3-home-page --provider nono --run-root runs/2026-12-13-nono
+```
+
+Make sure that the trial passes the mechanical trial rule. Copy the record to `docs/research/` as a reduced excerpt, and state the run count, the host, the model, the sandbox revision, and the retention path of the raw artifacts.
+
+- [ ] **Step 3: Operate the Nono behaviour rows**
+
+Run: `uv run pytest tests/nono -v -k behavior`
+Expected: all 12 rows pass. Record the command and the result in the research note.
+
+- [ ] **Step 4: Run every check and record the output**
+
+```bash
+uv run pytest -q
+uv run basedpyright
+uv run ruff check .
+git grep -nE 'fence|harbor' -- src tests || echo "absent"
+```
+
+- [ ] **Step 5: Write the `## Result` section and set the plan status**
+
+State the evidence, the limits, and the one item that this cycle does not prove: `recorded_session.py` has no real session input.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add docs README.md
+git commit -m "docs: record the harness evidence and the case format"
+```

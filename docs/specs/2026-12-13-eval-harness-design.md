@@ -1,0 +1,361 @@
+# Eval harness
+
+- Status: proposed design
+- Date: 2026-12-13
+
+## Purpose
+
+This design states how the repository ships its first eval harness. The
+harness holds one engine (Pydantic Evals), one sandbox (Nono), one case (the
+AgentClinic home page), the public trial record, and the run capture metrics.
+
+The design implements [issue #20](https://github.com/satyrn-ai/satyrn-evals/issues/20).
+It follows [ADR 0002](../adr/0002-pydantic-evals-engine-nono-sandbox.md) and
+[the case format design](2026-12-13-eval-case-format-design.md).
+
+It closes the two gaps that the three-engine comparison did not close:
+
+1. A case loader and a registry.
+2. A fixture proof that needs no model.
+
+It also states the type rules for the package. Every module obeys these rules.
+The rules are part of the design because the public record is a contract that
+must not drift from its schema.
+
+## Current state
+
+The code that this design keeps lives in `spikes/` on the comparison branch.
+That branch does not merge.
+
+| Piece | Where it lives | Lines |
+| --- | --- | --- |
+| Attempt, sandbox, grading, metrics, record | `spikes/2026-12-10-agentclinic-three-engine/agentclinic/` | 1,426 |
+| Pydantic entry point | same directory, `pydantic_engine.py` | 93 |
+| AgentClinic task and baselines | same directory, `suite/` | 1,695 |
+| Sandbox core | `spikes/shared/satyrn_sandbox/` | 1,503 |
+| Nono provider | `spikes/shared/satyrn_nono/` | 705 |
+| Tests for the kept modules | both test directories | 2,909 |
+
+The code has no distribution. There is no `pyproject.toml` at the repository
+root, no package name, no entry point, and no static type check.
+
+Three parts of the kept code do not fit the case layer yet:
+
+1. `attempt.py` holds `TASK_ID` and `MODEL` as module constants, and it reads
+   `task.json` at import time. It is not a case consumer.
+2. The public record holds no metrics block. The metrics extractor writes a
+   separate dictionary.
+3. `suite/grader/canary` holds a marker string that no code reads.
+
+## Decisions this design records
+
+The issue leaves five questions open. This design answers them.
+
+| Question | Decision | Reason |
+| --- | --- | --- |
+| Package layout | One distribution, `satyrn_evals`, with a `src/` tree | 0.1a5 publishes once. The sandbox and the agent stay internal. |
+| Case location | `cases/` at the repository root | The case is the artifact that a contributor authors. It does not belong below a package directory. |
+| Schema version | Bump `schema_version` from 3 to 4 | The record changes in three ways: the case id replaces `task`, the record gains `case_sha256`, and the record gains `metrics`. |
+| `recorded_session.py` | It ships | It holds the session-to-case converter, and the case format names conversion as a scripted step. The pull request must state that no real session exercised it. |
+| Python and tooling | Python 3.14 with `uv`, `basedpyright` in strict mode, and `ruff` with the annotation rules | The spike ran on 3.14. `basedpyright` installs from PyPI with `uv`, so the check needs no Node runtime. |
+
+The type checker choice is the call of this design. The alternative is `mypy`
+in strict mode with the Pydantic plugin. A later change of checker is a
+configuration change, because the rules below do not name a checker.
+
+## Package layout
+
+```text
+pyproject.toml
+src/satyrn_evals/
+├── __init__.py
+├── cli.py
+├── runtime/
+│   ├── attempt.py  engine.py  sandbox.py  grade.py
+│   ├── record.py   record.schema.json
+│   ├── metrics.py  trajectory.py  config.py
+├── cases/
+│   ├── model.py  registry.py  loader.py  fixture.py
+│   └── case.schema.json
+├── sandbox/
+│   ├── contract.py  provider.py  process.py   profile.py
+│   ├── agent.py     pi_config.py  inference.py hardware.py
+│   ├── evidence.py  transfer.py   qualify.py
+└── nono/
+    ├── provider.py  launcher.py  process.py
+    ├── process_groups.py  profile.py  worker.py
+cases/
+├── manifest.json
+└── m3-home-page/
+    ├── case.yaml  instruction.md  provenance.json
+    ├── workspace/  grader/  baseline/known-good/  baseline/known-broken/
+tests/
+├── sandbox/  nono/  runtime/  cases/
+```
+
+Fence, Harbor, the custom runner, and the comparison harness do not move. They
+stay in the comparison branch.
+
+## Type rules
+
+The package uses types to make the public contract explicit and to move faults
+from the run to the type check. These rules apply to every module.
+
+1. Annotate every function, method, and module constant. Do not rely on
+   inferred return types in the public surface.
+2. Do not use `Any` in a signature. The JSON boundary has one alias for
+   untyped data. That alias is `JsonValue`. One function per authored file
+   reads the file and returns `JsonValue`. A Pydantic model then owns the
+   data.
+3. Use a Pydantic model for every file that a contributor authors or the
+   package writes: `CaseSpec`, `Provenance`, `Manifest`, `ManifestEntry`, and
+   `PublicRecord`. The model is the schema source, and it validates at the
+   boundary.
+4. Use a frozen dataclass for a runtime value that no file holds: `Attempt`,
+   `LoadedCase`, `ProofResult`, `CheckResult`.
+5. Use a union with `Literal["missing"]` for a value that a source can omit.
+   `0` is a measurement, and `None` says nothing. The alias is
+   `Measured[T]`. The union makes the rule visible in the type.
+6. Use an `Annotated` type for a value that carries a rule: `CaseId` for the
+   directory name pattern, `Sha256Hex` for a content hash, and
+   `RelativePosixPath` for a path inside a case.
+7. Use a `Protocol` for a provider interface. Do not use inheritance for the
+   interface.
+8. Parse a trace event into a discriminated union on the `type` field. The
+   parser returns `TraceEvent`. It does not return `dict[str, Any]`.
+9. Run the type check in strict mode with `reportAny` and
+   `reportExplicitAny` enabled. Run `ruff` with the `ANN` rule set. A module
+   that must read untyped data can turn off one rule for one function, and the
+   comment states why.
+10. Generate a committed schema from its model. A test compares the committed
+    file with the model output, so the file cannot drift.
+
+Example of the rule for a value that a source can omit:
+
+```python
+type Measured[T] = T | Literal["missing"]
+
+class TokenRate(BaseModel):
+    requests: int
+    output_median: float
+
+class RunMetrics(BaseModel):
+    turns: int
+    failed_tool_calls: int
+    tokens: TokenCounts
+    tokens_per_second: Measured[TokenRate]
+    budget: Measured[BudgetPeak]
+    compactions: Compactions
+```
+
+## The case layer
+
+The case format design states the directory and the files. This design adds
+the code that reads them, and it adds one field to the case record.
+
+### The case record
+
+The design adds `grading.layout`. The grading rule for the workspace needs the
+allow list and the ignore list, and the case format names no home for them.
+
+```yaml
+id: m3-home-page
+title: The home page renders with an HTML5 document
+inputs:
+  instruction: instruction.md
+  workspace: workspace
+  limits:
+    agent_timeout_seconds: 600
+    grader_timeout_seconds: 60
+grading:
+  layout: grader/layout.json
+expected_output:
+  checks:
+    - test_home_has_html5_doctype
+    - test_home_html_element_declares_english_language
+    - test_home_still_returns_200_and_tagline
+    - test_home_still_has_navigation_links
+metadata:
+  tags: [web, templating]
+  source: provenance.json
+  model: satyrn-local/qwen3.8-27b
+```
+
+`task.json` does not move. `case.yaml` replaces it. The sandbox declaration
+moves to the `sandbox` key of the case record, and the three path keys
+(`base_fixture`, `hidden_grader`, `expected_checks`) become the case layout.
+
+### The registry
+
+The registry is the only source of the cases that a command can operate.
+
+```python
+class Registry:
+    @classmethod
+    def load(cls, root: Path) -> Registry: ...
+    def approved(self) -> tuple[CaseId, ...]: ...
+    def entry(self, case_id: CaseId) -> ManifestEntry: ...
+```
+
+`Registry.load` reads `cases/manifest.json` and makes sure that each content
+hash matches the files in the case directory. A case directory that is not in
+the manifest does not load, and the command stops with
+`UnapprovedCaseError`. A case directory whose hash differs from the manifest
+stops with `CaseDriftError`.
+
+The hash covers every file in the case directory, in sorted order, with the
+relative path and the content length as input. The digest is one value per
+case, so an edit to one file returns the case to review.
+
+### The loader
+
+The loader turns a case directory into a Pydantic Evals `Case`. It does not
+know about AgentClinic.
+
+```python
+def load_case(entry: ManifestEntry, root: Path) -> LoadedCase: ...
+def build_dataset(cases: Sequence[LoadedCase]) -> Dataset[CaseInput, CaseOutput, CaseMetadata]: ...
+```
+
+`LoadedCase` holds the parsed `CaseSpec`, the resolved paths, the instruction
+text, the expected check ids, and the content hash. The attempt code reads a
+`LoadedCase` and no path constant.
+
+### The fixture proof
+
+The proof applies each baseline to a copy of the workspace, does the grader in
+the selected sandbox, and compares the result with the expected check ids. It
+needs no model, no network, and no GPU.
+
+```python
+def prove(case: LoadedCase, provider: SandboxProvider) -> ProofResult: ...
+```
+
+`ProofResult` holds one `CheckResult` per expected check for each baseline, and
+a `passed` value. The proof passes when all three conditions hold:
+
+1. Every expected check passes on the known-good copy.
+2. The named check fails on the known-broken copy.
+3. No other check fails on the known-broken copy.
+
+The proof also makes the canary load-bearing. The grader holds a marker
+string, and the proof makes sure that the marker appears in no workspace
+snapshot that the agent can read. If the case does not need that check, remove
+the canary file instead of leaving it unread.
+
+## The public record
+
+The record is the authority. The Pydantic Evals report is derived from it.
+
+`runtime/record.py` holds the `PublicRecord` model, and it owns
+`record.schema.json`. The writer moves out of `attempt.py`. The schema is
+generated from the model, and a test compares the committed file with the
+generated value.
+
+The record changes from version 3 to version 4 in three ways:
+
+| Change | Before | After |
+| --- | --- | --- |
+| Case identity | `task` holds the constant `TASK_ID` | `case` holds the manifest case id |
+| Case revision | absent | `case_sha256` holds the approved content hash |
+| Run capture | absent | `metrics` holds the run capture block |
+
+The metrics block holds the values in acceptance criterion 4 of the issue:
+
+| Field | Type | Source |
+| --- | --- | --- |
+| `turns` | `int` | Agent trace |
+| `tool_calls` | `int` | Agent trace |
+| `failed_tool_calls` | `int` | Agent trace |
+| `tokens` | `TokenCounts` | Agent trace |
+| `tokens_per_second` | `Measured[TokenRate]` | Inference log |
+| `budget` | `Measured[BudgetPeak]` | Agent trace |
+| `compactions` | `Compactions` | Agent trace |
+
+A source that does not hold a value reports `missing`. No field reports `0`
+for a value that no source holds.
+
+## Runtime changes
+
+`runtime/attempt.py` becomes a case consumer:
+
+1. `TASK_ID` and `MODEL` are removed. The case id comes from the registry, and
+   the model comes from the case metadata.
+2. `prepare_attempt` takes a `LoadedCase`.
+3. The record writer moves to `runtime/record.py`.
+4. The workspace and the artifacts go below one run root that the caller
+   supplies. The run root is not a path constant.
+
+`runtime/config.py` reads the host profile. The default host profile path no
+longer points at `spikes/shared`. The path is an explicit argument, or a value
+below the run root.
+
+The provider set narrows. `ProviderName` becomes `Literal["nono"]`, and
+`create_provider` loses the Fence branch. The `SandboxProvider` protocol stays,
+so a second provider is an addition and not a change.
+
+## Command line
+
+One entry point, `satyrn-evals`, with two subcommands:
+
+| Command | Effect | Exit code |
+| --- | --- | --- |
+| `satyrn-evals qualify --case m3-home-page` | Does the fixture proof and the grader check in the sandbox | 0 on pass, 1 on a fault |
+| `satyrn-evals run --case m3-home-page --provider nono` | Builds the dataset and calls `Dataset.evaluate` | 0 on a valid trial, 1 on a mechanical fault |
+
+The `run` subcommand writes one public record for each trial, below the run
+root. The record path is printed as one JSON line on standard output.
+
+## Testing
+
+The [Testing Value Gate](../../.agents/skills/testing-value-gate/SKILL.md)
+decides each test. The kept tests prove behaviour that this work does not
+change, so they move with the code and stay as they are.
+
+| New test | The test proves |
+| --- | --- |
+| Loader builds a case from a directory | The manifest, the case record, and the paths agree |
+| Registry refuses an unapproved case | An edited case does not run on old evidence |
+| Registry refuses a case whose hash drifted | The content hash is load-bearing |
+| Fixture proof passes on known-good and fails one check on known-broken | The grader is honest before a model runs |
+| Committed schema equals the generated schema | The record model and the schema cannot drift |
+| Missing metric source reports `missing` | `0` and `missing` stay different |
+
+These items need direct verification, and they get no new test:
+
+1. The command line help and the exit codes. Operate the two subcommands.
+2. The Nono behaviour rows. `uv run pytest tests/nono` reports them.
+3. The type check and the lint. `uv run basedpyright` and `uv run ruff check .`
+   report them.
+4. The absence of Fence and Harbor code. `git grep` reports it.
+
+## Risks
+
+1. The strict type check reports many faults in 3,500 lines of moved code. The
+   plan gives that work its own task. Each exception is one rule turned off for
+   one function at the JSON boundary, with a comment that states why.
+2. The record rename breaks the records in the spike evidence. The version bump
+   states the break, and the spike records stay in the comparison branch.
+3. The case hash makes every case edit a review step. That is the intent. A
+   contributor must regenerate the manifest entry after a review.
+4. The fixture proof operates the grader in the sandbox provider. A provider
+   fault stops the proof. This is a fault in the provider and not in the case,
+   and the fault text states which one.
+
+## Out of scope
+
+1. Fence. It is not the decision, and it fails the macOS network row.
+2. Harbor, the record conversion, and the custom runner.
+3. A second coding agent. Pi is the only agent in this slice.
+4. macOS provider constraints. The Metal screen record holds that evidence.
+5. A report over several cases. One case ships.
+
+## Consequences
+
+1. A contributor can add a case with a directory and a manifest entry, and no
+   engine code.
+2. The record has one definition. The code and the schema cannot disagree
+   without a failing test.
+3. The engine is a wrapper. The attempt code stays the contract, and a second
+   engine is an addition.
+4. The package publishes as one distribution in 0.1a5.
