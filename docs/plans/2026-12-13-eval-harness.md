@@ -88,13 +88,15 @@ select = ["E", "F", "I", "UP", "B", "ANN", "RUF"]
 The Testing Value Gate rejects a test for a one-line wrapper, so this step uses
 a direct check instead of a test.
 
-Run:
+Write the probe file first, in a command that imports nothing from the package:
 
 ```bash
-uv run python -c "from pathlib import Path; from satyrn_evals.runtime.json import read_json; p=Path('/tmp/probe.json'); p.write_text('{\"a\": [1, \"b\", null]}'); print(read_json(p))"
+python3 -c "from pathlib import Path; Path('/tmp/probe.json').write_text('{\"a\": [1, \"b\", null]}')"
+uv run python -c "from pathlib import Path; from satyrn_evals.runtime.json import read_json; print(read_json(Path('/tmp/probe.json')))"
 ```
 
-Expected: `{'a': [1, 'b', None]}`. Before Step 4 it fails with `ModuleNotFoundError: No module named 'satyrn_evals'`.
+Expected: `{'a': [1, 'b', None]}`. Before Step 3 the second command fails with
+`ModuleNotFoundError: No module named 'satyrn_evals'`.
 
 - [ ] **Step 3: Write `json.py` and the host-profile fixture**
 
@@ -273,9 +275,18 @@ return a bare `dict`: `_read_object`, `_absolute_path`, and
 `_worker_result`, the two `dict` returns in `nono/worker.py`, the two in
 `nono/profile.py`, `metadata()`, and `pi_config`. Rule 1 and rule 2 ban both.
 
-Convert each one to `JsonValue` or to a model from `contract.py`. Where a
-boundary function needs an exception, turn off one rule for that function and
-state the reason in the comment, as rule 9 allows.
+The list is not complete. `inference.py` also has
+`payload: dict | None = None`, which strict mode rejects, and `reportAny`
+rejects an `Any` expression in a body as well as in an annotation.
+
+Twelve `json.loads` calls return `Any`: one in `contract.py`, two in
+`inference.py`, one in `pi_config.py`, one in `nono/launcher.py`, one in
+`nono/process.py`, two in `nono/profile.py`, and three in `nono/worker.py`.
+Send each one through `read_json`, a `cast("JsonValue", ...)`, or a model.
+
+Convert each `Any` and each bare `dict` to `JsonValue` or to a model from
+`contract.py`. Where a boundary function needs an exception, turn off one rule
+for that function and state the reason in the comment, as rule 9 allows.
 
 - [ ] **Step 5: Run the tests and the type check**
 
@@ -333,6 +344,11 @@ Expected: FAIL with `ModuleNotFoundError: No module named 'satyrn_evals.cases.mo
 - [ ] **Step 3: Write the models**
 
 `CaseSpec` holds `id`, `title`, `inputs`, `sandbox`, `expected_output`, and `metadata`. Set `model_config = ConfigDict(frozen=True, extra="forbid")` on each model. `Manifest` holds `cases: tuple[ManifestEntry, ...]`. `ManifestEntry` holds `id`, `sha256`, and `approved_by`.
+
+`Inputs` holds `instruction` and `workspace`. `Metadata` holds `tags`,
+`source`, and `model`, and `case.spec.metadata.model` is an attribute read.
+`CaseOutput` is `PublicRecord`, which Task 6 defines, so Task 3 imports the name
+and Task 4 builds the dataset with it.
 
 `Provenance` holds `source`, `commit`, and `license`, and `load_case` parses
 `provenance.json` with a second reader call. A case with no provenance file
@@ -654,9 +670,19 @@ now. `tests/runtime/test_config.py` has seven cases that call the parser, so
 delete those cases and keep the profile cases, rewritten against
 `EngineConfig`.
 
-Replace the `fence` fixture in `test_attempt.py:31` and `test_sandbox.py:66`
-with `nono`, and rewrite the seven `make_attempt("fence")` calls in
-`test_sandbox.py` for the one provider. Change the `verifier_common.py`
+Five sites name Fence in the two moved test modules, and each needs its own
+edit:
+
+1. `test_attempt.py:31`: a `fence` provider entry in the host profile. Replace
+   it with a `nono` entry.
+2. `test_sandbox.py:66`: the toolchain executables tuple names a Fence
+   executable. Remove that entry, because Fence does not ship.
+3. `test_sandbox.py:77-78`: the host profile holds a `fence` provider block.
+   Replace it with a `nono` provider config.
+4. `test_sandbox.py:94`: `make_attempt("fence")` becomes
+   `make_attempt("nono")`.
+5. `test_sandbox.py:134`: the assertion that reads `"fence"` from the factory
+   call argument becomes `"nono"`. Change the `verifier_common.py`
 docstring, which names Harbor, when the module folds into `grade.py`. Remove `TASK_ID` and `MODEL`. Read the model from `case.spec.metadata.model`. Take the workspace, the instruction, and the expected checks from `LoadedCase`. Replace the workspace and artifact path constants with paths below `config.run_root`.
 
 `Attempt` stays a mutable dataclass. The spike writes to it from `sandbox.py`,
@@ -913,7 +939,7 @@ Copy `docs/specs/2026-12-13-eval-case-format-design.md` and the two research
 records from branch `m3-eval-framework`. Issue #20 names both research records
 on the `Docs` row.
 
-Then amend the copied case format design in four places, so it agrees with
+Then amend the copied case format design in eight places, so it agrees with
 this harness:
 
 1. The case record gains the `sandbox` key.

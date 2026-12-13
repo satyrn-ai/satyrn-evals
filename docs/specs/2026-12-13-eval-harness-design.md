@@ -32,8 +32,8 @@ That branch does not merge.
 | Nine runtime modules, from `attempt.py` to `recorded_session.py` | `spikes/2026-12-10-agentclinic-three-engine/agentclinic/` | 1,034 |
 | Pydantic entry point | same directory, `pydantic_engine.py` | 93 |
 | AgentClinic task and baselines | same directory, `suite/` | 1,695 |
-| Sandbox core | `spikes/shared/satyrn_sandbox/`, without `qualify.py` and `task.schema.json` | 1,391 |
-| Nono provider | `spikes/shared/satyrn_nono/` | 705 |
+| Sandbox core | `spikes/shared/satyrn_sandbox/`, without `qualify.py`, `harbor_agent.py`, `harbor_environment.py`, and `harbor_paths.py`, but with `task.schema.json` | 1,391 |
+| Nono provider | `spikes/shared/satyrn_nono/`, without `harbor_environment.py` | 705 |
 | Tests for the kept modules | both test directories | 3,004 across 18 files, with the behaviour matrix |
 
 The counts come from `wc -l` on `origin/m3-eval-framework`. Measure them again
@@ -409,7 +409,7 @@ plan lists every instance of each:
 | Registry refuses a case whose hash drifted | The content hash is load-bearing |
 | Fixture proof passes on known-good and fails one check on known-broken | The grader is honest before a model runs |
 | Committed schema equals the generated schema | The record model and the schema cannot drift |
-| Missing metric source reports `missing` | `0` and `missing` stay different |
+| Missing metric source reports `missing` (kept tests) | `test_an_absent_inference_log_is_missing_not_zero` and `test_reports_missing_when_the_trial_holds_no_trace` keep `0` and `missing` different |
 | A mechanical fault stops the command with exit code 1 | A fault does not pass as a valid trial |
 
 The plan also names unit tests inside each task. They pass the same gate, and
