@@ -268,11 +268,17 @@ class SandboxEnvironment(BaseEnvironment):
             self.workspace,
             self.scratch,
             self.tests_root,
+            self.tests_root / "logs",
+            self.tests_root / "results",
+            self.tests_root / "tmp",
+            self.tests_root / "grader_tests",
             self.logs_root,
             self.pi_state / "home",
             self.pi_state / "agent",
         ):
             directory.mkdir(parents=True, exist_ok=True)
+        if self._snapshot_ready:
+            (self.trial_root / "verifier-workspace").mkdir(parents=True, exist_ok=True)
 
     def _translate_paths(self, command: str) -> str:
         """Replace container paths in a command with the declared host paths.
@@ -376,9 +382,14 @@ class SandboxEnvironment(BaseEnvironment):
             timeout_seconds=timeout_sec or 600,
         )
         result = await self.runner.run(request)
+        stderr = stderr_path.read_text(errors="replace") if stderr_path.exists() else None
+        if result.cleanup_error:
+            # Surface the provider's own failure, or a sandbox error looks
+            # like an ordinary command failure.
+            stderr = "; ".join(filter(None, (stderr, result.cleanup_error)))
         return ExecResult(
             stdout=stdout_path.read_text(errors="replace") if stdout_path.exists() else None,
-            stderr=stderr_path.read_text(errors="replace") if stderr_path.exists() else None,
+            stderr=stderr,
             return_code=result.exit_code,
         )
 
@@ -390,12 +401,29 @@ class SandboxEnvironment(BaseEnvironment):
 
     async def download_file(self, source_path: str, target_path: Path | str) -> None:
         target = Path(target_path)
-        if target.exists() or target.is_symlink():
-            raise FileExistsError(target)
-        copy_declared_file(self._map_path(source_path), target)
+        # Harbor downloads several declared roots into one artifact tree, so a
+        # target can already exist. Replace it instead of failing the trial.
+        if target.is_symlink() or target.is_file():
+            target.unlink()
+        elif target.is_dir():
+            shutil.rmtree(target)
+        source = self._map_path(source_path)
+        if not source.exists():
+            # Harbor downloads declared roots that a task may not write to.
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.touch()
+        copy_declared_file(source, target)
 
     async def download_dir(self, source_dir: str, target_dir: Path | str) -> None:
-        copy_declared_tree(self._map_path(source_dir), Path(target_dir))
+        target = Path(target_dir)
+        if target.is_symlink() or target.is_file():
+            target.unlink()
+        elif target.is_dir():
+            shutil.rmtree(target)
+        source = self._map_path(source_dir)
+        if not source.exists():
+            source.mkdir(parents=True, exist_ok=True)
+        copy_declared_tree(source, target)
 
     async def stop(self, delete: bool) -> None:
         try:

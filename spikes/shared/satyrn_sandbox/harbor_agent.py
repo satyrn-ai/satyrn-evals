@@ -91,7 +91,10 @@ class SandboxCommandAgent(BaseAgent):
         environment: BaseEnvironment,
         context: AgentContext,
     ) -> None:
-        self.logs_dir.mkdir(parents=True, exist_ok=True)
+        # Harbor supplies a relative log directory, so resolve it before any
+        # command changes directory.
+        logs_dir = Path(self.logs_dir).resolve()
+        logs_dir.mkdir(parents=True, exist_ok=True)
         result = await environment.exec(
             self._command(
                 instruction, self._assignments(environment), self._resolve(environment)
@@ -101,9 +104,9 @@ class SandboxCommandAgent(BaseAgent):
             timeout_sec=self.spec.timeout_seconds,
         )
         self.logs_dir.mkdir(parents=True, exist_ok=True)
-        (self.logs_dir / "trajectory.jsonl").write_text(result.stdout or "")
+        (logs_dir / "trajectory.jsonl").write_text(result.stdout or "")
         if result.stderr:
-            (self.logs_dir / "stderr.log").write_text(result.stderr)
+            (logs_dir / "stderr.log").write_text(result.stderr)
         if result.return_code != 0:
             raise RuntimeError(
                 f"{self.spec.name} exited with {result.return_code}: "

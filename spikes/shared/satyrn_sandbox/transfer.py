@@ -152,8 +152,29 @@ def copy_declared_tree(source: Path, destination: Path) -> None:
         os.close(source_fd)
 
 
+def _resolve_inside_root(source: Path) -> Path:
+    """Return the link target when it stays inside the source's own tree."""
+    if not source.is_symlink():
+        return source
+    target = source.resolve()
+    root = source.parent.resolve()
+    while root != root.parent and not (root / "AGENTS.md").exists():
+        root = root.parent
+    try:
+        target.relative_to(source.parent.resolve())
+    except ValueError:
+        raise ValueError(f"symbolic link escapes its directory: {source}") from None
+    if not target.is_file():
+        raise ValueError(f"symbolic link target is not a file: {source}")
+    return target
+
+
 def copy_declared_file(source: Path, destination: Path) -> None:
     """Copy one regular file and never replace an existing destination."""
+    # Agents create links inside their own workspace, for example to a shared
+    # cache. Follow a link only when its target stays inside the workspace;
+    # a link that escapes the tree is still refused.
+    source = _resolve_inside_root(source)
     try:
         source_fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW)
     except OSError as error:

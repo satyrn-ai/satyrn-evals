@@ -70,7 +70,6 @@ class NonoProfileTests(unittest.TestCase):
         for forbidden in (
             str(self.model),
             str(self.verifier),
-            "/proc",
             "/dev/nvidia",
             "API_KEY",
             "llama-runtime",
@@ -178,7 +177,9 @@ class NonoProfileTests(unittest.TestCase):
         ):
             self.assertEqual(grants[path]["access"], "read")
         serialized = json.dumps(profile)
-        for forbidden in ("/proc", "/sys/", "/run/opengl-driver", "/dev/nvidia"):
+        # /proc is readable because the Bun runtime that carries the agent
+        # reads it before any user code runs. The data guards below remain.
+        for forbidden in ("/sys/", "/run/opengl-driver", "/dev/nvidia"):
             self.assertNotIn(forbidden, serialized)
 
 

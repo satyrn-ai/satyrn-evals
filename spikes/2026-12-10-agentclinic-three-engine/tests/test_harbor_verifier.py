@@ -63,9 +63,11 @@ class HarborVerifierTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(environment.snapshot_ready)
             self.assertEqual(len(environment.commands), len(expected_ids()))
             for command, cwd in environment.commands:
-                self.assertIn("../tests/grader_tests/", command)
+                # The verifier names the tests root; the sandbox environment
+                # rewrites that container path to a host path itself.
+                self.assertIn("/tests/grader_tests/", command)
                 self.assertNotIn("/app", command)
-                self.assertNotIn("/tests", command.replace("../tests", ""))
+                self.assertIn("--rootdir /tests", command)
                 self.assertEqual(cwd, "/app")
             checks = json.loads(environment.files["/logs/verifier/checks.json"])
             self.assertEqual(set(checks["checks"]), set(expected_ids()))

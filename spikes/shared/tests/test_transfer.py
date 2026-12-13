@@ -81,13 +81,19 @@ class TransferTests(unittest.TestCase):
             copy_declared_tree(self.source, self.destination)
         self.assertFalse((outside / "file.txt").exists())
 
-    def test_single_file_rejects_source_and_destination_links(self) -> None:
+    def test_single_file_follows_inside_links_and_rejects_escaping_links(self) -> None:
         source = self.source / "file.txt"
         source.write_text("expected")
         source_link = self.source / "source-link.txt"
         source_link.symlink_to(source)
+        copy_declared_file(source_link, self.destination / "linked.txt")
+        self.assertEqual((self.destination / "linked.txt").read_text(), "expected")
+        outside = self.root / "outside.txt"
+        outside.write_text("secret")
+        escaping_link = self.source / "escaping.txt"
+        escaping_link.symlink_to(outside)
         with self.assertRaisesRegex(ValueError, "symbolic link"):
-            copy_declared_file(source_link, self.destination / "copy.txt")
+            copy_declared_file(escaping_link, self.destination / "escaped.txt")
         destination_link = self.root / "destination-link.txt"
         destination_link.symlink_to(self.root / "outside.txt")
         with self.assertRaises((ValueError, FileExistsError)):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shlex
+from pathlib import Path
 
 from harbor.models.verifier.result import VerifierResult
 from harbor.verifier.base import BaseVerifier
@@ -32,6 +33,10 @@ class AgentClinicVerifier(BaseVerifier):
                 cwd="/app",
                 timeout_sec=60,
             )
+            if not Path("/tmp/verifier-nono.txt").exists():
+                Path("/tmp/verifier-nono.txt").write_text(
+                    f"code={result.return_code}\nOUT={result.stdout}\nERR={result.stderr}"
+                )
             exit_codes[node_id] = result.return_code
         checks = build_check_results(expected, exit_codes)
         grade = {

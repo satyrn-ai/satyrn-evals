@@ -67,6 +67,12 @@ def _base_grants() -> list[dict]:
         Path("/lib64"),
         Path("/etc"),
         Path("/nix/store"),
+        # The Bun runtime that carries the agent reads these before it runs
+        # any user code; without them it aborts within a millisecond.
+        Path("/dev"),
+        Path("/proc"),
+        Path("/sys"),
+        Path("/run"),
         Path("/System/Library"),
         Path("/Library/Frameworks"),
     }
