@@ -107,13 +107,16 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import cast
 
 type JsonValue = None | bool | int | float | str | list["JsonValue"] | dict[str, "JsonValue"]
 
 
 def read_json(path: Path) -> JsonValue:
     """Read one JSON file without a schema. A model owns the data after this call."""
-    return json.loads(path.read_text())
+    # json.loads returns Any. This cast is the one place where untyped data
+    # enters the package, and this comment is the exception that rule 2 allows.
+    return cast("JsonValue", json.loads(path.read_text()))
 ```
 
 - [ ] **Step 5: Run the test, the type check, and the lint**
@@ -319,7 +322,6 @@ git commit -m "feat(cases): load a case directory into a Pydantic Evals case"
   - `run_metrics(trial: Path) -> RunMetrics`
   - `TraceEvent` as a discriminated union on `type`, and `parse_trace(path: Path) -> tuple[TraceEvent, ...]`
   - `CheckResult`, `build_check_results(expected: tuple[CheckId, ...], exit_codes: dict[CheckId, int | None]) -> tuple[CheckResult, ...]`, `layout_report(workspace: Path, pristine: dict[RelativePosixPath, Sha256Hex], layout: Layout) -> LayoutReport`
-
 - [ ] **Step 1: Copy the three spike tests and run them**
 
 Run: `uv run pytest tests/runtime -v`
@@ -327,7 +329,7 @@ Expected: FAIL, because the modules do not exist yet
 
 - [ ] **Step 2: Move `metrics.py` and give the return a model**
 
-Replace the `dict` return with `RunMetrics`. A source that holds no value sets `"missing"`. Keep the regexes and the window constant.
+Replace the `dict` return with `RunMetrics`. A source that holds no value sets `"missing"`. Each field that a source can omit carries `Measured[...]`, as the specification's model does: `turns`, `tool_calls`, `failed_tool_calls`, `tokens`, `compactions.count`, `tokens_per_second`, and `budget`. The rate fields `output_median` and `prompt_median` each carry their own union, because one inference form can be present without the other. Keep the regexes and the window constant.
 
 - [ ] **Step 3: Move `trajectory.py` and parse the events into a union**
 
@@ -352,10 +354,11 @@ Fold the 64 lines into one module. `build_check_results` returns `tuple[CheckRes
 
 - [ ] **Step 5: Update the tests to the new return types**
 
-Change `metrics["turns"]` to `metrics.turns`, and keep each existing assertion. Add one test for the `missing` union:
+Change `metrics["turns"]` to `metrics.turns`, and keep each existing assertion. Add two tests for the `missing` union:
 
 ```python
 def test_absent_inference_log_reports_missing_not_zero(): ...
+def test_absent_trace_reports_missing_for_turns_and_tokens(): ...
 ```
 
 - [ ] **Step 6: Run the tests, the type check, and the lint, then commit**
@@ -375,7 +378,7 @@ git commit -m "refactor(runtime): type the metrics, the trajectory, and the grad
 
 **Interfaces:**
 - Consumes: `RunMetrics`, `CheckResult`, `LayoutReport`, `CaseId`, `Sha256Hex`.
-- Produces: `PublicRecord` with `schema_version: Literal[4]`, `case: CaseId`, `case_sha256: Sha256Hex`, and `metrics: RunMetrics`. Also `write_record(record: PublicRecord, path: Path) -> None` and `record_json_schema() -> dict[str, JsonValue]`.
+- Produces: `PublicRecord` with `schema_version: Literal[4]`, `case: CaseId`, `case_sha256: Sha256Hex`, `checks: dict[CheckId, CheckOutcome]`, `error: ErrorBlock | None`, `engine: Literal["pydantic-evals"]`, and `metrics: RunMetrics`. Also `write_record(record: PublicRecord, path: Path) -> None` and `record_json_schema() -> dict[str, JsonValue]`.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -393,6 +396,8 @@ Run: `uv run pytest tests/runtime/test_record.py -v`
 - [ ] **Step 3: Write `PublicRecord`**
 
 Move the field set from `write_public_record` in the spike `attempt.py`. Rename `task` to `case`. Add `case_sha256` and `metrics`. Set `model_config = ConfigDict(frozen=True, extra="forbid")`. Keep the status fields: `status`, `mechanical_status`, `check_status`.
+
+Keep the v3 shape of `checks`. It is an object keyed by check node id, and each value holds `status` and `exit_code`, so the `CheckResult` tuple serializes into it. Keep `error` as an optional block with `stage` and `message`. Narrow `engine` to `Literal["pydantic-evals"]`.
 
 - [ ] **Step 4: Generate the schema and run the tests**
 
@@ -414,8 +419,8 @@ git commit -m "feat(record): define schema version 4 from one Pydantic model"
 ### Task 7: The attempt becomes a case consumer
 
 **Files:**
-- Create: `src/satyrn_evals/runtime/{attempt,sandbox,config}.py`
-- Test: `tests/runtime/{test_attempt,test_config,test_sandbox}.py`
+- Create: `src/satyrn_evals/runtime/{attempt,sandbox,config,recorded_session}.py`
+- Test: `tests/runtime/{test_attempt,test_config,test_sandbox,test_recorded_session}.py`
 
 **Interfaces:**
 - Consumes: `LoadedCase`, `RunMetrics`, `PublicRecord`, `SandboxProvider`.
@@ -440,6 +445,10 @@ Remove `TASK_ID` and `MODEL`. Read the model from `case.spec.metadata.model`. Ta
 - [ ] **Step 4: Call the record writer**
 
 `write_public_record` becomes a call to `PublicRecord(...)` and `write_record`. Set `case` and `case_sha256` from the `LoadedCase`.
+
+- [ ] **Step 5: Move `recorded_session.py` and type it**
+
+The issue decides that this module ships. Move it and its 108-line test. It returns `dict` today, so give it the `JsonValue` treatment: read with `read_json`, parse with a model, and import `content_hash` from `cases/registry.py` instead of holding a private copy of the digest. The module has no real session input yet, and Task 11 Step 5 states that limit.
 
 - [ ] **Step 5: Update the moved tests to construct a `LoadedCase` from a temporary case directory**
 
@@ -472,6 +481,12 @@ def test_known_broken_fails_only_the_named_check(tmp_path): ...
 def test_known_broken_that_fails_two_checks_fails_the_proof(tmp_path): ...
 def test_canary_is_absent_from_every_workspace_snapshot(tmp_path): ...
 ```
+
+These four tests use a runner double for the sandbox, so they prove the
+comparison logic: that one failing check fails the proof, and that a leaked
+canary fails it. They cannot prove that the real grader is honest. Task 10's
+`test_the_agentclinic_case_proves_in_the_sandbox` does that, with Nono and a
+host profile.
 
 - [ ] **Step 2: Run the tests to make sure that they fail**
 
@@ -545,17 +560,46 @@ git commit -m "feat: add the Pydantic Evals entry point and the command line"
 
 - [ ] **Step 1: Move the case files**
 
-`suite/base` becomes `workspace/`. `suite/grader` becomes `grader/`, with `expected.json`, `layout.json`, and the canary. `suite/fixtures/known-good` and `known-broken` become the two baselines. The instruction is `suite/prompts/01.md` followed by the three `specs/*.md` files, as one `instruction.md`.
+Each source below is on branch `m3-eval-framework` below
+`spikes/2026-12-10-agentclinic-three-engine/`. The destination is below
+`cases/m3-home-page/`.
+
+| Source | Destination |
+| --- | --- |
+| `suite/base/` | `workspace/` |
+| `suite/grader/` | `grader/` |
+| `suite/expected.json` | `grader/expected.json` |
+| `suite/layout.json` | `grader/layout.json` |
+| `suite/fixtures/known-good/` | `baseline/known-good/` |
+| `suite/fixtures/known-broken/` | `baseline/known-broken/` |
+| `suite/prompts/01.md` and `suite/base/specs/{mission,roadmap,tech-stack}.md` | `instruction.md` |
+
+`expected.json` and `layout.json` sit at `suite/` level in the spike, not
+inside `suite/grader/`. The spike joins the three `specs/*.md` files first and
+`prompts/01.md` last, and the new `instruction.md` keeps that order.
 
 - [ ] **Step 2: Write `case.yaml` and `provenance.json`**
 
-Copy the field values from `task.json`, `SOURCE.json`, and `SUITE-LICENSE`. `provenance.json` holds the source url, the revision, the license, the author, the reviewer, and the redaction record.
+`task.json` gives the `sandbox` block: hardware, network, artifacts, and
+toolchains. It gives no check list. The checks are the node ids in
+`grader/expected.json`, and `expected_output.checks` copies them unchanged. The
+case id is the directory name `m3-home-page`, not `task.json`'s
+`satyrn/mellum-agentclinic-easy-phase1`, which fails the `CaseId` pattern.
+
+`SOURCE.json` and `SUITE-LICENSE` give the source url, the revision, and the
+license of the suite. `provenance.json` holds those values, the author, the
+reviewer, and the redaction record.
 
 - [ ] **Step 3: Write the failing test**
 
 ```python
-def test_the_agentclinic_case_loads_and_proves_without_a_model(): ...
+def test_the_agentclinic_case_loads_without_a_model(): ...
+def test_the_agentclinic_case_proves_in_the_sandbox(): ...
 ```
+
+The second test needs Nono and a host profile. It skips with a stated reason
+when `SATYRN_HOST_PROFILE` is absent, so a host without Nono still passes the
+suite.
 
 - [ ] **Step 4: Generate the manifest entry**
 
@@ -577,7 +621,7 @@ git commit -m "feat(cases): add the AgentClinic home page case"
 ### Task 11: Documentation and the harness evidence
 
 **Files:**
-- Create: `docs/specs/2026-12-13-eval-case-format-design.md` (copied from the comparison branch), `docs/research/2026-12-13-m3.3-harness-verification.md`
+- Create: `docs/specs/2026-12-13-eval-case-format-design.md` (copied from the comparison branch), `docs/research/2026-12-11-nono-sandbox-qualification.md` (copied), `docs/research/2026-12-13-macos-metal-gate.md` (copied), `docs/research/2026-12-13-m3.3-harness-verification.md`
 - Modify: `docs/glossary.md`, `README.md`, `docs/plans/2026-12-13-eval-harness.md` (the `## Result` section)
 - Test: none. This task uses direct verification.
 
@@ -585,9 +629,23 @@ git commit -m "feat(cases): add the AgentClinic home page case"
 - Consumes: everything above.
 - Produces: the evidence record that the pull request cites.
 
-- [ ] **Step 1: Copy the case format design and add the glossary terms**
+- [ ] **Step 1: Copy the records and add the glossary terms**
 
-Add glossary terms: case, case id, manifest, fixture proof, public record, run capture metrics. Keep each definition to two sentences and link the related terms.
+Copy `docs/specs/2026-12-13-eval-case-format-design.md` and the two research
+records from branch `m3-eval-framework`. Issue #20 names both research records
+on the `Docs` row.
+
+Then amend the copied case format design in three places, so it agrees with
+this harness:
+
+1. The case record gains the `sandbox` key.
+2. `expected_output.checks` holds pytest node ids, not bare function names.
+3. The provenance section covers a suite source and a session source. This case
+   is a copy of a published MIT suite, so it has no session file to hash.
+
+Add glossary terms: case, case id, manifest, fixture proof, public record, run
+capture metrics. Keep each definition to two sentences and link the related
+terms.
 
 - [ ] **Step 2: Do one trial under Nono on this host**
 
@@ -599,8 +657,14 @@ Make sure that the trial passes the mechanical trial rule. Copy the record to `d
 
 - [ ] **Step 3: Operate the Nono behaviour rows**
 
-Run: `uv run pytest tests/nono -v -k behavior`
-Expected: all 12 rows pass. Record the command and the result in the research note.
+```bash
+SATYRN_HOST_PROFILE=<path> SATYRN_REAL_NONO=1 uv run pytest tests/nono/test_nono_integration.py -v
+```
+
+Expected: all 12 rows pass. The module id is
+`tests/nono/test_nono_integration.py`. No test id contains `behavior`, so a
+`-k behavior` filter selects nothing and pytest exits 5. Record the command and
+the result in the research note.
 
 - [ ] **Step 4: Run every check and record the output**
 
@@ -608,7 +672,7 @@ Expected: all 12 rows pass. Record the command and the result in the research no
 uv run pytest -q
 uv run basedpyright
 uv run ruff check .
-git grep -nE 'fence|harbor' -- src tests || echo "absent"
+git grep -niE 'fence|harbor' -- src tests || echo "absent"
 ```
 
 - [ ] **Step 5: Write the `## Result` section and set the plan status**
