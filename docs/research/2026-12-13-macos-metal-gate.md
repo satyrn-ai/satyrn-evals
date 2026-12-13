@@ -101,6 +101,16 @@ The Nono record shows Metal offload and two identical marker responses. The
 shared Nono profile now carries this rule for a Darwin inference phase with
 hardware access.
 
+Nono added the flag in [PR
+#610](https://github.com/nolabs-ai/nono/pull/610) and tightened the rule to one
+class in [PR #635](https://github.com/nolabs-ai/nono/pull/635). [Issue
+#2200](https://github.com/nolabs-ai/nono/issues/2200) records that llama.cpp
+uses the GPU and MLX fails at a Metal shared event. [Issue
+#1717](https://github.com/nolabs-ai/nono/issues/1717) records the Vision and
+ANE limits of the single class. The AgentClinic preflight uses llama.cpp only.
+The nono-py package has no first-class GPU method, so the profile uses the
+`platform_rule` API.
+
 ## Host profile work
 
 Three host profile changes were necessary for the provider checks. They
