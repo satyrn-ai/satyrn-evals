@@ -230,9 +230,11 @@ Rules:
    says which toolchains the host has, and the trial compares the case list
    with it before the agent starts. A case that needs a toolchain that the host
    profile lacks stops at the `preflight` stage. The case states what it needs,
-   and the host profile states what exists. The `network` value does not go
-   through that comparison, because the host profile holds no network field. It
-   selects the policy that the provider builds.
+   and the host profile states what exists. The `network` value records the
+   policy that the case needs, and it is `Literal["loopback-only", "open"]`. The
+   phase fixes the policy that the provider builds, so the preflight also
+   compares the declared policy with the phase policy, and a mismatch stops the
+   trial. A case cannot widen its own sandbox.
 4. The case sets no time limit. The agent timeout is a field of `AgentSpec`,
    and the grader timeout is a module constant. A case that could set either
    one would need a reader, and this slice has none.
@@ -399,8 +401,9 @@ plan lists every instance of each:
    rewrite of a helper that named one.
 4. The deletion of a case whose subject does not ship. The plan names every
    one: the v3 evidence records, the trajectory verdict, `test_profile.py`,
-   `test_qualify.py`, `test_pydantic_engine.py`, `test_async_pydantic.py`, and
-   the seven parser cases in `test_config.py`.
+   `test_qualify.py`, `test_pydantic_engine.py`, `test_async_pydantic.py`, the
+   module `test_config.py`, and
+   `test_expected_ids_are_the_four_phase_one_checks`.
 
 | New test | The test proves |
 | --- | --- |
@@ -409,7 +412,7 @@ plan lists every instance of each:
 | Registry refuses a case whose hash drifted | The content hash is load-bearing |
 | Fixture proof passes on known-good and fails one check on known-broken | The grader is honest before a model runs |
 | Committed schema equals the generated schema | The record model and the schema cannot drift |
-| Missing metric source reports `missing` (kept tests) | `test_an_absent_inference_log_is_missing_not_zero` and `test_reports_missing_when_the_trial_holds_no_trace` keep `0` and `missing` different |
+| Missing metric source reports `missing` (kept tests) | `test_an_absent_inference_log_is_missing_not_zero` and `test_reports_missing_when_the_trial_holds_no_trace` keep `0` and `missing` different, including both `compactions` fields, which this design changes from `false` to `missing` |
 | A mechanical fault stops the command with exit code 1 | A fault does not pass as a valid trial |
 
 The plan also names unit tests inside each task. They pass the same gate, and

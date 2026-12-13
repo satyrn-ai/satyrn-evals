@@ -314,7 +314,7 @@ git commit -m "refactor: move the sandbox core and the Nono provider into satyrn
 - Produces:
   - `CaseId = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")]`, `Sha256Hex = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]`, `RelativePosixPath`
   - `CaseSpec`, `Provenance`, `Manifest`, `ManifestEntry`, `Sandbox`, `ExpectedOutput`
-  - `CheckId`, `CaseInput`, `CaseOutput`, `CaseMetadata`
+  - `CheckId`, `CaseInput`, `CaseMetadata`
   - `EngineName = Literal["pydantic-evals"]`
   - `Registry.load(root: Path) -> Registry`, `Registry.approved() -> tuple[CaseId, ...]`, `Registry.entry(case_id: CaseId) -> ManifestEntry`
   - `content_hash(case_dir: Path) -> Sha256Hex`, `UnapprovedCaseError`, `CaseDriftError`
@@ -347,8 +347,11 @@ Expected: FAIL with `ModuleNotFoundError: No module named 'satyrn_evals.cases.mo
 
 `Inputs` holds `instruction` and `workspace`. `Metadata` holds `tags`,
 `source`, and `model`, and `case.spec.metadata.model` is an attribute read.
-`CaseOutput` is `PublicRecord`, which Task 6 defines, so Task 3 imports the name
-and Task 4 builds the dataset with it.
+The dependency points one way. `runtime/record.py` imports `CaseId`,
+`Sha256Hex`, and `CheckId` from `cases/model.py`. `CaseOutput` is `PublicRecord`,
+which Task 6 defines, and `cases/loader.py` imports it under `TYPE_CHECKING`, so
+`Dataset[CaseInput, CaseOutput, CaseMetadata]` appears only in an annotation and
+no cycle exists at runtime.
 
 `Provenance` holds `source`, `commit`, and `license`, and `load_case` parses
 `provenance.json` with a second reader call. A case with no provenance file
@@ -396,7 +399,7 @@ git commit -m "feat(cases): define the case model and the registry"
 
 **Interfaces:**
 - Consumes: `CaseSpec`, `Registry`, `ManifestEntry`.
-- Produces: `LoadedCase`, `load_case(entry: ManifestEntry, root: Path) -> LoadedCase`, `build_dataset(cases: Sequence[LoadedCase]) -> Dataset[CaseInput, CaseOutput, CaseMetadata]`, `CaseInput`, `CaseOutput`, `CaseMetadata`.
+- Produces: `LoadedCase`, `load_case(entry: ManifestEntry, root: Path) -> LoadedCase`, `build_dataset(cases: Sequence[LoadedCase]) -> Dataset[CaseInput, CaseOutput, CaseMetadata]`, `CaseInput`, `CaseMetadata`. `CaseOutput` is `PublicRecord` from Task 6, imported under `TYPE_CHECKING`.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -432,10 +435,16 @@ class LoadedCase:
 exist, and returns `LoadedCase`.
 
 `task.py` does not move. Its three jobs become the loader: the instruction
-join, the workspace copy, and the workspace checks. Move the two cases in
-`test_task.py` that prove behaviour into `tests/cases/test_loader.py`:
+join, the workspace copy, and the workspace checks. `test_task.py` holds seven
+cases. Move two into `tests/cases/test_loader.py`:
 `test_instruction_joins_project_context_in_order` and
-`test_workspace_contains_no_hidden_grader`.
+`test_workspace_contains_no_hidden_grader`. Move two into
+`tests/cases/test_fixture.py` in Task 8:
+`test_known_broken_differs_only_by_missing_language`, which guards the baseline
+pair, and `test_qualification_fixture_is_an_overlay_on_the_base_project`, which
+guards the copy that the proof repeats. Delete
+`test_expected_ids_are_the_four_phase_one_checks`, because the four ids live in
+`expected_output.checks` now.
 
 - [ ] **Step 4: Write `build_dataset`**
 
@@ -572,6 +581,13 @@ legal, because the union holds that value.
 The copied tests already prove the `missing` rule, so add no duplicate. Update
 `test_an_absent_inference_log_is_missing_not_zero` and
 `test_reports_missing_when_the_trial_holds_no_trace` to the new reads instead.
+Add two assertions to the trace-less test, because this design changes that
+value from `false` to `missing`:
+
+```python
+assert metrics.compactions.count == "missing"
+assert metrics.compactions.exercised == "missing"
+```
 
 - [ ] **Step 6: Run the tests, the type check, and the lint, then commit**
 
@@ -666,9 +682,9 @@ Run: `uv run pytest tests/runtime/test_attempt.py -v`
 
 Delete `parse_engine_args` and `DEFAULT_HOST_PROFILE` in `config.py`. Task 9's
 command line replaces the first, and the host profile arrives as an argument
-now. `tests/runtime/test_config.py` has seven cases that call the parser, so
-delete those cases and keep the profile cases, rewritten against
-`EngineConfig`.
+now. All seven cases in `tests/runtime/test_config.py` call the parser, or they
+test the default path that this task deletes, so delete the whole module and
+remove `tests/runtime/test_config.py` from the file list.
 
 Five sites name Fence in the two moved test modules, and each needs its own
 edit:
@@ -719,9 +735,11 @@ stops the trial with `status="sandbox_failed"` and an
 `ErrorBlock(stage="preflight", ...)`, and the trial writes a record. Do not
 start the agent.
 
-The `network` value does not go through the profile, because `HostProfile`
-holds no network field. It selects the provider's network mode in the profile
-request that `satyrn_evals.nono.profile` builds.
+The `network` value does not go through the host profile, because `HostProfile`
+holds no network field. It records the policy that the case needs, and the
+phase fixes the policy that the provider builds. Compare the two here, and stop
+a case whose declared policy the phase does not serve. A case cannot widen its
+own sandbox.
 
 ```python
 def test_a_case_that_needs_a_missing_toolchain_stops_at_preflight(): ...
@@ -952,7 +970,8 @@ this harness:
 5. Remove `inputs.limits` and the rule that the limits are fixed in `case.yaml`.
    The case sets no time limit, so `CaseSpec` rejects the key.
 6. Remove the rule that a case forbids network access. The case declares
-   `network: loopback-only` or `open`, and the provider builds the policy.
+   `network: loopback-only` or `open`. The phase fixes the policy, and the
+   preflight compares the two.
 7. Replace the `workspace.json {repo, commit}` form. The workspace is a
    directory, and `load_case` reads no manifest for it.
 8. Add `grader/layout.json` to the tree, because the loader requires it.
