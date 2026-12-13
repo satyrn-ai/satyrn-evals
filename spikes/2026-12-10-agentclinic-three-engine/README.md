@@ -137,6 +137,16 @@ python3 -m agentclinic.harbor_record \
 The public records use the same top-level schema. Native Pydantic reports and
 Harbor job records stay outside that schema.
 
+## Run metrics
+
+`python -m agentclinic.metrics <trial-dir>` prints the run capture metrics for
+one trial: turns, tool calls, failed tool calls, tokens, tokens per second,
+budget peak, and compactions. A source that is absent is reported as `missing`,
+never as zero.
+
+The measured rows for the eighteen trials are in
+[`RUN-METRICS.md`](RUN-METRICS.md).
+
 ## How the three designs differ
 
 [Three engine design comparison](../../docs/research/2026-12-13-three-engine-design-comparison.md)
