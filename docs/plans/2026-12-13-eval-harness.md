@@ -137,7 +137,7 @@ git commit -m "build: scaffold the satyrn_evals distribution"
 
 **Files:**
 - Create: `src/satyrn_evals/sandbox/{contract,provider,process,profile,agent,pi_config,inference,hardware,evidence,transfer}.py`, `src/satyrn_evals/nono/{provider,launcher,process,process_groups,profile,worker}.py`
-- Create: `tests/sandbox/{behavior_matrix,test_contract,test_provider,test_process,test_profile,test_agent,test_inference,test_transfer,test_pi_config}.py`, `tests/nono/{test_nono_process,test_nono_profile,test_nono_integration}.py`
+- Create: `tests/sandbox/{behavior_matrix,test_contract,test_provider,test_process,test_agent,test_inference,test_transfer,test_pi_config}.py`, `tests/nono/{test_nono_process,test_nono_profile,test_nono_integration}.py`
 - Modify: every import of `satyrn_sandbox` and `satyrn_nono`
 - Do not copy: `harbor_agent.py`, `harbor_environment.py`, `harbor_paths.py`, `nono/harbor_environment.py`, `test_fence_provider.py`, `test_fence_integration.py`, `test_harbor_agent.py`, `test_harbor_environment.py`
 
@@ -184,7 +184,7 @@ The message names one provider.
 
 - [ ] **Step 3: Copy the tests, including the behaviour matrix**
 
-Copy the eight `tests/sandbox` test modules and the three `tests/nono` test
+Copy the seven `tests/sandbox` test modules and the three `tests/nono` test
 modules. Change `from satyrn_sandbox` to `from satyrn_evals.sandbox`.
 
 Copy `sandbox_integration.py` to `tests/sandbox/behavior_matrix.py`. It is
@@ -299,6 +299,12 @@ Expected: FAIL with `ModuleNotFoundError: No module named 'satyrn_evals.cases.mo
 
 `CaseSpec` holds `id`, `title`, `inputs`, `sandbox`, `expected_output`, and `metadata`. Set `model_config = ConfigDict(frozen=True, extra="forbid")` on each model. `Manifest` holds `cases: tuple[ManifestEntry, ...]`. `ManifestEntry` holds `id`, `sha256`, and `approved_by`.
 
+`Provenance` holds `source`, `commit`, and `license`, and `load_case` parses
+`provenance.json` with a second reader call. A case with no provenance file
+fails to load, because every case records where it came from. `Sandbox` holds
+`hardware`, `network`, `artifacts`, and `toolchains`. `ExpectedOutput` holds
+`checks: tuple[CheckId, ...]`.
+
 `read_case_file(path: Path) -> JsonValue` reads `case.yaml` with
 `yaml.safe_load`, and it casts once with the same comment as `read_json`. It is
 the one reader of an authored YAML file, and rule 2 covers it the same way.
@@ -346,6 +352,7 @@ git commit -m "feat(cases): define the case model and the registry"
 ```python
 def test_loader_builds_a_case_from_a_case_directory(tmp_path): ...
 def test_loader_rejects_a_missing_baseline(tmp_path): ...
+def test_loader_reads_the_provenance_file(tmp_path): ...
 ```
 
 - [ ] **Step 2: Run the test to make sure that it fails**
@@ -369,7 +376,9 @@ class LoadedCase:
     sha256: Sha256Hex
 ```
 
-`load_case` reads `case.yaml`, parses `CaseSpec`, resolves each path, makes sure that both baselines and the grader exist, and returns `LoadedCase`.
+`load_case` reads `case.yaml`, parses `CaseSpec`, reads `provenance.json` into
+`Provenance`, resolves each path, makes sure that both baselines and the grader
+exist, and returns `LoadedCase`.
 
 `task.py` does not move. Its three jobs become the loader: the instruction
 join, the workspace copy, and the workspace checks. Move the two cases in
@@ -412,6 +421,12 @@ git commit -m "feat(cases): load a case directory into a Pydantic Evals case"
 `test_qualify.py` and `agentclinic/qualify.py` do not move. `cases/fixture.py`
 in Task 8 replaces that module, and its own tests cover the proof.
 
+`test_trajectory.py` does not move either, and `evaluate_trajectory` does not
+ship. Only `trajectory.py` and `test_trajectory.py` use that function, and the
+record takes its checks from `expected_output.checks`, so the unapproved-write
+verdict would be code with no reader. The trace parser below replaces the
+module's second job.
+
 Rename `class HarborLayoutTests` in the copied `test_metrics.py` to
 `TrialLayoutTests`. The class tests trace and log discovery under a trial
 layout, and the Fence and Harbor search has to come out empty.
@@ -433,18 +448,36 @@ Replace the `dict` return with `RunMetrics`. A source that holds no value sets `
 
 ```python
 @dataclass(frozen=True)
+class ToolMessage:
+    isError: bool = False
+
+@dataclass(frozen=True)
 class TurnEnd:
     type: Literal["turn_end"]
 
 @dataclass(frozen=True)
 class ToolExecutionEnd:
     type: Literal["tool_execution_end"]
-    status: str
+    isError: bool = False
+    message: ToolMessage | None = None
 
-type TraceEvent = TurnEnd | ToolExecutionEnd | OtherEvent
+@dataclass(frozen=True)
+class CompactionEnd:
+    type: Literal["compaction_end"]
+
+@dataclass(frozen=True)
+class OtherEvent:
+    type: str
+
+type TraceEvent = TurnEnd | ToolExecutionEnd | CompactionEnd | OtherEvent
 ```
 
-`parse_trace` returns `tuple[TraceEvent, ...]`. It does not return `dict[str, Any]`.
+The failure flag is read from `isError` on the event or on `message`, because
+the Pi trace writes both forms. `parse_trace` returns
+`tuple[TraceEvent, ...]`. It does not return `dict[str, Any]`.
+
+`run_metrics` then consumes `parse_trace`. Remove its own `json.loads` loop, so
+the package holds one trace reader and the type check sees one parser.
 
 - [ ] **Step 4: Move `verifier_common.py` and `grading.py` into `grade.py`**
 
@@ -452,22 +485,41 @@ Fold the 64 lines into one module. `build_check_results` returns `tuple[CheckRes
 
 - [ ] **Step 5: Update the tests to the new return types**
 
-Three assertions change shape, and the rest stay:
-
-1. `metrics["turns"] == "missing"` becomes `metrics.turns == "missing"`. The
-   union keeps the value legal.
-2. `metrics["compactions"] == {"count": 1, "exercised": True}` becomes
-   `metrics.compactions == Compactions(count=1, exercised=True)`.
-3. `metrics["tokens_per_second"]["requests"]` becomes a narrowed read:
-   `rate = metrics.tokens_per_second`, then `assert rate != "missing"`, then
-   `rate.requests`. A union subscript is a type error.
-
-Add two tests for the `missing` union:
+All 21 assertion lines change, because `run_metrics` returns a model now.
+Every `metrics["field"]` becomes `metrics.field`, and every nested read needs a
+narrowed helper, because a subscript on a `Measured[...]` union is a type
+error. Add three helpers to the test module:
 
 ```python
-def test_absent_inference_log_reports_missing_not_zero(): ...
-def test_absent_trace_reports_missing_for_turns_and_tokens(): ...
+def tokens(metrics: RunMetrics) -> TokenCounts:
+    value = metrics.tokens
+    assert value != "missing"
+    return value
+
+def rate(metrics: RunMetrics) -> TokenRate:
+    value = metrics.tokens_per_second
+    assert value != "missing"
+    return value
+
+def budget(metrics: RunMetrics) -> BudgetPeak:
+    value = metrics.budget
+    assert value != "missing"
+    return value
 ```
+
+Then `metrics["tokens"]["total"]` reads `tokens(metrics).total`, and the same
+holds for `input` and `output`. `metrics["tokens_per_second"]["requests"]` reads
+`rate(metrics).requests`, and the same holds for `output_median` and
+`prompt_median`. `metrics["budget"]["peak_prompt_tokens"]`, `["window"]`, and
+`["fraction"]` read through `budget(metrics)`. `metrics["compactions"] ==
+{"count": 1, "exercised": True}` reads
+`metrics.compactions == Compactions(count=1, exercised=True)`, and the twin
+assertion with `count: 0` does the same. Every `== "missing"` assertion stays
+legal, because the union holds that value.
+
+The copied tests already prove the `missing` rule, so add no duplicate. Update
+`test_an_absent_inference_log_is_missing_not_zero` and
+`test_reports_missing_when_the_trial_holds_no_trace` to the new reads instead.
 
 - [ ] **Step 6: Run the tests, the type check, and the lint, then commit**
 
@@ -562,7 +614,14 @@ Run: `uv run pytest tests/runtime/test_attempt.py -v`
 
 Delete `parse_engine_args` and `DEFAULT_HOST_PROFILE` in `config.py`. Task 9's
 command line replaces the first, and the host profile arrives as an argument
-now. Remove `TASK_ID` and `MODEL`. Read the model from `case.spec.metadata.model`. Take the workspace, the instruction, and the expected checks from `LoadedCase`. Replace the workspace and artifact path constants with paths below `config.run_root`.
+now. `tests/runtime/test_config.py` has seven cases that call the parser, so
+delete those cases and keep the profile cases, rewritten against
+`EngineConfig`.
+
+Replace the `fence` fixture in `test_attempt.py:31` and `test_sandbox.py:66`
+with `nono`, and rewrite the seven `make_attempt("fence")` calls in
+`test_sandbox.py` for the one provider. Change the `verifier_common.py`
+docstring, which names Harbor, when the module folds into `grade.py`. Remove `TASK_ID` and `MODEL`. Read the model from `case.spec.metadata.model`. Take the workspace, the instruction, and the expected checks from `LoadedCase`. Replace the workspace and artifact path constants with paths below `config.run_root`.
 
 `Attempt` stays a mutable dataclass. The spike writes to it from `sandbox.py`,
 `attempt.py`, and the grade step, and this cycle does not make the stages pure.
@@ -574,18 +633,33 @@ fault. `engine` becomes `EngineName`.
 
 - [ ] **Step 4: Call the record writer**
 
-`write_public_record` becomes a call to `PublicRecord(...)` and `write_record`. Set `case` and `case_sha256` from the `LoadedCase`.
+`write_public_record` becomes a call to `PublicRecord(...)` and `write_record`.
+Set `case` and `case_sha256` from the `LoadedCase`, and set
+`metrics=run_metrics(attempt.artifacts)`. Without that call, the record holds
+no metrics block and acceptance criterion 4 has no evidence.
 
 - [ ] **Step 5: Move `recorded_session.py` and type it**
 
-The issue decides that this module ships. Move it and its 108-line test. It returns `dict` today, so give it the `JsonValue` treatment: read with `read_json`, parse with a model, and import `content_hash` from `cases/registry.py` instead of holding a private copy of the digest. The module has no real session input yet, and Task 11 Step 5 states that limit.
+The issue decides that this module ships. Move it and its 108-line test. It
+returns `dict` today, so give it the `JsonValue` treatment: read with
+`read_json`, and parse with a model.
+
+Keep the two digest forms. `content_hash` from `cases/registry.py` covers the
+directory form, and the single-file form stays the plain `sha256` of the bytes,
+because the kept test asserts that value and an existing session file declares
+it. State why in a comment on the file branch.
 
 - [ ] **Step 6: Make sure that the host profile serves the case**
 
-Read `case.spec.sandbox`. Compare its `network` and `toolchains` with the host
-profile before the agent starts. A profile that cannot serve the case stops the
-trial with `status="sandbox_failed"` and an `ErrorBlock(stage="preflight",
-...)`, and the trial writes a record. Do not start the agent.
+Read `case.spec.sandbox.toolchains` and compare it with
+`host.toolchain_paths` before the agent starts. A profile that lacks a name
+stops the trial with `status="sandbox_failed"` and an
+`ErrorBlock(stage="preflight", ...)`, and the trial writes a record. Do not
+start the agent.
+
+The `network` value does not go through the profile, because `HostProfile`
+holds no network field. It selects the provider's network mode in the profile
+request that `satyrn_evals.nono.profile` builds.
 
 ```python
 def test_a_case_that_needs_a_missing_toolchain_stops_at_preflight(): ...
@@ -672,11 +746,17 @@ def test_cli_exit_code_is_one_on_a_mechanical_fault(tmp_path): ...
 def test_cli_qualify_does_the_fixture_proof(tmp_path): ...
 ```
 
+`run_agent_async` and `grade_attempt_async` take the `SandboxProvider` as an
+argument, so the engine builds it once with `create_provider` and the tests pass
+a double. `create_provider` returns a `SandboxProvider`, not a runner, so the
+double implements that protocol and its runner exits non-zero.
+
 The two command-line tests patch
-`satyrn_evals.runtime.engine.create_provider` to return a runner double that
-exits non-zero, so a mechanical fault needs no host profile and no model. The
-test docstring names the patch target, so the seam is visible without reading
-the test body.
+`satyrn_evals.runtime.engine.create_provider` for `run`, and
+`satyrn_evals.cases.fixture.create_provider` for `qualify`, because `prove`
+takes a provider too. Both still need a host-profile fixture, since both
+subcommands require `--host-profile` and `load_host_profile` checks hashes and
+absolute paths. Add that fixture to `tests/conftest.py` in Task 1.
 
 - [ ] **Step 2: Run the tests to make sure that they fail**
 
@@ -796,6 +876,13 @@ this harness:
 4. The grader test modules sit in `grader/`, one level above `grader_tests/`.
    The spike copies `suite/grader` to `grader_tests` in the verifier workspace,
    so a `grader/tests/` path puts the node ids out of reach.
+5. Remove `inputs.limits` and the rule that the limits are fixed in `case.yaml`.
+   The case sets no time limit, so `CaseSpec` rejects the key.
+6. Remove the rule that a case forbids network access. The case declares
+   `network: loopback-only` or `open`, and the provider builds the policy.
+7. Replace the `workspace.json {repo, commit}` form. The workspace is a
+   directory, and `load_case` reads no manifest for it.
+8. Add `grader/layout.json` to the tree, because the loader requires it.
 
 Add glossary terms: case, case id, manifest, fixture proof, public record, run
 capture metrics. Keep each definition to two sentences and link the related

@@ -223,10 +223,12 @@ Rules:
    and `build_check_results` looks them up by node id, so a bare function name
    does not match. The node ids come from `suite/expected.json`.
 3. `sandbox` holds the declaration that `task.json` held. The host profile
-   says what the host offers. The trial compares the two before the agent
-   starts, and a case that needs a toolchain or a network policy that the host
-   profile does not offer stops at the `preflight` stage. The case states what
-   it needs, and the host profile states what exists.
+   says which toolchains the host has, and the trial compares the case list
+   with it before the agent starts. A case that needs a toolchain that the host
+   profile lacks stops at the `preflight` stage. The case states what it needs,
+   and the host profile states what exists. The `network` value does not go
+   through that comparison, because the host profile holds no network field. It
+   selects the policy that the provider builds.
 4. The case sets no time limit. The agent timeout is a field of `AgentSpec`,
    and the grader timeout is a module constant. A case that could set either
    one would need a reader, and this slice has none.
@@ -383,9 +385,15 @@ root. The record path is printed as one JSON line on standard output.
 
 The [Testing Value Gate](../../.agents/skills/testing-value-gate/SKILL.md)
 decides each test. The kept tests prove behaviour that this work does not
-change. They move with the code, and three kinds of edit are allowed: the
-import paths, the return types from rule 3, and the deletion of a case that
-names a provider other than Nono.
+change. They move with the code, and four kinds of edit are allowed, and the
+plan lists every instance of each:
+
+1. The import paths.
+2. The reads and the narrowed helpers that the new runtime types need.
+3. The deletion of a case that names a provider other than Nono, and the
+   rewrite of a helper that named one.
+4. The deletion of a case whose subject does not ship: the v3 evidence
+   records, and the trajectory verdict.
 
 | New test | The test proves |
 | --- | --- |
