@@ -176,12 +176,20 @@ still an inference from six samples. The honest statement is: the sandbox
 refuses host reads, the agent reacts to the refusal, and the instruction now
 tells it what to expect.
 
-### Nono is the stricter provider
+### Both providers refuse, but a missing grant appears in Nono first
 
-Fence permits reads that Nono refuses. The Nono policy is a strict allowlist,
-so a path outside the declared roots does not exist for the agent or the
-grader. That is a security property in Nono's favour, and it is why every
-missing grant appeared there first.
+Fence and Nono both refuse a path outside the declared roots, with the same
+message: `ls: cannot open directory ...`. No trial tried to write outside the
+workspace.
+
+The difference is in the policy model, not in the outcome. Nono is a strict
+allowlist: a path that no grant names does not exist. Fence removes access with
+deny rules, so a missing read grant shows up as a denial only where a rule is
+present. That is why every missing grant surfaced under Nono first.
+
+Measured refusals: before the instruction named the sandbox limit, the Nono
+trials held fourteen and the Fence trials two. After it did, Fence four and
+Nono none. The count follows the agent's probing, not the policy.
 
 ### Why Harbor and Nono interact differently
 
@@ -193,10 +201,12 @@ verifier workspace sits beside the tests root instead of inside it. Harbor
 also fills that workspace after the verifier snapshot call, and it names
 container paths that the environment must rewrite.
 
-Nono enforces a strict allowlist: a path that no grant names does not exist
-inside the sandbox. Fence removes write access but still permits reads. That
-is why the same missing grant produced an empty workspace under Nono and no
-symptom under Fence.
+In the verifier phase the two models differ. Nono is a strict allowlist, so a
+path that no grant names does not exist and the record shows `Permission
+denied`. The Fence verifier profile denies writes to the workspace and still
+permits the read, so the grader imported the code under test without a grant.
+That is why the same missing grant produced an unreadable workspace under Nono
+and no symptom under Fence.
 
 The Harbor and Nono trial that failed its checks is not a sandbox fault. The
 generated route was `def home(request):` with no type annotation, so FastAPI

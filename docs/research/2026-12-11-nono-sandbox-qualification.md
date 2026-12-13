@@ -101,9 +101,17 @@ path unless a grant names it.
    the instruction named that limit, no Harbor and Nono trial passed a check.
    After it did, two of three passed.
 
-## Security difference from Fence
+## Isolation is equal, reaction differs
 
-Fence permits reads that Nono refuses. This is a property of the two policy
-models, not a defect in either adapter. State it before a provider choice: a
-stricter provider gives better isolation and produces more refusals that an
-agent must handle.
+Both providers refuse a path outside the declared roots. The agent receives the
+same `ls: cannot open directory ...` message from each one, and no trial tried
+to write outside the workspace; every write inside the project directory
+succeeded.
+
+What differed is how much the agent probed. Before the instruction named the
+sandbox limit, the Nono trials held fourteen refused reads and the Fence trials
+two. After the instruction did, the Fence trials held four and the Nono trials
+none.
+
+Do not describe Fence as more permissive. Add no read grant to Fence without a
+measurement that shows the read succeeds.
