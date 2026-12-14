@@ -1,16 +1,24 @@
 [build-system]
-build-backend = "uv_build"
-requires = [ "uv-build>=0.13.0,<0.14.0" ]
+build-backend = "hatchling.build"
+requires = [ "hatchling" ]
 
 [project]
 name = "satyrn-evals"
-version = "0.0.0"
+version = "0.1.0a5"
 description = "Satyrn eval harness and retained evidence tooling"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+  "nono-py>=0.16",
+  "pydantic>=2.14",
+  "pydantic-evals>=2.81",
+  "pyyaml>=6.0",
+]
+scripts.satyrn-evals = "satyrn_evals.cli:main"
 
 [dependency-groups]
 dev = [
+  "basedpyright>=1.31",
+  "jsonschema>=4.26",
   "prek==0.5.7",
   "pytest>=9.1.1",
   "pytest-cov>=7.1.0",
@@ -18,19 +26,27 @@ dev = [
   "ty==0.0.95",
 ]
 
+[tool.hatch]
+build.targets.wheel.packages = [ "src/satyrn_evals" ]
+
 [tool.ruff]
-line-length = 120
+line-length = 88
+src = [ "src", "tests" ]
 lint.select = [
   "ANN",
   "ASYNC",
+  "B",
   "BLE",
   "C90",
   "complexity",
   "correctness",
   "DTZ",
+  "E",
+  "F",
   "FBT",
   "FURB",
   "G",
+  "I",
   "LOG",
   "performance",
   "PGH",
@@ -111,3 +127,9 @@ analysis.strict-generic-narrowing = true
 
 [tool.pytest]
 ini_options.testpaths = [ "tests" ]
+
+[tool.basedpyright]
+typeCheckingMode = "strict"
+include = [ "src", "tests" ]
+reportAny = "error"
+reportExplicitAny = "error"
