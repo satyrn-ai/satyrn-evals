@@ -44,19 +44,13 @@ def test_the_fake_pi_agent_runs_the_real_command_path(
     provider = FakeProvider(runner)
     server = FakeServer()
 
-    with (
-        patch(
-            "satyrn_evals.runtime.sandbox.create_provider",
-            return_value=provider,
-        ),
-        patch(
-            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
-            new=AsyncMock(return_value=server),
-        ),
+    with patch(
+        "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+        new=AsyncMock(return_value=server),
     ):
-        attempt.sandbox = AttemptSandbox(attempt)
-        asyncio.run(run_agent_async(attempt))
-        asyncio.run(grade_attempt_async(attempt))
+        attempt.sandbox = AttemptSandbox(attempt, provider)
+        asyncio.run(run_agent_async(attempt, provider))
+        asyncio.run(grade_attempt_async(attempt, provider))
         asyncio.run(close_attempt(attempt))
 
     agent_request = runner.requests[0]
@@ -100,19 +94,13 @@ def test_a_proxy_failure_keeps_its_stage_and_message_after_cleanup_fails(
     server = FakeServer()
     server.close_error = RuntimeError("inference close failed")
 
-    with (
-        patch(
-            "satyrn_evals.runtime.sandbox.create_provider",
-            return_value=provider,
-        ),
-        patch(
-            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
-            new=AsyncMock(return_value=server),
-        ),
+    with patch(
+        "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+        new=AsyncMock(return_value=server),
     ):
-        attempt.sandbox = AttemptSandbox(attempt)
+        attempt.sandbox = AttemptSandbox(attempt, provider)
         with pytest.raises(AttemptStageError) as caught:
-            asyncio.run(run_agent_async(attempt))
+            asyncio.run(run_agent_async(attempt, provider))
 
     assert caught.value.stage == "proxy"
     attempt.error = error_block_for(caught.value)
@@ -146,19 +134,13 @@ def test_an_agent_failure_keeps_its_status_after_cleanup_fails(
     server = FakeServer()
     server.close_error = RuntimeError("inference close failed")
 
-    with (
-        patch(
-            "satyrn_evals.runtime.sandbox.create_provider",
-            return_value=provider,
-        ),
-        patch(
-            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
-            new=AsyncMock(return_value=server),
-        ),
+    with patch(
+        "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+        new=AsyncMock(return_value=server),
     ):
-        attempt.sandbox = AttemptSandbox(attempt)
+        attempt.sandbox = AttemptSandbox(attempt, provider)
         with pytest.raises(AttemptStageError) as caught:
-            asyncio.run(run_agent_async(attempt))
+            asyncio.run(run_agent_async(attempt, provider))
 
     assert caught.value.stage == "agent"
     attempt.error = error_block_for(caught.value)

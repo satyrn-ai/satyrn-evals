@@ -29,6 +29,7 @@ def host(providers: dict[str, NonoProviderConfig] | None = None) -> HostProfile:
             "llama.cpp": (),
             "shell": (),
         },
+        source_path=Path("/host.json"),
     )
 
 

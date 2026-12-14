@@ -32,6 +32,8 @@ class HostProfile:
     model_path: Path
     model_sha256: str
     toolchain_paths: dict[str, tuple[Path, ...]]
+    source_path: Path
+    """The file that the profile was read from. The trial hashes its bytes."""
 
     def provider_config(self, name: ProviderName) -> NonoProviderConfig:
         try:
@@ -135,4 +137,5 @@ def load_host_profile(profile_path: Path) -> HostProfile:
         model_path=model,
         model_sha256=expected_digest,
         toolchain_paths=toolchains,
+        source_path=profile_path,
     )

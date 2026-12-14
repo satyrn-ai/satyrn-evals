@@ -51,6 +51,7 @@ if TYPE_CHECKING:
         Status,
     )
     from satyrn_evals.runtime.sandbox import InternalStage
+    from satyrn_evals.sandbox.provider import SandboxProvider
 
 
 class GradeBlock(BaseModel):
@@ -156,11 +157,11 @@ def prepare_attempt(
     )
 
 
-async def run_agent_async(attempt: Attempt) -> None:
+async def run_agent_async(attempt: Attempt, provider: SandboxProvider) -> None:
     """Start the sandbox and run the agent in the copied workspace."""
     attempt.started_at = datetime.now(UTC)
     if attempt.sandbox is None:
-        attempt.sandbox = AttemptSandbox(attempt)
+        attempt.sandbox = AttemptSandbox(attempt, provider)
     await attempt.sandbox.start()
     instruction = (attempt.artifacts / "instruction.md").read_text().strip()
     result = await attempt.sandbox.run_agent(instruction)
@@ -172,10 +173,10 @@ def empty_grade() -> GradeBlock:
     return GradeBlock(checks={}, all_passed=False)
 
 
-async def grade_attempt_async(attempt: Attempt) -> None:
+async def grade_attempt_async(attempt: Attempt, provider: SandboxProvider) -> None:
     """Run every expected check in the sandbox and record its outcome."""
     if attempt.sandbox is None:
-        raise AttemptStageError("preflight", "The attempt sandbox was not created")
+        attempt.sandbox = AttemptSandbox(attempt, provider)
     attempt.grader_started = True
     exit_codes: dict[CheckId, int | None] = {}
     for index, node_id in enumerate(attempt.case.expected_checks, start=1):
@@ -262,7 +263,12 @@ def mechanical_status_for(
 
 
 async def close_attempt(attempt: Attempt) -> None:
-    """Close the sandbox and publish the metadata that it reports."""
+    """Close the sandbox and publish the metadata that it reports.
+
+    The production caller records the primary stage fault on the attempt
+    before this call, so a cleanup fault cannot replace it. The code below
+    keeps that first fault when the sandbox reports a cleanup error.
+    """
     if attempt.sandbox is None:
         return
     try:

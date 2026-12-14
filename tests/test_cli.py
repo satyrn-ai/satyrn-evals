@@ -1,0 +1,187 @@
+"""Prove the command line: records, exit codes, and the fixture proof."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+from typing import cast
+from unittest.mock import AsyncMock, patch
+
+import pytest
+
+from satyrn_evals.cases.model import content_hash
+from satyrn_evals.cli import main
+from satyrn_evals.sandbox.contract import HostProfile, load_host_profile
+from satyrn_evals.sandbox.process import (
+    CommandRequest,
+    CommandResult,
+    ProcessRunner,
+)
+from satyrn_evals.sandbox.profile import PreflightResult, ProfileRequest
+from tests.cases.conftest import TemporaryCase, write_case
+from tests.runtime.attempt_helpers import (
+    FakeProvider,
+    FakeRunner,
+    FakeServer,
+    make_host_executables,
+)
+
+CASE_ID: str = "alpha"
+GRADER_TEST: str = "def test_home_has_html5_doctype() -> None:\n    pass\n"
+CANARY: str = "cli-proof-canary-91d2ba"
+
+
+def _approve(temporary_case: TemporaryCase) -> None:
+    """Approve the proof files by writing the current content hash to the manifest."""
+    manifest_path = temporary_case.root / "cases" / "manifest.json"
+    manifest_path.write_text(
+        json.dumps(
+            {
+                "cases": [
+                    {
+                        "id": CASE_ID,
+                        "sha256": content_hash(temporary_case.case_dir),
+                        "approved_by": "review",
+                    }
+                ]
+            }
+        )
+        + "\n"
+    )
+
+
+def _prepare_proof_case(temporary_case: TemporaryCase) -> None:
+    """Add the grader, the canary, and both baselines that the proof needs."""
+    (temporary_case.case_dir / "grader" / "test_home.py").write_text(GRADER_TEST)
+    (temporary_case.case_dir / "grader" / "canary").write_text(CANARY + "\n")
+    for baseline, body in (("known-good", "good"), ("known-broken", "broken")):
+        (temporary_case.case_dir / "baseline" / baseline / "app.py").write_text(body)
+    _approve(temporary_case)
+
+
+class QualifyRunner:
+    """Run the grader request and fail only the broken baseline."""
+
+    def __init__(self) -> None:
+        self.requests: list[CommandRequest] = []
+
+    async def start(self, request: CommandRequest) -> QualifyRunner:
+        return self
+
+    async def wait(self) -> CommandResult:
+        raise NotImplementedError
+
+    async def stop(self) -> None:
+        return
+
+    async def run(self, request: CommandRequest) -> CommandResult:
+        self.requests.append(request)
+        broken = (request.cwd / "app.py").read_text().strip() == "broken"
+        return CommandResult(
+            exit_code=1 if broken else 0,
+            started_at="start",
+            finished_at="stop",
+            cleanup_error=None,
+        )
+
+
+class QualifyProvider:
+    """Expose the host profile and supply a proof runner."""
+
+    def __init__(self, host: HostProfile) -> None:
+        self.host = host
+        self.runner = QualifyRunner()
+
+    def preflight(self) -> PreflightResult:
+        return PreflightResult("fixture", "0.16.0", ("fixture",))
+
+    def write_profile(self, request: ProfileRequest, destination: Path) -> str:
+        destination.write_text(json.dumps({"phase": request.phase}) + "\n")
+        return hashlib.sha256(destination.read_bytes()).hexdigest()
+
+    def create_runner(self) -> ProcessRunner:
+        return self.runner
+
+    def package_revision(self) -> str:
+        return "0.16.0"
+
+
+def test_cli_exit_code_is_one_on_a_mechanical_fault(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = tmp_path / "repo"
+    write_case(root)
+    monkeypatch.chdir(root)
+    make_host_executables(host_profile)
+    runner = FakeRunner()
+    runner.exit_code = 1
+    provider = FakeProvider(runner)
+    server = FakeServer()
+
+    with (
+        patch(
+            "satyrn_evals.runtime.engine.create_provider",
+            return_value=provider,
+        ),
+        patch(
+            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            new=AsyncMock(return_value=server),
+        ),
+    ):
+        exit_code = main(
+            [
+                "run",
+                "--case",
+                CASE_ID,
+                "--provider",
+                "nono",
+                "--host-profile",
+                str(host_profile),
+            ]
+        )
+
+    assert exit_code == 1
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert len(lines) == 1
+    record_path = Path(cast("str", json.loads(lines[0])))
+    assert record_path.is_file()
+    assert record_path.is_relative_to(root / "runs")
+    stored = cast("dict[str, object]", json.loads(record_path.read_text()))
+    assert stored["case"] == CASE_ID
+    assert stored["mechanical_status"] == "invalid"
+
+
+def test_cli_qualify_does_the_fixture_proof(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = tmp_path / "repo"
+    temporary_case = write_case(root)
+    _prepare_proof_case(temporary_case)
+    monkeypatch.chdir(root)
+    make_host_executables(host_profile)
+    provider = QualifyProvider(load_host_profile(host_profile))
+
+    with patch("satyrn_evals.cli.create_provider", return_value=provider) as factory:
+        exit_code = main(
+            [
+                "qualify",
+                "--case",
+                CASE_ID,
+                "--host-profile",
+                str(host_profile),
+            ]
+        )
+
+    factory.assert_called_once()
+    assert exit_code == 0
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert len(lines) == 1
+    assert json.loads(lines[0]) == {"case": CASE_ID, "passed": True}
+    assert provider.runner.requests

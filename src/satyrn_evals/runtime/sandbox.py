@@ -23,7 +23,6 @@ from satyrn_evals.sandbox.inference import LocalQwenServer
 from satyrn_evals.sandbox.pi_config import write_pi_models
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult, ProcessRunner
 from satyrn_evals.sandbox.profile import ProfileRequest
-from satyrn_evals.sandbox.provider import SandboxProvider, create_provider
 from satyrn_evals.sandbox.transfer import (
     copy_declared_tree,
     resolve_declared_path,
@@ -33,6 +32,7 @@ from satyrn_evals.sandbox.transfer import (
 if TYPE_CHECKING:
     from satyrn_evals.cases.model import CheckId
     from satyrn_evals.runtime.attempt import Attempt
+    from satyrn_evals.sandbox.provider import SandboxProvider
 
 type InternalStage = Literal[
     "preflight",
@@ -66,11 +66,11 @@ def _loopback_port() -> int:
 class AttemptSandbox:
     """The provider, the profiles, and the commands of one trial."""
 
-    def __init__(self, attempt: Attempt) -> None:
+    def __init__(self, attempt: Attempt, provider: SandboxProvider) -> None:
         self.attempt = attempt
         self.host_profile_path = attempt.config.host_profile_path
         self.host: HostProfile | None = None
-        self.provider: SandboxProvider | None = None
+        self.provider = provider
         self.runner: ProcessRunner | None = None
         self.server: LocalQwenServer | None = None
         self.agent_profile_path = attempt.artifacts / "sandbox-agent.json"
@@ -138,8 +138,7 @@ class AttemptSandbox:
             host = load_host_profile(self.host_profile_path)
             self._check_case(host)
             self.host = host
-            provider = create_provider(self.attempt.config.sandbox_provider, host)
-            self.provider = provider
+            provider = self.provider
             self._provider_revision = provider.package_revision()
             self._inference_package_revision = host.inference_package_revision
             self._host_profile_sha256 = hashlib.sha256(

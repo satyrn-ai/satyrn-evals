@@ -41,6 +41,7 @@ class NonoProfileTests(unittest.TestCase):
                 "shell": (self.root / "shell-runtime",),
                 "node": (self.root / "node-runtime",),
             },
+            source_path=self.root / "host.json",
         )
 
     @override
@@ -225,6 +226,7 @@ class NonoPreflightTests(unittest.TestCase):
                 "llama.cpp": (),
                 "shell": (),
             },
+            source_path=Path("/host.json"),
         )
 
     def test_accepts_declared_installed_revision_without_cli(self) -> None:

@@ -48,16 +48,12 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         self.runner = FakeRunner()
         self.provider = FakeProvider(self.runner)
         self.server = FakeServer()
-        self.factory = patch(
-            "satyrn_evals.runtime.sandbox.create_provider",
-            return_value=self.provider,
-        ).start()
         self.inference_start = patch(
             "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
             new=AsyncMock(return_value=self.server),
         ).start()
         self.attempt = self.make_attempt(self.case)
-        self.sandbox = AttemptSandbox(self.attempt)
+        self.sandbox = AttemptSandbox(self.attempt, self.provider)
 
     @override
     def tearDown(self) -> None:
@@ -113,10 +109,7 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         await self.sandbox.run_agent("instruction")
         await self.sandbox.run_grader("grader_tests/test_phase1_home.py::test_home", 1)
 
-        factory_call = self.factory.call_args
-        assert factory_call is not None
-        factory_args = cast("tuple[str, object]", factory_call.args)
-        self.assertEqual(factory_args[0], "nono")
+        self.assertIs(self.sandbox.provider, self.provider)
         agent, verifier = self.runner.requests[0], self.runner.requests[1]
         self.assertNotEqual(agent.profile_path, verifier.profile_path)
         self.assertNotEqual(agent.profile_path, self.sandbox.inference_profile_path)
@@ -147,16 +140,13 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.server.closed, 1)
         self.assertTrue(self.sandbox.metadata().cleanup.complete)
 
-    async def test_nono_is_passed_to_public_provider_factory(self) -> None:
+    async def test_the_selected_provider_serves_the_sandbox(self) -> None:
         attempt = self.make_attempt(self.case)
-        sandbox = AttemptSandbox(attempt)
+        sandbox = AttemptSandbox(attempt, self.provider)
 
         await sandbox.start_verifier()
 
-        factory_call = self.factory.call_args
-        assert factory_call is not None
-        factory_args = cast("tuple[str, object]", factory_call.args)
-        self.assertEqual(factory_args[0], "nono")
+        self.assertIs(sandbox.provider, self.provider)
         self.assertEqual(sandbox.metadata().provider, "nono")
 
     async def test_start_verifier_starts_neither_agent_nor_inference(self) -> None:
@@ -187,7 +177,7 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         attempt = prepare_attempt(
             "pydantic-evals", config, self.case, agent=SUBSTITUTE_AGENT
         )
-        sandbox = AttemptSandbox(attempt)
+        sandbox = AttemptSandbox(attempt, self.provider)
 
         await sandbox.start()
         self.inference_start.assert_not_awaited()
@@ -266,10 +256,10 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
             self.temporary_case, ("pi", "python", "llama.cpp", "node")
         )
         attempt = self.make_attempt(case)
-        AttemptSandbox(attempt)
+        AttemptSandbox(attempt, self.provider)
 
         with self.assertRaises(AttemptStageError) as caught:
-            await run_agent_async(attempt)
+            await run_agent_async(attempt, self.provider)
 
         self.assertEqual(caught.exception.stage, "preflight")
         self.assertIn("node", str(caught.exception))
@@ -286,10 +276,10 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
     async def test_a_case_with_open_network_stops_at_preflight(self) -> None:
         case = case_with_network(self.temporary_case, "open")
         attempt = self.make_attempt(case)
-        AttemptSandbox(attempt)
+        AttemptSandbox(attempt, self.provider)
 
         with self.assertRaises(AttemptStageError) as caught:
-            await run_agent_async(attempt)
+            await run_agent_async(attempt, self.provider)
 
         self.assertEqual(caught.exception.stage, "preflight")
         self.assertIn("loopback-only", str(caught.exception))

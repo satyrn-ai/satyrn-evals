@@ -249,6 +249,7 @@ HTTPServer((host, port), Handler).serve_forever()
                 "llama.cpp": (),
                 "shell": (),
             },
+            source_path=self.root / "host.json",
         )
 
     async def start(self, port: int, ready_timeout: float = 2) -> LocalQwenServer:

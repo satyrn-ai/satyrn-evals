@@ -97,6 +97,7 @@ def _host(root: Path) -> HostProfile:
             "llama.cpp": (executables["llama-server"],),
             "shell": (executables["sh"],),
         },
+        source_path=root / "host.json",
     )
 
 

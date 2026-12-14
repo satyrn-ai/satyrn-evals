@@ -1,0 +1,151 @@
+"""The one command line: qualify a case without a model, or run one trial."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
+
+from satyrn_evals.cases.fixture import ProofFault, prove
+from satyrn_evals.cases.loader import load_case
+from satyrn_evals.cases.registry import Registry
+from satyrn_evals.runtime.engine import evaluate
+from satyrn_evals.sandbox.contract import load_host_profile
+from satyrn_evals.sandbox.provider import create_provider
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from satyrn_evals.cases.model import CaseId
+    from satyrn_evals.sandbox.contract import ProviderName
+
+PROVIDER: ProviderName = "nono"
+"""The one provider that this command line builds."""
+
+DEFAULT_RUN_ROOT: Path = Path("runs")
+"""The run root below the current directory when the caller omits one."""
+
+RECORD_FILE: str = "result.json"
+"""The public record file name below one trial artifact directory."""
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="satyrn-evals",
+        description="Qualify a case, or run its trial.",
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    qualify = commands.add_parser(
+        "qualify",
+        help="Prove the grader with the case baselines, without a model.",
+    )
+    qualify.add_argument("--case", required=True, help="The approved case id.")
+    qualify.add_argument(
+        "--host-profile", required=True, type=Path, help="The host profile path."
+    )
+    run = commands.add_parser(
+        "run",
+        help="Run one trial and write one public record.",
+    )
+    run.add_argument("--case", required=True, help="The approved case id.")
+    run.add_argument(
+        "--provider",
+        required=True,
+        choices=(PROVIDER,),
+        help="The sandbox provider.",
+    )
+    run.add_argument(
+        "--host-profile", required=True, type=Path, help="The host profile path."
+    )
+    run.add_argument(
+        "--run-root",
+        type=Path,
+        default=DEFAULT_RUN_ROOT,
+        help="The directory that holds workspaces and records (default: runs/).",
+    )
+    return parser
+
+
+def _values(
+    parser: argparse.ArgumentParser, argv: Sequence[str] | None
+) -> dict[str, object]:
+    namespace = parser.parse_args(argv)
+    return cast("dict[str, object]", vars(namespace))
+
+
+def _text(values: dict[str, object], key: str) -> str:
+    value = values.get(key)
+    if not isinstance(value, str):
+        raise TypeError(f"{key} must be a string")
+    return value
+
+
+def _path(values: dict[str, object], key: str) -> Path:
+    value = values.get(key)
+    if isinstance(value, Path):
+        return value
+    if isinstance(value, str) and value:
+        return Path(value)
+    raise TypeError(f"{key} must be a path")
+
+
+def _case_id(values: dict[str, object]) -> CaseId:
+    return _text(values, "case")
+
+
+def _provider(values: dict[str, object]) -> ProviderName:
+    name = _text(values, "provider")
+    if name != PROVIDER:
+        raise ValueError(f"Unsupported sandbox provider: {name}")
+    return PROVIDER
+
+
+def _print_json(value: dict[str, object]) -> None:
+    print(json.dumps(value, sort_keys=True))
+
+
+def _qualify(values: dict[str, object]) -> int:
+    case_id = _case_id(values)
+    host = load_host_profile(_path(values, "host_profile"))
+    registry = Registry.load(Path.cwd())
+    case = load_case(registry.entry(case_id), Path.cwd())
+    provider = create_provider(PROVIDER, host)
+    try:
+        result = prove(case, provider)
+    except ProofFault as error:
+        _print_json(
+            {
+                "case": case_id,
+                "passed": False,
+                "fault": {"stage": error.stage, "message": str(error)},
+            }
+        )
+        return 1
+    _print_json({"case": case_id, "passed": result.passed})
+    return 0 if result.passed else 1
+
+
+def _run(values: dict[str, object]) -> int:
+    case_id = _case_id(values)
+    provider = _provider(values)
+    host = load_host_profile(_path(values, "host_profile"))
+    run_root = _path(values, "run_root").resolve()
+    records = evaluate([case_id], run_root, host, provider)
+    for record in records:
+        record_path = run_root / record.artifacts.root / RECORD_FILE
+        print(json.dumps(str(record_path)))
+    return 0 if all(record.mechanical_status == "valid" for record in records) else 1
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run one subcommand and return its process exit code."""
+    values = _values(_parser(), argv)
+    try:
+        if _text(values, "command") == "qualify":
+            return _qualify(values)
+        return _run(values)
+    except Exception as error:  # noqa: BLE001 - the process boundary reports any fault
+        print(f"satyrn-evals: {error}", file=sys.stderr)
+        return 1

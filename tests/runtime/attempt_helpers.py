@@ -181,6 +181,16 @@ class FakeRunner:
         self.requests: list[CommandRequest] = []
         self.fail_phase: Literal["agent", "verifier"] | None = None
         self.proxy_error: bool = False
+        self.exit_code: int = 0
+
+    async def start(self, request: CommandRequest) -> FakeRunner:
+        return self
+
+    async def wait(self) -> CommandResult:
+        raise NotImplementedError
+
+    async def stop(self) -> None:
+        return
 
     async def run(self, request: CommandRequest) -> CommandResult:
         self.requests.append(request)
@@ -191,7 +201,7 @@ class FakeRunner:
             raise RuntimeError(f"{phase} failed")
         if self.proxy_error and phase == "agent":
             return CommandResult(125, "start", "stop", "proxy: startup failed")
-        return CommandResult(0, "start", "stop", None)
+        return CommandResult(self.exit_code, "start", "stop", None)
 
 
 class FakeProvider:

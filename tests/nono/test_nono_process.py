@@ -157,6 +157,7 @@ class NonoRuntimeDeclarationTests(unittest.TestCase):
                     "llama.cpp": (root / "llama-runtime",),
                     "shell": (root / "shell-runtime",),
                 },
+                source_path=root / "host.json",
             )
             request = ProfileRequest(
                 phase="inference",
