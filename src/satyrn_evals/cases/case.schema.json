@@ -1,0 +1,150 @@
+{
+  "$defs": {
+    "ExpectedOutput": {
+      "additionalProperties": false,
+      "description": "The pytest node ids that the grader must report as passing.",
+      "properties": {
+        "checks": {
+          "items": {
+            "pattern": "^[^\\s]+\\.py::[^\\s]+$",
+            "type": "string"
+          },
+          "title": "Checks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "checks"
+      ],
+      "title": "ExpectedOutput",
+      "type": "object"
+    },
+    "Inputs": {
+      "additionalProperties": false,
+      "description": "The instruction file and the workspace directory of one case.",
+      "properties": {
+        "instruction": {
+          "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+          "title": "Instruction",
+          "type": "string"
+        },
+        "workspace": {
+          "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+          "title": "Workspace",
+          "type": "string"
+        }
+      },
+      "required": [
+        "instruction",
+        "workspace"
+      ],
+      "title": "Inputs",
+      "type": "object"
+    },
+    "Metadata": {
+      "additionalProperties": false,
+      "description": "The tags, the provenance file, and the model of one case.",
+      "properties": {
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "source": {
+          "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+          "title": "Source",
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        }
+      },
+      "required": [
+        "tags",
+        "source",
+        "model"
+      ],
+      "title": "Metadata",
+      "type": "object"
+    },
+    "Sandbox": {
+      "additionalProperties": false,
+      "description": "The sandbox declaration of one case.",
+      "properties": {
+        "artifacts": {
+          "items": {
+            "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+            "type": "string"
+          },
+          "title": "Artifacts",
+          "type": "array"
+        },
+        "hardware": {
+          "title": "Hardware",
+          "type": "string"
+        },
+        "network": {
+          "enum": [
+            "loopback-only",
+            "open"
+          ],
+          "title": "Network",
+          "type": "string"
+        },
+        "toolchains": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Toolchains",
+          "type": "array"
+        }
+      },
+      "required": [
+        "hardware",
+        "network",
+        "artifacts",
+        "toolchains"
+      ],
+      "title": "Sandbox",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The case record. It replaces task.json.",
+  "properties": {
+    "expected_output": {
+      "$ref": "#/$defs/ExpectedOutput"
+    },
+    "id": {
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "inputs": {
+      "$ref": "#/$defs/Inputs"
+    },
+    "metadata": {
+      "$ref": "#/$defs/Metadata"
+    },
+    "sandbox": {
+      "$ref": "#/$defs/Sandbox"
+    },
+    "title": {
+      "title": "Title",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "inputs",
+    "sandbox",
+    "expected_output",
+    "metadata"
+  ],
+  "title": "CaseSpec",
+  "type": "object"
+}
