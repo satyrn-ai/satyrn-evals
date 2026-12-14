@@ -129,11 +129,11 @@ def _overlay(baseline: Path, workspace: Path) -> None:
         shutil.rmtree(overlay, ignore_errors=True)
 
 
-def _canary(case: LoadedCase) -> str | None:
-    """Return the grader canary marker, or None when the case keeps none."""
+def _canary(case: LoadedCase) -> str:
+    """Return the nonempty grader canary marker, or a case fault."""
     path = case.grader / CANARY_FILE
     if not path.is_file():
-        return None
+        raise ProofFault("case", f"The grader canary is not a regular file: {path}")
     try:
         token = path.read_text().strip()
     except OSError as error:
@@ -143,10 +143,8 @@ def _canary(case: LoadedCase) -> str | None:
     return token
 
 
-def _assert_canary_absent(workspace: Path, token: str | None, baseline: Path) -> None:
+def _assert_canary_absent(workspace: Path, token: str, baseline: Path) -> None:
     """Refuse a workspace snapshot that holds the hidden grader marker."""
-    if token is None:
-        return
     encoded = token.encode()
     for path in sorted(workspace.rglob("*")):
         if not path.is_file():
@@ -275,6 +273,10 @@ def _grader_request(  # noqa: PLR0913, PLR0917 - one command names its sandbox p
         raise ProofFault(
             "case", f"The expected check is not below the grader: {node_id}: {error}"
         ) from error
+    if not test_path.is_file():
+        raise ProofFault(
+            "case", f"The expected check names a missing grader file: {node_id}"
+        )
     target = str(test_path) + (separator + test_id if separator else "")
     return CommandRequest(
         argv=(

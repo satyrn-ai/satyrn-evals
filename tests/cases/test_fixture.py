@@ -35,6 +35,7 @@ CHECKS: tuple[CheckId, ...] = (
     NAV_CHECK,
 )
 CANARY: str = "fixture-proof-canary-a41c7d"
+MISSING_CHECK: CheckId = "grader_tests/test_absent.py::test_absent"
 
 GRADER_TESTS: str = """\
 def test_home_has_html5_doctype() -> None:
@@ -161,10 +162,12 @@ class FakeProofProvider:
     def __init__(self, host: HostProfile) -> None:
         self.host = host
         self.runner = FakeProofRunner()
+        self.preflight_calls: int = 0
         self.profile_requests: list[ProfileRequest] = []
         self._profiles = NonoProvider(host)
 
     def preflight(self) -> PreflightResult:
+        self.preflight_calls += 1
         return PreflightResult(
             version="fixture",
             package_revision="0.16.0",
@@ -263,6 +266,52 @@ def test_canary_is_absent_from_every_workspace_snapshot(
     assert caught.value.stage == "case"
     assert CANARY in str(caught.value)
     assert leaked.runner.requests == []
+
+
+def test_a_missing_canary_stops_the_proof_before_any_work(
+    tmp_path: Path, loaded_case: LoadedCase
+) -> None:
+    case, provider = _proof(tmp_path, loaded_case)
+    (case.grader / "canary").unlink()
+
+    with pytest.raises(ProofFault) as caught:
+        prove(case, provider)
+
+    assert caught.value.stage == "case"
+    assert provider.preflight_calls == 0
+    assert provider.profile_requests == []
+    assert provider.runner.requests == []
+
+
+def test_a_non_regular_canary_stops_the_proof_before_any_work(
+    tmp_path: Path, loaded_case: LoadedCase
+) -> None:
+    case, provider = _proof(tmp_path, loaded_case)
+    canary = case.grader / "canary"
+    canary.unlink()
+    canary.mkdir()
+
+    with pytest.raises(ProofFault) as caught:
+        prove(case, provider)
+
+    assert caught.value.stage == "case"
+    assert provider.preflight_calls == 0
+    assert provider.profile_requests == []
+    assert provider.runner.requests == []
+
+
+def test_a_missing_expected_grader_file_is_a_case_fault(
+    tmp_path: Path, loaded_case: LoadedCase
+) -> None:
+    case, provider = _proof(tmp_path, loaded_case)
+    case = replace(case, expected_checks=(MISSING_CHECK,))
+
+    with pytest.raises(ProofFault) as caught:
+        prove(case, provider)
+
+    assert caught.value.stage == "case"
+    assert "test_absent.py" in str(caught.value)
+    assert provider.runner.requests == []
 
 
 def test_known_broken_differs_only_by_missing_language(
