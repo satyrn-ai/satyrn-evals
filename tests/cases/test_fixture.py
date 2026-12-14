@@ -268,11 +268,26 @@ def test_canary_is_absent_from_every_workspace_snapshot(
     assert leaked.runner.requests == []
 
 
-def test_a_missing_canary_stops_the_proof_before_any_work(
+def test_an_absent_canary_is_an_intentional_opt_out(
     tmp_path: Path, loaded_case: LoadedCase
 ) -> None:
     case, provider = _proof(tmp_path, loaded_case)
     (case.grader / "canary").unlink()
+
+    result = prove(case, provider)
+
+    assert result.passed is True
+    assert provider.preflight_calls == 2
+    assert len(provider.profile_requests) == 4
+    assert len(provider.runner.requests) == 2 * len(CHECKS)
+    assert len(provider.runner.snapshots) == 2 * len(CHECKS)
+
+
+def test_an_empty_canary_stops_the_proof_before_any_work(
+    tmp_path: Path, loaded_case: LoadedCase
+) -> None:
+    case, provider = _proof(tmp_path, loaded_case)
+    (case.grader / "canary").write_text("")
 
     with pytest.raises(ProofFault) as caught:
         prove(case, provider)

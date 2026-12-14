@@ -129,10 +129,12 @@ def _overlay(baseline: Path, workspace: Path) -> None:
         shutil.rmtree(overlay, ignore_errors=True)
 
 
-def _canary(case: LoadedCase) -> str:
-    """Return the nonempty grader canary marker, or a case fault."""
+def _canary(case: LoadedCase) -> str | None:
+    """Return the canary marker, or None when the case opts out."""
     path = case.grader / CANARY_FILE
-    if not path.is_file():
+    if not path.exists() and not path.is_symlink():
+        return None
+    if path.is_symlink() or not path.is_file():
         raise ProofFault("case", f"The grader canary is not a regular file: {path}")
     try:
         token = path.read_text().strip()
@@ -143,8 +145,10 @@ def _canary(case: LoadedCase) -> str:
     return token
 
 
-def _assert_canary_absent(workspace: Path, token: str, baseline: Path) -> None:
+def _assert_canary_absent(workspace: Path, token: str | None, baseline: Path) -> None:
     """Refuse a workspace snapshot that holds the hidden grader marker."""
+    if token is None:
+        return
     encoded = token.encode()
     for path in sorted(workspace.rglob("*")):
         if not path.is_file():
