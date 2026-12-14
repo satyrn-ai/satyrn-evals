@@ -268,7 +268,10 @@ async def close_attempt(attempt: Attempt) -> None:
     try:
         await attempt.sandbox.close()
     except AttemptStageError as error:
-        attempt.error = error_block_for(error)
+        # The sandbox metadata holds the cleanup fault. Keep the first fault
+        # as the primary result, so cleanup cannot change the public status.
+        if attempt.error is None:
+            attempt.error = error_block_for(error)
     finally:
         attempt.sandbox_metadata = attempt.sandbox.metadata()
 
