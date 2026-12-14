@@ -1,0 +1,227 @@
+"""Turn one trial directory into the run capture metrics.
+
+Reads the agent trace and the inference log. Reports a value that no source
+holds as "missing", never as zero, because zero is a measured result.
+"""
+
+from __future__ import annotations
+
+import re
+import statistics
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal
+
+from pydantic import BaseModel, ConfigDict
+
+from satyrn_evals.runtime.trajectory import (
+    CompactionEnd,
+    MessageEnd,
+    ToolExecutionEnd,
+    TurnEnd,
+    parse_trace,
+)
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+WINDOW_TOKENS: int = 32000
+
+type Measured[T] = T | Literal["missing"]
+
+_EVAL_TIME: re.Pattern[str] = re.compile(
+    r"eval time\s*=\s*([\d.]+) ms /\s*(\d+) tokens "
+    r"\(\s*[\d.]+ ms per token,\s*([\d.]+) tokens per second\)"
+)
+_PROMPT_TIME: re.Pattern[str] = re.compile(
+    r"prompt eval time\s*=\s*([\d.]+) ms /\s*(\d+) tokens "
+    r"\(\s*[\d.]+ ms per token,\s*([\d.]+) tokens per second\)"
+)
+
+
+class TokenCounts(BaseModel):
+    """The input, output, and total tokens of one trial."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    input: int
+    output: int
+    total: int
+
+
+class TokenRate(BaseModel):
+    """The generation rates and the request count of one inference log."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    requests: int
+    output_median: Measured[float]
+    prompt_median: Measured[float]
+
+
+class BudgetPeak(BaseModel):
+    """The largest prompt and its fraction of the context window."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    peak_prompt_tokens: int
+    window: int
+    fraction: float
+
+
+class Compactions(BaseModel):
+    """How many compactions ran, and whether the path was exercised."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    count: Measured[int]
+    exercised: Measured[bool]
+
+
+class RunMetrics(BaseModel):
+    """The run capture metrics that the public record holds."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    turns: Measured[int]
+    tool_calls: Measured[int]
+    failed_tool_calls: Measured[int]
+    tokens: Measured[TokenCounts]
+    tokens_per_second: Measured[TokenRate]
+    budget: Measured[BudgetPeak]
+    compactions: Compactions
+
+
+@dataclass(frozen=True)
+class _TraceMetrics:
+    turns: Measured[int]
+    tool_calls: Measured[int]
+    failed_tool_calls: Measured[int]
+    tokens: Measured[TokenCounts]
+    compactions: Compactions
+
+
+_MISSING_TRACE: _TraceMetrics = _TraceMetrics(
+    turns="missing",
+    tool_calls="missing",
+    failed_tool_calls="missing",
+    tokens="missing",
+    compactions=Compactions(count="missing", exercised="missing"),
+)
+
+
+def _find_trace(trial: Path) -> Path | None:
+    direct = trial / "agent.trace.jsonl"
+    if direct.is_file():
+        return direct
+    found = sorted(trial.rglob("agent-trajectory.jsonl"))
+    return found[0] if found else None
+
+
+def _find_inference_logs(trial: Path) -> list[Path]:
+    """Return each inference log once, whichever layout the engine uses."""
+    seen: dict[Path, None] = {}
+    for path in trial.rglob("inference.*.log"):
+        if path.is_file():
+            seen[path.resolve()] = None
+    return sorted(seen)
+
+
+def _metrics_from_trace(path: Path) -> _TraceMetrics:
+    turns = 0
+    tool_calls = 0
+    failed = 0
+    compactions = 0
+    exercised = False
+    input_tokens = 0
+    output_tokens = 0
+    total_tokens = 0
+    saw_usage = False
+
+    for event in parse_trace(path):
+        if isinstance(event, TurnEnd):
+            turns += 1
+        elif isinstance(event, ToolExecutionEnd):
+            tool_calls += 1
+            if event.isError or (event.message is not None and event.message.isError):
+                failed += 1
+        elif isinstance(event, CompactionEnd):
+            # One compaction writes a start event and an end event. Count the
+            # completed cycle, and record that the path was exercised.
+            compactions += 1
+            exercised = True
+        elif isinstance(event, MessageEnd):
+            usage = event.message.usage
+            if event.message.role == "assistant" and usage is not None:
+                saw_usage = True
+                input_tokens += usage.input
+                output_tokens += usage.output
+                total_tokens += usage.total
+        elif event.type == "compaction_start":
+            exercised = True
+
+    tokens: Measured[TokenCounts] = (
+        TokenCounts(input=input_tokens, output=output_tokens, total=total_tokens)
+        if saw_usage
+        else "missing"
+    )
+    return _TraceMetrics(
+        turns=turns,
+        tool_calls=tool_calls,
+        failed_tool_calls=failed,
+        tokens=tokens,
+        compactions=Compactions(count=compactions, exercised=exercised),
+    )
+
+
+def _metrics_from_inference(
+    paths: list[Path],
+) -> tuple[Measured[TokenRate], Measured[BudgetPeak]]:
+    output_rates: list[float] = []
+    prompt_rates: list[float] = []
+    prompt_sizes: list[int] = []
+    for path in paths:
+        for line in path.read_text(errors="replace").splitlines():
+            # Check the prompt form first: "prompt eval time" also contains
+            # the substring "eval time".
+            if match := _PROMPT_TIME.search(line):
+                prompt_rates.append(float(match.group(3)))
+                prompt_sizes.append(int(match.group(2)))
+            elif match := _EVAL_TIME.search(line):
+                output_rates.append(float(match.group(3)))
+
+    if not output_rates and not prompt_rates:
+        return "missing", "missing"
+
+    rate = TokenRate(
+        requests=len(output_rates),
+        output_median=round(statistics.median(output_rates), 3)
+        if output_rates
+        else "missing",
+        prompt_median=round(statistics.median(prompt_rates), 3)
+        if prompt_rates
+        else "missing",
+    )
+    if not prompt_sizes:
+        return rate, "missing"
+    peak = max(prompt_sizes)
+    return rate, BudgetPeak(
+        peak_prompt_tokens=peak,
+        window=WINDOW_TOKENS,
+        fraction=round(peak / WINDOW_TOKENS, 4),
+    )
+
+
+def run_metrics(trial: Path) -> RunMetrics:
+    """Return the run capture metrics for one trial directory."""
+    trace = _find_trace(trial)
+    trace_metrics = _MISSING_TRACE if trace is None else _metrics_from_trace(trace)
+    rate, budget = _metrics_from_inference(_find_inference_logs(trial))
+    return RunMetrics(
+        turns=trace_metrics.turns,
+        tool_calls=trace_metrics.tool_calls,
+        failed_tool_calls=trace_metrics.failed_tool_calls,
+        tokens=trace_metrics.tokens,
+        tokens_per_second=rate,
+        budget=budget,
+        compactions=trace_metrics.compactions,
+    )

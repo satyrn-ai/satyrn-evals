@@ -1,0 +1,46 @@
+"""Tests for the typed grading rules: check results and workspace layout."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from satyrn_evals.runtime.grade import (
+    CheckResult,
+    Layout,
+    build_check_results,
+    layout_report,
+    pristine_map,
+)
+
+
+def test_missing_expected_id_is_a_failed_check() -> None:
+    results = build_check_results(("first", "missing"), {"first": 0})
+
+    assert results == (
+        CheckResult(id="first", status="passed", exit_code=0),
+        CheckResult(id="missing", status="failed", exit_code=None),
+    )
+
+
+def test_layout_report_separates_path_violations_from_test_results(
+    tmp_path: Path,
+) -> None:
+    workspace = tmp_path / "workspace"
+    (workspace / "templates").mkdir(parents=True)
+    (workspace / "templates" / "home.html").write_text("pristine")
+    pristine = pristine_map(workspace)
+
+    (workspace / "templates" / "home.html").write_text("allowed")
+    (workspace / "notes.txt").write_text("outside")
+    (workspace / "__pycache__").mkdir()
+    (workspace / "__pycache__" / "ignored.pyc").write_bytes(b"ignored")
+
+    report = layout_report(
+        workspace,
+        pristine,
+        Layout(allow=("templates/**", "specs/**"), ignore=("__pycache__/**",)),
+    )
+
+    assert report.out_of_layout == ("notes.txt",)
+    assert "__pycache__/ignored.pyc" not in report.created
+    assert build_check_results(("check",), {"check": 0})[0].status == "passed"
