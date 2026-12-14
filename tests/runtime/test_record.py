@@ -1,0 +1,146 @@
+"""Prove that the public record carries the run metric and owns its schema."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from satyrn_evals.runtime.grade import LayoutReport
+from satyrn_evals.runtime.json import JsonValue, read_json
+from satyrn_evals.runtime.metrics import RunMetrics, run_metrics
+from satyrn_evals.runtime.record import (
+    AgentBlock,
+    ArtifactsBlock,
+    CheckOutcome,
+    CleanupBlock,
+    HardwareBlock,
+    PreflightBlock,
+    PublicRecord,
+    SandboxMetadata,
+    TimingBlock,
+    record_json_schema,
+    write_record,
+)
+
+CASE_CHECK: str = "tests/test_home.py::test_home_renders"
+CASE_SHA256: str = "0" * 64
+SCHEMA_PATH: Path = (
+    Path(__file__).parents[2] / "src/satyrn_evals/runtime/record.schema.json"
+)
+TRACE: str = "".join(
+    json.dumps(event) + "\n"
+    for event in (
+        {"type": "turn_start"},
+        {
+            "type": "message_end",
+            "message": {
+                "role": "assistant",
+                "usage": {"input": 100, "output": 20, "totalTokens": 120},
+            },
+        },
+        {"type": "tool_execution_end", "toolName": "bash"},
+        {"type": "turn_end"},
+        {"type": "turn_start"},
+        {
+            "type": "message_end",
+            "message": {
+                "role": "assistant",
+                "usage": {"input": 100, "output": 20, "totalTokens": 120},
+            },
+        },
+        {"type": "tool_execution_end", "toolName": "bash"},
+        {"type": "turn_end"},
+    )
+)
+INFERENCE: str = """\
+prompt eval time =     345.17 ms /   354 tokens (    0.98 ms per token,  1025.59 tokens per second)
+eval time =    1172.60 ms /    47 tokens (   24.95 ms per token,    40.08 tokens per second)
+"""
+
+
+def _sandbox_metadata() -> SandboxMetadata:
+    return SandboxMetadata(
+        provider="nono",
+        package_revision="0.16.0",
+        inference_package_revision="b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+        agent_profile_sha256="a" * 64,
+        verifier_profile_sha256="b" * 64,
+        inference_profile_sha256="d" * 64,
+        host_profile_sha256="c" * 64,
+        platform="Linux",
+        architecture="x86_64",
+        hardware=HardwareBlock(
+            requested=True, qualified=True, offload_evidence="CUDA test evidence"
+        ),
+        preflight=PreflightBlock(qualified=True, capabilities=("loopback-only",)),
+        cleanup=CleanupBlock(complete=True, error=None),
+    )
+
+
+def _record(metrics: RunMetrics) -> PublicRecord:
+    return PublicRecord(
+        schema_version=4,
+        case="m3-home-page",
+        case_sha256=CASE_SHA256,
+        engine="pydantic-evals",
+        run_id="pydantic-evals-20261212T000000Z-abc123",
+        status="passed",
+        mechanical_status="valid",
+        check_status="passed",
+        agent=AgentBlock(
+            name="pi",
+            version="1.6.1",
+            model="satyrn-local/qwen3.8-27b",
+            reasoning="off",
+        ),
+        model="satyrn-local/qwen3.8-27b",
+        agent_exit_code=0,
+        checks={CASE_CHECK: CheckOutcome(status="passed", exit_code=0)},
+        layout=LayoutReport(
+            created=("templates/home.html",), modified=(), out_of_layout=()
+        ),
+        sandbox=_sandbox_metadata(),
+        artifacts=ArtifactsBlock(
+            root="runs/pydantic-evals-20261212T000000Z-abc123",
+            trace="agent.trace.jsonl",
+            stderr="agent.stderr.log",
+            grader="grader.json",
+        ),
+        timing=TimingBlock(
+            started_at="2026-12-12T00:00:00+00:00",
+            finished_at="2026-12-12T00:00:01+00:00",
+            duration_seconds=1.0,
+        ),
+        metrics=metrics,
+    )
+
+
+def _object(value: JsonValue) -> dict[str, JsonValue]:
+    """Narrow one JSON object, so a case can read its members."""
+    assert isinstance(value, dict)
+    return value
+
+
+def test_run_metrics_flows_from_the_trial_into_the_record(tmp_path: Path) -> None:
+    trial = tmp_path / "trial"
+    trial.mkdir()
+    (trial / "agent.trace.jsonl").write_text(TRACE)
+    (trial / "inference.stderr.log").write_text(INFERENCE)
+    path = tmp_path / "result.json"
+
+    write_record(_record(run_metrics(trial)), path)
+
+    metrics = _object(_object(read_json(path))["metrics"])
+    assert metrics["turns"] == 2
+    assert metrics["tool_calls"] == 2
+    assert metrics["failed_tool_calls"] == 0
+    assert metrics["tokens"] == {"input": 200, "output": 40, "total": 240}
+    assert _object(metrics["tokens_per_second"])["requests"] == 1
+    assert _object(metrics["budget"])["peak_prompt_tokens"] == 354
+    assert metrics["compactions"] == {"count": 0, "exercised": False}
+
+
+def test_committed_record_schema_matches_the_model() -> None:
+    generated = json.dumps(record_json_schema(), indent=2, sort_keys=True) + "\n"
+
+    assert SCHEMA_PATH.read_text() == generated

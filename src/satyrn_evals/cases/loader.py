@@ -23,10 +23,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from satyrn_evals.cases.model import CheckId, ManifestEntry, Sha256Hex
-
-    # Task 6 owns the public record. The import stays under TYPE_CHECKING, so no
-    # runtime cycle or placeholder record module exists in this task.
-    from satyrn_evals.runtime.record import PublicRecord as CaseOutput  # pyright: ignore[reportMissingImports, reportUnknownVariableType]  # ty: ignore[unresolved-import]
+    from satyrn_evals.runtime.record import PublicRecord as CaseOutput
 
 CASE_FILE: str = "case.yaml"
 GRADER_DIRECTORY: str = "grader"

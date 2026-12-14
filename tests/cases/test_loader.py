@@ -4,19 +4,15 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
-from typing import cast
 
 import pytest
 from pydantic_evals import Dataset
 
-from satyrn_evals.cases.loader import (
-    LoadedCase,
-    build_dataset,  # pyright: ignore[reportUnknownVariableType]
-    load_case,
-)
+from satyrn_evals.cases.loader import LoadedCase, build_dataset, load_case
 from satyrn_evals.cases.model import CaseInput, CaseMetadata, Provenance
 from satyrn_evals.cases.registry import Registry
 from satyrn_evals.runtime.grade import Layout
+from satyrn_evals.runtime.record import PublicRecord
 from tests.cases.conftest import (
     CASE_ID,
     EXPECTED_CHECKS,
@@ -105,10 +101,8 @@ def test_workspace_contains_no_hidden_grader(loaded_case: LoadedCase) -> None:
 
 
 def test_build_dataset_maps_a_loaded_case(loaded_case: LoadedCase) -> None:
-    # Task 6 supplies the public record output type. The cast keeps this test
-    # honest about the input and metadata while that module is absent.
-    dataset = cast(
-        "Dataset[CaseInput, object, CaseMetadata]", build_dataset([loaded_case])
+    dataset: Dataset[CaseInput, PublicRecord, CaseMetadata] = build_dataset(
+        [loaded_case]
     )
     assert len(dataset.cases) == 1
     case = dataset.cases[0]

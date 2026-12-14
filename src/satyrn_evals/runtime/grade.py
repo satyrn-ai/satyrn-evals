@@ -9,10 +9,14 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from satyrn_evals.cases.model import (  # noqa: TC001 # Pydantic resolves it.
+    RelativePosixPath,
+)
+
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from satyrn_evals.cases.model import CheckId, RelativePosixPath, Sha256Hex
+    from satyrn_evals.cases.model import CheckId, Sha256Hex
 
 GRADER_TIMEOUT_SECONDS: int = 60
 """The one time limit for a grader check, because a case cannot set it."""
