@@ -25,11 +25,11 @@ class ToolMessage:
 
 @dataclass(frozen=True)
 class MessageUsage:
-    """The token counts that one assistant message reports."""
+    """The complete token counts that one assistant message reports."""
 
-    input: int = 0
-    output: int = 0
-    total: int = 0
+    input: int
+    output: int
+    total: int
 
 
 @dataclass(frozen=True)
@@ -85,20 +85,26 @@ def _object(value: JsonValue) -> dict[str, JsonValue]:
     return value if isinstance(value, dict) else {}
 
 
-def _count(value: JsonValue) -> int:
+def _int(value: JsonValue) -> int | None:
     if isinstance(value, int) and not isinstance(value, bool):
         return value
-    return 0
+    return None
 
 
 def _usage(message: dict[str, JsonValue]) -> MessageUsage | None:
+    """Return a complete usage block, or None when a field is absent or wrong."""
     usage = message.get("usage")
     if not isinstance(usage, dict) or not usage:
         return None
+    input_tokens = _int(usage.get("input"))
+    output_tokens = _int(usage.get("output"))
+    total_tokens = _int(usage.get("totalTokens"))
+    if input_tokens is None or output_tokens is None or total_tokens is None:
+        return None
     return MessageUsage(
-        input=_count(usage.get("input")),
-        output=_count(usage.get("output")),
-        total=_count(usage.get("totalTokens")),
+        input=input_tokens,
+        output=output_tokens,
+        total=total_tokens,
     )
 
 

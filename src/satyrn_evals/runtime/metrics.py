@@ -136,6 +136,7 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:
     output_tokens = 0
     total_tokens = 0
     saw_usage = False
+    incomplete_usage = False
 
     for event in parse_trace(path):
         if isinstance(event, TurnEnd):
@@ -150,18 +151,23 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:
             compactions += 1
             exercised = True
         elif isinstance(event, MessageEnd):
-            usage = event.message.usage
-            if event.message.role == "assistant" and usage is not None:
-                saw_usage = True
-                input_tokens += usage.input
-                output_tokens += usage.output
-                total_tokens += usage.total
+            if event.message.role == "assistant":
+                usage = event.message.usage
+                if usage is None:
+                    # An incomplete usage cannot be measured. Report the whole
+                    # block as missing instead of summing the known fields.
+                    incomplete_usage = True
+                else:
+                    saw_usage = True
+                    input_tokens += usage.input
+                    output_tokens += usage.output
+                    total_tokens += usage.total
         elif event.type == "compaction_start":
             exercised = True
 
     tokens: Measured[TokenCounts] = (
         TokenCounts(input=input_tokens, output=output_tokens, total=total_tokens)
-        if saw_usage
+        if saw_usage and not incomplete_usage
         else "missing"
     )
     return _TraceMetrics(

@@ -75,6 +75,12 @@ def output_median(metrics: RunMetrics) -> float:
     return value
 
 
+def prompt_median(metrics: RunMetrics) -> float:
+    value = rate(metrics).prompt_median
+    assert value != "missing"
+    return value
+
+
 def budget(metrics: RunMetrics) -> BudgetPeak:
     value = metrics.budget
     assert value != "missing"
@@ -123,6 +129,7 @@ class EngineLayoutTests(unittest.TestCase):
 
         self.assertEqual(rate(metrics).requests, 2)
         self.assertAlmostEqual(output_median(metrics), 40.155)
+        self.assertAlmostEqual(prompt_median(metrics), 1095.02)
         self.assertEqual(budget(metrics).peak_prompt_tokens, 915)
         self.assertEqual(budget(metrics).window, 32000)
         self.assertAlmostEqual(budget(metrics).fraction, 0.0286, places=3)
@@ -145,6 +152,60 @@ class EngineLayoutTests(unittest.TestCase):
         self.assertEqual(metrics.tokens, "missing")
         self.assertEqual(metrics.turns, 1)
         self.assertEqual(metrics.tool_calls, 1)
+
+    def test_tokens_are_missing_when_usage_is_incomplete(self) -> None:
+        for usage in (
+            {"input": 10, "output": 5},
+            {"input": "10", "output": 5, "totalTokens": 15},
+        ):
+            with self.subTest(usage=usage):
+                (self.trial / "agent.trace.jsonl").write_text(
+                    event(
+                        "message_end",
+                        message={"role": "assistant", "usage": usage},
+                    )
+                )
+
+                metrics = run_metrics(self.trial)
+
+                self.assertEqual(metrics.tokens, "missing")
+
+    def test_tokens_are_missing_when_any_usage_is_incomplete(self) -> None:
+        (self.trial / "agent.trace.jsonl").write_text(
+            event(
+                "message_end",
+                message={
+                    "role": "assistant",
+                    "usage": {"input": 10, "output": 5, "totalTokens": 15},
+                },
+            )
+            + event(
+                "message_end",
+                message={"role": "assistant", "usage": {"input": 10, "output": 5}},
+            )
+        )
+
+        metrics = run_metrics(self.trial)
+
+        self.assertEqual(metrics.tokens, "missing")
+
+    def test_explicit_zero_usage_is_a_measured_zero(self) -> None:
+        (self.trial / "agent.trace.jsonl").write_text(
+            event(
+                "message_end",
+                message={
+                    "role": "assistant",
+                    "usage": {"input": 0, "output": 0, "totalTokens": 0},
+                },
+            )
+        )
+
+        metrics = run_metrics(self.trial)
+
+        self.assertEqual(
+            tokens(metrics),
+            TokenCounts(input=0, output=0, total=0),
+        )
 
     def test_no_failed_tool_calls_is_zero_not_missing(self) -> None:
         (self.trial / "agent.trace.jsonl").write_text(trace_text(tool_errors=0))
