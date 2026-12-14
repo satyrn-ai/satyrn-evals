@@ -163,8 +163,7 @@ def _assert_canary_absent(workspace: Path, token: str | None, baseline: Path) ->
             relative = path.relative_to(workspace).as_posix()
             raise ProofFault(
                 "case",
-                f"The {baseline.name} workspace leaks the canary "
-                f"{token!r} in {relative}",
+                f"The {baseline.name} workspace leaks the canary in {relative}",
             )
 
 

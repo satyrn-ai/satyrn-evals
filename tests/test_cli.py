@@ -185,3 +185,46 @@ def test_cli_qualify_does_the_fixture_proof(
     assert len(lines) == 1
     assert json.loads(lines[0]) == {"case": CASE_ID, "passed": True}
     assert provider.runner.requests
+
+
+def test_cli_qualify_redacts_the_canary_on_a_fault(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = tmp_path / "repo"
+    temporary_case = write_case(root)
+    _prepare_proof_case(temporary_case)
+    (temporary_case.case_dir / "workspace" / "leak.txt").write_text(CANARY + "\n")
+    _approve(temporary_case)
+    monkeypatch.chdir(root)
+    make_host_executables(host_profile)
+    provider = QualifyProvider(load_host_profile(host_profile))
+
+    with patch("satyrn_evals.cli.create_provider", return_value=provider):
+        exit_code = main(
+            [
+                "qualify",
+                "--case",
+                CASE_ID,
+                "--host-profile",
+                str(host_profile),
+            ]
+        )
+
+    assert exit_code == 1
+    captured = capsys.readouterr()
+    assert CANARY not in captured.out
+    assert CANARY not in captured.err
+    lines = captured.out.strip().splitlines()
+    assert len(lines) == 1
+    payload = cast("dict[str, object]", json.loads(lines[0]))
+    assert payload["case"] == CASE_ID
+    assert payload["passed"] is False
+    fault = cast("dict[str, object]", payload["fault"])
+    assert fault["stage"] == "case"
+    message = cast("str", fault["message"])
+    assert "leaks the canary" in message
+    assert "leak.txt" in message
+    assert provider.runner.requests == []

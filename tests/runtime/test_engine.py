@@ -2,24 +2,34 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from pydantic_evals import Case, Dataset
+from pydantic_evals.evaluators import EvaluatorContext
+from pydantic_evals.reporting import ReportCase
 
-from satyrn_evals.cases.loader import load_case
-from satyrn_evals.cases.model import CaseMetadata
+from satyrn_evals.cases.loader import LoadedCase, load_case
+from satyrn_evals.cases.model import CaseInput, CaseMetadata
 from satyrn_evals.cases.registry import Registry, UnapprovedCaseError
+from satyrn_evals.runtime.attempt import write_public_record
 from satyrn_evals.runtime.config import EngineConfig
 from satyrn_evals.runtime.engine import TrialEvaluator, evaluate
+from satyrn_evals.runtime.record import PublicRecord
 from satyrn_evals.sandbox.contract import HostProfile, load_host_profile
 from tests.cases.conftest import write_case
 from tests.runtime.attempt_helpers import (
+    CASE_CHECK,
     FakeProvider,
     FakeRunner,
     FakeServer,
+    grade_with,
+    make_attempt,
     make_host_executables,
+    sandbox_block,
 )
 
 if TYPE_CHECKING:
@@ -52,6 +62,61 @@ def _host(host_profile: Path) -> HostProfile:
     """Create the host executables and load the profile that names them."""
     make_host_executables(host_profile)
     return load_host_profile(host_profile)
+
+
+def _evaluator(root: Path, host_profile: Path, case: LoadedCase) -> TrialEvaluator:
+    """Build one trial evaluator with a provider that must do no work."""
+    return TrialEvaluator(
+        root=root,
+        registry=Registry.load(root),
+        config=EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=host_profile,
+            run_root=root / "run",
+        ),
+        provider=FakeProvider(FakeRunner()),
+        cases=(case,),
+    )
+
+
+def _report_case(
+    evaluator: TrialEvaluator,
+    case: LoadedCase,
+    metadata: CaseMetadata | None,
+    record: PublicRecord,
+) -> ReportCase[CaseInput, PublicRecord, CaseMetadata]:
+    """Run the evaluator through the real dataset report boundary."""
+    dataset = Dataset[CaseInput, PublicRecord, CaseMetadata](
+        name="trial-evaluator-test",
+        cases=[
+            Case(
+                name="trial",
+                inputs=CaseInput(
+                    instruction=case.instruction, workspace=case.workspace
+                ),
+                metadata=metadata,
+            )
+        ],
+        evaluators=[evaluator],
+    )
+
+    def task(_: CaseInput) -> PublicRecord:
+        return record
+
+    report = asyncio.run(dataset.evaluate(task, progress=False))
+    assert len(report.cases) == 1
+    return report.cases[0]
+
+
+def _record(case: LoadedCase, root: Path, *, check_exit_code: int = 0) -> PublicRecord:
+    """Write one public record from a real attempt with a chosen check outcome."""
+    attempt = make_attempt(
+        case,
+        root,
+        grade=grade_with(CASE_CHECK, check_exit_code),
+        sandbox_metadata=sandbox_block(),
+    )
+    return write_public_record(attempt)
 
 
 def test_engine_builds_one_trial_per_case(
@@ -175,3 +240,102 @@ def test_metadata_alone_resolves_the_loaded_case(
     assert resolved.expected_checks == case.expected_checks
     with pytest.raises(ValueError, match="metadata"):
         evaluator.case_for(CaseMetadata(case="alpha", sha256="0" * 64))
+
+
+def test_trial_evaluator_passes_a_mechanically_valid_trial(
+    tmp_path: Path, host_profile: Path, loaded_case: LoadedCase
+) -> None:
+    root = loaded_case.root.parent.parent
+    case = load_case(Registry.load(root).entry(loaded_case.spec.id), root)
+    evaluator = _evaluator(root, host_profile, case)
+    metadata = CaseMetadata(case=case.spec.id, sha256=case.sha256)
+    record = _record(case, tmp_path)
+
+    report = _report_case(evaluator, case, metadata, record)
+
+    assert not report.evaluator_failures
+    assert report.assertions["TrialEvaluator"].value is True
+
+
+def test_trial_evaluator_fails_a_failed_trial(
+    tmp_path: Path, host_profile: Path, loaded_case: LoadedCase
+) -> None:
+    root = loaded_case.root.parent.parent
+    case = load_case(Registry.load(root).entry(loaded_case.spec.id), root)
+    evaluator = _evaluator(root, host_profile, case)
+    metadata = CaseMetadata(case=case.spec.id, sha256=case.sha256)
+    record = _record(case, tmp_path, check_exit_code=1)
+
+    report = _report_case(evaluator, case, metadata, record)
+
+    assert not report.evaluator_failures
+    assert report.assertions["TrialEvaluator"].value is False
+
+
+def test_trial_evaluator_rejects_a_record_that_does_not_match_metadata(
+    tmp_path: Path, host_profile: Path, loaded_case: LoadedCase
+) -> None:
+    root = loaded_case.root.parent.parent
+    case = load_case(Registry.load(root).entry(loaded_case.spec.id), root)
+    evaluator = _evaluator(root, host_profile, case)
+    metadata = CaseMetadata(case=case.spec.id, sha256=case.sha256)
+    record = _record(case, tmp_path).model_copy(update={"case_sha256": "0" * 64})
+
+    report = _report_case(evaluator, case, metadata, record)
+
+    assert not report.assertions
+    assert len(report.evaluator_failures) == 1
+    assert "record" in report.evaluator_failures[0].error_message
+
+
+def test_trial_evaluator_rejects_missing_metadata(
+    tmp_path: Path, host_profile: Path, loaded_case: LoadedCase
+) -> None:
+    root = loaded_case.root.parent.parent
+    case = load_case(Registry.load(root).entry(loaded_case.spec.id), root)
+    evaluator = _evaluator(root, host_profile, case)
+    record = _record(case, tmp_path)
+
+    report = _report_case(evaluator, case, None, record)
+
+    assert not report.assertions
+    assert len(report.evaluator_failures) == 1
+    assert "metadata" in report.evaluator_failures[0].error_message
+
+
+def test_engine_registers_the_trial_evaluator(
+    tmp_path: Path, host_profile: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    _write_cases(root, ("alpha",))
+    monkeypatch.chdir(root)
+    host = _host(host_profile)
+    runner = FakeRunner()
+    provider = FakeProvider(runner)
+    server = FakeServer()
+    contexts: list[EvaluatorContext[CaseInput, PublicRecord, CaseMetadata]] = []
+    original = TrialEvaluator.evaluate
+
+    def recording_evaluate(
+        self: TrialEvaluator,
+        context: EvaluatorContext[CaseInput, PublicRecord, CaseMetadata],
+    ) -> bool:
+        contexts.append(context)
+        return original(self, context)
+
+    monkeypatch.setattr(TrialEvaluator, "evaluate", recording_evaluate)
+
+    with (
+        patch(
+            "satyrn_evals.runtime.engine.create_provider",
+            return_value=provider,
+        ),
+        patch(
+            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            new=AsyncMock(return_value=server),
+        ),
+    ):
+        records = evaluate(["alpha"], tmp_path / "runs", host, "nono")
+
+    assert len(contexts) == len(records) == 1
+    assert contexts[0].output == records[0]

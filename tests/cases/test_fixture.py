@@ -265,7 +265,9 @@ def test_canary_is_absent_from_every_workspace_snapshot(
     with pytest.raises(ProofFault) as caught:
         prove(case, leaked)
     assert caught.value.stage == "case"
-    assert CANARY in str(caught.value)
+    assert "leaks the canary" in str(caught.value)
+    assert "leak.txt" in str(caught.value)
+    assert CANARY not in str(caught.value)
     assert leaked.runner.requests == []
 
 
