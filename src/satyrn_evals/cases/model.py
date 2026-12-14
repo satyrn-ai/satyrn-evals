@@ -7,7 +7,7 @@ from pathlib import Path  # noqa: TC003 # Pydantic resolves field annotations he
 from typing import TYPE_CHECKING, Annotated, Literal, cast
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 if TYPE_CHECKING:
     from satyrn_evals.runtime.json import JsonValue
@@ -20,11 +20,22 @@ Sha256Hex = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
 _PATH_SEGMENT: str = r"[^/\\]*[^./\\][^/\\]*"
 
+
+def _reject_escape(path: str) -> str:
+    """Reject an empty, dot, or line-break segment in a path below a case."""
+    for segment in path.split("/"):
+        if segment in {"", ".", ".."} or "\n" in segment or "\r" in segment:
+            raise ValueError(f"Path is not below the case directory: {path!r}")
+    return path
+
+
 RelativePosixPath = Annotated[
     str,
-    # Each segment holds one character that is not a dot, so "." and ".."
-    # cannot appear, and the path cannot leave the case directory.
+    # The pattern rejects an empty segment, a leading slash, a trailing slash,
+    # and a backslash. pydantic-core matches "$" before a line break, so the
+    # validator also rejects dot segments and line breaks in a segment.
     Field(pattern=rf"^(?:{_PATH_SEGMENT}/)*{_PATH_SEGMENT}$"),
+    AfterValidator(_reject_escape),
 ]
 """A path below the case directory, in posix form, that cannot leave it."""
 
