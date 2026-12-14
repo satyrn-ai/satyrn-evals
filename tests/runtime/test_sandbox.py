@@ -1,0 +1,310 @@
+"""Prove the sandbox stages, profiles, preflight, and grader timeout."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from typing import cast, override
+from unittest.mock import AsyncMock, patch
+
+from satyrn_evals.cases.loader import LoadedCase, load_case
+from satyrn_evals.cases.registry import Registry
+from satyrn_evals.runtime.attempt import (
+    Attempt,
+    close_attempt,
+    error_block_for,
+    prepare_attempt,
+    run_agent_async,
+    write_public_record,
+)
+from satyrn_evals.runtime.config import EngineConfig
+from satyrn_evals.runtime.grade import GRADER_TIMEOUT_SECONDS
+from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
+from satyrn_evals.sandbox.agent import SUBSTITUTE_AGENT
+from tests.cases.conftest import TemporaryCase, write_case
+from tests.runtime.attempt_helpers import (
+    FakeProvider,
+    FakeRunner,
+    FakeServer,
+    case_with_network,
+    case_with_toolchains,
+    object_value,
+    stored_record,
+)
+
+
+class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
+    @override
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.host_path = self._write_host()
+        self.temporary_case = write_case(self.root / "repo")
+        self.case = self._load(self.temporary_case)
+        self.runner = FakeRunner()
+        self.provider = FakeProvider(self.runner)
+        self.server = FakeServer()
+        self.factory = patch(
+            "satyrn_evals.runtime.sandbox.create_provider",
+            return_value=self.provider,
+        ).start()
+        self.inference_start = patch(
+            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            new=AsyncMock(return_value=self.server),
+        ).start()
+        self.attempt = self.make_attempt(self.case)
+        self.sandbox = AttemptSandbox(self.attempt)
+
+    @override
+    def tearDown(self) -> None:
+        patch.stopall()
+        self.temporary.cleanup()
+
+    def _write_host(self) -> Path:
+        executables: dict[str, Path] = {}
+        for name in ("pi", "python", "llama-server", "sh"):
+            executable = self.root / name
+            executable.write_text("#!/bin/sh\nexit 0\n")
+            executable.chmod(0o755)
+            executables[name] = executable
+        model = self.root / "model.gguf"
+        model.write_bytes(b"model")
+        host_path = self.root / "host.json"
+        host_path.write_text(
+            json.dumps(
+                {
+                    "schema_version": 2,
+                    "providers": {"nono": {"package_revision": "0.16.0"}},
+                    "inference_executable": str(executables["llama-server"]),
+                    "inference_package_revision": (
+                        "b9190+b64739ea393b3c9d07cc9907e0a611f707838051"
+                    ),
+                    "model_path": str(model),
+                    "model_sha256": hashlib.sha256(b"model").hexdigest(),
+                    "toolchain_paths": {
+                        "pi": [str(executables["pi"])],
+                        "python": [str(executables["python"])],
+                        "llama.cpp": [str(executables["llama-server"])],
+                        "shell": [str(executables["sh"])],
+                    },
+                }
+            )
+        )
+        return host_path
+
+    def _load(self, temporary_case: TemporaryCase) -> LoadedCase:
+        registry = Registry.load(temporary_case.root)
+        return load_case(registry.entry(temporary_case.entry.id), temporary_case.root)
+
+    def make_attempt(self, case: LoadedCase) -> Attempt:
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=self.host_path,
+            run_root=self.root / "run",
+        )
+        return prepare_attempt("pydantic-evals", config, case)
+
+    async def test_agent_verifier_and_inference_use_separate_profiles(self) -> None:
+        await self.sandbox.start()
+        await self.sandbox.run_agent("instruction")
+        await self.sandbox.run_grader("grader_tests/test_phase1_home.py::test_home", 1)
+
+        factory_call = self.factory.call_args
+        assert factory_call is not None
+        factory_args = cast("tuple[str, object]", factory_call.args)
+        self.assertEqual(factory_args[0], "nono")
+        agent, verifier = self.runner.requests[0], self.runner.requests[1]
+        self.assertNotEqual(agent.profile_path, verifier.profile_path)
+        self.assertNotEqual(agent.profile_path, self.sandbox.inference_profile_path)
+        self.assertEqual(
+            json.loads(agent.profile_path.read_text()),
+            {"phase": "agent", "hardware": False},
+        )
+        self.assertEqual(
+            json.loads(verifier.profile_path.read_text()),
+            {"phase": "verifier", "hardware": False},
+        )
+        self.assertEqual(
+            json.loads(self.sandbox.inference_profile_path.read_text()),
+            {"phase": "inference", "hardware": True},
+        )
+        await_call = self.inference_start.await_args
+        assert await_call is not None
+        inference_args = cast("tuple[object, object, object]", await_call.args)
+        self.assertEqual(inference_args[2], self.sandbox.inference_profile_path)
+        metadata = self.sandbox.metadata()
+        self.assertEqual(metadata.provider, "nono")
+        self.assertEqual(metadata.package_revision, "selected+commit")
+        self.assertEqual(len(metadata.inference_profile_sha256), 64)
+        for request in (agent, verifier):
+            self.assertNotIn("OPENROUTER_API_KEY", request.env)
+            self.assertFalse(any("docker" in argument for argument in request.argv))
+        await self.sandbox.close()
+        self.assertEqual(self.server.closed, 1)
+        self.assertTrue(self.sandbox.metadata().cleanup.complete)
+
+    async def test_nono_is_passed_to_public_provider_factory(self) -> None:
+        attempt = self.make_attempt(self.case)
+        sandbox = AttemptSandbox(attempt)
+
+        await sandbox.start_verifier()
+
+        factory_call = self.factory.call_args
+        assert factory_call is not None
+        factory_args = cast("tuple[str, object]", factory_call.args)
+        self.assertEqual(factory_args[0], "nono")
+        self.assertEqual(sandbox.metadata().provider, "nono")
+
+    async def test_start_verifier_starts_neither_agent_nor_inference(self) -> None:
+        await self.sandbox.start_verifier()
+
+        self.inference_start.assert_not_awaited()
+        self.assertEqual(self.runner.requests, [])
+        self.assertFalse(self.sandbox.metadata().hardware.requested)
+        await self.sandbox.run_grader("grader_tests/test_phase1_home.py::test_home", 1)
+        request = self.runner.requests[0]
+        self.assertIn("pytest", request.argv)
+        self.assertIn(
+            "/run/current-system/sw/bin",
+            request.env["PATH"].split(os.pathsep),
+        )
+        self.assertTrue(
+            (self.sandbox.verifier_root / "grader_tests" / "layout.json").is_file()
+        )
+
+    async def test_substitute_agent_skips_inference_and_uses_its_toolchain(
+        self,
+    ) -> None:
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=self.host_path,
+            run_root=self.root / "substitute-run",
+        )
+        attempt = prepare_attempt(
+            "pydantic-evals", config, self.case, agent=SUBSTITUTE_AGENT
+        )
+        sandbox = AttemptSandbox(attempt)
+
+        await sandbox.start()
+        self.inference_start.assert_not_awaited()
+        self.assertFalse(sandbox.metadata().hardware.requested)
+        await sandbox.run_agent("instruction")
+        request = self.runner.requests[0]
+        self.assertEqual(request.argv[0], str(self.root / "python"))
+        self.assertNotIn("satyrn-local/qwen3.8-27b", request.argv)
+        await sandbox.close()
+
+    async def test_preflight_failure_prevents_agent_startup(self) -> None:
+        self.provider.preflight_error = "missing namespace"
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await self.sandbox.start()
+
+        self.assertEqual(caught.exception.stage, "preflight")
+        self.assertEqual(self.runner.requests, [])
+        self.inference_start.assert_not_awaited()
+
+    async def test_proxy_failure_is_distinct(self) -> None:
+        await self.sandbox.start()
+        self.runner.proxy_error = True
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await self.sandbox.run_agent("instruction")
+
+        self.assertEqual(caught.exception.stage, "proxy")
+        await self.sandbox.close()
+
+    async def test_hardware_failure_is_distinct(self) -> None:
+        self.inference_start.side_effect = RuntimeError("missing CUDA")
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await self.sandbox.start()
+
+        self.assertEqual(caught.exception.stage, "hardware")
+        self.assertFalse(self.sandbox.metadata().hardware.qualified)
+
+    async def test_agent_failure_is_distinct(self) -> None:
+        await self.sandbox.start()
+        self.runner.fail_phase = "agent"
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await self.sandbox.run_agent("instruction")
+
+        self.assertEqual(caught.exception.stage, "agent")
+        await self.sandbox.close()
+
+    async def test_verifier_failure_is_distinct(self) -> None:
+        await self.sandbox.start()
+        self.runner.fail_phase = "verifier"
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await self.sandbox.run_grader(
+                "grader_tests/test_phase1_home.py::test_home", 1
+            )
+
+        self.assertEqual(caught.exception.stage, "verifier")
+        await self.sandbox.close()
+
+    async def test_cleanup_failure_is_distinct(self) -> None:
+        await self.sandbox.start()
+        self.server.close_error = RuntimeError("still running")
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await self.sandbox.close()
+
+        self.assertEqual(caught.exception.stage, "cleanup")
+        self.assertFalse(self.sandbox.metadata().cleanup.complete)
+
+    async def test_a_case_that_needs_a_missing_toolchain_stops_at_preflight(
+        self,
+    ) -> None:
+        case = case_with_toolchains(
+            self.temporary_case, ("pi", "python", "llama.cpp", "node")
+        )
+        attempt = self.make_attempt(case)
+        AttemptSandbox(attempt)
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await run_agent_async(attempt)
+
+        self.assertEqual(caught.exception.stage, "preflight")
+        self.assertIn("node", str(caught.exception))
+        self.assertEqual(self.runner.requests, [])
+        self.assertEqual(self.provider.preflight_calls, 0)
+        attempt.error = error_block_for(caught.exception)
+        await close_attempt(attempt)
+        record = write_public_record(attempt)
+        self.assertEqual(record.status, "sandbox_failed")
+        self.assertEqual(record.error, attempt.error)
+        stored = stored_record(attempt)
+        self.assertEqual(object_value(stored["error"])["stage"], "preflight")
+
+    async def test_a_case_with_open_network_stops_at_preflight(self) -> None:
+        case = case_with_network(self.temporary_case, "open")
+        attempt = self.make_attempt(case)
+        AttemptSandbox(attempt)
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await run_agent_async(attempt)
+
+        self.assertEqual(caught.exception.stage, "preflight")
+        self.assertIn("loopback-only", str(caught.exception))
+        self.assertEqual(self.runner.requests, [])
+
+    async def test_the_grader_uses_the_shared_timeout(self) -> None:
+        await self.sandbox.start_verifier()
+
+        await self.sandbox.run_grader("grader_tests/test_phase1_home.py::test_home", 1)
+
+        self.assertEqual(
+            self.runner.requests[-1].timeout_seconds,
+            GRADER_TIMEOUT_SECONDS,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

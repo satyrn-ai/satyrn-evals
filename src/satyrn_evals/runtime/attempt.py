@@ -1,0 +1,332 @@
+"""Prepare, execute, grade, and record one trial of a loaded case."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+
+from pydantic import BaseModel, ConfigDict
+
+from satyrn_evals.cases.model import (  # noqa: TC001 # Pydantic resolves it.
+    CheckId,
+)
+from satyrn_evals.runtime.grade import (
+    LayoutReport,
+    build_check_results,
+    layout_report,
+    pristine_map,
+)
+from satyrn_evals.runtime.metrics import run_metrics
+from satyrn_evals.runtime.record import (
+    AgentBlock,
+    ArtifactsBlock,
+    CheckOutcome,
+    ErrorBlock,
+    PublicRecord,
+    TimingBlock,
+    write_record,
+)
+from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
+from satyrn_evals.sandbox.agent import PI_AGENT, AgentSpec
+from satyrn_evals.sandbox.transfer import copy_declared_tree
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from satyrn_evals.cases.loader import LoadedCase
+    from satyrn_evals.cases.model import (
+        EngineName,
+        RelativePosixPath,
+        Sha256Hex,
+    )
+    from satyrn_evals.runtime.config import EngineConfig
+    from satyrn_evals.runtime.record import (
+        CheckStatus,
+        ErrorStage,
+        MechanicalStatus,
+        SandboxMetadata,
+        Status,
+    )
+    from satyrn_evals.runtime.sandbox import InternalStage
+
+
+class GradeBlock(BaseModel):
+    """The outcome of every expected check, and whether all of them passed."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    checks: dict[CheckId, CheckOutcome]
+    all_passed: bool
+
+
+@dataclass
+class Attempt:
+    """One mutable trial below the run root. The stages write to it."""
+
+    engine: EngineName
+    config: EngineConfig
+    case: LoadedCase
+    run_id: str
+    workspace: Path
+    artifacts: Path
+    pristine: dict[RelativePosixPath, Sha256Hex]
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    agent_exit_code: int | None = None
+    grade: GradeBlock | None = None
+    sandbox: AttemptSandbox | None = None
+    sandbox_metadata: SandboxMetadata | None = None
+    error: ErrorBlock | None = None
+    grader_started: bool = False
+    agent: AgentSpec = PI_AGENT
+
+
+_PUBLIC_STAGES: dict[InternalStage, ErrorStage] = {
+    "preflight": "preflight",
+    "proxy": "hardware",
+    "hardware": "hardware",
+    "agent": "agent",
+    "verifier": "verifier",
+    "cleanup": "cleanup",
+}
+"""The public stage of each internal stage. The proxy fault stays private."""
+
+MECHANICAL_FAILURES: frozenset[ErrorStage] = frozenset(
+    {"preflight", "hardware", "cleanup", "verifier", "engine"}
+)
+"""The fault stages that make a trial a mechanical failure, not a result."""
+
+SANDBOX_FAILURE_EXIT_CODE: int = 125
+"""The command exit code that reports a sandbox fault."""
+
+TIMEOUT_EXIT_CODE: int = 124
+"""The command exit code that reports a timeout."""
+
+MECHANICAL_EXIT_CODES: frozenset[int] = frozenset(
+    {123, TIMEOUT_EXIT_CODE, SANDBOX_FAILURE_EXIT_CODE}
+)
+"""The command exit codes that make a trial a mechanical failure."""
+
+
+def error_block_for(error: AttemptStageError) -> ErrorBlock:
+    """Return the public fault block for one internal stage fault."""
+    return ErrorBlock(stage=_PUBLIC_STAGES[error.stage], message=str(error))
+
+
+def prepare_attempt(
+    engine: EngineName,
+    config: EngineConfig,
+    case: LoadedCase,
+    agent: AgentSpec = PI_AGENT,
+) -> Attempt:
+    """Copy the case workspace and write the trial inputs below the run root."""
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    run_id = f"{engine}-{stamp}-{uuid.uuid4().hex[:6]}"
+    workspace = config.run_root / "workspaces" / run_id
+    artifacts = config.run_root / "runs" / run_id
+    artifacts.mkdir(parents=True)
+    copy_declared_tree(case.workspace, workspace)
+    pristine = pristine_map(workspace)
+    (artifacts / "instruction.md").write_text(case.instruction + "\n")
+    (artifacts / "pristine.json").write_text(json.dumps(pristine, indent=2) + "\n")
+    (artifacts / "agent-config.json").write_text(
+        json.dumps(
+            {
+                **agent.metadata(),
+                "session": "disabled",
+                "timeout_seconds": agent.timeout_seconds,
+                "command_sha256": agent.digest(),
+            },
+            indent=2,
+        )
+        + "\n"
+    )
+    return Attempt(
+        engine=engine,
+        config=config,
+        case=case,
+        run_id=run_id,
+        workspace=workspace,
+        artifacts=artifacts,
+        pristine=pristine,
+        agent=agent,
+    )
+
+
+async def run_agent_async(attempt: Attempt) -> None:
+    """Start the sandbox and run the agent in the copied workspace."""
+    attempt.started_at = datetime.now(UTC)
+    if attempt.sandbox is None:
+        attempt.sandbox = AttemptSandbox(attempt)
+    await attempt.sandbox.start()
+    instruction = (attempt.artifacts / "instruction.md").read_text().strip()
+    result = await attempt.sandbox.run_agent(instruction)
+    attempt.agent_exit_code = result.exit_code
+
+
+def empty_grade() -> GradeBlock:
+    """Return the grade block of a trial that ran no grader check."""
+    return GradeBlock(checks={}, all_passed=False)
+
+
+async def grade_attempt_async(attempt: Attempt) -> None:
+    """Run every expected check in the sandbox and record its outcome."""
+    if attempt.sandbox is None:
+        raise AttemptStageError("preflight", "The attempt sandbox was not created")
+    attempt.grader_started = True
+    exit_codes: dict[CheckId, int | None] = {}
+    for index, node_id in enumerate(attempt.case.expected_checks, start=1):
+        result = await attempt.sandbox.run_grader(node_id, index)
+        exit_codes[node_id] = result.exit_code
+    results = build_check_results(attempt.case.expected_checks, exit_codes)
+    checks = {
+        result.id: CheckOutcome(status=result.status, exit_code=result.exit_code)
+        for result in results
+    }
+    attempt.grade = GradeBlock(
+        checks=checks,
+        all_passed=all(result.status == "passed" for result in results),
+    )
+    (attempt.artifacts / "grader.json").write_text(
+        attempt.grade.model_dump_json(indent=2) + "\n"
+    )
+
+
+def check_status_for(grade: GradeBlock) -> CheckStatus:
+    """Report the outcome of the graded checks only."""
+    if not grade.checks:
+        return "incomplete"
+    return "passed" if grade.all_passed else "failed"
+
+
+def status_for(  # noqa: PLR0911 - the status rules are one ordered table
+    agent_exit_code: int | None,
+    grade: GradeBlock,
+    error: ErrorBlock | None = None,
+) -> Status:
+    """Report the trial outcome from the sandbox, the agent, and the checks."""
+    stage = error.stage if error is not None else None
+    if stage in {"preflight", "hardware", "cleanup"}:
+        return "sandbox_failed"
+    exit_codes = [check.exit_code for check in grade.checks.values()]
+    if (
+        agent_exit_code == SANDBOX_FAILURE_EXIT_CODE
+        or SANDBOX_FAILURE_EXIT_CODE in exit_codes
+    ):
+        return "sandbox_failed"
+    if (
+        stage == "stopped"
+        or agent_exit_code == TIMEOUT_EXIT_CODE
+        or TIMEOUT_EXIT_CODE in exit_codes
+    ):
+        return "stopped"
+    if stage == "verifier":
+        return "grader_failed"
+    if stage == "agent" or agent_exit_code not in {0, None}:
+        return "agent_failed"
+    if stage == "engine":
+        return "engine_failed"
+    if any(code is not None and code not in {0, 1} for code in exit_codes):
+        return "grader_failed"
+    return "passed" if grade.all_passed and grade.checks else "failed"
+
+
+def mechanical_status_for(
+    agent_exit_code: int | None,
+    grade: GradeBlock,
+    expected_checks: tuple[CheckId, ...],
+    error: ErrorBlock | None = None,
+    sandbox_metadata: SandboxMetadata | None = None,
+) -> MechanicalStatus:
+    """Report what the sandbox and the harness did, apart from the result.
+
+    A valid trial shows that the engine and the sandbox completed. It says
+    nothing about the quality of the code the agent wrote.
+    """
+    stage = error.stage if error is not None else None
+    if stage in MECHANICAL_FAILURES:
+        return "invalid"
+    if agent_exit_code not in {0, None}:
+        return "invalid"
+    exit_codes = [check.exit_code for check in grade.checks.values()]
+    if any(code in MECHANICAL_EXIT_CODES for code in exit_codes if code is not None):
+        return "invalid"
+    if len(grade.checks) != len(expected_checks):
+        return "invalid"
+    if sandbox_metadata is not None and not sandbox_metadata.cleanup.complete:
+        return "invalid"
+    return "valid"
+
+
+async def close_attempt(attempt: Attempt) -> None:
+    """Close the sandbox and publish the metadata that it reports."""
+    if attempt.sandbox is None:
+        return
+    try:
+        await attempt.sandbox.close()
+    except AttemptStageError as error:
+        attempt.error = error_block_for(error)
+    finally:
+        attempt.sandbox_metadata = attempt.sandbox.metadata()
+
+
+def write_public_record(attempt: Attempt) -> PublicRecord:
+    """Write the one public record of the trial below its artifacts."""
+    if attempt.sandbox_metadata is None:
+        raise ValueError("Sandbox metadata is required for a public record")
+    if attempt.grade is None:
+        attempt.grade = empty_grade()
+    finished_at = datetime.now(UTC)
+    attempt.finished_at = finished_at
+    started = attempt.started_at or finished_at
+    layout = (
+        layout_report(attempt.workspace, attempt.pristine, attempt.case.layout)
+        if attempt.workspace.exists()
+        else LayoutReport(created=(), modified=(), out_of_layout=())
+    )
+    agent = attempt.agent.metadata()
+    record = PublicRecord(
+        schema_version=4,
+        case=attempt.case.spec.id,
+        case_sha256=attempt.case.sha256,
+        engine=attempt.engine,
+        run_id=attempt.run_id,
+        status=status_for(attempt.agent_exit_code, attempt.grade, attempt.error),
+        mechanical_status=mechanical_status_for(
+            attempt.agent_exit_code,
+            attempt.grade,
+            attempt.case.expected_checks,
+            attempt.error,
+            attempt.sandbox_metadata,
+        ),
+        check_status=check_status_for(attempt.grade),
+        agent=AgentBlock(
+            name=agent["name"],
+            version=agent["version"],
+            model=agent["model"],
+            reasoning=agent["reasoning"],
+        ),
+        model=attempt.case.spec.metadata.model,
+        agent_exit_code=attempt.agent_exit_code,
+        checks=attempt.grade.checks,
+        layout=layout,
+        sandbox=attempt.sandbox_metadata,
+        artifacts=ArtifactsBlock(
+            root=f"runs/{attempt.run_id}",
+            trace="agent.trace.jsonl",
+            stderr="agent.stderr.log",
+            grader="grader.json",
+        ),
+        timing=TimingBlock(
+            started_at=started.isoformat(),
+            finished_at=finished_at.isoformat(),
+            duration_seconds=(finished_at - started).total_seconds(),
+        ),
+        metrics=run_metrics(attempt.artifacts),
+        error=attempt.error,
+    )
+    write_record(record, attempt.artifacts / "result.json")
+    return record

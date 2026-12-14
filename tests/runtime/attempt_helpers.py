@@ -1,0 +1,241 @@
+"""Shared values and test doubles for the attempt lifecycle tests."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Literal
+
+from satyrn_evals.cases.loader import LoadedCase, load_case
+from satyrn_evals.cases.model import CheckId, content_hash
+from satyrn_evals.cases.registry import Registry
+from satyrn_evals.runtime.attempt import Attempt, GradeBlock
+from satyrn_evals.runtime.config import EngineConfig
+from satyrn_evals.runtime.json import JsonValue, read_json
+from satyrn_evals.runtime.record import (
+    CheckOutcome,
+    CleanupBlock,
+    ErrorBlock,
+    HardwareBlock,
+    PreflightBlock,
+    SandboxMetadata,
+)
+from satyrn_evals.sandbox.agent import PI_AGENT, AgentSpec
+from satyrn_evals.sandbox.process import CommandRequest, CommandResult
+from satyrn_evals.sandbox.profile import PreflightResult, ProfileRequest
+from tests.cases.conftest import TemporaryCase
+
+CASE_CHECK: CheckId = "grader_tests/test_home.py::test_home_has_html5_doctype"
+EMPTY_GRADE: GradeBlock = GradeBlock(checks={}, all_passed=False)
+
+
+def sandbox_block() -> SandboxMetadata:
+    """Return one complete -- qualified sandbox block for a record."""
+    return SandboxMetadata(
+        provider="nono",
+        package_revision="0.16.0",
+        inference_package_revision="b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+        agent_profile_sha256="a" * 64,
+        verifier_profile_sha256="b" * 64,
+        inference_profile_sha256="d" * 64,
+        host_profile_sha256="c" * 64,
+        platform="Linux",
+        architecture="x86_64",
+        hardware=HardwareBlock(
+            requested=True, qualified=True, offload_evidence="CUDA test evidence"
+        ),
+        preflight=PreflightBlock(qualified=True, capabilities=("loopback-only",)),
+        cleanup=CleanupBlock(complete=True, error=None),
+    )
+
+
+def grade_with(check: CheckId = CASE_CHECK, exit_code: int = 0) -> GradeBlock:
+    """Return one grade block with one check outcome."""
+    if exit_code == 0:
+        outcome = CheckOutcome(status="passed", exit_code=0)
+    else:
+        outcome = CheckOutcome(status="failed", exit_code=exit_code)
+    return GradeBlock(
+        checks={check: outcome},
+        all_passed=exit_code == 0,
+    )
+
+
+def make_attempt(
+    case: LoadedCase,
+    root: Path,
+    *,
+    run_id: str = "pydantic-evals-test",
+    agent: AgentSpec = PI_AGENT,
+    grade: GradeBlock | None = None,
+    agent_exit_code: int | None = 0,
+    error: ErrorBlock | None = None,
+    sandbox_metadata: SandboxMetadata | None = None,
+) -> Attempt:
+    """Return one attempt with its directories, for a record or status test."""
+    config = EngineConfig(
+        sandbox_provider="nono",
+        host_profile_path=root / "host.json",
+        run_root=root / "run",
+    )
+    workspace = config.run_root / "workspaces" / run_id
+    artifacts = config.run_root / "runs" / run_id
+    workspace.mkdir(parents=True)
+    artifacts.mkdir(parents=True)
+    return Attempt(
+        engine="pydantic-evals",
+        config=config,
+        case=case,
+        run_id=run_id,
+        workspace=workspace,
+        artifacts=artifacts,
+        pristine={},
+        started_at=datetime.now(UTC),
+        finished_at=datetime.now(UTC),
+        agent_exit_code=agent_exit_code,
+        grade=grade,
+        sandbox_metadata=sandbox_metadata,
+        error=error,
+        agent=agent,
+    )
+
+
+def _refresh_manifest(temporary_case: TemporaryCase) -> None:
+    """Approve the edited case by updating its manifest content hash."""
+    manifest_path = temporary_case.root / "cases" / "manifest.json"
+    raw = read_json(manifest_path)
+    assert isinstance(raw, dict)
+    entries = raw["cases"]
+    assert isinstance(entries, list)
+    entry = entries[0]
+    assert isinstance(entry, dict)
+    entry["sha256"] = content_hash(temporary_case.case_dir)
+    manifest_path.write_text(json.dumps(raw, indent=2) + "\n")
+
+
+def _edited_case(temporary_case: TemporaryCase, old: str, new: str) -> LoadedCase:
+    case_file = temporary_case.case_dir / "case.yaml"
+    authored = case_file.read_text()
+    assert old in authored
+    case_file.write_text(authored.replace(old, new, 1))
+    _refresh_manifest(temporary_case)
+    registry = Registry.load(temporary_case.root)
+    return load_case(registry.entry(temporary_case.entry.id), temporary_case.root)
+
+
+def case_with_network(temporary_case: TemporaryCase, network: str) -> LoadedCase:
+    """Return the temporary case with another declared network policy."""
+    return _edited_case(temporary_case, "network: loopback-only", f"network: {network}")
+
+
+def case_with_toolchains(
+    temporary_case: TemporaryCase, toolchains: tuple[str, ...]
+) -> LoadedCase:
+    """Return the temporary case with another toolchain declaration."""
+    return _edited_case(
+        temporary_case,
+        "toolchains: [pi, python, llama.cpp]",
+        f"toolchains: [{', '.join(toolchains)}]",
+    )
+
+
+def case_with_model(temporary_case: TemporaryCase, model: str) -> LoadedCase:
+    """Return the temporary case with another metadata model."""
+    return _edited_case(
+        temporary_case, "model: satyrn-local/qwen3.8-27b", f"model: {model}"
+    )
+
+
+def make_host_executables(profile_path: Path) -> None:
+    """Create one executable at each toolchain path of a host profile."""
+    raw = read_json(profile_path)
+    assert isinstance(raw, dict)
+    toolchains = raw["toolchain_paths"]
+    assert isinstance(toolchains, dict)
+    for values in toolchains.values():
+        assert isinstance(values, list)
+        for value in values:
+            assert isinstance(value, str)
+            executable = Path(value)
+            executable.write_text("#!/bin/sh\nexit 0\n")
+            executable.chmod(0o755)
+
+
+def object_value(value: JsonValue) -> dict[str, JsonValue]:
+    """Narrow one JSON value to an object, so a test can read a member."""
+    assert isinstance(value, dict)
+    return value
+
+
+def stored_record(attempt: Attempt) -> dict[str, JsonValue]:
+    """Read the stored record and narrow it to one JSON object."""
+    return object_value(read_json(attempt.artifacts / "result.json"))
+
+
+class FakeRunner:
+    """Run commands without a sandbox, and fail a selected phase on demand."""
+
+    def __init__(self) -> None:
+        self.requests: list[CommandRequest] = []
+        self.fail_phase: Literal["agent", "verifier"] | None = None
+        self.proxy_error: bool = False
+
+    async def run(self, request: CommandRequest) -> CommandResult:
+        self.requests.append(request)
+        phase: Literal["agent", "verifier"] = (
+            "verifier" if "pytest" in request.argv else "agent"
+        )
+        if self.fail_phase == phase:
+            raise RuntimeError(f"{phase} failed")
+        if self.proxy_error and phase == "agent":
+            return CommandResult(125, "start", "stop", "proxy: startup failed")
+        return CommandResult(0, "start", "stop", None)
+
+
+class FakeProvider:
+    """Supply provider values and one fake runner to the attempt sandbox."""
+
+    def __init__(self, runner: FakeRunner) -> None:
+        self.runner = runner
+        self.preflight_error: str | None = None
+        self.preflight_calls: int = 0
+
+    def preflight(self) -> PreflightResult:
+        self.preflight_calls += 1
+        if self.preflight_error is not None:
+            raise RuntimeError(self.preflight_error)
+        return PreflightResult("1", "selected+commit", ("qualified",))
+
+    def write_profile(self, request: ProfileRequest, destination: Path) -> str:
+        content = (
+            json.dumps(
+                {"phase": request.phase, "hardware": request.hardware},
+                sort_keys=True,
+            )
+            + "\n"
+        )
+        destination.write_text(content)
+        return hashlib.sha256(destination.read_bytes()).hexdigest()
+
+    def create_runner(self) -> FakeRunner:
+        return self.runner
+
+    def package_revision(self) -> str:
+        return "selected+commit"
+
+
+class FakeServer:
+    """Stand in for one local inference server."""
+
+    def __init__(self) -> None:
+        self.offload_evidence = "CUDA offload"
+        self.endpoint = "http://127.0.0.1:9931/v1"
+        self.closed: int = 0
+        self.close_error: RuntimeError | None = None
+
+    async def close(self) -> None:
+        self.closed += 1
+        if self.close_error is not None:
+            raise self.close_error

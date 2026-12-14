@@ -1,0 +1,62 @@
+"""Prove the status and mechanical-status rules of one trial."""
+
+from __future__ import annotations
+
+import pytest
+
+from satyrn_evals.runtime.attempt import (
+    GradeBlock,
+    error_block_for,
+    mechanical_status_for,
+    status_for,
+)
+from satyrn_evals.runtime.record import ErrorBlock, ErrorStage, Status
+from satyrn_evals.runtime.sandbox import AttemptStageError
+from tests.runtime.attempt_helpers import (
+    CASE_CHECK,
+    EMPTY_GRADE,
+    grade_with,
+    sandbox_block,
+)
+
+
+@pytest.mark.parametrize(
+    ("agent_exit_code", "grade", "expected"),
+    [
+        (0, grade_with(CASE_CHECK), "passed"),
+        (1, grade_with(CASE_CHECK), "agent_failed"),
+        (124, grade_with(CASE_CHECK), "stopped"),
+        (0, grade_with(CASE_CHECK, exit_code=1), "failed"),
+        (0, grade_with(CASE_CHECK, exit_code=127), "grader_failed"),
+        (0, grade_with(CASE_CHECK, exit_code=124), "stopped"),
+    ],
+)
+def test_status_distinguishes_agent_grader_timeout_and_check_failures(
+    agent_exit_code: int, grade: GradeBlock, expected: Status
+) -> None:
+    assert status_for(agent_exit_code, grade) == expected
+
+
+@pytest.mark.parametrize("stage", ["preflight", "hardware", "cleanup"])
+def test_sandbox_error_stages_share_public_status(stage: ErrorStage) -> None:
+    error = ErrorBlock(stage=stage, message="sandbox stopped")
+
+    assert status_for(None, EMPTY_GRADE, error) == "sandbox_failed"
+
+
+def test_a_proxy_fault_maps_to_the_hardware_stage() -> None:
+    error = error_block_for(AttemptStageError("proxy", "proxy: startup failed"))
+
+    assert error.stage == "hardware"
+    assert error.message == "proxy: startup failed"
+    assert status_for(None, EMPTY_GRADE, error) == "sandbox_failed"
+    assert (
+        mechanical_status_for(
+            None,
+            EMPTY_GRADE,
+            (),
+            error,
+            sandbox_block(),
+        )
+        == "invalid"
+    )
