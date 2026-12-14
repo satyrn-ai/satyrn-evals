@@ -5,6 +5,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+from pydantic import ValidationError
+
 from satyrn_evals.runtime.grade import LayoutReport
 from satyrn_evals.runtime.json import JsonValue, read_json
 from satyrn_evals.runtime.metrics import RunMetrics, run_metrics
@@ -13,6 +16,7 @@ from satyrn_evals.runtime.record import (
     ArtifactsBlock,
     CheckOutcome,
     CleanupBlock,
+    ErrorBlock,
     HardwareBlock,
     PreflightBlock,
     PublicRecord,
@@ -77,7 +81,12 @@ def _sandbox_metadata() -> SandboxMetadata:
     )
 
 
-def _record(metrics: RunMetrics) -> PublicRecord:
+def _record(
+    metrics: RunMetrics,
+    *,
+    agent_exit_code: int | None = 0,
+    error: ErrorBlock | None = None,
+) -> PublicRecord:
     return PublicRecord(
         schema_version=4,
         case="m3-home-page",
@@ -94,7 +103,7 @@ def _record(metrics: RunMetrics) -> PublicRecord:
             reasoning="off",
         ),
         model="satyrn-local/qwen3.8-27b",
-        agent_exit_code=0,
+        agent_exit_code=agent_exit_code,
         checks={CASE_CHECK: CheckOutcome(status="passed", exit_code=0)},
         layout=LayoutReport(
             created=("templates/home.html",), modified=(), out_of_layout=()
@@ -112,6 +121,7 @@ def _record(metrics: RunMetrics) -> PublicRecord:
             duration_seconds=1.0,
         ),
         metrics=metrics,
+        error=error,
     )
 
 
@@ -121,14 +131,18 @@ def _object(value: JsonValue) -> dict[str, JsonValue]:
     return value
 
 
-def test_run_metrics_flows_from_the_trial_into_the_record(tmp_path: Path) -> None:
+def _trial_metrics(tmp_path: Path) -> RunMetrics:
     trial = tmp_path / "trial"
     trial.mkdir()
     (trial / "agent.trace.jsonl").write_text(TRACE)
     (trial / "inference.stderr.log").write_text(INFERENCE)
+    return run_metrics(trial)
+
+
+def test_run_metrics_flows_from_the_trial_into_the_record(tmp_path: Path) -> None:
     path = tmp_path / "result.json"
 
-    write_record(_record(run_metrics(trial)), path)
+    write_record(_record(_trial_metrics(tmp_path)), path)
 
     metrics = _object(_object(read_json(path))["metrics"])
     assert metrics["turns"] == 2
@@ -138,6 +152,38 @@ def test_run_metrics_flows_from_the_trial_into_the_record(tmp_path: Path) -> Non
     assert _object(metrics["tokens_per_second"])["requests"] == 1
     assert _object(metrics["budget"])["peak_prompt_tokens"] == 354
     assert metrics["compactions"] == {"count": 0, "exercised": False}
+
+
+def test_a_qualified_hardware_block_needs_offload_evidence() -> None:
+    unqualified = HardwareBlock(requested=True, qualified=False, offload_evidence="")
+
+    assert unqualified.offload_evidence == ""
+    with pytest.raises(ValidationError):
+        HardwareBlock(requested=True, qualified=True, offload_evidence="")
+
+
+def test_write_record_omits_an_absent_error_and_keeps_the_null_exit_code(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "result.json"
+
+    write_record(_record(_trial_metrics(tmp_path), agent_exit_code=None), path)
+
+    stored = _object(read_json(path))
+    assert "error" not in stored
+    assert stored["agent_exit_code"] is None
+
+
+def test_write_record_keeps_the_fault_block(tmp_path: Path) -> None:
+    path = tmp_path / "result.json"
+    fault = ErrorBlock(stage="preflight", message="The toolchain is missing")
+
+    write_record(_record(_trial_metrics(tmp_path), error=fault), path)
+
+    assert _object(read_json(path))["error"] == {
+        "stage": "preflight",
+        "message": "The toolchain is missing",
+    }
 
 
 def test_committed_record_schema_matches_the_model() -> None:

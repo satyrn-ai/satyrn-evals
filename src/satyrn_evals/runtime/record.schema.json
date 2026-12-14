@@ -202,6 +202,24 @@
     },
     "HardwareBlock": {
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "qualified": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "offload_evidence": {
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ],
       "description": "The hardware that the trial asked for, and its offload evidence.",
       "properties": {
         "offload_evidence": {
@@ -594,6 +612,7 @@
       "$ref": "#/$defs/CheckStatus"
     },
     "checks": {
+      "additionalProperties": false,
       "patternProperties": {
         "^[^\\s]+\\.py::[^\\s]+$": {
           "$ref": "#/$defs/CheckOutcome"

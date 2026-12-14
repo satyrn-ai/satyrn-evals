@@ -17,6 +17,9 @@ def _object(value: JsonValue) -> dict[str, JsonValue]:
     return value
 
 
+CASE_CHECK: str = "tests/test_home.py::test_home_renders"
+
+
 def public_record(
     *, schema_version: int = 4, provider: str = "nono"
 ) -> dict[str, JsonValue]:
@@ -38,7 +41,7 @@ def public_record(
         },
         "model": "satyrn-local/qwen3.8-27b",
         "agent_exit_code": None,
-        "checks": {},
+        "checks": {CASE_CHECK: {"status": "passed", "exit_code": 0}},
         "layout": {"created": [], "modified": [], "out_of_layout": []},
         "sandbox": sandbox_metadata(provider),
         "artifacts": {
@@ -90,6 +93,34 @@ class PublicSchemaTests(unittest.TestCase):
     def test_an_unknown_sandbox_field_is_rejected(self) -> None:
         record = public_record()
         _object(record["sandbox"])["provider_epoch"] = "0.16"
+        with self.assertRaises(ValidationError):
+            validate_record(record)
+
+    def test_a_qualified_hardware_block_without_evidence_is_rejected(self) -> None:
+        record = public_record()
+        hardware = _object(_object(record["sandbox"])["hardware"])
+        hardware["qualified"] = True
+        hardware["offload_evidence"] = ""
+        with self.assertRaises(ValidationError):
+            validate_record(record)
+
+    def test_unqualified_hardware_without_evidence_is_accepted(self) -> None:
+        record = public_record()
+        hardware = _object(_object(record["sandbox"])["hardware"])
+        hardware["qualified"] = False
+        hardware["offload_evidence"] = ""
+        validate_record(record)
+
+    def test_a_malformed_check_key_and_value_is_rejected(self) -> None:
+        record = public_record()
+        record["checks"] = {"not a node id": {"status": "unknown", "exit_code": "no"}}
+        with self.assertRaises(ValidationError):
+            validate_record(record)
+
+    def test_a_check_with_a_malformed_value_is_rejected(self) -> None:
+        record = public_record()
+        outcome = _object(_object(record["checks"])[CASE_CHECK])
+        outcome["exit_code"] = "not an integer"
         with self.assertRaises(ValidationError):
             validate_record(record)
 

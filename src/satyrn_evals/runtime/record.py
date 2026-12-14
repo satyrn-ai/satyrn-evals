@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Annotated, Literal, cast
+from typing import TYPE_CHECKING, Annotated, Literal, Self, cast
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from satyrn_evals.cases.model import (  # noqa: TC001 # Pydantic resolves these.
     CaseId,
@@ -58,6 +58,12 @@ type ErrorStage = Literal[
 ]
 """The stage that raised the one fault of a trial."""
 
+_OFFLOAD_EVIDENCE_RULE: dict[str, JsonValue] = {
+    "if": {"properties": {"qualified": {"const": True}}},
+    "then": {"properties": {"offload_evidence": {"minLength": 1}}},
+}
+"""The v3 schema rule that a qualified hardware block reports its evidence."""
+
 
 class CheckOutcome(BaseModel):
     """One expected check, as the public record holds it."""
@@ -91,11 +97,22 @@ class AgentBlock(BaseModel):
 class HardwareBlock(BaseModel):
     """The hardware that the trial asked for, and its offload evidence."""
 
-    model_config = ConfigDict(frozen=True, extra="forbid")
+    model_config = ConfigDict(
+        frozen=True,
+        extra="forbid",
+        json_schema_extra={"allOf": [_OFFLOAD_EVIDENCE_RULE]},
+    )
 
     requested: bool
     qualified: bool
     offload_evidence: str
+
+    @model_validator(mode="after")
+    def _require_offload_evidence(self) -> Self:
+        """Refuse a qualified hardware block that reports no evidence."""
+        if self.qualified and not self.offload_evidence:
+            raise ValueError("Qualified hardware must report offload evidence")
+        return self
 
 
 class PreflightBlock(BaseModel):
@@ -174,7 +191,10 @@ class PublicRecord(BaseModel):
     agent: AgentBlock
     model: str
     agent_exit_code: int | None
-    checks: dict[CheckId, CheckOutcome]
+    checks: Annotated[
+        dict[CheckId, CheckOutcome],
+        Field(json_schema_extra={"additionalProperties": False}),
+    ]
     layout: LayoutReport
     sandbox: SandboxMetadata
     artifacts: ArtifactsBlock
@@ -185,7 +205,10 @@ class PublicRecord(BaseModel):
 
 def write_record(record: PublicRecord, path: Path) -> None:
     """Write one public record as the one JSON artifact of a trial."""
-    path.write_text(record.model_dump_json(indent=2) + "\n")
+    # The v3 artifact omits the fault key when a trial did not fault, and keeps
+    # the required agent_exit_code key, which a valid trial leaves null.
+    excluded = {"error"} if record.error is None else None
+    path.write_text(record.model_dump_json(indent=2, exclude=excluded) + "\n")
 
 
 def record_json_schema() -> dict[str, JsonValue]:
