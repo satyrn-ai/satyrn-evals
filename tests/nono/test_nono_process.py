@@ -26,9 +26,8 @@ from satyrn_evals.sandbox.profile import ProfileRequest
 from tests.support import as_array, as_object, parse_json
 from tests.support import text as as_text
 
-# The formatter drops the parentheses of a two-name except clause, so the pair
-# stays a name.
-_UNREADABLE_PROCESS_STATE = (FileNotFoundError, IndexError)
+# The helper treats all three races as an unreadable process state.
+_UNREADABLE_PROCESS_STATE = (ProcessLookupError, FileNotFoundError, IndexError)
 
 
 class LauncherTests(unittest.IsolatedAsyncioTestCase):
@@ -521,6 +520,13 @@ def process_running(pid: int) -> bool:
         except _UNREADABLE_PROCESS_STATE:
             return False
     return True
+
+
+class ProcessStateTests(unittest.TestCase):
+    @unittest.skipUnless(Path("/proc").is_dir(), "requires procfs")
+    def test_a_vanished_process_is_not_running(self) -> None:
+        with patch.object(Path, "read_text", side_effect=ProcessLookupError):
+            self.assertFalse(process_running(os.getpid()))
 
 
 class ProcessGroupTests(unittest.IsolatedAsyncioTestCase):
