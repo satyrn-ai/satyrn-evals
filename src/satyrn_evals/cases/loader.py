@@ -103,7 +103,7 @@ def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
     )
 
 
-def build_dataset(  # pyright: ignore[reportUnknownParameterType]
+def build_dataset(
     cases: Sequence[LoadedCase],
 ) -> Dataset[CaseInput, CaseOutput, CaseMetadata]:
     """Build one Pydantic Evals dataset from the loaded cases."""
