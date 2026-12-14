@@ -16,6 +16,21 @@ Install these skills in your coding agent before development or contribution:
   for fresh review before human review and after changes to a reviewed pull
   request.
 
+## Development environment
+
+Install [devenv](https://devenv.sh/getting-started/) before you install project
+tooling. Enter the shell, synchronize the locked dependencies, and install the
+Git hooks:
+
+```bash
+devenv shell
+uv sync --frozen
+uv run --frozen prek install
+```
+
+Read [the agent instructions](AGENTS.md#quality-gate) for the quality gate
+commands.
+
 ## AI-assisted contributions
 
 AI use is permitted. Review all generated changes. You must understand them and
