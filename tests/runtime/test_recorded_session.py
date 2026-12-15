@@ -147,6 +147,36 @@ class RecordedSessionTests(unittest.TestCase):
 
         self.assertFalse((self.destination / "fixture" / "fixture.py").exists())
 
+    def test_an_intermediate_directory_symlink_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            outside = Path(temporary)
+            (outside / "secret.py").write_text("host secret\n")
+            (self.root / "sub").symlink_to(outside, target_is_directory=True)
+            self.fixture_sha256 = hashlib.sha256(
+                (outside / "secret.py").read_bytes()
+            ).hexdigest()
+            self.write_source(["first prompt"], fixture="sub/secret.py")
+
+            with self.assertRaisesRegex(RecordedSessionError, "symbolic link"):
+                convert_recorded_session(self.source, self.destination)
+
+        self.assertFalse((self.destination / "fixture" / "secret.py").exists())
+        self.assertFalse((self.destination / "fixture" / "sub").exists())
+
+    def test_a_fixture_in_a_plain_subdirectory_is_accepted(self) -> None:
+        nested = self.root / "nested"
+        nested.mkdir()
+        (nested / "secret.py").write_text("fixture content\n")
+        self.fixture_sha256 = hashlib.sha256(
+            (nested / "secret.py").read_bytes()
+        ).hexdigest()
+        self.write_source(["first prompt"], fixture="nested/secret.py")
+
+        metadata = convert_recorded_session(self.source, self.destination)
+
+        self.assertEqual(metadata.fixture_sha256, self.fixture_sha256)
+        self.assertTrue((self.destination / "fixture" / "secret.py").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

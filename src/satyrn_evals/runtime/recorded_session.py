@@ -105,6 +105,29 @@ def _load(source: Path) -> RecordedSession:
         raise RecordedSessionError(f"Malformed recorded session: {error}") from error
 
 
+def _reject_fixture_links(source: Path, fixture: Path) -> None:
+    """Refuse a link in any fixture path component or a fixture outside it.
+
+    The lexical guard rejects an absolute path and `..`, but a link in an
+    intermediate component still escapes the session. Every component is
+    tested with `lstat`, and the resolved path must stay below the resolved
+    session directory, before any digest or copy reads the fixture.
+    """
+    session = source.parent
+    relative = fixture.relative_to(session)
+    current = session
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink():
+            raise RecordedSessionError(
+                f"The fixture path holds a symbolic link: {relative.as_posix()}"
+            )
+    if not fixture.resolve().is_relative_to(session.resolve()):
+        raise RecordedSessionError(
+            f"The fixture resolves outside the session: {relative.as_posix()}"
+        )
+
+
 def convert_recorded_session(
     source: Path, destination: Path
 ) -> RecordedSessionMetadata:
@@ -113,8 +136,7 @@ def convert_recorded_session(
     if _declared_digest(session) != session.declared_source_sha256:
         raise RecordedSessionError("declared_source_sha256 does not match the content")
     fixture = resolve_declared_path(source.parent, PurePath(session.fixture))
-    if fixture.is_symlink():
-        raise RecordedSessionError(f"The fixture is a symbolic link: {session.fixture}")
+    _reject_fixture_links(source, fixture)
     if _fixture_digest(fixture) != session.fixture_sha256:
         raise RecordedSessionError(f"fixture_sha256 does not match {fixture.name}")
 
