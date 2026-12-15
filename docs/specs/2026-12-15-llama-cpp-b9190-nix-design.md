@@ -88,6 +88,12 @@ CUDA dependencies.
 The derivation is the only source of the executable. Do not download or build a
 second executable when the harness operates.
 
+The real trial exposed one harness defect. `uv sync` inherited
+`UV_PROJECT_ENVIRONMENT` from devenv and wrote outside the trial build
+directory. The harness must set this variable to the temporary
+`venv-build/.venv` path for the `uv sync` subprocess. A regression test must
+prove this behavior through `run_agent`.
+
 ## Verification
 
 The Testing Value Gate does not support a new automated test for static Nix
