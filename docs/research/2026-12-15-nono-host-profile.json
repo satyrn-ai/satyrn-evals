@@ -15,7 +15,8 @@
     ],
     "python": [
       "/nix/store/4vbh40m6v4rc2lcwk3vbwzh12ivmxrwb-python3-3.14.10-env/bin/python3.14",
-      "/home/roche/projects/satyrn/evals-grader-deps"
+      "/home/roche/projects/satyrn/evals-grader-deps",
+      "/nix/store/9nvvwcmpp4vg28biqg9jhrlnvijwilwj-uv-0.13.7/bin/uv"
     ],
     "llama.cpp": [
       "/nix/store/v0rx0xin69vvajrghvfmni1pbfryqc99-llama-cpp-cuda-0.0.0/bin/llama-server",
