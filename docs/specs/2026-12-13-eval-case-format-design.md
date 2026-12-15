@@ -108,8 +108,11 @@ Rules:
    and the harness looks up each check by its node id. A bare function name
    does not match. The count is not fixed.
 4. `sandbox` declares what the case needs: the hardware class, the network
-   policy, the artifact paths, and the toolchains. The host profile states what
-   the host has. The preflight stops a trial when the two disagree, so a case
+   policy, the artifact paths, and the toolchains. The preflight compares the
+   network policy with the agent phase policy. It also compares each toolchain
+   name with `host.toolchain_paths`, and a missing name stops the trial. The
+   `hardware` and `artifacts` fields are declarations. The host profile holds
+   no hardware field, and the preflight does not read these two fields. A case
    cannot widen its own sandbox.
 5. `metadata.source` points at `provenance.json`. Do not copy session content
    into `case.yaml`.
@@ -140,8 +143,6 @@ A case without both patches is not a case. Remove it or finish it.
    The `m3-home-page` case is a copy of a published MIT suite.
 2. The author and the reviewer.
 3. The redaction record: the pattern names applied and the time.
-4. A statement that the case holds a reduced reproduction, not the original
-   repository.
 
 A case that comes from a recorded session also keeps the sanitized session
 metadata in `recorded-session.json`. That file holds the source name and the
@@ -155,6 +156,9 @@ Rules:
 2. Replace private names with neutral names in the workspace and the
    instruction.
 3. A case that cannot be reduced to a reproduction is not added.
+4. A case holds a reduced reproduction, not the original repository. The
+   `Provenance` model has no field for this statement, so the pull request that
+   adds the case states it and `provenance.json` stays valid.
 
 ## Manifest and approval
 
