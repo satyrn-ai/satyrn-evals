@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -25,6 +27,7 @@ from satyrn_evals.runtime.config import EngineConfig
 from satyrn_evals.runtime.grade import GRADER_TIMEOUT_SECONDS
 from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
 from satyrn_evals.sandbox.agent import SUBSTITUTE_AGENT
+from satyrn_evals.sandbox.process import CommandRequest
 from tests.cases.conftest import TemporaryCase, write_case
 from tests.runtime.attempt_helpers import (
     FakeProvider,
@@ -35,6 +38,9 @@ from tests.runtime.attempt_helpers import (
     object_value,
     stored_record,
 )
+
+DOCTYPE_CHECK: str = "grader_tests/test_home.py::test_home_has_html5_doctype"
+APP_CHECK: str = "grader_tests/test_app.py::test_app_is_importable"
 
 
 class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
@@ -328,6 +334,49 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
             self.runner.requests[-1].timeout_seconds,
             GRADER_TIMEOUT_SECONDS,
         )
+
+    def run_captured_command(
+        self, request: CommandRequest
+    ) -> subprocess.CompletedProcess[str]:
+        """Run one captured verifier command with the test interpreter."""
+        environment = {
+            key: value
+            for key, value in {**os.environ, **request.env}.items()
+            if not key.startswith("PYTEST")
+        }
+        return subprocess.run(
+            [sys.executable, *request.argv[1:]],
+            cwd=request.cwd,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    async def test_the_grader_never_reads_a_config_above_the_verifier_root(
+        self,
+    ) -> None:
+        """A config file above the verifier root must not reach the grader.
+
+        pytest climbs from the directory that it runs in to the first config
+        file. Here the config above the verifier root carries an addopts
+        selector, so a grader that read it selects no check and exits 5. The
+        trusted config keeps root discovery inside the verifier root, so the
+        expected check runs and exits 0.
+        """
+        above = self.root / "pyproject.toml"
+        above.write_text('[tool.pytest]\nini_options.addopts = "-k no_such_check"\n')
+        await self.sandbox.start_verifier()
+
+        await self.sandbox.run_grader(DOCTYPE_CHECK, 1)
+
+        request = self.runner.requests[-1]
+        config = self.sandbox.verifier_root / "pytest.ini"
+        self.assertEqual(request.argv[request.argv.index("-c") + 1], str(config))
+        self.assertTrue(config.is_file())
+        self.assertTrue(config.is_relative_to(self.sandbox.verifier_root))
+        completed = self.run_captured_command(request)
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
 
 
 if __name__ == "__main__":

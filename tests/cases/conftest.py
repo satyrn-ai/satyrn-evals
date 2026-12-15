@@ -27,6 +27,11 @@ PROVENANCE_REVIEWER: str = "case-reviewer"
 REDACTION_PATTERNS: tuple[str, ...] = ("credential", "home-path")
 REDACTION_APPLIED_AT: str = "2026-12-14T23:00:00Z"
 
+GRADER_TESTS: str = """\
+def test_home_has_html5_doctype() -> None:
+    pass
+"""
+
 CASE_YAML: str = """\
 id: {case_id}
 title: The alpha case
@@ -72,6 +77,7 @@ def write_case(
     (case_dir / "grader" / "layout.json").write_text(
         json.dumps({"allow": list(LAYOUT_ALLOW), "ignore": list(LAYOUT_IGNORE)}) + "\n"
     )
+    (case_dir / "grader" / "test_home.py").write_text(GRADER_TESTS)
     for baseline in ("known-good", "known-broken"):
         (case_dir / "baseline" / baseline).mkdir(parents=True)
     (case_dir / "instruction.md").write_text(INSTRUCTION)

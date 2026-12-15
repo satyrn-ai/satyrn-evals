@@ -17,6 +17,37 @@ if TYPE_CHECKING:
 GRADER_TIMEOUT_SECONDS: int = 60
 """The one time limit for a grader check, because a case cannot set it."""
 
+PYTEST_CONFIG_FILE: str = "pytest.ini"
+"""The trusted pytest config file that a verifier owns."""
+
+
+def write_pytest_config(directory: Path) -> Path:
+    """Write the trusted pytest config below one verifier directory.
+
+    pytest climbs from the directory that it runs in to the first config
+    file that it finds. The verifier profile grants no read above the
+    verifier root, so the trusted config keeps root discovery inside the
+    grants and the command names it with `-c`.
+    """
+    path = directory / PYTEST_CONFIG_FILE
+    path.write_text("[pytest]\n")
+    return path
+
+
+def grader_argv(python: Path, config: Path, target: str) -> tuple[str, ...]:
+    """Return the trusted pytest command for one expected check."""
+    return (
+        str(python),
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "-c",
+        str(config),
+        target,
+    )
+
 
 class Layout(BaseModel):
     """The workspace paths that the case allows and the paths that it ignores."""

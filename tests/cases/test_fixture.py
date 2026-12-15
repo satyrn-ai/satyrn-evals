@@ -371,3 +371,17 @@ def test_qualification_fixture_is_an_overlay_on_the_base_project(
     assert "uv.lock" in known_good
     assert "app.py" in known_good
     assert not (case.workspace / "app.py").exists()
+
+
+def test_the_proof_grader_keeps_its_config_inside_the_verifier_tree(
+    tmp_path: Path, loaded_case: LoadedCase
+) -> None:
+    case, provider = _proof(tmp_path, loaded_case)
+
+    result = prove(case, provider)
+
+    assert result.passed is True
+    assert provider.runner.requests
+    for request in provider.runner.requests:
+        config = Path(request.argv[request.argv.index("-c") + 1])
+        assert config == request.cwd.parent / "pytest.ini"

@@ -11,7 +11,11 @@ import subprocess
 from pathlib import Path, PurePath
 from typing import TYPE_CHECKING, Literal, cast
 
-from satyrn_evals.runtime.grade import GRADER_TIMEOUT_SECONDS
+from satyrn_evals.runtime.grade import (
+    GRADER_TIMEOUT_SECONDS,
+    grader_argv,
+    write_pytest_config,
+)
 from satyrn_evals.runtime.record import (
     CleanupBlock,
     HardwareBlock,
@@ -407,13 +411,9 @@ class AttemptSandbox:
                 }
             )
             request = CommandRequest(
-                argv=(
-                    str(self._executable("python")),
-                    "-m",
-                    "pytest",
-                    "-q",
-                    "-p",
-                    "no:cacheprovider",
+                argv=grader_argv(
+                    self._executable("python"),
+                    write_pytest_config(self.verifier_root),
                     target,
                 ),
                 cwd=self.verifier_workspace,

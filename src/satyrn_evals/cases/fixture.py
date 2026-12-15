@@ -15,6 +15,8 @@ from satyrn_evals.runtime.grade import (
     GRADER_TIMEOUT_SECONDS,
     CheckResult,
     build_check_results,
+    grader_argv,
+    write_pytest_config,
 )
 from satyrn_evals.sandbox.process import CommandRequest
 from satyrn_evals.sandbox.profile import ProfileRequest
@@ -282,15 +284,7 @@ def _grader_request(  # noqa: PLR0913, PLR0917 - one command names its sandbox p
         )
     target = str(test_path) + (separator + test_id if separator else "")
     return CommandRequest(
-        argv=(
-            str(python),
-            "-m",
-            "pytest",
-            "-q",
-            "-p",
-            "no:cacheprovider",
-            target,
-        ),
+        argv=grader_argv(python, write_pytest_config(verifier_root), target),
         cwd=verifier_workspace,
         env=_environment(host, verifier_root),
         profile_path=profile,
