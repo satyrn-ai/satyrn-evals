@@ -30,7 +30,7 @@ from satyrn_evals.runtime.record import (
     write_record,
 )
 from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
-from satyrn_evals.sandbox.agent import PI_AGENT, AgentSpec
+from satyrn_evals.sandbox.agent import PI_AGENT, AgentSpec, agent_for_case
 from satyrn_evals.sandbox.transfer import copy_declared_tree
 
 if TYPE_CHECKING:
@@ -39,7 +39,6 @@ if TYPE_CHECKING:
     from satyrn_evals.cases.loader import LoadedCase
     from satyrn_evals.cases.model import (
         EngineName,
-        RelativePosixPath,
         Sha256Hex,
     )
     from satyrn_evals.runtime.config import EngineConfig
@@ -73,7 +72,7 @@ class Attempt:
     run_id: str
     workspace: Path
     artifacts: Path
-    pristine: dict[RelativePosixPath, Sha256Hex]
+    pristine: dict[str, Sha256Hex]
     started_at: datetime | None = None
     finished_at: datetime | None = None
     agent_exit_code: int | None = None
@@ -124,6 +123,7 @@ def prepare_attempt(
     agent: AgentSpec = PI_AGENT,
 ) -> Attempt:
     """Copy the case workspace and write the trial inputs below the run root."""
+    effective_agent = agent_for_case(case.spec.metadata.model, agent)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     run_id = f"{engine}-{stamp}-{uuid.uuid4().hex[:6]}"
     workspace = config.run_root / "workspaces" / run_id
@@ -136,10 +136,10 @@ def prepare_attempt(
     (artifacts / "agent-config.json").write_text(
         json.dumps(
             {
-                **agent.metadata(),
+                **effective_agent.metadata(),
                 "session": "disabled",
-                "timeout_seconds": agent.timeout_seconds,
-                "command_sha256": agent.digest(),
+                "timeout_seconds": effective_agent.timeout_seconds,
+                "command_sha256": effective_agent.digest(),
             },
             indent=2,
         )
@@ -153,7 +153,7 @@ def prepare_attempt(
         workspace=workspace,
         artifacts=artifacts,
         pristine=pristine,
-        agent=agent,
+        agent=effective_agent,
     )
 
 

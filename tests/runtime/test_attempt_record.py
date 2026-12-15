@@ -15,10 +15,8 @@ from satyrn_evals.runtime.metrics import BudgetPeak
 from satyrn_evals.runtime.record import PublicRecord
 from satyrn_evals.runtime.sandbox import AttemptStageError
 from satyrn_evals.sandbox.agent import SUBSTITUTE_AGENT
-from tests.cases.conftest import TemporaryCase
 from tests.runtime.attempt_helpers import (
     CASE_CHECK,
-    case_with_model,
     grade_with,
     make_attempt,
     object_value,
@@ -134,21 +132,25 @@ def test_public_record_uses_the_selected_agent(
     assert record.model == loaded_case.spec.metadata.model
 
 
-def test_the_record_uses_the_case_model(
-    temporary_case: TemporaryCase, tmp_path: Path
+def test_the_record_accepts_legal_posix_backslash_and_newline_names(
+    loaded_case: LoadedCase, tmp_path: Path
 ) -> None:
-    case = case_with_model(temporary_case, "satyrn-local/other-model")
     attempt = make_attempt(
-        case,
+        loaded_case,
         tmp_path,
         grade=grade_with(CASE_CHECK),
         sandbox_metadata=sandbox_block(),
     )
+    backslash = "back\\slash.html"
+    newline = "line\nbreak.html"
+    (attempt.workspace / backslash).write_text("created")
+    (attempt.workspace / newline).write_text("created")
 
     record = _recorded(attempt)
+    stored = stored_record(attempt)
 
-    assert record.model == "satyrn-local/other-model"
-    assert record.agent.model == "satyrn-local/qwen3.8-27b"
+    assert set(record.layout.created) == {backslash, newline}
+    validate_record(stored)
 
 
 def test_the_record_carries_the_trial_metrics(

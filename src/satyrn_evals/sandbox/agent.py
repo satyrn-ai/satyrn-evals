@@ -13,26 +13,6 @@ if TYPE_CHECKING:
 
 LOCAL_MODEL = "satyrn-local/qwen3.8-27b"
 
-_PI_ARGUMENTS = (
-    "--print",
-    "--mode",
-    "json",
-    "--no-session",
-    "--model",
-    LOCAL_MODEL,
-    "--no-extensions",
-    "--no-skills",
-    "--no-prompt-templates",
-    "--no-themes",
-    "--no-context-files",
-    "--no-approve",
-    "--no-mcp",
-    "--tools",
-    "read,bash,edit,write",
-    "--thinking",
-    "off",
-)
-
 _SUBSTITUTE_SCRIPT = """import hashlib, json, sys
 instruction = sys.argv[1]
 print(json.dumps({
@@ -46,6 +26,29 @@ print(json.dumps({
     "wrote_workspace": False,
 }))
 """
+
+
+def _pi_arguments(model: str) -> tuple[str, ...]:
+    """Return the frozen Pi arguments that name one model."""
+    return (
+        "--print",
+        "--mode",
+        "json",
+        "--no-session",
+        "--model",
+        model,
+        "--no-extensions",
+        "--no-skills",
+        "--no-prompt-templates",
+        "--no-themes",
+        "--no-context-files",
+        "--no-approve",
+        "--no-mcp",
+        "--tools",
+        "read,bash,edit,write",
+        "--thinking",
+        "off",
+    )
 
 
 @dataclass(frozen=True)
@@ -79,7 +82,24 @@ class AgentSpec:
 
 
 def _pi_command(executable: Path, instruction: str) -> tuple[str, ...]:
-    return (str(executable), *_PI_ARGUMENTS, instruction)
+    return (str(executable), *_pi_arguments(LOCAL_MODEL), instruction)
+
+
+def pi_agent_for_model(model: str) -> AgentSpec:
+    """Return the Pi agent whose metadata, digest, and command name one model."""
+
+    def command(executable: Path, instruction: str) -> tuple[str, ...]:
+        return (str(executable), *_pi_arguments(model), instruction)
+
+    return AgentSpec(
+        name=PI_AGENT.name,
+        version=PI_AGENT.version,
+        model=model,
+        reasoning=PI_AGENT.reasoning,
+        toolchain=PI_AGENT.toolchain,
+        timeout_seconds=PI_AGENT.timeout_seconds,
+        command_factory=command,
+    )
 
 
 def _substitute_command(executable: Path, instruction: str) -> tuple[str, ...]:
@@ -111,6 +131,13 @@ AGENTS: dict[str, AgentSpec] = {
     "pi": PI_AGENT,
     "deterministic-substitute": SUBSTITUTE_AGENT,
 }
+
+
+def agent_for_case(model: str, agent: AgentSpec = PI_AGENT) -> AgentSpec:
+    """Return a case-driven Pi agent, and keep any other agent as supplied."""
+    if agent.toolchain != PI_AGENT.toolchain:
+        return agent
+    return pi_agent_for_model(model)
 
 
 def select_agent(name: str) -> AgentSpec:

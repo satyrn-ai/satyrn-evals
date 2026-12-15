@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 from typing import TYPE_CHECKING, cast
 from unittest.mock import AsyncMock, patch
@@ -150,6 +151,10 @@ def test_engine_builds_one_trial_per_case(
     for record in records:
         assert record.mechanical_status == "valid"
         assert record.status == "passed"
+        assert (
+            record.sandbox.host_profile_sha256
+            == hashlib.sha256(host.source_path.read_bytes()).hexdigest()
+        )
         path = run_root / record.artifacts.root / "result.json"
         assert path.is_file()
         stored = cast("dict[str, object]", json.loads(path.read_text()))
@@ -177,7 +182,7 @@ def test_engine_refuses_an_unapproved_case_before_provider_work(
         evaluate(["ghost"], run_root, host, "nono")
 
     factory.assert_not_called()
-    assert not (run_root / "runs").exists()
+    assert not run_root.exists()
 
 
 def test_engine_records_the_primary_fault_before_cleanup(

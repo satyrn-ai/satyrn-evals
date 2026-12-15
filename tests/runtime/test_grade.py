@@ -44,3 +44,20 @@ def test_layout_report_separates_path_violations_from_test_results(
     assert report.out_of_layout == ("notes.txt",)
     assert "__pycache__/ignored.pyc" not in report.created
     assert build_check_results(("check",), {"check": 0})[0].status == "passed"
+
+
+def test_layout_report_keeps_legal_posix_names_with_backslash_and_newline(
+    tmp_path: Path,
+) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "base.txt").write_text("pristine")
+    pristine = pristine_map(workspace)
+    backslash = "back\\slash.html"
+    newline = "line\nbreak.html"
+    (workspace / backslash).write_text("created")
+    (workspace / newline).write_text("created")
+
+    report = layout_report(workspace, pristine, Layout(allow=("**",), ignore=()))
+
+    assert set(report.created) == {backslash, newline}

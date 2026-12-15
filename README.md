@@ -13,6 +13,8 @@ workflow or a published package.
 - [Eval harness design](docs/specs/2026-12-13-eval-harness-design.md)
 - [Eval case format](docs/specs/2026-12-13-eval-case-format-design.md)
 - [Harness verification](docs/research/2026-12-13-m3.3-harness-verification.md)
+- [Nono sandbox qualification](docs/research/2026-12-11-nono-sandbox-qualification.md)
+- [macOS Metal gate record](docs/research/2026-12-13-macos-metal-gate.md)
 - [Glossary](docs/glossary.md)
 - [Architecture decision records](docs/adr/README.md)
 - [Contribution guide](CONTRIBUTING.md)

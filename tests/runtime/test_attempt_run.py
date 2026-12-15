@@ -20,10 +20,12 @@ from satyrn_evals.runtime.attempt import (
 from satyrn_evals.runtime.config import EngineConfig
 from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
 from satyrn_evals.sandbox.agent import PI_AGENT
+from tests.cases.conftest import TemporaryCase
 from tests.runtime.attempt_helpers import (
     FakeProvider,
     FakeRunner,
     FakeServer,
+    case_with_model,
     make_host_executables,
     stored_record,
 )
@@ -76,6 +78,42 @@ def test_the_fake_pi_agent_runs_the_real_command_path(
     assert record.mechanical_status == "valid"
     assert record.agent_exit_code == 0
     validate_record(stored)
+
+
+def test_the_case_model_drives_the_pi_command_metadata_and_record(
+    temporary_case: TemporaryCase, host_profile: Path, tmp_path: Path
+) -> None:
+    make_host_executables(host_profile)
+    case = case_with_model(temporary_case, "satyrn-local/other-model")
+    config = EngineConfig(
+        sandbox_provider="nono",
+        host_profile_path=host_profile,
+        run_root=tmp_path / "run",
+    )
+    attempt = prepare_attempt("pydantic-evals", config, case)
+    runner = FakeRunner()
+    provider = FakeProvider(runner)
+    server = FakeServer()
+
+    with patch(
+        "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+        new=AsyncMock(return_value=server),
+    ):
+        attempt.sandbox = AttemptSandbox(attempt, provider)
+        asyncio.run(run_agent_async(attempt, provider))
+        asyncio.run(grade_attempt_async(attempt, provider))
+        asyncio.run(close_attempt(attempt))
+
+    agent_request = runner.requests[0]
+    model_index = agent_request.argv.index("--model")
+    assert agent_request.argv[model_index + 1] == "satyrn-local/other-model"
+    assert attempt.agent.model == "satyrn-local/other-model"
+
+    record = write_public_record(attempt)
+
+    assert record.model == "satyrn-local/other-model"
+    assert record.agent.model == "satyrn-local/other-model"
+    validate_record(stored_record(attempt))
 
 
 def test_a_proxy_failure_keeps_its_stage_and_message_after_cleanup_fails(

@@ -25,6 +25,7 @@ from satyrn_evals.runtime.record import (
     record_json_schema,
     write_record,
 )
+from tests.runtime.schema_helpers import validate_record
 
 CASE_CHECK: str = "tests/test_home.py::test_home_renders"
 CASE_SHA256: str = "0" * 64
@@ -184,6 +185,28 @@ def test_write_record_keeps_the_fault_block(tmp_path: Path) -> None:
         "stage": "preflight",
         "message": "The toolchain is missing",
     }
+
+
+def test_the_record_schema_keeps_the_v3_layout_string_forms(tmp_path: Path) -> None:
+    path = tmp_path / "result.json"
+    layout = LayoutReport(
+        created=("dir\\file.txt", "line\nbreak.txt", "./templates/./home.html"),
+        modified=("templates\\home.html",),
+        out_of_layout=(),
+    )
+
+    write_record(
+        _record(_trial_metrics(tmp_path)).model_copy(update={"layout": layout}),
+        path,
+    )
+    stored = _object(read_json(path))
+
+    assert stored["layout"] == {
+        "created": ["dir\\file.txt", "line\nbreak.txt", "./templates/./home.html"],
+        "modified": ["templates\\home.html"],
+        "out_of_layout": [],
+    }
+    validate_record(stored)
 
 
 def test_committed_record_schema_matches_the_model() -> None:

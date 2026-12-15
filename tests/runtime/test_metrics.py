@@ -261,6 +261,20 @@ class EngineLayoutTests(unittest.TestCase):
 
                 self.assertEqual(metrics.failed_tool_calls, 1)
 
+    def test_a_prompt_only_log_reports_a_request(self) -> None:
+        (self.trial / "agent.trace.jsonl").write_text(trace_text())
+        (self.trial / "inference.stderr.log").write_text(
+            "prompt eval time =     345.17 ms /   354 tokens "
+            "(    0.98 ms per token,  1025.59 tokens per second)\n"
+        )
+
+        metrics = run_metrics(self.trial)
+
+        self.assertEqual(rate(metrics).requests, 1)
+        self.assertEqual(rate(metrics).output_median, "missing")
+        self.assertAlmostEqual(prompt_median(metrics), 1025.59)
+        self.assertEqual(budget(metrics).peak_prompt_tokens, 354)
+
     def test_an_absent_rate_form_is_missing_on_its_own(self) -> None:
         (self.trial / "agent.trace.jsonl").write_text(trace_text())
         (self.trial / "inference.stderr.log").write_text(

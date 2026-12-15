@@ -24,8 +24,8 @@ The spike holds one task with fixed paths. It has no case layer.
 | Baselines | `suite/fixtures/known-good`, `known-broken` | qualify the grader only |
 | Record | `write_public_record` | one trial |
 
-The spike has no case type, no dataset, no registry, no per-case workspace, no
-per-case limits, no provenance, no manifest, and no report over several cases.
+The spike has no case type, no dataset, no registry, no per-case workspace,
+no provenance, no manifest, and no report over several cases.
 
 ## Goals
 
@@ -106,7 +106,9 @@ Rules:
    starting state.
 3. `expected_output.checks` holds pytest node ids. The grader reports node ids,
    and the harness looks up each check by its node id. A bare function name
-   does not match. The count is not fixed.
+   does not match. The count is not fixed. The case record is the loader and
+   proof authority. `grader/expected.json` is the copied review and reference
+   input, and the real-case test checks that it equals the case record.
 4. `sandbox` declares what the case needs: the hardware class, the network
    policy, the artifact paths, and the toolchains. The preflight compares the
    network policy with the agent phase policy. It also compares each toolchain
@@ -120,6 +122,14 @@ Rules:
    agent timeout is part of `AgentSpec`, and the grader timeout is a module
    constant.
 
+## Trial artifacts
+
+The run root is an argument, and the command line defaults it to `runs/`. One
+trial writes its workspace below `<run-root>/workspaces/<run-id>/` and its
+record below `<run-root>/runs/<run-id>/`. The record names the artifact root as
+`runs/<run-id>`, one level below the run root. Thus the default record path is
+`runs/runs/<run-id>/result.json`. The record schema does not change.
+
 ## Baselines
 
 A case carries two patches:
@@ -132,6 +142,13 @@ A case carries two patches:
 The check that proves the case needs no model, no network, and no GPU. It
 applies each patch to a copy of the workspace, runs the grader in the selected
 sandbox, and compares the result with `expected.json`.
+
+The format has no field for the intended failing check. The proof requires
+exactly one known-broken failure. The real baseline-mutation test,
+`test_known_broken_differs_only_by_missing_language`, shows that the two
+baselines differ only in the language attribute.
+`test_known_broken_fails_only_the_named_check` supplies the named-check
+evidence: the proof reports the language check as the one failure.
 
 A case without both patches is not a case. Remove it or finish it.
 

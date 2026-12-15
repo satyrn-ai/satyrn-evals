@@ -9,10 +9,6 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from satyrn_evals.cases.model import (  # noqa: TC001 # Pydantic resolves it.
-    RelativePosixPath,
-)
-
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -44,12 +40,12 @@ class CheckResult:
 class LayoutReport:
     """The created and modified paths, and the paths outside the layout."""
 
-    created: tuple[RelativePosixPath, ...]
-    modified: tuple[RelativePosixPath, ...]
-    out_of_layout: tuple[RelativePosixPath, ...]
+    created: tuple[str, ...]
+    modified: tuple[str, ...]
+    out_of_layout: tuple[str, ...]
 
 
-def pristine_map(workspace: Path) -> dict[RelativePosixPath, Sha256Hex]:
+def pristine_map(workspace: Path) -> dict[str, Sha256Hex]:
     """Return the content hash of every file below the workspace."""
     return {
         path.relative_to(workspace).as_posix(): hashlib.sha256(
@@ -66,7 +62,7 @@ def _matches(relative: str, patterns: tuple[str, ...]) -> bool:
 
 def layout_report(
     workspace: Path,
-    pristine: dict[RelativePosixPath, Sha256Hex],
+    pristine: dict[str, Sha256Hex],
     layout: Layout,
 ) -> LayoutReport:
     """Compare the workspace with its pristine snapshot and the case layout."""

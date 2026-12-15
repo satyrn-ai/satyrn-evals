@@ -93,7 +93,7 @@ def test_the_agentclinic_case_loads_without_a_model() -> None:
     entry = registry.entry(CASE_ID)
     case = load_case(entry, REPOSITORY_ROOT)
 
-    assert registry.approved() == (CASE_ID,)
+    assert CASE_ID in registry.approved()
     assert entry.approved_by == APPROVER
     assert case.sha256 == entry.sha256
     assert case.root == (REPOSITORY_ROOT / "cases" / CASE_ID).resolve()

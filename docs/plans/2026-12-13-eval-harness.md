@@ -491,7 +491,7 @@ git commit -m "feat(cases): load a case directory into a Pydantic Evals case"
   - `run_metrics(trial: Path) -> RunMetrics`
   - `TraceEvent` as a discriminated union on `type`, and `parse_trace(path: Path) -> tuple[TraceEvent, ...]`
   - `CheckResult`, `build_check_results(expected: tuple[CheckId, ...], exit_codes: dict[CheckId, int | None]) -> tuple[CheckResult, ...]`
-  - `Layout`, `LayoutReport`, `pristine_map(workspace: Path) -> dict[RelativePosixPath, Sha256Hex]`, and `layout_report(workspace: Path, pristine: dict[RelativePosixPath, Sha256Hex], layout: Layout) -> LayoutReport`
+  - `Layout`, `LayoutReport`, `pristine_map(workspace: Path) -> dict[str, Sha256Hex]`, and `layout_report(workspace: Path, pristine: dict[str, Sha256Hex], layout: Layout) -> LayoutReport`
 - [ ] **Step 1: Copy the tests and run them**
 
 `test_qualify.py` and `agentclinic/qualify.py` do not move. `cases/fixture.py`

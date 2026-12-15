@@ -159,9 +159,6 @@ def _resolve_inside_root(source: Path) -> Path:
     if not source.is_symlink():
         return source
     target = source.resolve()
-    root = source.parent.resolve()
-    while root != root.parent and not (root / "AGENTS.md").exists():
-        root = root.parent
     try:
         target.relative_to(source.parent.resolve())
     except ValueError:

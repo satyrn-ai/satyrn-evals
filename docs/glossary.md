@@ -9,6 +9,9 @@ One directory that holds the instruction, the workspace, the grader, the
 baselines, and the provenance of one eval task. Each engine operates the same
 directory, and only the loader changes.
 
+Related: [case format](specs/2026-12-13-eval-case-format-design.md),
+[fixture proof](#fixture-proof), and [public record](#public-record).
+
 ## Case id
 
 The name of the [case](#case) directory, in lower case, digits, and hyphens. It
@@ -34,6 +37,9 @@ copy of the workspace and operates the grader in the sandbox. It passes only
 when every expected check passes on the known-good copy, and the known-broken
 copy fails only the named check.
 
+Related: [case](#case), [public record](#public-record), and the
+[case schema](../src/satyrn_evals/cases/case.schema.json).
+
 ## Manifest
 
 The approved list of [case](#case) ids, content hashes, and approver names in
@@ -54,6 +60,9 @@ before a decision-making eval run starts.
 The engine-independent JSON result for one eval trial, and the authority on the
 result. It holds the [run capture metrics](#run-capture-metrics), and public
 trial record is an older name for it.
+
+Related: [case](#case) and the
+[record schema](../src/satyrn_evals/runtime/record.schema.json).
 
 ## Run capture metrics
 

@@ -3,6 +3,10 @@
 - Status: preregistered
 - Date: 2026-12-11
 
+This record comes from the comparison branch `m3-eval-framework` at `d52be7d`.
+The links and statements below are as that branch wrote them. This branch does
+not hold the spike files that the record names.
+
 ## Purpose
 
 This spike measures whether `nono-py` can replace Fence in the three-engine

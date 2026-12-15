@@ -199,7 +199,7 @@ def _metrics_from_inference(
         return "missing", "missing"
 
     rate = TokenRate(
-        requests=len(output_rates),
+        requests=len(prompt_rates) if prompt_rates else len(output_rates),
         output_median=round(statistics.median(output_rates), 3)
         if output_rates
         else "missing",

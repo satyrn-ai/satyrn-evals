@@ -155,6 +155,55 @@ def test_cli_exit_code_is_one_on_a_mechanical_fault(
     assert stored["mechanical_status"] == "invalid"
 
 
+def test_cli_run_exits_zero_on_a_valid_trial(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = tmp_path / "repo"
+    write_case(root)
+    monkeypatch.chdir(root)
+    make_host_executables(host_profile)
+    provider = FakeProvider(FakeRunner())
+    server = FakeServer()
+    run_root = tmp_path / "out"
+
+    with (
+        patch(
+            "satyrn_evals.runtime.engine.create_provider",
+            return_value=provider,
+        ),
+        patch(
+            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            new=AsyncMock(return_value=server),
+        ),
+    ):
+        exit_code = main(
+            [
+                "run",
+                "--case",
+                CASE_ID,
+                "--provider",
+                "nono",
+                "--host-profile",
+                str(host_profile),
+                "--run-root",
+                str(run_root),
+            ]
+        )
+
+    assert exit_code == 0
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert len(lines) == 1
+    record_path = Path(cast("str", json.loads(lines[0])))
+    assert record_path.is_relative_to(run_root)
+    stored = cast("dict[str, object]", json.loads(record_path.read_text()))
+    assert stored["case"] == CASE_ID
+    assert stored["status"] == "passed"
+    assert stored["mechanical_status"] == "valid"
+
+
 def test_cli_qualify_does_the_fixture_proof(
     tmp_path: Path,
     host_profile: Path,
