@@ -12,11 +12,11 @@ The slice is small on purpose. It proves one path end to end.
 
 **Tech Stack:** Python 3.14, `uv`, Pydantic 2, Pydantic Evals, `nono-py`, `basedpyright` strict, `ruff`, `pytest`.
 
-**Spec:** [docs/specs/2026-12-13-eval-harness-design.md](../specs/2026-12-13-eval-harness-design.md)
+**Spec:** [docs/specs/2026-12-13-eval-harness-design.md](../../specs/2026-12-13-eval-harness-design.md)
 
-- Status: active
+- Status: closed
 
-**Spec dependency:** The spec cites [ADR 0002](../adr/0002-pydantic-evals-engine-nono-sandbox.md), which is in pull request #21. Merge #21 before the harness pull request, or rebase the branch on it. The [case format design](../specs/2026-12-13-eval-case-format-design.md) lives only on the comparison branch. Task 11 copies it here.
+**Spec dependency:** The spec cites [ADR 0002](../../adr/0002-pydantic-evals-engine-nono-sandbox.md), which is in pull request #21. Merge #21 before the harness pull request, or rebase the branch on it. The [case format design](../../specs/2026-12-13-eval-case-format-design.md) lives only on the comparison branch. Task 11 copies it here.
 
 ## Global Constraints
 
@@ -1052,3 +1052,28 @@ State the evidence, the limits, and the one item that this cycle does not prove:
 git add docs README.md
 git commit -m "docs: record the harness evidence and the case format"
 ```
+
+## Result
+
+Closed on 2026-12-15. The harness, the case, and the Nono sandbox shipped in the
+commits before this plan closed. The evidence is in the
+[harness verification note](../../research/2026-12-13-m3.3-harness-verification.md).
+
+The run count of mechanically valid trials is one. Trial
+`pydantic-evals-20261215T101101Z-3aa0dc` ran on the pinned `b9190` inference
+server and reported `mechanical_status: valid`. The 12 Nono behaviour rows
+passed in 132.57s. The fixture proof passed.
+
+These limits stay open:
+
+1. The four grader checks of the valid trial failed on a verifier sandbox read
+   of the repository `pyproject.toml`. The check outcome does not measure the
+   agent output.
+2. `recorded_session.py` has no real session input.
+3. The two failed closure attempts and their causes stay in the verification
+   note.
+
+Direct checks passed: pytest 210 passed and 12 skipped, basedpyright with 0
+errors, `ty check` clean, `ruff check . --extend-exclude runs` clean, and
+`prek run --all-files` with 17 of 17 hooks. The bare `ruff check .` also reads
+the untracked `runs/` evidence, and it reports findings there only.
