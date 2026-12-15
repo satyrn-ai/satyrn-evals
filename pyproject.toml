@@ -32,7 +32,7 @@ build.targets.wheel.packages = [ "src/satyrn_evals" ]
 [tool.ruff]
 line-length = 88
 src = [ "src", "tests" ]
-exclude = [ "cases" ]
+exclude = [ "cases/*" ]
 lint.select = [
   "ANN",
   "ASYNC",
