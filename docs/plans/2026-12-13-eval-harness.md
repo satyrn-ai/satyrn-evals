@@ -1008,14 +1008,14 @@ terms.
 Criterion 2 names the proof command, so run it and record the output:
 
 ```bash
-uv run satyrn-evals qualify --case m3-home-page --host-profile ~/.pi/host-profile.json
+uv run satyrn-evals qualify --case m3-home-page --host-profile docs/research/2026-12-13-nono-host-profile.json
 ```
 
 Expected: one JSON line with `passed: true`, and exit code 0.
 
 
 ```bash
-uv run satyrn-evals run --case m3-home-page --provider nono --host-profile ~/.pi/host-profile.json --run-root runs/2026-12-13-nono
+uv run satyrn-evals run --case m3-home-page --provider nono --host-profile docs/research/2026-12-13-nono-host-profile.json --run-root runs/2026-12-13-nono
 ```
 
 Make sure that the trial passes the mechanical trial rule. Copy the record to
@@ -1025,7 +1025,7 @@ the sandbox revision, and the retention path of the raw artifacts.
 - [ ] **Step 3: Operate the Nono behaviour rows**
 
 ```bash
-SATYRN_HOST_PROFILE=<path> SATYRN_REAL_NONO=1 uv run pytest tests/nono/test_nono_integration.py -v
+SATYRN_HOST_PROFILE=docs/research/2026-12-13-nono-host-profile.json SATYRN_REAL_NONO=1 uv run pytest tests/nono/test_nono_integration.py -v
 ```
 
 Expected: all 12 rows pass. The module id is
