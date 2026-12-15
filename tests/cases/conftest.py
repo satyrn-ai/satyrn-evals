@@ -22,6 +22,10 @@ LAYOUT_IGNORE: tuple[str, ...] = (".venv/**", "__pycache__/**")
 PROVENANCE_SOURCE: str = "https://example.test/suite"
 PROVENANCE_COMMIT: str = "0123456789abcdef"
 PROVENANCE_LICENSE: str = "MIT"
+PROVENANCE_AUTHOR: str = "case-author"
+PROVENANCE_REVIEWER: str = "case-reviewer"
+REDACTION_PATTERNS: tuple[str, ...] = ("credential", "home-path")
+REDACTION_APPLIED_AT: str = "2026-12-14T23:00:00Z"
 
 CASE_YAML: str = """\
 id: {case_id}
@@ -77,6 +81,12 @@ def write_case(
                 "source": PROVENANCE_SOURCE,
                 "commit": PROVENANCE_COMMIT,
                 "license": PROVENANCE_LICENSE,
+                "author": PROVENANCE_AUTHOR,
+                "reviewer": PROVENANCE_REVIEWER,
+                "redaction": {
+                    "patterns": list(REDACTION_PATTERNS),
+                    "applied_at": REDACTION_APPLIED_AT,
+                },
             }
         )
         + "\n"

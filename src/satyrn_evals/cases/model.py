@@ -97,14 +97,26 @@ class CaseSpec(BaseModel):
     metadata: Metadata
 
 
+class Redaction(BaseModel):
+    """The patterns that the author applied, and the time of the scan."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    patterns: tuple[str, ...]
+    applied_at: str
+
+
 class Provenance(BaseModel):
-    """The source, the commit, and the license of the case material."""
+    """The source, the license, the author, the reviewer, and the redaction."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     source: str
     commit: str
     license: str
+    author: str
+    reviewer: str
+    redaction: Redaction
 
 
 class ManifestEntry(BaseModel):

@@ -9,7 +9,7 @@ import pytest
 from pydantic_evals import Dataset
 
 from satyrn_evals.cases.loader import LoadedCase, build_dataset, load_case
-from satyrn_evals.cases.model import CaseInput, CaseMetadata, Provenance
+from satyrn_evals.cases.model import CaseInput, CaseMetadata, Provenance, Redaction
 from satyrn_evals.cases.registry import Registry
 from satyrn_evals.runtime.grade import Layout
 from satyrn_evals.runtime.record import PublicRecord
@@ -19,9 +19,13 @@ from tests.cases.conftest import (
     INSTRUCTION,
     LAYOUT_ALLOW,
     LAYOUT_IGNORE,
+    PROVENANCE_AUTHOR,
     PROVENANCE_COMMIT,
     PROVENANCE_LICENSE,
+    PROVENANCE_REVIEWER,
     PROVENANCE_SOURCE,
+    REDACTION_APPLIED_AT,
+    REDACTION_PATTERNS,
     TemporaryCase,
     write_case,
 )
@@ -59,6 +63,12 @@ def test_loader_reads_the_provenance_file(tmp_path: Path) -> None:
         source=PROVENANCE_SOURCE,
         commit=PROVENANCE_COMMIT,
         license=PROVENANCE_LICENSE,
+        author=PROVENANCE_AUTHOR,
+        reviewer=PROVENANCE_REVIEWER,
+        redaction=Redaction(
+            patterns=REDACTION_PATTERNS,
+            applied_at=REDACTION_APPLIED_AT,
+        ),
     )
 
 
