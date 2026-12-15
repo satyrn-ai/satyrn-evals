@@ -60,3 +60,35 @@ def test_a_proxy_fault_maps_to_the_hardware_stage() -> None:
         )
         == "invalid"
     )
+
+
+@pytest.mark.parametrize("exit_code", [2, 3, 4, 126, 127])
+def test_any_check_exit_outside_zero_and_one_is_a_mechanical_fault(
+    exit_code: int,
+) -> None:
+    assert (
+        mechanical_status_for(
+            0,
+            grade_with(CASE_CHECK, exit_code=exit_code),
+            (CASE_CHECK,),
+            None,
+            sandbox_block(),
+        )
+        == "invalid"
+    )
+
+
+@pytest.mark.parametrize("exit_code", [0, 1])
+def test_a_check_pass_or_child_failure_stays_mechanically_valid(
+    exit_code: int,
+) -> None:
+    assert (
+        mechanical_status_for(
+            0,
+            grade_with(CASE_CHECK, exit_code=exit_code),
+            (CASE_CHECK,),
+            None,
+            sandbox_block(),
+        )
+        == "valid"
+    )

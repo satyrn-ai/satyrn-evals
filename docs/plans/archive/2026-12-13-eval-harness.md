@@ -1059,6 +1059,13 @@ Closed on 2026-12-15. The harness, the case, and the Nono sandbox shipped in the
 commits before this plan closed. The evidence is in the
 [harness verification note](../../research/2026-12-13-m3.3-harness-verification.md).
 
+**Security limitation.** The verifier imports the agent application in its own
+Python process. Agent-controlled code can read the hidden grader tests and can
+stop the verifier before a check runs, and the harness trusts the pytest exit
+code. The check outcomes in this record are historical evidence, not a
+check-quality claim. Do not judge models with this harness until a separately
+approved design isolates the verifier from agent code.
+
 The run count of mechanically valid trials is one. Trial
 `pydantic-evals-20261215T101101Z-3aa0dc` ran on the pinned `b9190` inference
 server and reported `mechanical_status: valid`. The 12 Nono behaviour rows
@@ -1076,8 +1083,8 @@ These limits stay open:
 Direct checks passed: pytest 210 passed and 12 skipped, basedpyright with 0
 errors, `ty check` clean, the bare `ruff check .` clean, and
 `prek run --all-files` with 17 of 17 hooks. The root `/runs/` entry in
-`.gitignore` keeps the raw trial evidence out of the Ruff scan and out of every
-commit.
+`.gitignore` is ignored by Git, so the raw trial evidence stays out of the Ruff
+scan and out of the default commit.
 
 One earlier run of the suite failed once in
 `tests.nono.test_nono_process.ProcessGroupTests.test_recorded_group_includes_child_and_grandchild`,

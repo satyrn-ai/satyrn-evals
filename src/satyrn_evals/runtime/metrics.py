@@ -118,12 +118,19 @@ def _find_trace(trial: Path) -> Path | None:
 
 
 def _find_inference_logs(trial: Path) -> list[Path]:
-    """Return each inference log once, whichever layout the engine uses."""
-    seen: dict[Path, None] = {}
-    for path in trial.rglob("inference.*.log"):
-        if path.is_file():
-            seen[path.resolve()] = None
-    return sorted(seen)
+    """Return the trusted root inference logs, and no nested or linked log.
+
+    The agent, the verifier, and Pi can write below the trial root. Only the
+    two logs that the inference phase writes at the root are measured, and a
+    symbolic link at either name is refused.
+    """
+    logs: list[Path] = []
+    for name in ("inference.stdout.log", "inference.stderr.log"):
+        path = trial / name
+        if path.is_symlink() or not path.is_file():
+            continue
+        logs.append(path)
+    return logs
 
 
 def _metrics_from_trace(path: Path) -> _TraceMetrics:

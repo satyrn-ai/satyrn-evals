@@ -141,7 +141,7 @@ A case carries two patches:
 
 The check that proves the case needs no model, no network, and no GPU. It
 applies each patch to a copy of the workspace, runs the grader in the selected
-sandbox, and compares the result with `expected.json`.
+sandbox, and compares the result with the check list in the case record.
 
 The format has no field for the intended failing check. The proof requires
 exactly one known-broken failure. The real baseline-mutation test,

@@ -94,6 +94,11 @@ prompt eval time =     785.78 ms /   915 tokens (    0.86 ms per token,  1164.45
 eval time =    1168.37 ms /    47 tokens (   24.86 ms per token,    40.23 tokens per second)
 """
 
+FAKE_INFERENCE: str = """\
+prompt eval time =    9990.00 ms /     999 tokens (   10.00 ms per token,  9990.00 tokens per second)
+eval time =    9990.00 ms /     999 tokens (   10.00 ms per token,    99.90 tokens per second)
+"""
+
 
 class EngineLayoutTests(unittest.TestCase):
     @override
@@ -141,6 +146,22 @@ class EngineLayoutTests(unittest.TestCase):
 
         self.assertEqual(metrics.tokens_per_second, "missing")
         self.assertEqual(metrics.budget, "missing")
+
+    def test_a_nested_or_linked_inference_log_cannot_change_the_metrics(
+        self,
+    ) -> None:
+        (self.trial / "agent.trace.jsonl").write_text(trace_text())
+        (self.trial / "inference.stderr.log").write_text(INFERENCE)
+        fake = self.trial / "scratch" / "inference.agent.log"
+        fake.parent.mkdir()
+        fake.write_text(FAKE_INFERENCE)
+        (self.trial / "inference.stdout.log").symlink_to(fake)
+
+        metrics = run_metrics(self.trial)
+
+        self.assertEqual(rate(metrics).requests, 2)
+        self.assertAlmostEqual(prompt_median(metrics), 1095.02)
+        self.assertEqual(budget(metrics).peak_prompt_tokens, 915)
 
     def test_tokens_are_missing_when_the_trace_reports_no_usage(self) -> None:
         (self.trial / "agent.trace.jsonl").write_text(
@@ -309,11 +330,16 @@ class TrialLayoutTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temporary.cleanup()
 
-    def test_finds_the_trace_and_the_inference_log_below_the_trial_root(self) -> None:
+    def test_finds_the_trace_below_the_trial_root(self) -> None:
         metrics = run_metrics(self.trial)
 
         self.assertEqual(metrics.turns, 4)
-        self.assertEqual(rate(metrics).requests, 2)
+
+    def test_ignores_a_nested_inference_log(self) -> None:
+        metrics = run_metrics(self.trial)
+
+        self.assertEqual(metrics.tokens_per_second, "missing")
+        self.assertEqual(metrics.budget, "missing")
 
     def test_reports_missing_when_the_trial_holds_no_trace(self) -> None:
         for path in self.trial.rglob("agent-trajectory.jsonl"):

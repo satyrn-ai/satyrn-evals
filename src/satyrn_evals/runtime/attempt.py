@@ -105,11 +105,6 @@ SANDBOX_FAILURE_EXIT_CODE: int = 125
 TIMEOUT_EXIT_CODE: int = 124
 """The command exit code that reports a timeout."""
 
-MECHANICAL_EXIT_CODES: frozenset[int] = frozenset(
-    {123, TIMEOUT_EXIT_CODE, SANDBOX_FAILURE_EXIT_CODE}
-)
-"""The command exit codes that make a trial a mechanical failure."""
-
 
 def error_block_for(error: AttemptStageError) -> ErrorBlock:
     """Return the public fault block for one internal stage fault."""
@@ -253,7 +248,7 @@ def mechanical_status_for(
     if agent_exit_code not in {0, None}:
         return "invalid"
     exit_codes = [check.exit_code for check in grade.checks.values()]
-    if any(code in MECHANICAL_EXIT_CODES for code in exit_codes if code is not None):
+    if any(code is not None and code not in {0, 1} for code in exit_codes):
         return "invalid"
     if len(grade.checks) != len(expected_checks):
         return "invalid"

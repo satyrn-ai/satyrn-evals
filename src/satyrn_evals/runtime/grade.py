@@ -46,13 +46,17 @@ class LayoutReport:
 
 
 def pristine_map(workspace: Path) -> dict[str, Sha256Hex]:
-    """Return the content hash of every file below the workspace."""
+    """Return the content hash of every regular file below the workspace.
+
+    The agent can create a symbolic link to a host file. Such a link is
+    skipped, so the map never reads the file at its target.
+    """
     return {
         path.relative_to(workspace).as_posix(): hashlib.sha256(
             path.read_bytes()
         ).hexdigest()
         for path in sorted(workspace.rglob("*"))
-        if path.is_file()
+        if not path.is_symlink() and path.is_file()
     }
 
 

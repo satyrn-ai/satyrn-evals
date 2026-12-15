@@ -147,5 +147,17 @@ def _event(line: str) -> TraceEvent:
 
 
 def parse_trace(path: Path) -> tuple[TraceEvent, ...]:
-    """Read one JSON Lines agent trace into typed events."""
-    return tuple(_event(line) for line in path.read_text().splitlines() if line.strip())
+    """Read one JSON Lines agent trace into typed events.
+
+    A timeout can leave a blank or partial final line. Such a line is
+    skipped, so the measured events before it still reach the public record.
+    """
+    events: list[TraceEvent] = []
+    for line in path.read_text().splitlines():
+        if not line.strip():
+            continue
+        try:
+            events.append(_event(line))
+        except json.JSONDecodeError:
+            continue
+    return tuple(events)

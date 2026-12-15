@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from typing import cast
+from typing import cast, override
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -152,6 +152,72 @@ def test_cli_exit_code_is_one_on_a_mechanical_fault(
     assert record_path.is_relative_to(root / "runs")
     stored = cast("dict[str, object]", json.loads(record_path.read_text()))
     assert stored["case"] == CASE_ID
+    assert stored["mechanical_status"] == "invalid"
+
+
+class GraderFaultRunner(FakeRunner):
+    """Report one selected exit code for the grader command only."""
+
+    def __init__(self, exit_code: int) -> None:
+        super().__init__()
+        self.grader_exit_code = exit_code
+
+    @override
+    async def run(self, request: CommandRequest) -> CommandResult:
+        result = await super().run(request)
+        if "pytest" not in request.argv:
+            return result
+        return CommandResult(
+            self.grader_exit_code,
+            result.started_at,
+            result.finished_at,
+            result.cleanup_error,
+        )
+
+
+@pytest.mark.parametrize("grader_exit_code", [3, 4])
+def test_cli_exit_code_is_one_on_a_grader_internal_error(
+    grader_exit_code: int,
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = tmp_path / "repo"
+    write_case(root)
+    monkeypatch.chdir(root)
+    make_host_executables(host_profile)
+    provider = FakeProvider(GraderFaultRunner(grader_exit_code))
+    server = FakeServer()
+
+    with (
+        patch(
+            "satyrn_evals.runtime.engine.create_provider",
+            return_value=provider,
+        ),
+        patch(
+            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            new=AsyncMock(return_value=server),
+        ),
+    ):
+        cli_exit_code = main(
+            [
+                "run",
+                "--case",
+                CASE_ID,
+                "--provider",
+                "nono",
+                "--host-profile",
+                str(host_profile),
+            ]
+        )
+
+    assert cli_exit_code == 1
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert len(lines) == 1
+    record_path = Path(cast("str", json.loads(lines[0])))
+    stored = cast("dict[str, object]", json.loads(record_path.read_text()))
+    assert stored["status"] == "grader_failed"
     assert stored["mechanical_status"] == "invalid"
 
 

@@ -59,6 +59,20 @@ def _resolve_inside(case_dir: Path, relative: str) -> Path:
     return path
 
 
+def _case_directory(entry: ManifestEntry, root: Path) -> Path:
+    """Return the real case directory, and refuse a link or a missing one."""
+    cases_root = root / CASES_DIRECTORY
+    case_dir = cases_root / entry.id
+    if case_dir.is_symlink():
+        raise ValueError(f"Case directory is a symbolic link: {entry.id}")
+    if not case_dir.is_dir():
+        raise FileNotFoundError(f"Case directory is missing: {case_dir}")
+    resolved = case_dir.resolve()
+    if not resolved.is_relative_to(cases_root.resolve()):
+        raise ValueError(f"Case directory leaves the cases directory: {entry.id}")
+    return resolved
+
+
 def _require_directory(path: Path) -> None:
     """Refuse a case when a required directory is absent."""
     if not path.is_dir():
@@ -67,7 +81,7 @@ def _require_directory(path: Path) -> None:
 
 def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
     """Read one approved case directory into a resolved value."""
-    case_dir = (root / CASES_DIRECTORY / entry.id).resolve()
+    case_dir = _case_directory(entry, root)
     spec = CaseSpec.model_validate(read_case_file(_resolve_inside(case_dir, CASE_FILE)))
     if spec.id != entry.id:
         raise ValueError(

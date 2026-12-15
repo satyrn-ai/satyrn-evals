@@ -98,6 +98,16 @@ def test_loader_rejects_a_workspace_symlink_that_leaves_the_case(
         load_case(temporary_case.entry, temporary_case.root)
 
 
+def test_loader_rejects_a_symlinked_case_directory(tmp_path: Path) -> None:
+    temporary_case = write_case(tmp_path / "repo")
+    outside = tmp_path / "outside"
+    shutil.move(str(temporary_case.case_dir), outside)
+    temporary_case.case_dir.symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(ValueError, match="symbolic link"):
+        load_case(temporary_case.entry, temporary_case.root)
+
+
 def test_loader_reads_the_instruction_file(loaded_case: LoadedCase) -> None:
     assert loaded_case.instruction == INSTRUCTION.strip()
 

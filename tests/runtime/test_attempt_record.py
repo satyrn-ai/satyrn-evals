@@ -178,3 +178,23 @@ def test_the_record_carries_the_trial_metrics(
     stored_budget = object_value(metrics["budget"])
     assert metrics["turns"] == 1
     assert stored_budget["peak_prompt_tokens"] == 354
+
+
+def test_a_partial_final_trace_line_does_not_stop_the_public_record(
+    loaded_case: LoadedCase, tmp_path: Path
+) -> None:
+    attempt = make_attempt(
+        loaded_case,
+        tmp_path,
+        grade=grade_with(CASE_CHECK),
+        sandbox_metadata=sandbox_block(),
+    )
+    (attempt.artifacts / "agent.trace.jsonl").write_text(
+        '{"type": "turn_end"}\n{"type": "turn_en'
+    )
+
+    record = _recorded(attempt)
+
+    assert (attempt.artifacts / "result.json").is_file()
+    assert record.metrics.turns == 1
+    assert record.metrics.tool_calls == 0

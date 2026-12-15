@@ -61,3 +61,19 @@ def test_layout_report_keeps_legal_posix_names_with_backslash_and_newline(
     report = layout_report(workspace, pristine, Layout(allow=("**",), ignore=()))
 
     assert set(report.created) == {backslash, newline}
+
+
+def test_layout_report_skips_an_agent_created_symlink(tmp_path: Path) -> None:
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "base.txt").write_text("pristine")
+    pristine = pristine_map(workspace)
+    host_file = tmp_path / "host-secret.txt"
+    host_file.write_text("host secret")
+    (workspace / "leak.txt").symlink_to(host_file)
+
+    report = layout_report(workspace, pristine, Layout(allow=("**",), ignore=()))
+
+    assert "leak.txt" not in report.created
+    assert "leak.txt" not in report.modified
+    assert "leak.txt" not in report.out_of_layout

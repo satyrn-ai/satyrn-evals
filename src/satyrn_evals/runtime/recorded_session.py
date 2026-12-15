@@ -5,13 +5,22 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+from pathlib import PurePath
 from typing import TYPE_CHECKING, Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from satyrn_evals.cases.model import Sha256Hex  # noqa: TC001 # Pydantic resolves it.
+from satyrn_evals.cases.model import (  # noqa: TC001 # Pydantic resolves it.
+    RelativePosixPath,
+    Sha256Hex,
+)
 from satyrn_evals.cases.registry import content_hash
 from satyrn_evals.runtime.json import read_json
+from satyrn_evals.sandbox.transfer import (
+    copy_declared_file,
+    copy_declared_tree,
+    resolve_declared_path,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -41,7 +50,7 @@ class RecordedSession(BaseModel):
     schema_version: int
     source_name: str | None = None
     prompts: Annotated[tuple[NonEmptyText, ...], Field(min_length=1)]
-    fixture: NonEmptyText
+    fixture: RelativePosixPath
     fixture_sha256: Sha256Hex
     declared_source_sha256: Sha256Hex
 
@@ -103,7 +112,9 @@ def convert_recorded_session(
     session = _load(source)
     if _declared_digest(session) != session.declared_source_sha256:
         raise RecordedSessionError("declared_source_sha256 does not match the content")
-    fixture = source.parent / session.fixture
+    fixture = resolve_declared_path(source.parent, PurePath(session.fixture))
+    if fixture.is_symlink():
+        raise RecordedSessionError(f"The fixture is a symbolic link: {session.fixture}")
     if _fixture_digest(fixture) != session.fixture_sha256:
         raise RecordedSessionError(f"fixture_sha256 does not match {fixture.name}")
 
@@ -114,9 +125,9 @@ def convert_recorded_session(
         shutil.rmtree(copied)
     if fixture.is_file():
         copied.mkdir()
-        shutil.copy2(fixture, copied / fixture.name)
+        copy_declared_file(fixture, copied / fixture.name)
     else:
-        shutil.copytree(fixture, copied)
+        copy_declared_tree(fixture, copied)
     source_name = (
         session.source_name if session.source_name is not None else source.name
     )

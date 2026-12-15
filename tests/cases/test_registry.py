@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from satyrn_evals.cases.model import content_hash
 from satyrn_evals.cases.registry import CaseDriftError, Registry, UnapprovedCaseError
 from satyrn_evals.runtime.json import JsonValue
 
@@ -63,3 +64,34 @@ def test_registry_accepts_an_approved_case(tmp_path: Path) -> None:
     registry = Registry.load(tmp_path)
     assert registry.approved() == ("alpha",)
     assert registry.entry("alpha").sha256 == APPROVED_ALPHA
+
+
+def test_registry_refuses_a_missing_case_directory(tmp_path: Path) -> None:
+    (tmp_path / "cases").mkdir()
+    empty_digest = content_hash(tmp_path / "cases" / "alpha")
+    write_manifest(tmp_path, [entry("alpha", empty_digest)])
+
+    with pytest.raises(CaseDriftError, match="missing"):
+        Registry.load(tmp_path)
+
+
+def test_registry_refuses_an_empty_case_directory(tmp_path: Path) -> None:
+    case_dir = tmp_path / "cases" / "alpha"
+    case_dir.mkdir(parents=True)
+    write_manifest(tmp_path, [entry("alpha", content_hash(case_dir))])
+
+    with pytest.raises(CaseDriftError, match="empty"):
+        Registry.load(tmp_path)
+
+
+def test_registry_refuses_a_symlinked_case_directory(tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "case.yaml").write_bytes(b"id: alpha\n")
+    cases = tmp_path / "cases"
+    cases.mkdir()
+    (cases / "alpha").symlink_to(outside, target_is_directory=True)
+    write_manifest(tmp_path, [entry("alpha", content_hash(outside))])
+
+    with pytest.raises(CaseDriftError, match="symbolic link"):
+        Registry.load(tmp_path)

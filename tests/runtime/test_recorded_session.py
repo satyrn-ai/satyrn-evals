@@ -16,12 +16,14 @@ from satyrn_evals.runtime.recorded_session import (
 )
 
 
-def payload(prompts: list[str], fixture_sha256: str) -> dict[str, object]:
+def payload(
+    prompts: list[str], fixture_sha256: str, fixture: str = "fixture.py"
+) -> dict[str, object]:
     return {
         "schema_version": 1,
         "source_name": "sanitized-developer-session",
         "prompts": prompts,
-        "fixture": "fixture.py",
+        "fixture": fixture,
         "fixture_sha256": fixture_sha256,
     }
 
@@ -61,8 +63,8 @@ class RecordedSessionTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temporary.cleanup()
 
-    def write_source(self, prompts: list[str]) -> None:
-        data = payload(prompts, self.fixture_sha256)
+    def write_source(self, prompts: list[str], fixture: str = "fixture.py") -> None:
+        data = payload(prompts, self.fixture_sha256, fixture)
         self.source.write_text(json.dumps(declare(data), indent=2) + "\n")
 
     def test_conversion_preserves_prompt_order_and_hashes(self) -> None:
@@ -119,6 +121,31 @@ class RecordedSessionTests(unittest.TestCase):
         self.assertNotIn("real user", serialized)
         self.assertEqual(metadata.source_name, "sanitized-developer-session")
         self.assertNotIn(str(self.root), serialized)
+
+    def test_an_absolute_fixture_path_is_rejected(self) -> None:
+        self.write_source(["first prompt"], fixture="/etc/passwd")
+
+        with self.assertRaisesRegex(RecordedSessionError, "Malformed"):
+            convert_recorded_session(self.source, self.destination)
+
+    def test_a_parent_traversal_fixture_path_is_rejected(self) -> None:
+        self.write_source(["first prompt"], fixture="../outside.py")
+
+        with self.assertRaisesRegex(RecordedSessionError, "Malformed"):
+            convert_recorded_session(self.source, self.destination)
+
+    def test_a_symlinked_fixture_is_rejected(self) -> None:
+        outside = self.root / "outside.py"
+        outside.write_text("host secret\n")
+        self.fixture.unlink()
+        self.fixture.symlink_to(outside)
+        self.fixture_sha256 = hashlib.sha256(outside.read_bytes()).hexdigest()
+        self.write_source(["first prompt"])
+
+        with self.assertRaisesRegex(RecordedSessionError, "symbolic link"):
+            convert_recorded_session(self.source, self.destination)
+
+        self.assertFalse((self.destination / "fixture" / "fixture.py").exists())
 
 
 if __name__ == "__main__":

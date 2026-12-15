@@ -26,6 +26,20 @@ class CaseDriftError(ValueError):
     """The case content hash differs from the approved hash."""
 
 
+def _case_directory(cases_root: Path, case_id: CaseId) -> Path:
+    """Return the approved case directory, and refuse a link, a missing one, or one outside the root."""
+    case_dir = cases_root / case_id
+    if case_dir.is_symlink():
+        raise CaseDriftError(f"{case_id}: case directory is a symbolic link")
+    if not case_dir.is_dir():
+        raise CaseDriftError(f"{case_id}: case directory is missing")
+    if not case_dir.resolve().is_relative_to(cases_root.resolve()):
+        raise CaseDriftError(f"{case_id}: case directory leaves the cases directory")
+    if not any(case_dir.iterdir()):
+        raise CaseDriftError(f"{case_id}: case directory is empty")
+    return case_dir
+
+
 @dataclass(frozen=True)
 class Registry:
     """The approved cases and their content hashes."""
@@ -38,8 +52,9 @@ class Registry:
         cases_root = root / CASES_DIRECTORY
         manifest = Manifest.model_validate(read_json(cases_root / MANIFEST_NAME))
         for entry in manifest.cases:
+            case_dir = _case_directory(cases_root, entry.id)
             approved = entry.sha256
-            actual = content_hash(cases_root / entry.id)
+            actual = content_hash(case_dir)
             if approved != actual:
                 raise CaseDriftError(f"{entry.id}: {approved} != {actual}")
         return cls(entries=manifest.cases)

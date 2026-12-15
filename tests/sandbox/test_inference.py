@@ -112,7 +112,7 @@ def free_port() -> int:
 
 # The formatter drops the parentheses of a two-name except clause, so the pair
 # stays a name.
-_UNREADABLE_PROCESS_STATE = (FileNotFoundError, IndexError)
+_UNREADABLE_PROCESS_STATE = (FileNotFoundError, ProcessLookupError, IndexError)
 
 
 def process_exists(pid: int) -> bool:

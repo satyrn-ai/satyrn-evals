@@ -306,7 +306,7 @@ class AttemptSandbox:
                     "UV_CACHE_DIR": str(self.scratch / "uv-cache"),
                 }
             )
-            environment.update(self._seed_project_environment(environment))
+            environment.update(self._seed_project_environment())
             request = CommandRequest(
                 argv=agent.command_factory(
                     self._executable(agent.toolchain), instruction
@@ -324,7 +324,7 @@ class AttemptSandbox:
                 raise
             raise AttemptStageError("agent", str(error)) from error
 
-    def _seed_project_environment(self, environment: dict[str, str]) -> dict[str, str]:
+    def _seed_project_environment(self) -> dict[str, str]:
         """Copy a prepared Python environment into the trial, offline.
 
         The sandbox has no package index. A project with a lock file gets a
