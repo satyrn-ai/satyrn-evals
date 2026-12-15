@@ -1074,6 +1074,12 @@ These limits stay open:
    note.
 
 Direct checks passed: pytest 210 passed and 12 skipped, basedpyright with 0
-errors, `ty check` clean, `ruff check . --extend-exclude runs` clean, and
-`prek run --all-files` with 17 of 17 hooks. The bare `ruff check .` also reads
-the untracked `runs/` evidence, and it reports findings there only.
+errors, `ty check` clean, the bare `ruff check .` clean, and
+`prek run --all-files` with 17 of 17 hooks. The root `/runs/` entry in
+`.gitignore` keeps the raw trial evidence out of the Ruff scan and out of every
+commit.
+
+One earlier run of the suite failed once in
+`tests.nono.test_nono_process.ProcessGroupTests.test_recorded_group_includes_child_and_grandchild`,
+a process-cleanup timing test. An immediate rerun of the same command passed
+with 210 passed.

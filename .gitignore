@@ -17,5 +17,8 @@ htmlcov/
 # Worktrees
 .worktrees/
 
+# Raw trial evidence
+/runs/
+
 # Core dumps
 core.*
