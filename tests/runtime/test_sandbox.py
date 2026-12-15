@@ -67,6 +67,15 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
             executable.write_text("#!/bin/sh\nexit 0\n")
             executable.chmod(0o755)
             executables[name] = executable
+        recorded_environment = self.root / "uv-environment.txt"
+        uv = self.root / "uv"
+        uv.write_text(
+            "#!/bin/sh\n"
+            f"printf '%s\\n' \"$UV_PROJECT_ENVIRONMENT\" > '{recorded_environment}'\n"
+            "mkdir -p .venv\n"
+        )
+        uv.chmod(0o755)
+        executables["uv"] = uv
         model = self.root / "model.gguf"
         model.write_bytes(b"model")
         host_path = self.root / "host.json"
@@ -83,7 +92,10 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
                     "model_sha256": hashlib.sha256(b"model").hexdigest(),
                     "toolchain_paths": {
                         "pi": [str(executables["pi"])],
-                        "python": [str(executables["python"])],
+                        "python": [
+                            str(executables["python"]),
+                            str(executables["uv"]),
+                        ],
                         "llama.cpp": [str(executables["llama-server"])],
                         "shell": [str(executables["sh"])],
                     },
@@ -139,6 +151,28 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         await self.sandbox.close()
         self.assertEqual(self.server.closed, 1)
         self.assertTrue(self.sandbox.metadata().cleanup.complete)
+
+    async def test_uv_sync_isolates_the_project_environment(self) -> None:
+        (self.case.workspace / "uv.lock").write_text("version = 1\n")
+        attempt = self.make_attempt(self.case)
+        sandbox = AttemptSandbox(attempt, self.provider)
+
+        with patch.dict(
+            os.environ,
+            {
+                "HOME": str(self.root),
+                "UV_PROJECT_ENVIRONMENT": str(self.root / "outer-venv"),
+            },
+        ):
+            await sandbox.start()
+            await sandbox.run_agent("instruction")
+        await sandbox.close()
+
+        recorded = (self.root / "uv-environment.txt").read_text().strip()
+        self.assertEqual(
+            recorded,
+            str(attempt.artifacts / "scratch" / "venv-build" / ".venv"),
+        )
 
     async def test_the_selected_provider_serves_the_sandbox(self) -> None:
         attempt = self.make_attempt(self.case)

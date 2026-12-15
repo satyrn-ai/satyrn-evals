@@ -364,6 +364,7 @@ class AttemptSandbox:
                 cwd=build,
                 check=True,
                 capture_output=True,
+                env={**os.environ, "UV_PROJECT_ENVIRONMENT": str(build / ".venv")},
             )
             cache.parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(build / ".venv", cache, symlinks=True)
