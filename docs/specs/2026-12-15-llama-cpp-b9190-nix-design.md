@@ -39,7 +39,8 @@ close the eval-harness plan without a mechanically valid trial.
 
 A small derivation names only the required build tools and libraries. It reads
 the pin from `SOURCE.json`. This approach avoids the newer UI and npm steps in
-the locked `llama-cpp` package.
+the locked `llama-cpp` package. The package installs the server and upstream
+tools.
 
 This is the approved approach.
 
@@ -59,7 +60,8 @@ showed this risk.
 Add `nix/llama-cpp-b9190.nix`. The derivation must:
 
 1. Read the version, commit, and source hash from `SOURCE.json`.
-2. Fetch the source at build time with `fetchFromGitHub`.
+2. Fetch `source_tarball` at build time with `fetchurl` and the recorded
+   tarball hash. Embed `source_commit` in the binary version.
 3. Use `cudaPackages.backendStdenv` for a compatible host compiler.
 4. Use `cmake`, `ninja`, and `cudaPackages.cuda_nvcc` as build tools.
 5. Use `cudaPackages.cccl`, `cudaPackages.cuda_cudart`, and
@@ -69,7 +71,7 @@ Add `nix/llama-cpp-b9190.nix`. The derivation must:
    `CMAKE_CUDA_ARCHITECTURES=86`.
 8. Set the llama.cpp build number to `9190` and the build commit to the full
    pinned commit.
-9. Disable curl, examples, and upstream tests for this server-only package.
+9. Disable curl, examples, and upstream tests for this server package.
 10. Add `#include <cuda/iterator>` to `ggml/src/ggml-cuda/top-k.cu` with
     `postPatch`. Newer upstream source has the same include. CCCL 3.5.0 does
     not include this header through `<cub/cub.cuh>`.

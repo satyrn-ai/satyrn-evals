@@ -1,8 +1,8 @@
 # The pinned llama.cpp inference server for the eval harness.
 #
 # The package in the locked nixpkgs targets a newer source tree and builds the
-# Web UI with npm. This package builds only the server from the pinned source
-# recorded in SOURCE.json, and it embeds the pinned build number and commit so
+# Web UI with npm. This package builds the server and upstream tools from the
+# pinned source in SOURCE.json, and it embeds the pinned build number and commit so
 # that `llama-server --version` proves which source produced the executable.
 
 {
