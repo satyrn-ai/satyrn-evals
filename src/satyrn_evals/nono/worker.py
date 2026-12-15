@@ -101,6 +101,9 @@ def _execute(request_path: Path) -> dict[str, JsonValue]:
         environment["PYTHONPATH"] = os.pathsep.join(pythonpath)
         command = [
             sys.executable,
+            # The workspace is the cwd, so a safe path keeps it off sys.path
+            # and an agent module cannot stand in for the trusted launcher.
+            "-P",
             "-m",
             "satyrn_evals.nono.launcher",
             str(request_path),

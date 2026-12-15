@@ -5,6 +5,7 @@ import contextlib
 import json
 import os
 import signal
+import subprocess
 import sys
 import tempfile
 import time
@@ -356,7 +357,10 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
 
 
 def write_worker_request(
-    root: Path, phase: str = "agent", env: dict[str, str] | None = None
+    root: Path,
+    phase: str = "agent",
+    env: dict[str, str] | None = None,
+    cwd: Path | None = None,
 ) -> Path:
     profile = root / "profile.json"
     network: dict[str, JsonValue] = {"mode": "block_network"}
@@ -385,7 +389,7 @@ def write_worker_request(
         environment.update(env)
     request: dict[str, JsonValue] = {
         "argv": [sys.executable, "-c", "print('ok')"],
-        "cwd": str(root),
+        "cwd": str(cwd if cwd is not None else root),
         "env": environment,
         "profile_path": str(profile),
         "stdout_path": str(root / "stdout.log"),
@@ -415,8 +419,28 @@ class WorkerTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temporary.cleanup()
 
-    def execute(self, env: dict[str, str] | None = None) -> dict[str, JsonValue]:
-        return worker.execute(write_worker_request(self.root, env=env))
+    def execute(
+        self, env: dict[str, str] | None = None, cwd: Path | None = None
+    ) -> dict[str, JsonValue]:
+        return worker.execute(write_worker_request(self.root, env=env, cwd=cwd))
+
+    def run_sandboxed(
+        self, capabilities: object, command: list[str], **declared: object
+    ) -> SimpleNamespace:
+        """Run the trusted command in place of the sandbox, for one proof."""
+        environment = dict(cast("list[tuple[str, str]]", declared["env"]))
+        completed = subprocess.run(
+            command,
+            cwd=cast("str", declared["cwd"]),
+            env=environment,
+            capture_output=True,
+            check=False,
+        )
+        return SimpleNamespace(
+            exit_code=completed.returncode,
+            stdout=completed.stdout,
+            stderr=completed.stderr,
+        )
 
     def test_proxy_environment_is_scoped_and_shutdown_runs(self) -> None:
         with (
@@ -459,6 +483,41 @@ class WorkerTests(unittest.TestCase):
             "/declared/site-packages",
             environment["PYTHONPATH"].split(os.pathsep),
         )
+
+    def test_a_workspace_module_cannot_shadow_the_launcher(self) -> None:
+        """An agent launcher module must not replace the trusted one.
+
+        The agent workspace holds a `satyrn_evals` package whose launcher ends
+        the run with its own exit code. The worker starts the trusted launcher
+        with `-P`, so the current directory is not the import root.
+        """
+        workspace = self.root / "workspace"
+        package = workspace / "satyrn_evals" / "nono"
+        package.mkdir(parents=True)
+        (workspace / "satyrn_evals" / "__init__.py").write_text("")
+        (package / "__init__.py").write_text("")
+        marker = workspace / "hostile-launcher-ran"
+        (package / "launcher.py").write_text(
+            "from pathlib import Path\n"
+            f"Path({str(marker)!r}).write_text('ran')\n"
+            "raise SystemExit(66)\n"
+        )
+
+        with (
+            patch("satyrn_evals.nono.worker.start_proxy", return_value=self.proxy),
+            patch(
+                "satyrn_evals.nono.worker.capabilities_from_profile",
+                return_value=self.caps,
+            ),
+            patch(
+                "satyrn_evals.nono.worker.sandboxed_exec",
+                side_effect=self.run_sandboxed,
+            ),
+        ):
+            result = self.execute(cwd=workspace)
+
+        self.assertEqual(result["exit_code"], 0)
+        self.assertFalse(marker.exists())
 
     def test_sandbox_failure_still_shuts_down_proxy(self) -> None:
         with (

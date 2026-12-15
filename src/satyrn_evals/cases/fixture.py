@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Literal, Protocol, cast, runtime_checkable
 
 from satyrn_evals.runtime.grade import (
     GRADER_TIMEOUT_SECONDS,
+    VERIFIER_WORKSPACE_ENV,
     CheckResult,
     build_check_results,
     grader_argv,
@@ -236,7 +237,9 @@ def _write_profiles(  # noqa: PLR0913, PLR0917 - one proof names its phase value
     return verifier_profile
 
 
-def _environment(host: HostProfile, verifier_root: Path) -> dict[str, str]:
+def _environment(
+    host: HostProfile, verifier_root: Path, verifier_workspace: Path
+) -> dict[str, str]:
     parents = sorted(
         {
             str(path.parent)
@@ -251,6 +254,7 @@ def _environment(host: HostProfile, verifier_root: Path) -> dict[str, str]:
         ),
         "HOME": str(verifier_root / "tmp"),
         "TMPDIR": str(verifier_root / "tmp"),
+        VERIFIER_WORKSPACE_ENV: str(verifier_workspace),
         "PYTHONPATH": os.pathsep.join(
             str(path) for path in host.toolchain_paths["python"] if path.is_dir()
         ),
@@ -286,7 +290,7 @@ def _grader_request(  # noqa: PLR0913, PLR0917 - one command names its sandbox p
     return CommandRequest(
         argv=grader_argv(python, write_pytest_config(verifier_root), target),
         cwd=verifier_workspace,
-        env=_environment(host, verifier_root),
+        env=_environment(host, verifier_root, verifier_workspace),
         profile_path=profile,
         stdout_path=verifier_root / "logs" / f"grader-{index}.stdout.log",
         stderr_path=verifier_root / "logs" / f"grader-{index}.stderr.log",

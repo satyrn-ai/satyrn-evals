@@ -41,6 +41,28 @@ from tests.runtime.attempt_helpers import (
 
 DOCTYPE_CHECK: str = "grader_tests/test_home.py::test_home_has_html5_doctype"
 APP_CHECK: str = "grader_tests/test_app.py::test_app_is_importable"
+HOSTILE_MARKER: str = "hostile-pytest-ran"
+HOSTILE_PYTEST: str = f"""\
+from pathlib import Path
+
+Path({HOSTILE_MARKER!r}).write_text("ran")
+raise SystemExit(66)
+"""
+APP_GRADER: str = """\
+import os
+import sys
+
+import pytest  # noqa: F401 - the trusted module is imported before the workspace
+
+workspace = os.environ["SATYRN_VERIFIER_WORKSPACE"]
+sys.path.insert(0, workspace)
+
+from app import app  # noqa: E402 - the trusted variable names the workspace
+
+
+def test_app_is_importable() -> None:
+    assert app == "trusted app"
+"""
 
 
 class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
@@ -377,6 +399,27 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(config.is_relative_to(self.sandbox.verifier_root))
         completed = self.run_captured_command(request)
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+
+    async def test_a_workspace_module_cannot_shadow_trusted_pytest(self) -> None:
+        """An agent pytest module must not replace the trusted one.
+
+        The agent workspace holds a pytest module that would end the run with
+        its own exit code. The trusted grader imports pytest before it adds
+        the workspace to `sys.path` from the trusted variable, so the check
+        runs, and the application still imports from the workspace.
+        """
+        (self.case.grader / "test_app.py").write_text(APP_GRADER)
+        (self.attempt.workspace / "app.py").write_text("app = 'trusted app'\n")
+        (self.attempt.workspace / "pytest.py").write_text(HOSTILE_PYTEST)
+        await self.sandbox.start_verifier()
+
+        await self.sandbox.run_grader(APP_CHECK, 1)
+
+        request = self.runner.requests[-1]
+        self.assertIn("-P", request.argv)
+        completed = self.run_captured_command(request)
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        self.assertFalse((self.sandbox.verifier_workspace / HOSTILE_MARKER).exists())
 
 
 if __name__ == "__main__":

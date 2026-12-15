@@ -20,6 +20,14 @@ GRADER_TIMEOUT_SECONDS: int = 60
 PYTEST_CONFIG_FILE: str = "pytest.ini"
 """The trusted pytest config file that a verifier owns."""
 
+VERIFIER_WORKSPACE_ENV: str = "SATYRN_VERIFIER_WORKSPACE"
+"""The trusted variable that names the copied workspace for the grader.
+
+The grader command uses a safe path, so the workspace is not an import
+root. The trusted grader reads this variable and adds the workspace to
+`sys.path` after every trusted module has loaded.
+"""
+
 
 def write_pytest_config(directory: Path) -> Path:
     """Write the trusted pytest config below one verifier directory.
@@ -35,9 +43,15 @@ def write_pytest_config(directory: Path) -> Path:
 
 
 def grader_argv(python: Path, config: Path, target: str) -> tuple[str, ...]:
-    """Return the trusted pytest command for one expected check."""
+    """Return the trusted pytest command for one expected check.
+
+    `-P` keeps the current directory off `sys.path`. The verifier runs with
+    the copied workspace as its working directory, so without a safe path an
+    agent module could stand in for pytest.
+    """
     return (
         str(python),
+        "-P",
         "-m",
         "pytest",
         "-q",

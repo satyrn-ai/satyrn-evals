@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Literal, cast
 
 from satyrn_evals.runtime.grade import (
     GRADER_TIMEOUT_SECONDS,
+    VERIFIER_WORKSPACE_ENV,
     grader_argv,
     write_pytest_config,
 )
@@ -403,6 +404,7 @@ class AttemptSandbox:
                 {
                     "HOME": str(self.verifier_root / "tmp"),
                     "TMPDIR": str(self.verifier_root / "tmp"),
+                    VERIFIER_WORKSPACE_ENV: str(self.verifier_workspace),
                     "PYTHONPATH": os.pathsep.join(
                         str(path)
                         for path in host.toolchain_paths["python"]
