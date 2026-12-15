@@ -70,6 +70,14 @@ Add `nix/llama-cpp-b9190.nix`. The derivation must:
 8. Set the llama.cpp build number to `9190` and the build commit to the full
    pinned commit.
 9. Disable curl, examples, and upstream tests for this server-only package.
+10. Add `#include <cuda/iterator>` to `ggml/src/ggml-cuda/top-k.cu` with
+    `postPatch`. Newer upstream source has the same include. CCCL 3.5.0 does
+    not include this header through `<cub/cub.cuh>`.
+11. Set `LLAMA_BUILD_UI=OFF` and `LLAMA_BUILD_WEBUI=OFF`. The server needs no
+    embedded web assets.
+
+The fetched source hash stays unchanged. The build record must name the
+compatibility include.
 
 Import the derivation with `pkgs.callPackage` in `devenv.nix`. Add the package
 to the shell package list. Set `allow_unfree: true` in `devenv.yaml` for the
