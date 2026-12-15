@@ -99,7 +99,10 @@ configuration. Use direct build and behavior evidence instead.
 4. Record the Nix store path in the evidence host profile.
 5. Set `inference_package_revision` to the full revision from `SOURCE.json`.
 6. Set the profile Pi toolchain to the installed Pi 1.6.1 executable.
-7. Operate the real fixture proof, one trial, and all 12 Nono behavior rows.
+7. Add the host `uv` executable to `toolchain_paths.python`. The agent uses
+   this executable when the workspace has `uv.lock`.
+8. Operate the real fixture proof, one mechanically valid trial, and all 12
+   Nono behavior rows.
 
 If the trial is mechanically valid, update the evidence record and close the
 eval-harness plan. If the build or trial fails, record the error and leave the
