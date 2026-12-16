@@ -77,3 +77,36 @@ def test_layout_report_skips_an_agent_created_symlink(tmp_path: Path) -> None:
     assert "leak.txt" not in report.created
     assert "leak.txt" not in report.modified
     assert "leak.txt" not in report.out_of_layout
+
+
+def test_layout_report_names_a_deleted_path_as_outside_the_layout(
+    tmp_path: Path,
+) -> None:
+    workspace = tmp_path / "workspace"
+    (workspace / "specs").mkdir(parents=True)
+    (workspace / "specs" / "mission.md").write_text("mission")
+    (workspace / "app.py").write_text("app")
+    (workspace / "__pycache__").mkdir()
+    (workspace / "__pycache__" / "cached.pyc").write_bytes(b"cached")
+    pristine = pristine_map(workspace)
+
+    (workspace / "app.py").unlink()
+    (workspace / "specs" / "mission.md").unlink()
+    (workspace / "__pycache__" / "cached.pyc").unlink()
+    (workspace / "notes.txt").write_text("outside")
+    (workspace / "templates").mkdir()
+    (workspace / "templates" / "home.html").write_text("home")
+
+    report = layout_report(
+        workspace,
+        pristine,
+        Layout(
+            allow=("app.py", "specs/**", "templates/**"),
+            ignore=("__pycache__/**",),
+        ),
+    )
+
+    assert report.created == ("notes.txt", "templates/home.html")
+    assert report.modified == ()
+    assert report.out_of_layout == ("app.py", "notes.txt", "specs/mission.md")
+    assert "__pycache__/cached.pyc" not in report.out_of_layout

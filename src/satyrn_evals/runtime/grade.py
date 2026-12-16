@@ -114,7 +114,12 @@ def layout_report(
     pristine: dict[str, Sha256Hex],
     layout: Layout,
 ) -> LayoutReport:
-    """Compare the workspace with its pristine snapshot and the case layout."""
+    """Compare the workspace with its pristine snapshot and the case layout.
+
+    A deleted path is outside the layout. The case declares the files that
+    its workspace holds, and the record has no deleted field, so a deletion
+    that this report dropped would read as no change at all.
+    """
     current = pristine_map(workspace)
     created = tuple(
         sorted(
@@ -130,11 +135,19 @@ def layout_report(
             if current[path] != pristine[path] and not _matches(path, layout.ignore)
         )
     )
-    out_of_layout = tuple(
+    deleted = tuple(
         sorted(
-            path for path in (*created, *modified) if not _matches(path, layout.allow)
+            path
+            for path in pristine.keys() - current.keys()
+            if not _matches(path, layout.ignore)
         )
     )
+    additions = (
+        path for path in (*created, *modified) if not _matches(path, layout.allow)
+    )
+    # Every deletion is outside the layout, because the layout allows a path
+    # that the workspace holds, not a path that the agent removed.
+    out_of_layout = tuple(sorted((*additions, *deleted)))
     return LayoutReport(
         created=created,
         modified=modified,
