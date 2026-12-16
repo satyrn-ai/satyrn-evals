@@ -330,10 +330,33 @@ class TrialLayoutTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temporary.cleanup()
 
-    def test_finds_the_trace_below_the_trial_root(self) -> None:
+    def test_ignores_a_nested_trajectory(self) -> None:
+        """Only the trusted root trace is measured, not a nested copy.
+
+        The root trace holds the command output of the agent phase. A nested
+        `agent-trajectory.jsonl` can come from the agent workspace, so the
+        nested file must not supply the metrics.
+        """
         metrics = run_metrics(self.trial)
 
-        self.assertEqual(metrics.turns, 4)
+        self.assertEqual(metrics.turns, "missing")
+        self.assertEqual(metrics.tool_calls, "missing")
+        self.assertEqual(metrics.tokens, "missing")
+
+    def test_a_linked_trace_is_not_read(self) -> None:
+        """A symbolic link at the root trace name must not be followed."""
+        outside = Path(self.temporary.name) / "outside-trace.jsonl"
+        outside.write_text(trace_text(turns=7))
+        (self.trial / "agent.trace.jsonl").symlink_to(outside)
+
+        metrics = run_metrics(self.trial)
+
+        self.assertEqual(metrics.turns, "missing")
+        self.assertEqual(metrics.tool_calls, "missing")
+        self.assertEqual(metrics.failed_tool_calls, "missing")
+        self.assertEqual(metrics.tokens, "missing")
+        assert metrics.compactions.count == "missing"
+        assert metrics.compactions.exercised == "missing"
 
     def test_ignores_a_nested_inference_log(self) -> None:
         metrics = run_metrics(self.trial)

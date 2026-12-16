@@ -110,11 +110,18 @@ _MISSING_TRACE: _TraceMetrics = _TraceMetrics(
 
 
 def _find_trace(trial: Path) -> Path | None:
-    direct = trial / "agent.trace.jsonl"
-    if direct.is_file():
-        return direct
-    found = sorted(trial.rglob("agent-trajectory.jsonl"))
-    return found[0] if found else None
+    """Return the trusted root trace, and no linked or nested trace.
+
+    The agent phase writes the trace at the trial root. The agent workspace can
+    hold a nested `agent-trajectory.jsonl`, and a symbolic link can stand at
+    either name, so discovery accepts one regular file at the root name only.
+    A trace that fails the rule reports `missing` metrics and does not stop the
+    record.
+    """
+    trace = trial / "agent.trace.jsonl"
+    if trace.is_symlink() or not trace.is_file():
+        return None
+    return trace
 
 
 def _find_inference_logs(trial: Path) -> list[Path]:
