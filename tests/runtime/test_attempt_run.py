@@ -27,6 +27,7 @@ from tests.runtime.attempt_helpers import (
     FakeServer,
     case_with_model,
     make_host_executables,
+    object_value,
     stored_record,
 )
 from tests.runtime.schema_helpers import validate_record
@@ -194,3 +195,44 @@ def test_an_agent_failure_keeps_its_status_after_cleanup_fails(
     assert attempt.error.stage == "agent"
     assert attempt.error.message == "agent failed"
     assert record.error == attempt.error
+
+
+def test_a_pi_binary_that_reports_another_version_stops_at_preflight(
+    loaded_case: LoadedCase, host_profile: Path, tmp_path: Path
+) -> None:
+    """The record names one Pi version, so the host must run that version.
+
+    The fake Pi answers `--version` with another release. Preflight refuses
+    the trial before inference starts and no agent command runs, so the
+    authoritative record cannot name a Pi version that did not run.
+    """
+    make_host_executables(host_profile, pi_version="1.10.0")
+    config = EngineConfig(
+        sandbox_provider="nono",
+        host_profile_path=host_profile,
+        run_root=tmp_path / "run",
+    )
+    attempt = prepare_attempt("pydantic-evals", config, loaded_case)
+    runner = FakeRunner()
+    provider = FakeProvider(runner)
+    inference = AsyncMock(return_value=FakeServer())
+
+    with patch("satyrn_evals.runtime.sandbox.LocalQwenServer.start", new=inference):
+        attempt.sandbox = AttemptSandbox(attempt, provider)
+        with pytest.raises(AttemptStageError) as caught:
+            asyncio.run(run_agent_async(attempt, provider))
+
+    assert caught.value.stage == "preflight"
+    assert "1.10.0" in str(caught.value)
+    assert PI_AGENT.version in str(caught.value)
+    assert runner.requests == []
+    inference.assert_not_awaited()
+
+    attempt.error = error_block_for(caught.value)
+    asyncio.run(close_attempt(attempt))
+    record = write_public_record(attempt)
+    stored_error = object_value(stored_record(attempt)["error"])
+
+    assert record.status == "sandbox_failed"
+    assert stored_error["stage"] == "preflight"
+    assert "1.10.0" in str(stored_error["message"])

@@ -26,7 +26,7 @@ from satyrn_evals.runtime.attempt import (
 from satyrn_evals.runtime.config import EngineConfig
 from satyrn_evals.runtime.grade import GRADER_TIMEOUT_SECONDS
 from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
-from satyrn_evals.sandbox.agent import SUBSTITUTE_AGENT
+from satyrn_evals.sandbox.agent import PI_AGENT, SUBSTITUTE_AGENT
 from satyrn_evals.sandbox.process import CommandRequest
 from tests.cases.conftest import TemporaryCase, write_case
 from tests.runtime.attempt_helpers import (
@@ -88,11 +88,21 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         patch.stopall()
         self.temporary.cleanup()
 
-    def _write_host(self, *, with_uv: bool = True) -> Path:
+    def _write_host(
+        self, *, with_uv: bool = True, pi_version: str = PI_AGENT.version
+    ) -> Path:
         executables: dict[str, Path] = {}
         for name in ("pi", "python", "llama-server", "sh"):
             executable = self.root / name
-            executable.write_text("#!/bin/sh\nexit 0\n")
+            if name == "pi":
+                executable.write_text(
+                    "#!/bin/sh\n"
+                    f'if [ "$1" = "--version" ]; then printf "%s\\n" '
+                    f'"{pi_version}"; exit 0; fi\n'
+                    "exit 0\n"
+                )
+            else:
+                executable.write_text("#!/bin/sh\nexit 0\n")
             executable.chmod(0o755)
             executables[name] = executable
         recorded_environment = self.root / "uv-environment.txt"
@@ -293,6 +303,46 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(request.argv[0], str(self.root / "python"))
         self.assertNotIn("satyrn-local/qwen3.8-27b", request.argv)
         await sandbox.close()
+
+    async def test_a_substitute_agent_does_not_probe_the_pi_version(self) -> None:
+        """The Pi version check applies to a Pi agent, not to every agent."""
+        host_path = self._write_host(pi_version="1.10.0")
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=host_path,
+            run_root=self.root / "substitute-run-version",
+        )
+        attempt = prepare_attempt(
+            "pydantic-evals", config, self.case, agent=SUBSTITUTE_AGENT
+        )
+        sandbox = AttemptSandbox(attempt, self.provider)
+
+        await sandbox.start()
+        await sandbox.run_agent("instruction")
+
+        self.assertEqual(self.runner.requests[-1].argv[0], str(self.root / "python"))
+        await sandbox.close()
+
+    async def test_a_pi_binary_with_no_version_report_is_a_preflight_fault(
+        self,
+    ) -> None:
+        """An unreadable version must not pass the check silently."""
+        host_path = self._write_host(pi_version="")
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=host_path,
+            run_root=self.root / "silent-pi-run",
+        )
+        attempt = prepare_attempt("pydantic-evals", config, self.case)
+        sandbox = AttemptSandbox(attempt, self.provider)
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await sandbox.start_verifier()
+
+        self.assertEqual(caught.exception.stage, "preflight")
+        self.assertIn("no semantic version", str(caught.exception))
+        self.inference_start.assert_not_awaited()
+        self.assertEqual(self.runner.requests, [])
 
     async def test_preflight_failure_prevents_agent_startup(self) -> None:
         self.provider.preflight_error = "missing namespace"

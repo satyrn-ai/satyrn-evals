@@ -148,18 +148,36 @@ def case_with_model(temporary_case: TemporaryCase, model: str) -> LoadedCase:
     )
 
 
-def make_host_executables(profile_path: Path) -> None:
-    """Create one executable at each toolchain path of a host profile."""
+def _pi_stub(version: str) -> str:
+    """Return the fake Pi executable that reports one version."""
+    return (
+        "#!/bin/sh\n"
+        f'if [ "$1" = "--version" ]; then printf "%s\\n" "{version}"; exit 0; fi\n'
+        "exit 0\n"
+    )
+
+
+def make_host_executables(
+    profile_path: Path, *, pi_version: str = PI_AGENT.version
+) -> None:
+    """Create one executable at each toolchain path of a host profile.
+
+    The Pi executable answers `--version` with the frozen agent version, so
+    the preflight probe sees the version that the public record names.
+    """
     raw = read_json(profile_path)
     assert isinstance(raw, dict)
     toolchains = raw["toolchain_paths"]
     assert isinstance(toolchains, dict)
-    for values in toolchains.values():
+    for name, values in toolchains.items():
         assert isinstance(values, list)
         for value in values:
             assert isinstance(value, str)
             executable = Path(value)
-            executable.write_text("#!/bin/sh\nexit 0\n")
+            if name == "pi":
+                executable.write_text(_pi_stub(pi_version))
+            else:
+                executable.write_text("#!/bin/sh\nexit 0\n")
             executable.chmod(0o755)
 
 

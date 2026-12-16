@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import platform
+import re
 import shutil
 import socket
 import subprocess
@@ -23,6 +24,7 @@ from satyrn_evals.runtime.record import (
     PreflightBlock,
     SandboxMetadata,
 )
+from satyrn_evals.sandbox.agent import PI_AGENT
 from satyrn_evals.sandbox.contract import HostProfile, load_host_profile
 from satyrn_evals.sandbox.inference import LocalQwenServer
 from satyrn_evals.sandbox.pi_config import write_pi_models
@@ -51,6 +53,45 @@ type InternalStage = Literal[
 
 AGENT_NETWORK_POLICY: Literal["loopback-only"] = "loopback-only"
 """The network policy that the Nono agent phase builds and serves."""
+
+PI_VERSION_ARGUMENT: str = "--version"
+"""The one argument that asks the host Pi executable for its version."""
+
+AGENT_VERSION_TIMEOUT_SECONDS: int = 60
+"""The time limit for the one version probe of the host agent executable."""
+
+_SEMANTIC_VERSION = re.compile(r"\b\d+\.\d+\.\d+\b")
+"""The semantic version token that one agent version report holds."""
+
+
+def _reported_version(executable: Path, argument: str) -> str:
+    """Return the first semantic version that one host executable reports."""
+    try:
+        completed = subprocess.run(  # noqa: S603 - the host profile names the executable
+            [str(executable), argument],
+            capture_output=True,
+            text=True,
+            timeout=AGENT_VERSION_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise AttemptStageError(
+            "preflight", f"The host profile agent executable does not run: {error}"
+        ) from error
+    if completed.returncode != 0:
+        raise AttemptStageError(
+            "preflight",
+            "The host profile agent executable exited "
+            f"{completed.returncode} for {argument}",
+        )
+    match = _SEMANTIC_VERSION.search(completed.stdout + completed.stderr)
+    if match is None:
+        raise AttemptStageError(
+            "preflight",
+            "The host profile agent executable reports no semantic version "
+            f"for {argument}",
+        )
+    return match.group(0)
 
 
 class AttemptStageError(RuntimeError):
@@ -137,12 +178,33 @@ class AttemptSandbox:
                 f"The host profile lacks toolchains: {', '.join(missing)}",
             )
 
+    def _check_agent_version(self) -> None:
+        """Require the host agent executable to report the recorded version.
+
+        The public record names the frozen agent version. A Pi executable that
+        reports another version would make that record false, so the trial
+        stops before inference or agent startup.
+        """
+        agent = self.attempt.agent
+        if agent.toolchain != PI_AGENT.toolchain:
+            return
+        reported = _reported_version(
+            self._executable(agent.toolchain), PI_VERSION_ARGUMENT
+        )
+        if reported != agent.version:
+            raise AttemptStageError(
+                "preflight",
+                f"The host profile runs {agent.name} {reported}, "
+                f"and the record names {agent.name} {agent.version}",
+            )
+
     async def start_verifier(self) -> None:
         """Prepare all profiles without starting inference or an agent."""
         try:
             host = load_host_profile(self.host_profile_path)
             self._check_case(host)
             self.host = host
+            self._check_agent_version()
             provider = self.provider
             self._provider_revision = provider.package_revision()
             self._inference_package_revision = host.inference_package_revision
