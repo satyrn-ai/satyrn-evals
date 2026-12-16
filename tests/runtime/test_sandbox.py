@@ -88,7 +88,7 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         patch.stopall()
         self.temporary.cleanup()
 
-    def _write_host(self) -> Path:
+    def _write_host(self, *, with_uv: bool = True) -> Path:
         executables: dict[str, Path] = {}
         for name in ("pi", "python", "llama-server", "sh"):
             executable = self.root / name
@@ -97,12 +97,16 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
             executables[name] = executable
         recorded_environment = self.root / "uv-environment.txt"
         uv = self.root / "uv"
-        uv.write_text(
-            "#!/bin/sh\n"
-            f"printf '%s\\n' \"$UV_PROJECT_ENVIRONMENT\" > '{recorded_environment}'\n"
-            "mkdir -p .venv\n"
-        )
-        uv.chmod(0o755)
+        if with_uv:
+            uv.write_text(
+                "#!/bin/sh\n"
+                f"printf '%s\\n' \"$UV_PROJECT_ENVIRONMENT\" > '{recorded_environment}'\n"
+                "mkdir -p .venv\n"
+            )
+            uv.chmod(0o755)
+        else:
+            # The declaration names a uv path, and the path is not a file.
+            uv = self.root / "absent" / "uv"
         executables["uv"] = uv
         model = self.root / "model.gguf"
         model.write_bytes(b"model")
@@ -200,6 +204,46 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             recorded,
             str(attempt.artifacts / "scratch" / "venv-build" / ".venv"),
+        )
+
+    async def test_a_host_profile_without_a_usable_uv_is_a_preflight_fault(
+        self,
+    ) -> None:
+        """A host profile fault must not be charged to the agent stage.
+
+        The case has a lock file, so the trial needs uv, and this host profile
+        names only a uv path that is not a file. The public record must carry
+        the preflight stage and an explicit message, not an empty message on
+        the agent stage.
+        """
+        host_path = self._write_host(with_uv=False)
+        (self.case.workspace / "uv.lock").write_text("version = 1\n")
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=host_path,
+            run_root=self.root / "no-uv-run",
+        )
+        attempt = prepare_attempt("pydantic-evals", config, self.case)
+
+        with (
+            patch.dict(os.environ, {"HOME": str(self.root)}),
+            self.assertRaises(AttemptStageError) as caught,
+        ):
+            await run_agent_async(attempt, self.provider)
+
+        self.assertEqual(caught.exception.stage, "preflight")
+        self.assertEqual(
+            str(caught.exception), "The host profile names no uv executable"
+        )
+        self.assertEqual(self.runner.requests, [])
+        attempt.error = error_block_for(caught.exception)
+        await close_attempt(attempt)
+        record = write_public_record(attempt)
+        self.assertEqual(record.status, "sandbox_failed")
+        stored_error = object_value(stored_record(attempt)["error"])
+        self.assertEqual(stored_error["stage"], "preflight")
+        self.assertEqual(
+            stored_error["message"], "The host profile names no uv executable"
         )
 
     async def test_the_selected_provider_serves_the_sandbox(self) -> None:

@@ -354,10 +354,17 @@ class AttemptSandbox:
                 ignore=shutil.ignore_patterns(".venv", "agent-venv"),
             )
             uv = next(
-                path
-                for path in host.toolchain_paths["python"]
-                if path.name == "uv" and path.is_file()
+                (
+                    path
+                    for path in host.toolchain_paths["python"]
+                    if path.name == "uv" and path.is_file()
+                ),
+                None,
             )
+            if uv is None:
+                raise AttemptStageError(
+                    "preflight", "The host profile names no uv executable"
+                )
             subprocess.run(  # noqa: S603 - the host profile names the executable
                 [
                     str(uv),
