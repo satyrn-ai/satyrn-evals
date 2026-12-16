@@ -35,8 +35,10 @@ def _case_directory(cases_root: Path, case_id: CaseId) -> Path:
         raise CaseDriftError(f"{case_id}: case directory is missing")
     if not case_dir.resolve().is_relative_to(cases_root.resolve()):
         raise CaseDriftError(f"{case_id}: case directory leaves the cases directory")
-    if not any(case_dir.iterdir()):
-        raise CaseDriftError(f"{case_id}: case directory is empty")
+    if not any(path.is_file() for path in case_dir.rglob("*")):
+        # content_hash feeds only regular files, so a tree of directories
+        # alone hashes to the empty content digest. Require one hashed file.
+        raise CaseDriftError(f"{case_id}: case directory is empty of files")
     return case_dir
 
 

@@ -84,6 +84,17 @@ def test_registry_refuses_an_empty_case_directory(tmp_path: Path) -> None:
         Registry.load(tmp_path)
 
 
+def test_registry_refuses_a_case_directory_that_holds_only_directories(
+    tmp_path: Path,
+) -> None:
+    case_dir = tmp_path / "cases" / "alpha"
+    (case_dir / "workspace" / "specs").mkdir(parents=True)
+    write_manifest(tmp_path, [entry("alpha", content_hash(case_dir))])
+
+    with pytest.raises(CaseDriftError, match="empty"):
+        Registry.load(tmp_path)
+
+
 def test_registry_refuses_a_symlinked_case_directory(tmp_path: Path) -> None:
     outside = tmp_path / "outside"
     outside.mkdir()
