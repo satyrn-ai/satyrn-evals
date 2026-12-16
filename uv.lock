@@ -858,7 +858,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "nono-py", specifier = ">=0.16" },
+    { name = "nono-py", specifier = "==0.16.0" },
     { name = "pydantic", specifier = ">=2.14" },
     { name = "pydantic-evals", specifier = ">=2.81" },
     { name = "pyyaml", specifier = ">=6.0" },

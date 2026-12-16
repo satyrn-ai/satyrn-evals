@@ -8,7 +8,7 @@ version = "0.1.0a5"
 description = "Satyrn eval harness and retained evidence tooling"
 requires-python = ">=3.14"
 dependencies = [
-  "nono-py>=0.16",
+  "nono-py==0.16.0",
   "pydantic>=2.14",
   "pydantic-evals>=2.81",
   "pyyaml>=6.0",
