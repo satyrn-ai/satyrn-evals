@@ -89,7 +89,11 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         self.temporary.cleanup()
 
     def _write_host(
-        self, *, with_uv: bool = True, pi_version: str = PI_AGENT.version
+        self,
+        *,
+        with_uv: bool = True,
+        pi_version: str = PI_AGENT.version,
+        uv_failure: str | None = None,
     ) -> Path:
         executables: dict[str, Path] = {}
         for name in ("pi", "python", "llama-server", "sh"):
@@ -108,11 +112,15 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         recorded_environment = self.root / "uv-environment.txt"
         uv = self.root / "uv"
         if with_uv:
-            uv.write_text(
-                "#!/bin/sh\n"
-                f"printf '%s\\n' \"$UV_PROJECT_ENVIRONMENT\" > '{recorded_environment}'\n"
-                "mkdir -p .venv\n"
-            )
+            if uv_failure is None:
+                uv.write_text(
+                    "#!/bin/sh\n"
+                    f"printf '%s\\n' \"$UV_PROJECT_ENVIRONMENT\" > '{recorded_environment}'\n"
+                    "mkdir -p .venv\n"
+                )
+            else:
+                # The stub fails and prints one diagnostic line on stderr.
+                uv.write_text(f'#!/bin/sh\nprintf "%s\\n" "{uv_failure}" >&2\nexit 1\n')
             uv.chmod(0o755)
         else:
             # The declaration names a uv path, and the path is not a file.
@@ -215,6 +223,43 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
             recorded,
             str(attempt.artifacts / "scratch" / "venv-build" / ".venv"),
         )
+
+    async def test_a_failed_uv_seed_reports_the_uv_diagnostic(self) -> None:
+        """A failed seed step must carry what uv printed, not only the exit code.
+
+        The seed step builds the agent environment on the host. When uv fails,
+        the public error must hold uv's own message, and the existing agent
+        stage and the command context must stay.
+        """
+        diagnostic = "No solution found for the frozen lock file"
+        host_path = self._write_host(uv_failure=diagnostic)
+        (self.case.workspace / "uv.lock").write_text("version = 1\n")
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=host_path,
+            run_root=self.root / "failed-seed-run",
+        )
+        attempt = prepare_attempt("pydantic-evals", config, self.case)
+
+        with (
+            patch.dict(os.environ, {"HOME": str(self.root)}),
+            self.assertRaises(AttemptStageError) as caught,
+        ):
+            await run_agent_async(attempt, self.provider)
+
+        message = str(caught.exception)
+        self.assertEqual(caught.exception.stage, "agent")
+        self.assertIn(diagnostic, message)
+        self.assertIn("uv", message)
+        self.assertIn("returned non-zero exit status 1", message)
+        self.assertEqual(self.runner.requests, [])
+        attempt.error = error_block_for(caught.exception)
+        await close_attempt(attempt)
+        record = write_public_record(attempt)
+        self.assertEqual(record.status, "agent_failed")
+        stored_error = object_value(stored_record(attempt)["error"])
+        self.assertEqual(stored_error["stage"], "agent")
+        self.assertIn(diagnostic, str(stored_error["message"]))
 
     async def test_a_host_profile_without_a_usable_uv_is_a_preflight_fault(
         self,

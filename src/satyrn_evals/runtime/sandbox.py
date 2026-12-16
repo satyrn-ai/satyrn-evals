@@ -112,6 +112,25 @@ class AttemptStageError(RuntimeError):
         self.stage: InternalStage = stage
 
 
+def _seed_failure_message(error: subprocess.CalledProcessError) -> str:
+    """Return the seed fault message with the diagnostic that the command printed.
+
+    The message keeps the command and the exit status of the fault. It adds the
+    stderr text, or the stdout text when stderr is empty, and it adds nothing
+    from the environment that the step passes to the command.
+    """
+    # subprocess reports these two streams as untyped, and this step never
+    # captures text, so each stream is bytes or None.
+    stderr = cast("bytes | None", error.stderr) or b""
+    stdout = cast("bytes | None", error.stdout) or b""
+    diagnostic = stderr.decode(errors="replace").strip()
+    if not diagnostic:
+        diagnostic = stdout.decode(errors="replace").strip()
+    if not diagnostic:
+        return str(error)
+    return f"{str(error).rstrip('.')}: {diagnostic}"
+
+
 def _loopback_port() -> int:
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -437,19 +456,24 @@ class AttemptSandbox:
                 raise AttemptStageError(
                     "preflight", "The host profile names no uv executable"
                 )
-            subprocess.run(  # noqa: S603 - the host profile names the executable
-                [
-                    str(uv),
-                    "sync",
-                    "--frozen",
-                    "--python",
-                    str(interpreter),
-                ],
-                cwd=build,
-                check=True,
-                capture_output=True,
-                env={**os.environ, "UV_PROJECT_ENVIRONMENT": str(build / ".venv")},
-            )
+            try:
+                subprocess.run(  # noqa: S603 - the host profile names the executable
+                    [
+                        str(uv),
+                        "sync",
+                        "--frozen",
+                        "--python",
+                        str(interpreter),
+                    ],
+                    cwd=build,
+                    check=True,
+                    capture_output=True,
+                    env={**os.environ, "UV_PROJECT_ENVIRONMENT": str(build / ".venv")},
+                )
+            except subprocess.CalledProcessError as error:
+                raise AttemptStageError(
+                    "agent", _seed_failure_message(error)
+                ) from error
             cache.parent.mkdir(parents=True, exist_ok=True)
             shutil.copytree(build / ".venv", cache, symlinks=True)
             shutil.rmtree(build, ignore_errors=True)
