@@ -60,12 +60,22 @@ PI_VERSION_ARGUMENT: str = "--version"
 AGENT_VERSION_TIMEOUT_SECONDS: int = 60
 """The time limit for the one version probe of the host agent executable."""
 
-_SEMANTIC_VERSION = re.compile(r"\b\d+\.\d+\.\d+\b")
-"""The semantic version token that one agent version report holds."""
+_SEMANTIC_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+"""The complete semantic version that one agent version report must hold.
+
+The whole report must be one `major.minor.patch` version. Pre-release
+suffixes, a fourth part, and extra text name something other than the frozen
+release, so the probe does not match a prefix of them.
+"""
 
 
 def _reported_version(executable: Path, argument: str) -> str:
-    """Return the first semantic version that one host executable reports."""
+    """Return the one semantic version that a host executable reports.
+
+    The supported `pi --version` output is one line with the version only. The
+    whole report must be one semantic version, so a suffix, a fourth part, or
+    extra text is a fault and not a prefix match.
+    """
     try:
         completed = subprocess.run(  # noqa: S603 - the host profile names the executable
             [str(executable), argument],
@@ -84,14 +94,14 @@ def _reported_version(executable: Path, argument: str) -> str:
             "The host profile agent executable exited "
             f"{completed.returncode} for {argument}",
         )
-    match = _SEMANTIC_VERSION.search(completed.stdout + completed.stderr)
-    if match is None:
+    reported = (completed.stdout + completed.stderr).strip()
+    if _SEMANTIC_VERSION.fullmatch(reported) is None:
         raise AttemptStageError(
             "preflight",
             "The host profile agent executable reports no semantic version "
-            f"for {argument}",
+            f"for {argument}: {reported!r}",
         )
-    return match.group(0)
+    return reported
 
 
 class AttemptStageError(RuntimeError):

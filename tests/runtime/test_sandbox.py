@@ -344,6 +344,40 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         self.inference_start.assert_not_awaited()
         self.assertEqual(self.runner.requests, [])
 
+    async def test_a_pi_pre_release_version_is_a_preflight_fault(self) -> None:
+        """`1.6.1-beta` names a pre-release, not the frozen release."""
+        await self._refuse_pi_version("1.6.1-beta")
+
+    async def test_a_pi_four_part_version_is_a_preflight_fault(self) -> None:
+        """`1.6.1.2` is not one semantic version, so it cannot match."""
+        await self._refuse_pi_version("1.6.1.2")
+
+    async def test_a_pi_version_with_an_extra_token_is_a_preflight_fault(
+        self,
+    ) -> None:
+        """A report with extra text must not match on its prefix."""
+        await self._refuse_pi_version("1.6.1 extra")
+
+    async def _refuse_pi_version(self, reported: str) -> None:
+        """Prove preflight refuses one version report and starts nothing."""
+        host_path = self._write_host(pi_version=reported)
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=host_path,
+            run_root=self.root / f"version-run-{reported.replace(' ', '-')}",
+        )
+        attempt = prepare_attempt("pydantic-evals", config, self.case)
+        sandbox = AttemptSandbox(attempt, self.provider)
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await sandbox.start_verifier()
+
+        self.assertEqual(caught.exception.stage, "preflight")
+        self.assertIn(reported, str(caught.exception))
+        self.assertIn("no semantic version", str(caught.exception))
+        self.inference_start.assert_not_awaited()
+        self.assertEqual(self.runner.requests, [])
+
     async def test_preflight_failure_prevents_agent_startup(self) -> None:
         self.provider.preflight_error = "missing namespace"
 
