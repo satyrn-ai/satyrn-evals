@@ -99,6 +99,11 @@ prompt eval time =    9990.00 ms /     999 tokens (   10.00 ms per token,  9990.
 eval time =    9990.00 ms /     999 tokens (   10.00 ms per token,    99.90 tokens per second)
 """
 
+FULL_CONTEXT_INFERENCE: str = """\
+prompt eval time =    9990.00 ms /   32768 tokens (   10.00 ms per token,  9990.00 tokens per second)
+eval time =    9990.00 ms /      47 tokens (   24.95 ms per token,    40.08 tokens per second)
+"""
+
 
 class EngineLayoutTests(unittest.TestCase):
     @override
@@ -136,8 +141,25 @@ class EngineLayoutTests(unittest.TestCase):
         self.assertAlmostEqual(output_median(metrics), 40.155)
         self.assertAlmostEqual(prompt_median(metrics), 1095.02)
         self.assertEqual(budget(metrics).peak_prompt_tokens, 915)
-        self.assertEqual(budget(metrics).window, 32000)
-        self.assertAlmostEqual(budget(metrics).fraction, 0.0286, places=3)
+        self.assertEqual(budget(metrics).window, 32768)
+        self.assertAlmostEqual(budget(metrics).fraction, 0.0279, places=3)
+
+    def test_a_prompt_at_the_pinned_context_window_is_a_full_fraction(
+        self,
+    ) -> None:
+        """The budget window is the pinned model context, so the peak fits it.
+
+        The pinned model serves 32768 tokens of context. A prompt of that
+        size fills the window exactly, so the reported fraction is 1.0.
+        """
+        (self.trial / "agent.trace.jsonl").write_text(trace_text())
+        (self.trial / "inference.stderr.log").write_text(FULL_CONTEXT_INFERENCE)
+
+        metrics = run_metrics(self.trial)
+
+        self.assertEqual(budget(metrics).peak_prompt_tokens, 32768)
+        self.assertEqual(budget(metrics).window, 32768)
+        self.assertEqual(budget(metrics).fraction, 1.0)
 
     def test_an_absent_inference_log_is_missing_not_zero(self) -> None:
         (self.trial / "agent.trace.jsonl").write_text(trace_text())

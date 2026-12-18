@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from satyrn_evals.runtime.json import JsonValue, read_json
-from satyrn_evals.sandbox.contract import require_object, require_string
+from satyrn_evals.sandbox.contract import require_int, require_object, require_string
 
 SOURCE_PATH = Path(__file__).resolve().parents[1] / "SOURCE.json"
 
@@ -21,3 +21,17 @@ def pinned_block(name: str) -> dict[str, JsonValue]:
 def pinned_string(block: dict[str, JsonValue], key: str) -> str:
     """Return one non-empty string from a pinned block."""
     return require_string(block.get(key), f"SOURCE.json {key}")
+
+
+def pinned_int(block: dict[str, JsonValue], key: str) -> int:
+    """Return one integer from a pinned block."""
+    return require_int(block.get(key), f"SOURCE.json {key}")
+
+
+def model_context_window() -> int:
+    """Return the context window of the pinned model.
+
+    The public budget names the pinned model's context, so it reads the
+    value from SOURCE.json and does not keep a second copy that can drift.
+    """
+    return pinned_int(pinned_block("model"), "context_window")

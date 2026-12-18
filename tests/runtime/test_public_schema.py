@@ -67,8 +67,8 @@ def public_record(
             },
             "budget": {
                 "peak_prompt_tokens": 354,
-                "window": 32000,
-                "fraction": 0.0111,
+                "window": 32768,
+                "fraction": 0.0108,
             },
             "compactions": {"count": 0, "exercised": False},
         },

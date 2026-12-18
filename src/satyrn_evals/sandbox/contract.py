@@ -44,6 +44,13 @@ class HostProfile:
             ) from error
 
 
+def require_int(value: JsonValue, field: str) -> int:
+    """Return one JSON integer, or raise when the field holds another type."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    raise ValueError(f"{field} must be an integer")
+
+
 def require_object(value: JsonValue, field: str) -> dict[str, JsonValue]:
     """Return one JSON object, or raise when the field holds another type."""
     if isinstance(value, dict):

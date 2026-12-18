@@ -20,11 +20,10 @@ from satyrn_evals.runtime.trajectory import (
     TurnEnd,
     parse_trace,
 )
+from satyrn_evals.sandbox.pinned import model_context_window
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-WINDOW_TOKENS: int = 32000
 
 type Measured[T] = T | Literal["missing"]
 
@@ -224,10 +223,13 @@ def _metrics_from_inference(
     if not prompt_sizes:
         return rate, "missing"
     peak = max(prompt_sizes)
+    # The window is the pinned model context, so the fraction names the real
+    # headroom instead of a second copy of the context size.
+    window = model_context_window()
     return rate, BudgetPeak(
         peak_prompt_tokens=peak,
-        window=WINDOW_TOKENS,
-        fraction=round(peak / WINDOW_TOKENS, 4),
+        window=window,
+        fraction=round(peak / window, 4),
     )
 
 
