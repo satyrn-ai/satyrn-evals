@@ -421,10 +421,11 @@ changes:
 
 `runtime/config.py` holds `EngineConfig` and reads no host profile. The host
 profile arrives as an argument to `evaluate`, and the command line requires it
-through `--host-profile`. The default path that pointed at `spikes/shared` is
-gone. `load_host_profile` refuses a profile whose `model_sha256` differs from
-the pinned weights digest, and it hashes the model file itself. The rule is in
-the case layer section above.
+through `--host-profile`. The [host profile example](../host-profile.example.json)
+shows the fields that a profile holds. The default path that pointed at
+`spikes/shared` is gone. `load_host_profile` refuses a profile whose
+`model_sha256` differs from the pinned weights digest, and it hashes the model
+file itself. The rule is in the case layer section above.
 
 The agent phase copies one prepared Python environment into the trial when the
 workspace holds a `uv.lock`. The sandbox has no package index, so the host
