@@ -84,7 +84,7 @@ CASE_ENV_TIMEOUT_SECONDS: int = 300
 GRADER_TIMEOUT_SECONDS: int = 300
 """The time limit for one offline grader run."""
 LAYOUT: Layout = Layout(
-    allow=("app.py", "templates/**", "tests/**", "specs/**"),
+    allow=("app.py", "models.py", "templates/**", "tests/**", "specs/**"),
     ignore=(
         ".venv/**",
         "__pycache__/**",
