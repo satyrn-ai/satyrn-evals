@@ -23,6 +23,7 @@ import re
 from fastapi import FastAPI
 from grader_tests._contract import (
     FAVICON_URL,
+    LAYOUT_TEMPLATE,
     TAGLINE,
     WELCOME_MINIMUM_WORDS,
     WORKSPACE_PATH,
@@ -32,6 +33,7 @@ from grader_tests._contract import (
     _head,
     _normalized_text,
     _rel_tokens,
+    _served_templates,
     app,
     client,
 )
@@ -179,17 +181,23 @@ def _extends(source: str, name: str) -> bool:
     return re.search(pattern, source) is not None
 
 
-def test_templates_share_the_base_layout():
-    base = WORKSPACE_PATH / "templates" / "base.html"
-    templates = [
-        path
-        for path in sorted((WORKSPACE_PATH / "templates").rglob("*.html"))
-        if path != base
-    ]
-    extenders = [path for path in templates if _extends(path.read_text(), base.name)]
+def test_home_renders_the_shared_layout():
+    """The served page must be a template that renders through the layout.
 
-    assert base.is_file()
-    assert any(TAGLINE in path.read_text() for path in extenders)
+    A page that copies the layout markup into one inline response, and keeps
+    unused templates beside it, does not use the shared layout.
+    """
+    _, rendered = _served_templates("/")
+    layout = WORKSPACE_PATH / "templates" / LAYOUT_TEMPLATE
+    pages = [name for name in rendered if name != LAYOUT_TEMPLATE]
+
+    assert layout.is_file()
+    assert LAYOUT_TEMPLATE in rendered
+    assert any(
+        (WORKSPACE_PATH / "templates" / name).is_file()
+        and _extends((WORKSPACE_PATH / "templates" / name).read_text(), LAYOUT_TEMPLATE)
+        for name in pages
+    )
 
 
 def _is_uvicorn_run(call: ast.Call) -> bool:

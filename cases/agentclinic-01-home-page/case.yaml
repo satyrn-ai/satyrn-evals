@@ -20,10 +20,10 @@ expected_output:
     - grader_tests/test_phase1_home.py::test_home_loads_the_bootstrap_bundle_at_the_end_of_the_body
     - grader_tests/test_phase1_home.py::test_home_renders_a_hero_with_tagline_and_welcome_paragraph
     - grader_tests/test_phase1_home.py::test_home_renders_a_navbar_with_brand_and_links
+    - grader_tests/test_phase1_home.py::test_home_renders_the_shared_layout
     - grader_tests/test_phase1_home.py::test_home_still_has_navigation_links
     - grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline
     - grader_tests/test_phase1_home.py::test_home_titles_the_page_agentclinic
-    - grader_tests/test_phase1_home.py::test_templates_share_the_base_layout
 metadata:
   tags: [web, templating]
   source: provenance.json

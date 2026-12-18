@@ -14,6 +14,8 @@ import re
 import sys
 from pathlib import Path
 
+import jinja2
+
 # Import order is part of the contract. The harness runs this module with a
 # safe path, so the workspace is not an import root, and every trusted module
 # loads before the workspace path is added.
@@ -36,6 +38,7 @@ TAGLINE = "Come in. Sit down. Tell us about your human."
 SEED_COMPLAINT = "Scope creep never ends."
 FAVICON_URL = "https://www.python.org/static/favicon.ico"
 WELCOME_MINIMUM_WORDS = 5
+LAYOUT_TEMPLATE = "base.html"
 
 
 def _normalized_text(element) -> str:
@@ -64,6 +67,35 @@ def _body(document):
 
 def _rel_tokens(element) -> set[str]:
     return set((element.attr("rel") or "").casefold().split())
+
+
+def _served_templates(path):
+    """Return one served response and the templates that rendering it loaded.
+
+    A page that copies the layout markup into Python never loads a template, so
+    this records nothing. A page that Jinja2 renders names its own template and
+    the layout that the template extends.
+    """
+    recorded = []
+    original_get = jinja2.Environment.get_template
+    original_select = jinja2.Environment.select_template
+
+    def recording_get_template(self, name, *args, **kwargs):
+        recorded.append(name)
+        return original_get(self, name, *args, **kwargs)
+
+    def recording_select_template(self, names, *args, **kwargs):
+        recorded.extend(names)
+        return original_select(self, names, *args, **kwargs)
+
+    jinja2.Environment.get_template = recording_get_template
+    jinja2.Environment.select_template = recording_select_template
+    try:
+        response = client.get(path)
+    finally:
+        jinja2.Environment.get_template = original_get
+        jinja2.Environment.select_template = original_select
+    return response.text, recorded
 
 
 def _bootstrap_asset_major(href) -> int | None:
