@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -242,6 +243,12 @@ def case_python(tmp_path_factory: pytest.TempPathFactory) -> Path:
     directory = tmp_path_factory.mktemp("case-environment")
     for name in ("pyproject.toml", "uv.lock"):
         shutil.copy2(case.workspace / name, directory / name)
+    environment = {**os.environ, "UV_PROJECT_ENVIRONMENT": str(directory / ".venv")}
+    # The devenv shell names its own virtual environment in
+    # UV_PROJECT_ENVIRONMENT. Without this override, uv would sync the case
+    # dependencies into the environment that runs the suite, and it would
+    # remove this harness from it. `runtime/sandbox.py` isolates the agent
+    # build the same way.
     result = subprocess.run(
         (
             uv,
@@ -253,17 +260,22 @@ def case_python(tmp_path_factory: pytest.TempPathFactory) -> Path:
             str(directory),
         ),
         cwd=directory,
+        env=environment,
         capture_output=True,
         text=True,
         timeout=CASE_ENV_TIMEOUT_SECONDS,
         check=False,
     )
     python = directory / ".venv" / "bin" / "python"
-    if result.returncode != 0 or not python.is_file():
+    if result.returncode != 0:
         pytest.skip(
             "the case environment is not buildable offline: "
             f"{result.stderr.strip()[-400:]}"
         )
+    assert python.is_file(), (
+        f"The case build wrote no interpreter below {directory}: "
+        f"{result.stdout.strip()[-400:]}"
+    )
     return python
 
 
@@ -448,6 +460,27 @@ def test_the_offline_grader_rejects_a_minimal_home_page(
     )
 
     assert failures == submission.failures
+
+
+def test_building_the_case_environment_leaves_the_ambient_one_alone(
+    case_python: Path,
+) -> None:
+    """The offline case build must not re-sync the environment that runs the suite.
+
+    The devenv shell names its own virtual environment in
+    `UV_PROJECT_ENVIRONMENT`. A case build that inherits that name replaces the
+    packages of the running environment, so this harness vanishes and every
+    later test that imports it fails. The case build therefore names its own
+    environment, and this check proves that the running one still works.
+    """
+    completed = subprocess.run(
+        (sys.executable, "-c", "import satyrn_evals"),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode == 0, completed.stderr
 
 
 @pytest.mark.skipif(
