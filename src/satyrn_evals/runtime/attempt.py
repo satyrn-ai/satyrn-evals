@@ -89,16 +89,20 @@ class Attempt:
 
 _PUBLIC_STAGES: dict[InternalStage, ErrorStage] = {
     "preflight": "preflight",
-    "proxy": "hardware",
+    "proxy": "proxy",
     "hardware": "hardware",
     "agent": "agent",
     "verifier": "verifier",
     "cleanup": "cleanup",
 }
-"""The public stage of each internal stage. The proxy fault stays private."""
+"""The public stage of each internal stage.
+
+The proxy stage names the process that the agent phase served through, so an
+operator does not read a proxy fault as a host or GPU fault.
+"""
 
 MECHANICAL_FAILURES: frozenset[ErrorStage] = frozenset(
-    {"preflight", "hardware", "cleanup", "verifier", "engine"}
+    {"preflight", "hardware", "proxy", "cleanup", "verifier", "engine"}
 )
 """The fault stages that make a trial a mechanical failure, not a result."""
 
@@ -202,7 +206,7 @@ def status_for(  # noqa: PLR0911 - the status rules are one ordered table
 ) -> Status:
     """Report the trial outcome from the sandbox, the agent, and the checks."""
     stage = error.stage if error is not None else None
-    if stage in {"preflight", "hardware", "cleanup"}:
+    if stage in {"preflight", "hardware", "proxy", "cleanup"}:
         return "sandbox_failed"
     exit_codes = [check.exit_code for check in grade.checks.values()]
     if (

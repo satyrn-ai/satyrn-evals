@@ -154,7 +154,7 @@ def test_a_proxy_failure_keeps_its_stage_and_message_after_cleanup_fails(
     asyncio.run(close_attempt(attempt))
 
     assert attempt.error is not None
-    assert attempt.error.stage == "hardware"
+    assert attempt.error.stage == "proxy"
     assert attempt.error.message == "proxy: startup failed"
     assert attempt.sandbox_metadata is not None
     assert attempt.sandbox_metadata.cleanup.complete is False

@@ -106,6 +106,27 @@ class PublicSchemaTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             validate_record(record)
 
+    def test_the_proxy_stage_is_accepted(self) -> None:
+        """The public fault vocabulary names the proxy that the agent used."""
+        record = public_record()
+        record["error"] = {"stage": "proxy", "message": "proxy: startup failed"}
+
+        validate_record(record)
+
+    def test_a_historical_hardware_stage_still_validates(self) -> None:
+        """The earlier records reported a proxy fault as a hardware fault."""
+        record = public_record()
+        record["error"] = {"stage": "hardware", "message": "proxy: startup failed"}
+
+        validate_record(record)
+
+    def test_an_unknown_error_stage_is_rejected(self) -> None:
+        record = public_record()
+        record["error"] = {"stage": "gpu", "message": "unexpected"}
+
+        with self.assertRaises(ValidationError):
+            validate_record(record)
+
     def test_a_version_three_record_is_rejected(self) -> None:
         with self.assertRaises(ValidationError):
             validate_record(public_record(schema_version=3))
