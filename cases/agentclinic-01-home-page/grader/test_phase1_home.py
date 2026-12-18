@@ -207,15 +207,24 @@ def test_home_renders_a_navbar_with_brand_and_links():
     assert _navbar(document) is not None
 
 
+def _welcome(paragraph) -> str:
+    """Return the words that one paragraph shows beyond the tagline."""
+    return _normalized_text(paragraph).replace(TAGLINE, "")
+
+
 def _hero(document):
-    """Return the section that holds the tagline and a welcoming paragraph."""
+    """Return the section that holds the tagline and a welcoming paragraph.
+
+    The welcome must say something beyond the tagline, so a paragraph that
+    only repeats the tagline is not a welcome.
+    """
     for hero in document.select("section, .hero"):
         if TAGLINE not in _normalized_text(hero):
             continue
         paragraphs = [
             paragraph
             for paragraph in hero.select("p")
-            if len(_normalized_text(paragraph).split()) >= WELCOME_MINIMUM_WORDS
+            if len(_welcome(paragraph).split()) >= WELCOME_MINIMUM_WORDS
         ]
         if paragraphs:
             return hero
