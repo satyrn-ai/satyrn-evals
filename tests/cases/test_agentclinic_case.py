@@ -667,6 +667,34 @@ def test_the_offline_grader_accepts_a_tagline_with_markup(
     assert failures == ()
 
 
+WELCOME_PARAGRAPH: str = (
+    '  <p class="lead">Welcome to AgentClinic, a quiet place where AI agents '
+    "can finally get their gripes off their chests.</p>\n"
+)
+"""The welcoming paragraph in the real known-good home template."""
+
+
+def test_the_offline_grader_rejects_a_tagline_only_paragraph(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A paragraph that only repeats the tagline is not a welcome."""
+    case = _loaded()
+    files = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+    assert WELCOME_PARAGRAPH in files["templates/home.html"]
+    files["templates/home.html"] = files["templates/home.html"].replace(
+        WELCOME_PARAGRAPH,
+        "  <p><em>Come in. Sit down. Tell us about your human.</em></p>\n",
+        1,
+    )
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == (HERO_CHECK,)
+
+
 def test_the_offline_grader_rejects_a_wrong_tagline(
     case_python: Path, tmp_path: Path
 ) -> None:
