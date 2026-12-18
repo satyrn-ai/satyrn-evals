@@ -56,6 +56,7 @@ def public_record(
             "duration_seconds": 1,
         },
         "metrics": {
+            "trace": "measured",
             "turns": 2,
             "tool_calls": 2,
             "failed_tool_calls": 0,
@@ -78,6 +79,32 @@ def public_record(
 class PublicSchemaTests(unittest.TestCase):
     def test_public_schema_accepts_a_version_four_record(self) -> None:
         validate_record(public_record())
+
+    def test_a_version_four_record_without_the_trace_field_is_accepted(
+        self,
+    ) -> None:
+        """A v4 record that predates the trace state must still validate.
+
+        The historical v4 records arrive from the other branch, and the field
+        is an addition. Its absence names no corruption and no measurement.
+        """
+        record = public_record()
+        del _object(record["metrics"])["trace"]
+
+        validate_record(record)
+
+    def test_the_corrupt_trace_state_is_accepted(self) -> None:
+        record = public_record()
+        _object(record["metrics"])["trace"] = "corrupt"
+
+        validate_record(record)
+
+    def test_an_unknown_trace_state_is_rejected(self) -> None:
+        record = public_record()
+        _object(record["metrics"])["trace"] = "unreadable"
+
+        with self.assertRaises(ValidationError):
+            validate_record(record)
 
     def test_a_version_three_record_is_rejected(self) -> None:
         with self.assertRaises(ValidationError):

@@ -168,6 +168,7 @@ def test_the_record_carries_the_trial_metrics(
     record = _recorded(attempt)
     stored = stored_record(attempt)
 
+    assert record.metrics.trace == "measured"
     assert record.metrics.turns == 1
     assert record.metrics.tool_calls == 0
     assert record.metrics.tokens == "missing"
@@ -176,6 +177,7 @@ def test_the_record_carries_the_trial_metrics(
     assert budget.peak_prompt_tokens == 354
     metrics = object_value(stored["metrics"])
     stored_budget = object_value(metrics["budget"])
+    assert metrics["trace"] == "measured"
     assert metrics["turns"] == 1
     assert stored_budget["peak_prompt_tokens"] == 354
 
@@ -203,6 +205,43 @@ def test_a_malformed_non_final_trace_line_still_writes_the_record(
     assert (attempt.artifacts / "result.json").is_file()
     assert record.metrics.turns == "missing"
     assert record.metrics.tool_calls == "missing"
+    assert record.metrics.trace == "corrupt"
+
+
+def test_a_corrupt_trace_is_distinguishable_from_an_absent_trace(
+    loaded_case: LoadedCase, tmp_path: Path
+) -> None:
+    """The record must say whether the trace was unreadable or absent.
+
+    Issue #28 needs an explicit corruption signal. A reader of the record
+    alone must be able to tell that the trace existed and could not be
+    measured, and the trial stays mechanically valid either way.
+    """
+    absent = make_attempt(
+        loaded_case,
+        tmp_path / "absent",
+        grade=grade_with(CASE_CHECK),
+        sandbox_metadata=sandbox_block(),
+    )
+    corrupt = make_attempt(
+        loaded_case,
+        tmp_path / "corrupt",
+        grade=grade_with(CASE_CHECK),
+        sandbox_metadata=sandbox_block(),
+    )
+    (corrupt.artifacts / "agent.trace.jsonl").write_text(
+        '{"type": "turn_end"}\n{not json}\n{"type": "turn_end"}\n'
+    )
+
+    absent_record = _recorded(absent)
+    corrupt_record = _recorded(corrupt)
+    stored_corrupt = object_value(stored_record(corrupt)["metrics"])
+
+    assert absent_record.metrics.trace == "missing"
+    assert corrupt_record.metrics.trace == "corrupt"
+    assert stored_corrupt["trace"] == "corrupt"
+    assert corrupt_record.mechanical_status == "valid"
+    assert corrupt_record.metrics.turns == "missing"
 
 
 def test_a_partial_final_trace_line_does_not_stop_the_public_record(

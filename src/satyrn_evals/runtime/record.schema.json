@@ -395,6 +395,10 @@
         "tool_calls": {
           "$ref": "#/$defs/Measured_int_"
         },
+        "trace": {
+          "$ref": "#/$defs/TraceState",
+          "default": "missing"
+        },
         "turns": {
           "$ref": "#/$defs/Measured_int_"
         }
@@ -572,6 +576,14 @@
       ],
       "title": "TokenRate",
       "type": "object"
+    },
+    "TraceState": {
+      "enum": [
+        "measured",
+        "missing",
+        "corrupt"
+      ],
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

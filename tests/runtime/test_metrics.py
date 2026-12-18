@@ -139,7 +139,8 @@ class EngineLayoutTests(unittest.TestCase):
         Only a partial final line may be skipped. A malformed line before it
         must not become measured zero activity, so every metric that comes
         from the trace is missing, while the inference log still reports what
-        it measured.
+        it measured. The trace state names the corruption, so a reader can
+        tell it from a trace that does not exist.
         """
         (self.trial / "agent.trace.jsonl").write_text(
             trace_text(turns=2) + "{not json}\n" + event("turn_end")
@@ -154,6 +155,7 @@ class EngineLayoutTests(unittest.TestCase):
         self.assertEqual(metrics.tokens, "missing")
         assert metrics.compactions.count == "missing"
         assert metrics.compactions.exercised == "missing"
+        self.assertEqual(metrics.trace, "corrupt")
         self.assertEqual(rate(metrics).requests, 2)
         self.assertEqual(budget(metrics).peak_prompt_tokens, 915)
 
@@ -162,6 +164,8 @@ class EngineLayoutTests(unittest.TestCase):
         (self.trial / "inference.stderr.log").write_text(INFERENCE)
 
         metrics = run_metrics(self.trial)
+
+        self.assertEqual(metrics.trace, "measured")
 
         self.assertEqual(rate(metrics).requests, 2)
         self.assertAlmostEqual(output_median(metrics), 40.155)
@@ -387,6 +391,7 @@ class TrialLayoutTests(unittest.TestCase):
         """
         metrics = run_metrics(self.trial)
 
+        self.assertEqual(metrics.trace, "missing")
         self.assertEqual(metrics.turns, "missing")
         self.assertEqual(metrics.tool_calls, "missing")
         self.assertEqual(metrics.tokens, "missing")
