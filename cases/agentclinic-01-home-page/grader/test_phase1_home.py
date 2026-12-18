@@ -9,9 +9,11 @@ therefore not grade phase 1 at all.
 The four checks that start with "test_home_has_html5_doctype",
 "test_home_html_element_declares_english_language",
 "test_home_still_returns_200_and_tagline", and
-"test_home_still_has_navigation_links" are copied verbatim from
-agentclinic-repair-depth-3/overlay/test_acceptance.py (:47-:79). Only the
-module structure differs. Those four checks do not cover the rest of the
+"test_home_still_has_navigation_links" are copied from
+agentclinic-repair-depth-3/overlay/test_acceptance.py (:47-:79). The tagline
+check reads the rendered text, not the raw HTML, so markup inside the tagline
+does not fail it; that one assertion differs from the source. The module
+structure differs for every check. Those four checks do not cover the rest of the
 Phase 1 contract, so the other checks in this module enforce the remaining
 requirements of instruction.md lines 29-34. Each of them names one
 requirement, and a submission that omits it fails.
@@ -40,6 +42,13 @@ from grader_tests._contract import (
 from turbohtml import Element, parse
 
 
+def _rendered_text(document):
+    """Return the text that the page shows, with the markup removed."""
+    html = document.select_one("html")
+    assert html is not None
+    return _normalized_text(html)
+
+
 def _home_document():
     """Return the parsed home page that the application serves."""
     return parse(client.get("/").text)
@@ -65,7 +74,7 @@ def test_home_html_element_declares_english_language():
 def test_home_still_returns_200_and_tagline():
     response = client.get("/")
     assert response.status_code == 200
-    assert TAGLINE in response.text
+    assert TAGLINE in _rendered_text(parse(response.text))
 
 
 def test_home_still_has_navigation_links():

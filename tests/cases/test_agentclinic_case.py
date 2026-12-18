@@ -63,6 +63,13 @@ LANGUAGE_CHECK: str = (
 LAYOUT_CHECK: str = (
     "grader_tests/test_phase1_home.py::test_home_renders_the_shared_layout"
 )
+TAGLINE_CHECK: str = (
+    "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline"
+)
+HERO_CHECK: str = (
+    "grader_tests/test_phase1_home.py"
+    "::test_home_renders_a_hero_with_tagline_and_welcome_paragraph"
+)
 BOOTSTRAP_BUNDLE_CHECK: str = (
     "grader_tests/test_phase1_home.py"
     "::test_home_loads_the_bootstrap_bundle_after_the_page_content"
@@ -585,6 +592,58 @@ GUARDED_STARTUP: str = """if __name__ == "__main__":
     uvicorn.run("app:app", reload=True)
 """
 """The startup block at the end of the real known-good application."""
+
+
+H1_TAGLINE: str = (
+    '  <h1 class="display-5 fw-bold">'
+    "<em>Come in. Sit down. Tell us about your human.</em></h1>\n"
+)
+"""The tagline element in the real known-good home template."""
+
+
+def test_the_offline_grader_accepts_a_tagline_with_markup(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """The tagline is graded as rendered text, so inner markup is compliant."""
+    case = _loaded()
+    files = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+    assert H1_TAGLINE in files["templates/home.html"]
+    files["templates/home.html"] = files["templates/home.html"].replace(
+        H1_TAGLINE,
+        '  <h1 class="display-5 fw-bold">'
+        "<em>Come in.</em> Sit down. <strong>Tell us about your human.</strong>"
+        "</h1>\n",
+        1,
+    )
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == ()
+
+
+def test_the_offline_grader_rejects_a_wrong_tagline(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A rendered tagline that differs from the contract fails."""
+    case = _loaded()
+    files = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+    assert H1_TAGLINE in files["templates/home.html"]
+    files["templates/home.html"] = files["templates/home.html"].replace(
+        H1_TAGLINE,
+        '  <h1 class="display-5 fw-bold">'
+        "<em>Come in. Sit down. Tell us about your dog.</em></h1>\n",
+        1,
+    )
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == tuple(sorted((HERO_CHECK, TAGLINE_CHECK)))
 
 
 BUNDLE_ELEMENT: str = (
