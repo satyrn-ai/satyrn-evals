@@ -25,6 +25,7 @@ from fastapi import FastAPI
 from grader_tests._contract import (
     FAVICON_URL,
     LAYOUT_TEMPLATE,
+    STARTUP_TARGET,
     TAGLINE,
     WELCOME_MINIMUM_WORDS,
     WORKSPACE_PATH,
@@ -285,12 +286,9 @@ def _application_argument(call: ast.Call) -> ast.expr | None:
     return None
 
 
-def _is_import_string(node: ast.expr | None) -> bool:
-    """Return whether one argument names an import target, such as "app:app"."""
-    if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
-        return False
-    module, separator, attribute = node.value.partition(":")
-    return bool(module and separator and attribute)
+def _is_startup_target(node: ast.expr | None) -> bool:
+    """Return whether one argument names the contracted import target."""
+    return isinstance(node, ast.Constant) and node.value == STARTUP_TARGET
 
 
 def _reload_is_true(call: ast.Call) -> bool:
@@ -355,5 +353,5 @@ def test_app_runs_uvicorn_with_reload_only_under_a_main_guard():
     assert [call for call in runs if id(call) not in allowed] == []
     assert all(_reload_is_true(call) for call in runs)
     # Reload imports the application again in a subprocess, so the argument
-    # must be an import string, not the application object.
-    assert all(_is_import_string(_application_argument(call)) for call in runs)
+    # must be the contracted import target, not the application object.
+    assert all(_is_startup_target(_application_argument(call)) for call in runs)

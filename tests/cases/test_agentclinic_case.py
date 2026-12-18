@@ -700,6 +700,26 @@ def test_the_offline_grader_rejects_a_later_external_script(
     assert failures == (BOOTSTRAP_BUNDLE_CHECK,)
 
 
+def test_the_offline_grader_rejects_an_extra_attribute_target(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A target with a second colon names no attribute that uvicorn can import."""
+    case = _loaded()
+    files = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+    entry = 'uvicorn.run("app:app", reload=True)'
+    assert entry in files["app.py"]
+    files["app.py"] = files["app.py"].replace(
+        entry, 'uvicorn.run("app:app:extra", reload=True)', 1
+    )
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == (UVICORN_CHECK,)
+
+
 def test_the_offline_grader_accepts_a_guarded_uvicorn_helper(
     case_python: Path, tmp_path: Path
 ) -> None:
