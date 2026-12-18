@@ -377,6 +377,23 @@ def test_the_workspace_holds_no_grader_and_a_canary_is_present() -> None:
     assert token not in _workspace_text(case.workspace)
 
 
+def test_the_real_baselines_differ_only_by_the_language_attribute() -> None:
+    """The real known-broken tree removes one attribute from one file."""
+    case = _loaded()
+    known_good = _tree_contents(case.known_good)
+    known_broken = _tree_contents(case.known_broken)
+
+    assert known_good.keys() == known_broken.keys()
+    changed = [
+        name for name in sorted(known_good) if known_good[name] != known_broken[name]
+    ]
+    assert changed == ["templates/base.html"]
+    language = b'<html lang="en">'
+    assert language in known_good["templates/base.html"]
+    restored = known_broken["templates/base.html"].replace(b"<html>", language, 1)
+    assert restored == known_good["templates/base.html"]
+
+
 def test_the_offline_grader_passes_the_real_known_good_baseline(
     case_python: Path, tmp_path: Path
 ) -> None:
