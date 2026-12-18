@@ -20,7 +20,6 @@ requirement, and a submission that omits it fails.
 """
 
 import ast
-import re
 
 from fastapi import FastAPI
 from grader_tests._contract import (
@@ -36,6 +35,7 @@ from grader_tests._contract import (
     _normalized_text,
     _rel_tokens,
     _served_templates,
+    _template_chain,
     app,
     client,
 )
@@ -226,29 +226,21 @@ def test_home_renders_a_hero_with_tagline_and_welcome_paragraph():
     assert _hero(document) is not None
 
 
-def _extends(source: str, name: str) -> bool:
-    """Return whether one template declares that it extends a layout."""
-    pattern = rf"\{{%-?\s*extends\s+[\"']{re.escape(name)}[\"']"
-    return re.search(pattern, source) is not None
-
-
 def test_home_renders_the_shared_layout():
-    """The served page must be a template that renders through the layout.
+    """The served page template must extend the shared layout.
 
-    A page that copies the layout markup into one inline response, and keeps
-    unused templates beside it, does not use the shared layout.
+    The entry template that the / route renders must declare `extends` for the
+    layout. A copied inline page, an unused template, a commented `extends`, and
+    an included or imported layout do not extend it.
     """
     _, rendered = _served_templates("/")
     layout = WORKSPACE_PATH / "templates" / LAYOUT_TEMPLATE
-    pages = [name for name in rendered if name != LAYOUT_TEMPLATE]
 
     assert layout.is_file()
-    assert LAYOUT_TEMPLATE in rendered
-    assert any(
-        (WORKSPACE_PATH / "templates" / name).is_file()
-        and _extends((WORKSPACE_PATH / "templates" / name).read_text(), LAYOUT_TEMPLATE)
-        for name in pages
-    )
+    assert rendered
+    entry = WORKSPACE_PATH / "templates" / rendered[0]
+    assert entry.is_file()
+    assert LAYOUT_TEMPLATE in _template_chain(rendered[0])
 
 
 def _is_uvicorn_run(call: ast.Call) -> bool:

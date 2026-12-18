@@ -69,6 +69,38 @@ def _rel_tokens(element) -> set[str]:
     return set((element.attr("rel") or "").casefold().split())
 
 
+LAYOUT_DEPTH_LIMIT = 10
+"""The deepest inheritance chain that the layout trace follows."""
+
+
+def _template_chain(name):
+    """Return the templates that one template extends, nearest ancestor first.
+
+    Jinja2 parses the source, so a commented `extends` is not a node, and an
+    included or imported template is not an ancestor.
+    """
+    environment = jinja2.Environment(
+        loader=jinja2.FileSystemLoader(str(WORKSPACE_PATH / "templates"))
+    )
+    chain = []
+    current = name
+    while current not in chain and len(chain) < LAYOUT_DEPTH_LIMIT:
+        source = WORKSPACE_PATH / "templates" / current
+        if not source.is_file():
+            break
+        extends = [
+            node.template.value
+            for node in environment.parse(source.read_text()).body
+            if isinstance(node, jinja2.nodes.Extends)
+            and isinstance(node.template, jinja2.nodes.Const)
+        ]
+        if not extends:
+            break
+        current = str(extends[0])
+        chain.append(current)
+    return chain
+
+
 def _served_templates(path):
     """Return one served response and the templates that rendering it loaded.
 
