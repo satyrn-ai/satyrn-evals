@@ -6,12 +6,13 @@ import asyncio
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import cast, override
+from typing import TYPE_CHECKING, cast, override
 from unittest.mock import AsyncMock, patch
 
 from satyrn_evals.cases.fixture import prove_fixture
@@ -46,6 +47,9 @@ from tests.runtime.attempt_helpers import (
 
 DOCTYPE_CHECK: str = "grader_tests/test_home.py::test_home_has_html5_doctype"
 SEED_LOCK: str = "version = 1\n"
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 APP_CHECK: str = "grader_tests/test_app.py::test_app_is_importable"
 HOSTILE_MARKER: str = "hostile-pytest-ran"
 HOSTILE_PYTEST: str = f"""\
@@ -301,8 +305,81 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
 
     def _seed_entries(self) -> list[Path]:
         """Return the seed environment cache entries below the test home."""
-        cache = self.root / "home" / ".cache" / "satyrn-evals" / "venvs"
-        return sorted(cache.iterdir())
+        cache = self._seed_root()
+        return sorted(cache.iterdir()) if cache.is_dir() else []
+
+    def _seed_root(self) -> Path:
+        return self.root / "home" / ".cache" / "satyrn-evals" / "venvs"
+
+    async def test_a_failed_publication_leaves_no_cache_entry(self) -> None:
+        """A copy that fails must not leave an entry that a trial trusts.
+
+        An interrupted seed leaves a partial directory. A later trial that
+        finds it would copy a broken environment, and the agent's tests would
+        fail for infrastructure reasons. The failed copy must leave nothing.
+        """
+        (self.case.workspace / "uv.lock").write_text(SEED_LOCK)
+        seed_root = self._seed_root()
+        forward = cast("Callable[..., str]", shutil.copytree)
+
+        def fail_publication(
+            source: Path, destination: Path, *args: object, **kwargs: object
+        ) -> str:
+            if seed_root in Path(destination).parents:
+                Path(destination).mkdir(parents=True, exist_ok=True)
+                (Path(destination) / "partial.txt").write_text("partial")
+                raise OSError("no space left on device")
+            return forward(source, destination, *args, **kwargs)
+
+        with (
+            patch.dict(os.environ, {"HOME": str(self.root / "home")}),
+            patch(
+                "satyrn_evals.runtime.sandbox.shutil.copytree",
+                side_effect=fail_publication,
+            ),
+            self.assertRaises(AttemptStageError),
+        ):
+            await run_agent_async(self.make_attempt(self.case), self.provider)
+
+        self.assertEqual(self._seed_entries(), [])
+
+    async def test_a_published_entry_is_not_overwritten_by_a_late_copy(
+        self,
+    ) -> None:
+        """A concurrent publisher keeps the entry that it published.
+
+        Two trials can build the same entry at once. The slower copy must not
+        replace the complete entry with its own, and it must not fail the
+        trial that made it.
+        """
+        (self.case.workspace / "uv.lock").write_text(SEED_LOCK)
+        seed_root = self._seed_root()
+        forward = cast("Callable[..., str]", shutil.copytree)
+
+        def publish_meanwhile(
+            source: Path, destination: Path, *args: object, **kwargs: object
+        ) -> str:
+            target = Path(destination)
+            if seed_root in target.parents:
+                published = target.parent / target.name.partition(".tmp-")[0]
+                published.mkdir(parents=True, exist_ok=True)
+                (published / "concurrent.txt").write_text("complete")
+            return forward(source, destination, *args, **kwargs)
+
+        with (
+            patch.dict(os.environ, {"HOME": str(self.root / "home")}),
+            patch(
+                "satyrn_evals.runtime.sandbox.shutil.copytree",
+                side_effect=publish_meanwhile,
+            ),
+        ):
+            await run_agent_async(self.make_attempt(self.case), self.provider)
+
+        entries = self._seed_entries()
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(
+            [path.name for path in sorted(entries[0].iterdir())], ["concurrent.txt"]
+        )
 
     async def test_a_failed_uv_seed_reports_the_uv_diagnostic(self) -> None:
         """A failed seed step must carry what uv printed, not only the exit code.

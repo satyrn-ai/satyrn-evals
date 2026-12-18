@@ -8,6 +8,7 @@ import platform
 import re
 import shutil
 import subprocess
+import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
 
@@ -440,7 +441,7 @@ class AttemptSandbox:
         interpreter = host.toolchain_paths["python"][0]
         cache = self._seed_cache(lock, interpreter)
         target = self.scratch / "agent-venv"
-        if not cache.exists():
+        if not cache.is_dir():
             build = self.scratch / "venv-build"
             shutil.copytree(
                 self.attempt.workspace,
@@ -477,11 +478,34 @@ class AttemptSandbox:
                 raise AttemptStageError(
                     "agent", _seed_failure_message(error)
                 ) from error
-            cache.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(build / ".venv", cache, symlinks=True)
+            self._publish_seed(build / ".venv", cache)
             shutil.rmtree(build, ignore_errors=True)
         shutil.copytree(cache, target, symlinks=True, dirs_exist_ok=True)
         return {"UV_OFFLINE": "1"}
+
+    def _publish_seed(self, environment: Path, cache: Path) -> None:
+        """Publish one completed seed environment in one step.
+
+        A copy that fails or is interrupted must not leave a partial entry,
+        because the next trial would trust it and copy a broken environment.
+        The build is copied to a unique sibling, and `os.replace` publishes
+        that copy only after it is complete. A concurrent publisher keeps the
+        complete entry that it published first, and the losing copy is
+        removed.
+        """
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        temporary = cache.with_name(f"{cache.name}.tmp-{uuid.uuid4().hex}")
+        try:
+            shutil.copytree(environment, temporary, symlinks=True)
+            try:
+                temporary.replace(cache)
+            except OSError:
+                if not cache.is_dir():
+                    raise
+                # Another trial published a complete entry while this copy ran.
+        finally:
+            if temporary.exists():
+                shutil.rmtree(temporary, ignore_errors=True)
 
     def _prepare_verifier_snapshot(self) -> None:
         if self._verifier_paths is not None:
