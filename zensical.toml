@@ -11,18 +11,20 @@ extra_css = ["stylesheets/satyrn.css"]
 strict = true
 
 # Zensical publishes every Markdown file in docs_dir unless exclude_docs lists
-# its path. Only the home page is public in this cycle.
+# its path. The public pages are the home page, the SDD process, and the
+# glossary.
 exclude_docs = """
 adr/
-glossary.md
 plans/
 research/
-sdd.md
 specs/
 """
 
 nav = [
   { "Home" = "index.md" },
+  { "Development process" = "sdd.md" },
+  { "Glossary" = "glossary.md" },
+  { "Roadmap" = "https://github.com/satyrn-ai/satyrn-evals/milestones" },
 ]
 
 [project.theme]
