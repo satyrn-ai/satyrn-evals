@@ -8,9 +8,9 @@
 
 **Tech Stack:** Python 3.14, uv, devenv, Zensical 0.1.7, `zensical-glossary` 1.2.1, GitHub Actions, GitHub Pages.
 
-**Spec:** [docs/specs/2026-12-18-sdd-process-glossary-pages-design.md](../specs/2026-12-18-sdd-process-glossary-pages-design.md)
+**Spec:** [docs/specs/2026-12-18-sdd-process-glossary-pages-design.md](../../specs/2026-12-18-sdd-process-glossary-pages-design.md)
 
-- Status: active
+- Status: closed
 
 **Issue:** [satyrn-evals#6](https://github.com/satyrn-ai/satyrn-evals/issues/6)
 
@@ -61,7 +61,7 @@
 - Produces: published `sdd.md` and `glossary.md` pages, four navigation
   entries, local home page links, and GitHub URLs for unpublished SDD links.
 
-- [ ] **Step 1: Update the Zensical configuration**
+- [x] **Step 1: Update the Zensical configuration**
 
 In `zensical.toml`, replace the comment above `exclude_docs` and the
 `exclude_docs` value with:
@@ -89,7 +89,7 @@ nav = [
 ]
 ```
 
-- [ ] **Step 2: Point the home page links at the local pages**
+- [x] **Step 2: Point the home page links at the local pages**
 
 In `docs/index.md`, change the **Development process** link target from
 `https://github.com/satyrn-ai/satyrn-evals/blob/main/docs/sdd.md` to `sdd.md`.
@@ -98,7 +98,7 @@ Change the **Glossary** link target from
 `glossary.md`. Keep the architecture decision records, roadmap, and repository
 links unchanged.
 
-- [ ] **Step 3: Change the SDD page links to GitHub URLs**
+- [x] **Step 3: Change the SDD page links to GitHub URLs**
 
 In `docs/sdd.md`, make these target changes:
 
@@ -111,7 +111,7 @@ In `docs/sdd.md`, make these target changes:
 
 Keep the `glossary.md` link targets unchanged.
 
-- [ ] **Step 4: Build the site and check the pages and links**
+- [x] **Step 4: Build the site and check the pages and links**
 
 Run:
 
@@ -142,7 +142,7 @@ Expected: the build succeeds. `find` prints only `site/404.html`,
 three `grep -o ... | wc -l` commands print `1`, `1`, and `2`. The next one
 prints `0`. The Python check prints `all relative links ok`.
 
-- [ ] **Step 5: Check the pages in a browser**
+- [x] **Step 5: Check the pages in a browser**
 
 Run:
 
@@ -156,7 +156,7 @@ Development process and Glossary links open the local pages. Check that the
 SDD page loads with the GitHub links, and the glossary page shows the five
 terms. Check the light and dark palettes. Stop the server.
 
-- [ ] **Step 6: Run the quality gate**
+- [x] **Step 6: Run the quality gate**
 
 ```bash
 devenv shell -- uv run --frozen prek run --all-files --show-diff-on-failure
@@ -164,7 +164,7 @@ devenv shell -- uv run --frozen prek run --all-files --show-diff-on-failure
 
 Expected: all hooks pass.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add zensical.toml docs/index.md docs/sdd.md
@@ -184,12 +184,12 @@ git commit -m "feat(site): publish the SDD process and glossary pages"
 - Consumes: the published glossary page from Task 1.
 - Produces: `zensical-glossary` term links and tooltips on site pages.
 
-- [ ] **Step 1: Add `zensical-glossary` to the dev dependency group**
+- [x] **Step 1: Add `zensical-glossary` to the dev dependency group**
 
 Add `"zensical-glossary==1.2.1",` to `[dependency-groups].dev` in
 `pyproject.toml`, after `"zensical==0.1.7",`.
 
-- [ ] **Step 2: Update the lock file**
+- [x] **Step 2: Update the lock file**
 
 Run:
 
@@ -200,7 +200,7 @@ devenv shell -- uv lock
 Expected: `uv.lock` changes and contains a `zensical-glossary` package at
 version `1.2.1`.
 
-- [ ] **Step 3: Enable the glossary extension**
+- [x] **Step 3: Enable the glossary extension**
 
 In `zensical.toml`, add this table before `[project.validation]`:
 
@@ -212,7 +212,7 @@ first_only = true
 base_url = "https://satyrn-ai.github.io/satyrn-evals/glossary/"
 ```
 
-- [ ] **Step 4: Build and check the term links**
+- [x] **Step 4: Build and check the term links**
 
 Run:
 
@@ -234,7 +234,7 @@ https://satyrn-ai.github.io/satyrn-evals/glossary/#preregistration
 The next three commands print `1`, `0`, and `0`. No term link uses a bare
 `/glossary/` path.
 
-- [ ] **Step 5: Check the term links and tooltip in a browser**
+- [x] **Step 5: Check the term links and tooltip in a browser**
 
 Run:
 
@@ -247,7 +247,7 @@ screen" is underlined, shows a tooltip on hover, and links to the glossary
 entry. Check that the "PR review loop" link still opens the pi-config skill.
 Check the glossary page and the light and dark palettes. Stop the server.
 
-- [ ] **Step 6: Run the quality gate**
+- [x] **Step 6: Run the quality gate**
 
 ```bash
 devenv shell -- uv run --frozen prek run --all-files --show-diff-on-failure
@@ -255,7 +255,7 @@ devenv shell -- uv run --frozen prek run --all-files --show-diff-on-failure
 
 Expected: all hooks pass.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add pyproject.toml uv.lock zensical.toml
@@ -275,7 +275,7 @@ git commit -m "feat(site): link glossary terms on the site"
 - Consumes: the results from Tasks 1 and 2.
 - Produces: the updated issue #6, the approved spec, and the archived plan.
 
-- [ ] **Step 1: Update issue #6**
+- [x] **Step 1: Update issue #6**
 
 Run:
 
@@ -312,13 +312,13 @@ gh issue edit 6 --body-file /tmp/issue-6.md
 
 Expected: the command prints the issue URL and no error.
 
-- [ ] **Step 2: Mark the spec approved**
+- [x] **Step 2: Mark the spec approved**
 
 Change `- Status: proposed design` in
 `docs/specs/2026-12-18-sdd-process-glossary-pages-design.md` to
 `- Status: approved`.
 
-- [ ] **Step 3: Move the plan to the archive and add the result**
+- [x] **Step 3: Move the plan to the archive and add the result**
 
 Run:
 
@@ -356,7 +356,7 @@ Direct checks:
 Add the pull request link here when the pull request opens.
 ```
 
-- [ ] **Step 4: Run the final checks**
+- [x] **Step 4: Run the final checks**
 
 Run:
 
@@ -371,9 +371,30 @@ Expected: the build succeeds. All hooks pass. `find` prints only
 `site/404.html`, `site/glossary/index.html`, `site/index.html`, and
 `site/sdd/index.html`. `git status --short` shows only the intended changes.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add docs/specs/2026-12-18-sdd-process-glossary-pages-design.md docs/plans/archive/2026-12-18-sdd-process-glossary-pages.md
 git commit -m "docs(site): close the SDD process and glossary pages plan"
 ```
+
+## Result
+
+Closed on 2026-12-18. Published `docs/sdd.md` and `docs/glossary.md`, added the
+navigation and roadmap link, pointed the home page links at the local pages,
+and enabled `zensical-glossary` term links and tooltips. Updated issue #6.
+
+Direct checks:
+
+- `uv run --frozen zensical build --strict --clean` succeeded.
+- `site/` held only `index.html`, `sdd/index.html`, `glossary/index.html`, and
+  `404.html`.
+- The built SDD page used GitHub URLs for unpublished records and no relative
+  paths to `AGENTS.md`, `adr/README.md`, or `.agents/`.
+- The built SDD page had glossary links with the
+  `https://satyrn-ai.github.io/satyrn-evals/glossary/` base URL.
+- The browser check passed for the navigation, local links, glossary term
+  links, tooltip, and both palettes.
+- `uv run --frozen prek run --all-files --show-diff-on-failure` passed.
+
+Add the pull request link here when the pull request opens.
