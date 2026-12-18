@@ -55,7 +55,9 @@ LANGUAGE_CHECK: str = (
 LAYOUT_CHECK: str = (
     "grader_tests/test_phase1_home.py::test_home_renders_the_shared_layout"
 )
-TITLE_CHECK: str = "grader_tests/test_phase1_home.py::test_home_titles_the_page_agentclinic"
+TITLE_CHECK: str = (
+    "grader_tests/test_phase1_home.py::test_home_titles_the_page_agentclinic"
+)
 UVICORN_CHECK: str = (
     "grader_tests/test_phase1_home.py"
     "::test_app_runs_uvicorn_with_reload_only_under_a_main_guard"
