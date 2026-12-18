@@ -6,7 +6,7 @@
   "grader_tests/test_phase1_home.py::test_home_has_html5_doctype",
   "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language",
   "grader_tests/test_phase1_home.py::test_home_loads_bootstrap_css_in_the_head",
-  "grader_tests/test_phase1_home.py::test_home_loads_the_bootstrap_bundle_at_the_end_of_the_body",
+  "grader_tests/test_phase1_home.py::test_home_loads_the_bootstrap_bundle_after_the_page_content",
   "grader_tests/test_phase1_home.py::test_home_renders_a_hero_with_tagline_and_welcome_paragraph",
   "grader_tests/test_phase1_home.py::test_home_renders_a_navbar_with_brand_and_links",
   "grader_tests/test_phase1_home.py::test_home_renders_the_shared_layout",

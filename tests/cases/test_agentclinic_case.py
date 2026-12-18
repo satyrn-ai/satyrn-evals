@@ -49,7 +49,7 @@ EXPECTED_CHECKS: tuple[str, ...] = (
     "grader_tests/test_phase1_home.py::test_home_has_html5_doctype",
     "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language",
     "grader_tests/test_phase1_home.py::test_home_loads_bootstrap_css_in_the_head",
-    "grader_tests/test_phase1_home.py::test_home_loads_the_bootstrap_bundle_at_the_end_of_the_body",
+    "grader_tests/test_phase1_home.py::test_home_loads_the_bootstrap_bundle_after_the_page_content",
     "grader_tests/test_phase1_home.py::test_home_renders_a_hero_with_tagline_and_welcome_paragraph",
     "grader_tests/test_phase1_home.py::test_home_renders_a_navbar_with_brand_and_links",
     "grader_tests/test_phase1_home.py::test_home_renders_the_shared_layout",
@@ -62,6 +62,10 @@ LANGUAGE_CHECK: str = (
 )
 LAYOUT_CHECK: str = (
     "grader_tests/test_phase1_home.py::test_home_renders_the_shared_layout"
+)
+BOOTSTRAP_BUNDLE_CHECK: str = (
+    "grader_tests/test_phase1_home.py"
+    "::test_home_loads_the_bootstrap_bundle_after_the_page_content"
 )
 BOOTSTRAP_CSS_CHECK: str = (
     "grader_tests/test_phase1_home.py::test_home_loads_bootstrap_css_in_the_head"
@@ -246,7 +250,7 @@ def home(request: Request):
         "grader_tests/test_phase1_home.py::test_home_declares_a_responsive_viewport",
         "grader_tests/test_phase1_home.py::test_home_declares_the_python_favicon",
         "grader_tests/test_phase1_home.py::test_home_loads_bootstrap_css_in_the_head",
-        "grader_tests/test_phase1_home.py::test_home_loads_the_bootstrap_bundle_at_the_end_of_the_body",
+        "grader_tests/test_phase1_home.py::test_home_loads_the_bootstrap_bundle_after_the_page_content",
         "grader_tests/test_phase1_home.py::test_home_renders_a_hero_with_tagline_and_welcome_paragraph",
         "grader_tests/test_phase1_home.py::test_home_renders_a_navbar_with_brand_and_links",
         "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links",
@@ -581,6 +585,57 @@ GUARDED_STARTUP: str = """if __name__ == "__main__":
     uvicorn.run("app:app", reload=True)
 """
 """The startup block at the end of the real known-good application."""
+
+
+BUNDLE_ELEMENT: str = (
+    '  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3'
+    '/dist/js/bootstrap.bundle.min.js"></script>\n'
+)
+"""The bundle element at the end of the real known-good layout."""
+
+
+def test_the_offline_grader_accepts_a_trailing_inline_script(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """An inline script after the bundle still leaves the bundle after the page."""
+    case = _loaded()
+    files = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+    assert BUNDLE_ELEMENT in files["templates/base.html"]
+    files["templates/base.html"] = files["templates/base.html"].replace(
+        BUNDLE_ELEMENT,
+        BUNDLE_ELEMENT + '  <script>document.title = document.title;</script>\n',
+        1,
+    )
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == ()
+
+
+def test_the_offline_grader_rejects_a_later_external_script(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A later external script can run before the bundle is ready."""
+    case = _loaded()
+    files = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+    assert BUNDLE_ELEMENT in files["templates/base.html"]
+    files["templates/base.html"] = files["templates/base.html"].replace(
+        BUNDLE_ELEMENT,
+        BUNDLE_ELEMENT
+        + '  <script src="https://cdn.jsdelivr.net/npm/other@1.0.0/dist/other.min.js"'
+        "></script>\n",
+        1,
+    )
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == (BOOTSTRAP_BUNDLE_CHECK,)
 
 
 def test_the_offline_grader_accepts_a_guarded_uvicorn_helper(
