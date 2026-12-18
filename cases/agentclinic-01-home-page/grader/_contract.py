@@ -103,6 +103,14 @@ def _template_chain(name):
     return chain
 
 
+def _render_template(name):
+    """Return one template rendered with no context, so its defaults show."""
+    environment = jinja2.Environment(
+        loader=jinja2.FileSystemLoader(str(WORKSPACE_PATH / "templates"))
+    )
+    return environment.get_template(name).render()
+
+
 def _served_templates(path):
     """Return one served response and the templates that rendering it loaded.
 

@@ -553,6 +553,46 @@ def test_the_offline_grader_accepts_a_page_title_override(
     assert failures == ()
 
 
+def test_the_offline_grader_accepts_a_plain_page_title_override(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A page may set any nonempty title, because the default belongs to the layout."""
+    case = _loaded()
+    files = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+    files["templates/home.html"] = files["templates/home.html"].replace(
+        '{% extends "base.html" %}\n',
+        '{% extends "base.html" %}\n{% block title %}Welcome{% endblock %}\n',
+        1,
+    )
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == ()
+
+
+def test_the_offline_grader_rejects_a_non_agentclinic_layout_default(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """The unoverridden layout default must be exactly AgentClinic."""
+    case = _loaded()
+    files = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+    entry = "<title>{% block title %}AgentClinic{% endblock %}</title>"
+    assert entry in files["templates/base.html"]
+    files["templates/base.html"] = files["templates/base.html"].replace(
+        entry, "<title>{% block title %}NotAgentClinic{% endblock %}</title>"
+    )
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == (TITLE_CHECK,)
+
+
 def test_the_offline_grader_rejects_a_layout_with_no_default_title(
     case_python: Path, tmp_path: Path
 ) -> None:

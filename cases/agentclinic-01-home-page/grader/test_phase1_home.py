@@ -34,6 +34,7 @@ from grader_tests._contract import (
     _has_html5_doctype,
     _head,
     _normalized_text,
+    _render_template,
     _rel_tokens,
     _served_templates,
     _template_chain,
@@ -162,25 +163,25 @@ def test_home_declares_the_python_favicon():
     )
 
 
-def _layout_document():
-    """Return the parsed layout template, whose blocks show their defaults."""
-    return parse((WORKSPACE_PATH / "templates" / LAYOUT_TEMPLATE).read_text())
-
-
 def test_home_titles_the_page_agentclinic():
-    """The layout titles the page AgentClinic unless a page sets its own."""
+    """The layout titles the page AgentClinic unless a page sets its own.
+
+    The default is graded on the layout with no page, so it must be exactly
+    AgentClinic. A page may override it with any nonempty title, and an empty
+    or missing served title is still a failure.
+    """
     layout = WORKSPACE_PATH / "templates" / LAYOUT_TEMPLATE
     title = _home_document().select_one("head title")
     served = "" if title is None else _normalized_text(title)
 
-    assert "agentclinic" in served.casefold()
+    assert served
     # A missing layout is the layout check's finding, so this check grades the
     # default only where a layout exists.
     if layout.is_file():
-        default = _layout_document().select_one("title")
+        default = parse(_render_template(LAYOUT_TEMPLATE)).select_one("title")
 
         assert default is not None
-        assert "agentclinic" in _normalized_text(default).casefold()
+        assert _normalized_text(default) == "AgentClinic"
 
 
 def _navbar(document):
