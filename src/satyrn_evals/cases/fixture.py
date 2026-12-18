@@ -11,19 +11,16 @@ from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
 from satyrn_evals.runtime.grade import CheckResult, build_check_results
 from satyrn_evals.runtime.verifier import (
-    GRADER_DIRECTORY,
     VerifierPaths,
     VerifierRequestError,
+    verifier_paths,
     verifier_request,
 )
 from satyrn_evals.sandbox.loopback import loopback_port
 from satyrn_evals.sandbox.profile import ProfileRequest
 from satyrn_evals.sandbox.provider import SandboxProvider
 from satyrn_evals.sandbox.toolchain import ToolchainError, toolchain_executable
-from satyrn_evals.sandbox.transfer import (
-    copy_declared_tree,
-    snapshot_agent_workspace,
-)
+from satyrn_evals.sandbox.transfer import copy_declared_tree
 
 if TYPE_CHECKING:
     from satyrn_evals.cases.loader import LoadedCase
@@ -106,16 +103,6 @@ def _copy_workspace(case: LoadedCase, destination: Path) -> None:
     except (OSError, ValueError) as error:
         raise ProofFault(
             "case", f"The workspace is not a safe copy source: {error}"
-        ) from error
-
-
-def _copy_grader(case: LoadedCase, destination: Path) -> None:
-    """Copy the hidden grader into the verifier sandbox tree."""
-    try:
-        copy_declared_tree(case.grader, destination)
-    except (OSError, ValueError) as error:
-        raise ProofFault(
-            "case", f"The grader is not a safe copy source: {error}"
         ) from error
 
 
@@ -248,29 +235,16 @@ def _write_profiles(  # noqa: PLR0913, PLR0917 - one proof names its phase value
     return verifier_profile
 
 
-def _grader_request(  # noqa: PLR0913, PLR0917 - one check names its verifier paths
+def _grader_request(
+    paths: VerifierPaths,
     node_id: CheckId,
     index: int,
     host: HostProfile,
     python: Path,
-    verifier_root: Path,
-    verifier_workspace: Path,
-    profile: Path,
 ) -> CommandRequest:
     """Return the shared verifier request, or a case fault for a bad check."""
     try:
-        return verifier_request(
-            VerifierPaths(
-                root=verifier_root,
-                workspace=verifier_workspace,
-                profile=profile,
-                log_directory=verifier_root / "logs",
-            ),
-            node_id,
-            index,
-            host,
-            python,
-        )
+        return verifier_request(paths, node_id, index, host, python)
     except VerifierRequestError as error:
         raise ProofFault("case", str(error)) from error
 
@@ -298,30 +272,24 @@ async def _prove_fixture_async(
         _overlay(baseline, workspace)
         _assert_canary_absent(workspace, _canary(case), baseline)
         verifier_root = root / "verifier"
-        for name in ("logs", "results", "tmp"):
-            (verifier_root / name).mkdir(parents=True, exist_ok=True)
         profile = _write_profiles(provider, host, case, root, workspace, hardware)
-        _copy_grader(case, verifier_root / GRADER_DIRECTORY)
-        verifier_workspace = verifier_root / "verifier-workspace"
         try:
-            snapshot_agent_workspace(workspace, verifier_workspace)
+            paths = verifier_paths(
+                verifier_root,
+                case.grader,
+                workspace,
+                profile,
+                verifier_root / "logs",
+            )
         except (OSError, ValueError) as error:
             raise ProofFault(
-                "case", f"The workspace snapshot failed: {error}"
+                "case", f"The verifier tree is not a safe copy source: {error}"
             ) from error
         python = _toolchain_executable(host, "python")
         runner = _create_runner(provider)
         exit_codes: dict[CheckId, int | None] = {}
         for index, node_id in enumerate(case.expected_checks, start=1):
-            request = _grader_request(
-                node_id,
-                index,
-                host,
-                python,
-                verifier_root,
-                verifier_workspace,
-                profile,
-            )
+            request = _grader_request(paths, node_id, index, host, python)
             result = await _run(runner, request)
             _require_check_exit(node_id, result.exit_code)
             exit_codes[node_id] = result.exit_code

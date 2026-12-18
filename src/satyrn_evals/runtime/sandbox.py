@@ -18,8 +18,9 @@ from satyrn_evals.runtime.record import (
     SandboxMetadata,
 )
 from satyrn_evals.runtime.verifier import (
-    GRADER_DIRECTORY,
+    VERIFIER_WORKSPACE_NAME,
     VerifierPaths,
+    verifier_paths,
     verifier_request,
 )
 from satyrn_evals.sandbox.agent import PI_AGENT
@@ -33,10 +34,6 @@ from satyrn_evals.sandbox.toolchain import (
     ToolchainError,
     toolchain_executable,
     toolchain_path,
-)
-from satyrn_evals.sandbox.transfer import (
-    copy_declared_tree,
-    snapshot_agent_workspace,
 )
 
 if TYPE_CHECKING:
@@ -156,11 +153,11 @@ class AttemptSandbox:
         self.verifier_profile_path = attempt.artifacts / "sandbox-verifier.json"
         self.inference_profile_path = attempt.artifacts / "sandbox-inference.json"
         self.verifier_root = attempt.artifacts / "verifier"
-        self.verifier_workspace = self.verifier_root / "verifier-workspace"
+        self.verifier_workspace = self.verifier_root / VERIFIER_WORKSPACE_NAME
         self.scratch = attempt.artifacts / "scratch"
         self.pi_state = attempt.artifacts / "pi"
         self.port: int | None = None
-        self._snapshot_ready = False
+        self._verifier_paths: VerifierPaths | None = None
         self._provider_revision = "unavailable"
         self._inference_package_revision = "unavailable"
         self._agent_profile_sha256 = ""
@@ -346,6 +343,11 @@ class AttemptSandbox:
             raise AttemptStageError(stage, "The sandbox runner is not ready")
         return self.runner
 
+    def _require_verifier_paths(self) -> VerifierPaths:
+        if self._verifier_paths is None:
+            raise AttemptStageError("verifier", "The verifier tree is not ready")
+        return self._verifier_paths
+
     def _require_port(self) -> int:
         if self.port is None:
             raise AttemptStageError("hardware", "No loopback port was reserved")
@@ -482,27 +484,21 @@ class AttemptSandbox:
         return {"UV_OFFLINE": "1"}
 
     def _prepare_verifier_snapshot(self) -> None:
-        if self._snapshot_ready:
+        if self._verifier_paths is not None:
             return
-        self.verifier_root.mkdir(parents=True, exist_ok=True)
-        for name in ("logs", "results", "tmp"):
-            (self.verifier_root / name).mkdir(exist_ok=True)
-        snapshot_agent_workspace(self.attempt.workspace, self.verifier_workspace)
-        copy_declared_tree(
-            self.attempt.case.grader, self.verifier_root / GRADER_DIRECTORY
+        self._verifier_paths = verifier_paths(
+            self.verifier_root,
+            self.attempt.case.grader,
+            self.attempt.workspace,
+            self.verifier_profile_path,
+            self.attempt.artifacts,
         )
-        self._snapshot_ready = True
 
     async def run_grader(self, node_id: CheckId, index: int) -> CommandResult:
         try:
             self._prepare_verifier_snapshot()
             request = verifier_request(
-                VerifierPaths(
-                    root=self.verifier_root,
-                    workspace=self.verifier_workspace,
-                    profile=self.verifier_profile_path,
-                    log_directory=self.attempt.artifacts,
-                ),
+                self._require_verifier_paths(),
                 node_id,
                 index,
                 self._require_host(),

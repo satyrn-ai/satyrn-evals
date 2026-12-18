@@ -28,6 +28,8 @@ from satyrn_evals.runtime.attempt import (
 from satyrn_evals.runtime.config import EngineConfig
 from satyrn_evals.runtime.grade import GRADER_TIMEOUT_SECONDS
 from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
+from satyrn_evals.runtime.verifier import VERIFIER_WORKSPACE_NAME, VerifierPaths
+from satyrn_evals.runtime.verifier import verifier_paths as real_verifier_paths
 from satyrn_evals.sandbox.agent import PI_AGENT, SUBSTITUTE_AGENT
 from satyrn_evals.sandbox.contract import load_host_profile
 from satyrn_evals.sandbox.process import CommandRequest
@@ -77,6 +79,23 @@ def _verifier_owner(request: CommandRequest) -> Path:
     same and the roots are not.
     """
     return request.cwd.parent.parent
+
+
+def _verifier_shape(root: Path) -> tuple[list[str], dict[str, str]]:
+    """Return every path below one verifier root and its trusted file contents.
+
+    The proof overlays a baseline on the copied workspace, so the workspace
+    contents differ by design and are compared by path only. The layout and
+    every trusted file outside the workspace must be the same.
+    """
+    paths: list[str] = []
+    trusted: dict[str, str] = {}
+    for path in sorted(root.rglob("*")):
+        relative = path.relative_to(root)
+        paths.append(str(relative))
+        if relative.parts[0] != VERIFIER_WORKSPACE_NAME and path.is_file():
+            trusted[str(relative)] = path.read_text(encoding="utf-8", errors="replace")
+    return paths, trusted
 
 
 def _without_root(environment: dict[str, str], root: Path) -> dict[str, str]:
@@ -747,6 +766,50 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
             Path("verifier") / "logs" / proof.stdout_path.name,
         )
         self.assertEqual(trial.stdout_path.parent, trial_root)
+
+    def test_the_proof_and_the_trial_build_the_same_verifier_tree(self) -> None:
+        """Both callers must build one verifier tree, not two look-alikes.
+
+        The factory owns the directories, the snapshot name, and the grader
+        copy. A proof that passes on a tree that a trial never builds proves
+        nothing, so each caller must produce the same layout and the same
+        trusted files below the root that it owns.
+        """
+        trees: list[tuple[list[str], dict[str, str]]] = []
+
+        def record(
+            root: Path,
+            grader_source: Path,
+            workspace_source: Path,
+            profile: Path,
+            log_directory: Path,
+        ) -> VerifierPaths:
+            paths = real_verifier_paths(
+                root, grader_source, workspace_source, profile, log_directory
+            )
+            trees.append(_verifier_shape(root))
+            return paths
+
+        with (
+            patch("satyrn_evals.cases.fixture.verifier_paths", side_effect=record),
+            patch("satyrn_evals.runtime.sandbox.verifier_paths", side_effect=record),
+        ):
+            prove_fixture(
+                self.provider,
+                load_host_profile(self.host_path),
+                self.case,
+                self.case.known_good,
+                hardware=False,
+            )
+            asyncio.run(self.sandbox.start_verifier())
+            asyncio.run(self.sandbox.run_grader(DOCTYPE_CHECK, 1))
+
+        self.assertEqual(len(trees), 2)
+        self.assertEqual(trees[0], trees[1])
+        paths, trusted = trees[0]
+        self.assertIn("grader_tests/test_home.py", trusted)
+        for name in ("logs", "results", "tmp", VERIFIER_WORKSPACE_NAME):
+            self.assertIn(name, paths)
 
     def run_captured_command(
         self, request: CommandRequest
