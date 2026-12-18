@@ -7,32 +7,35 @@ import os
 import platform
 import re
 import shutil
-import socket
 import subprocess
-from pathlib import Path, PurePath
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
 
-from satyrn_evals.runtime.grade import (
-    GRADER_TIMEOUT_SECONDS,
-    VERIFIER_WORKSPACE_ENV,
-    grader_argv,
-    write_pytest_config,
-)
 from satyrn_evals.runtime.record import (
     CleanupBlock,
     HardwareBlock,
     PreflightBlock,
     SandboxMetadata,
 )
+from satyrn_evals.runtime.verifier import (
+    GRADER_DIRECTORY,
+    VerifierPaths,
+    verifier_request,
+)
 from satyrn_evals.sandbox.agent import PI_AGENT
 from satyrn_evals.sandbox.contract import HostProfile, load_host_profile
 from satyrn_evals.sandbox.inference import LocalQwenServer
+from satyrn_evals.sandbox.loopback import loopback_port
 from satyrn_evals.sandbox.pi_config import write_pi_models
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult, ProcessRunner
 from satyrn_evals.sandbox.profile import ProfileRequest
+from satyrn_evals.sandbox.toolchain import (
+    ToolchainError,
+    toolchain_executable,
+    toolchain_path,
+)
 from satyrn_evals.sandbox.transfer import (
     copy_declared_tree,
-    resolve_declared_path,
     snapshot_agent_workspace,
 )
 
@@ -137,13 +140,6 @@ def _seed_failure_message(error: subprocess.CalledProcessError) -> str:
     if not diagnostic:
         return str(error)
     return f"{str(error).rstrip('.')}: {diagnostic}"
-
-
-def _loopback_port() -> int:
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        address = cast("tuple[str, int]", listener.getsockname())
-        return address[1]
 
 
 class AttemptSandbox:
@@ -252,7 +248,7 @@ class AttemptSandbox:
             self._preflight = PreflightBlock(
                 qualified=True, capabilities=tuple(result.capabilities)
             )
-            self.port = _loopback_port()
+            self.port = loopback_port()
             self.scratch.mkdir(parents=True, exist_ok=True)
             self.pi_state.mkdir(parents=True, exist_ok=True)
             agent_request = ProfileRequest(
@@ -335,13 +331,10 @@ class AttemptSandbox:
     def _executable(self, name: str) -> Path:
         if self.host is None:
             raise AttemptStageError("preflight", "The host profile is not loaded")
-        paths = self.host.toolchain_paths.get(name)
-        if paths is None:
-            raise AttemptStageError("preflight", f"Unknown toolchain: {name}")
-        for path in paths:
-            if path.is_file() and os.access(path, os.X_OK):
-                return path
-        raise AttemptStageError("preflight", f"No executable for toolchain {name}")
+        try:
+            return toolchain_executable(self.host, name)
+        except ToolchainError as error:
+            raise AttemptStageError("preflight", str(error)) from error
 
     def _require_host(self) -> HostProfile:
         if self.host is None:
@@ -365,23 +358,8 @@ class AttemptSandbox:
         self._require_port()
 
     def _base_environment(self) -> dict[str, str]:
-        host = self._require_host()
-        parents = sorted(
-            {
-                str(path.parent)
-                for paths in host.toolchain_paths.values()
-                for path in paths
-                if path.is_file()
-            }
-        )
         return {
-            "PATH": os.pathsep.join(
-                [
-                    *parents,
-                    "/run/current-system/sw/bin",
-                    "/usr/bin:/bin",
-                ]
-            ),
+            "PATH": toolchain_path(self._require_host()),
             "NO_COLOR": "1",
             "PYTHONDONTWRITEBYTECODE": "1",
         }
@@ -496,45 +474,24 @@ class AttemptSandbox:
             (self.verifier_root / name).mkdir(exist_ok=True)
         snapshot_agent_workspace(self.attempt.workspace, self.verifier_workspace)
         copy_declared_tree(
-            self.attempt.case.grader, self.verifier_root / "grader_tests"
+            self.attempt.case.grader, self.verifier_root / GRADER_DIRECTORY
         )
         self._snapshot_ready = True
 
     async def run_grader(self, node_id: CheckId, index: int) -> CommandResult:
         try:
             self._prepare_verifier_snapshot()
-            relative_node, separator, test_id = node_id.partition("::")
-            relative = relative_node.removeprefix("grader_tests/")
-            test_path = resolve_declared_path(
-                self.verifier_root / "grader_tests", PurePath(relative)
-            )
-            target = str(test_path) + (separator + test_id if separator else "")
-            host = self._require_host()
-            environment = self._base_environment()
-            environment.update(
-                {
-                    "HOME": str(self.verifier_root / "tmp"),
-                    "TMPDIR": str(self.verifier_root / "tmp"),
-                    VERIFIER_WORKSPACE_ENV: str(self.verifier_workspace),
-                    "PYTHONPATH": os.pathsep.join(
-                        str(path)
-                        for path in host.toolchain_paths["python"]
-                        if path.is_dir()
-                    ),
-                }
-            )
-            request = CommandRequest(
-                argv=grader_argv(
-                    self._executable("python"),
-                    write_pytest_config(self.verifier_root),
-                    target,
+            request = verifier_request(
+                VerifierPaths(
+                    root=self.verifier_root,
+                    workspace=self.verifier_workspace,
+                    profile=self.verifier_profile_path,
+                    log_directory=self.attempt.artifacts,
                 ),
-                cwd=self.verifier_workspace,
-                env=environment,
-                profile_path=self.verifier_profile_path,
-                stdout_path=(self.attempt.artifacts / f"grader-{index}.stdout.log"),
-                stderr_path=(self.attempt.artifacts / f"grader-{index}.stderr.log"),
-                timeout_seconds=GRADER_TIMEOUT_SECONDS,
+                node_id,
+                index,
+                self._require_host(),
+                self._executable("python"),
             )
             return await self._require_runner("verifier").run(request)
         except Exception as error:

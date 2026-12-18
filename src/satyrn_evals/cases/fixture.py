@@ -3,28 +3,25 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import shutil
-import socket
 import tempfile
 from dataclasses import dataclass
-from pathlib import Path, PurePath
-from typing import TYPE_CHECKING, Literal, Protocol, cast, runtime_checkable
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
-from satyrn_evals.runtime.grade import (
-    GRADER_TIMEOUT_SECONDS,
-    VERIFIER_WORKSPACE_ENV,
-    CheckResult,
-    build_check_results,
-    grader_argv,
-    write_pytest_config,
+from satyrn_evals.runtime.grade import CheckResult, build_check_results
+from satyrn_evals.runtime.verifier import (
+    GRADER_DIRECTORY,
+    VerifierPaths,
+    VerifierRequestError,
+    verifier_request,
 )
-from satyrn_evals.sandbox.process import CommandRequest
+from satyrn_evals.sandbox.loopback import loopback_port
 from satyrn_evals.sandbox.profile import ProfileRequest
 from satyrn_evals.sandbox.provider import SandboxProvider
+from satyrn_evals.sandbox.toolchain import ToolchainError, toolchain_executable
 from satyrn_evals.sandbox.transfer import (
     copy_declared_tree,
-    resolve_declared_path,
     snapshot_agent_workspace,
 )
 
@@ -32,12 +29,15 @@ if TYPE_CHECKING:
     from satyrn_evals.cases.loader import LoadedCase
     from satyrn_evals.cases.model import CheckId
     from satyrn_evals.sandbox.contract import HostProfile
-    from satyrn_evals.sandbox.process import CommandResult, ProcessRunner
+    from satyrn_evals.sandbox.process import (
+        CommandRequest,
+        CommandResult,
+        ProcessRunner,
+    )
 
 CANARY_FILE: str = "canary"
 ENGINE_PROFILE_FILE: str = "engine.json"
 VERIFIER_PROFILE_FILE: str = "verifier.json"
-GRADER_DIRECTORY: str = "grader_tests"
 
 ProofStage = Literal["case", "provider"]
 """The two owners of one proof fault. A provider fault is not a case fault."""
@@ -72,20 +72,10 @@ class HostedProvider(SandboxProvider, Protocol):
 
 def _toolchain_executable(host: HostProfile, name: str) -> Path:
     """Return one executable of a required toolchain, or a provider fault."""
-    paths = host.toolchain_paths.get(name)
-    if paths is None or not paths:
-        raise ProofFault("provider", f"The host profile lacks the {name} toolchain")
-    for path in paths:
-        if path.is_file() and os.access(path, os.X_OK):
-            return path
-    raise ProofFault("provider", f"The {name} toolchain has no executable")
-
-
-def _port() -> int:
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        address = cast("tuple[str, int]", listener.getsockname())
-    return address[1]
+    try:
+        return toolchain_executable(host, name)
+    except ToolchainError as error:
+        raise ProofFault("provider", str(error)) from error
 
 
 def _copy_workspace(case: LoadedCase, destination: Path) -> None:
@@ -210,7 +200,7 @@ def _write_profiles(  # noqa: PLR0913, PLR0917 - one proof names its phase value
                 verifier_root=None,
                 scratch_root=scratch,
                 pi_state=None,
-                inference_port=_port(),
+                inference_port=loopback_port(),
                 hardware=hardware,
                 toolchains=case.spec.sandbox.toolchains,
             ),
@@ -237,33 +227,7 @@ def _write_profiles(  # noqa: PLR0913, PLR0917 - one proof names its phase value
     return verifier_profile
 
 
-def _environment(
-    host: HostProfile, verifier_root: Path, verifier_workspace: Path
-) -> dict[str, str]:
-    parents = sorted(
-        {
-            str(path.parent)
-            for paths in host.toolchain_paths.values()
-            for path in paths
-            if path.is_file()
-        }
-    )
-    return {
-        "PATH": os.pathsep.join(
-            [*parents, "/run/current-system/sw/bin", "/usr/bin:/bin"]
-        ),
-        "HOME": str(verifier_root / "tmp"),
-        "TMPDIR": str(verifier_root / "tmp"),
-        VERIFIER_WORKSPACE_ENV: str(verifier_workspace),
-        "PYTHONPATH": os.pathsep.join(
-            str(path) for path in host.toolchain_paths["python"] if path.is_dir()
-        ),
-        "NO_COLOR": "1",
-        "PYTHONDONTWRITEBYTECODE": "1",
-    }
-
-
-def _grader_request(  # noqa: PLR0913, PLR0917 - one command names its sandbox paths
+def _grader_request(  # noqa: PLR0913, PLR0917 - one check names its verifier paths
     node_id: CheckId,
     index: int,
     host: HostProfile,
@@ -272,30 +236,22 @@ def _grader_request(  # noqa: PLR0913, PLR0917 - one command names its sandbox p
     verifier_workspace: Path,
     profile: Path,
 ) -> CommandRequest:
-    relative_node, separator, test_id = node_id.partition("::")
-    relative = relative_node.removeprefix(f"{GRADER_DIRECTORY}/")
+    """Return the shared verifier request, or a case fault for a bad check."""
     try:
-        test_path = resolve_declared_path(
-            verifier_root / GRADER_DIRECTORY, PurePath(relative)
+        return verifier_request(
+            VerifierPaths(
+                root=verifier_root,
+                workspace=verifier_workspace,
+                profile=profile,
+                log_directory=verifier_root / "logs",
+            ),
+            node_id,
+            index,
+            host,
+            python,
         )
-    except ValueError as error:
-        raise ProofFault(
-            "case", f"The expected check is not below the grader: {node_id}: {error}"
-        ) from error
-    if not test_path.is_file():
-        raise ProofFault(
-            "case", f"The expected check names a missing grader file: {node_id}"
-        )
-    target = str(test_path) + (separator + test_id if separator else "")
-    return CommandRequest(
-        argv=grader_argv(python, write_pytest_config(verifier_root), target),
-        cwd=verifier_workspace,
-        env=_environment(host, verifier_root, verifier_workspace),
-        profile_path=profile,
-        stdout_path=verifier_root / "logs" / f"grader-{index}.stdout.log",
-        stderr_path=verifier_root / "logs" / f"grader-{index}.stderr.log",
-        timeout_seconds=GRADER_TIMEOUT_SECONDS,
-    )
+    except VerifierRequestError as error:
+        raise ProofFault("case", str(error)) from error
 
 
 async def _run(runner: ProcessRunner, request: CommandRequest) -> CommandResult:

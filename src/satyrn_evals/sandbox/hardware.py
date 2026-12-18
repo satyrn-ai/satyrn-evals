@@ -10,10 +10,11 @@ import subprocess
 import tempfile
 import uuid
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from satyrn_evals.sandbox.evidence import sha256, write_qualification
 from satyrn_evals.sandbox.inference import LocalQwenServer
+from satyrn_evals.sandbox.loopback import loopback_port
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult, ProcessRunner
 from satyrn_evals.sandbox.profile import ProfileRequest
 from satyrn_evals.sandbox.provider import create_provider
@@ -21,14 +22,6 @@ from satyrn_evals.sandbox.provider import create_provider
 if TYPE_CHECKING:
     from satyrn_evals.runtime.json import JsonValue
     from satyrn_evals.sandbox.contract import HostProfile, ProviderName
-
-
-def _port() -> int:
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        # socket.getsockname is untyped in typeshed.
-        address = cast("tuple[str, int]", listener.getsockname())
-    return address[1]
 
 
 async def _probe(  # noqa: PLR0913, PLR0917 - one probe names its runner and paths
@@ -139,7 +132,7 @@ async def qualify_hardware(  # noqa: PLR0915 - one qualification records in orde
         verifier = root / "verifier"
         for path in (workspace, scratch, pi_state, verifier):
             path.mkdir(parents=True)
-        port = _port()
+        port = loopback_port()
         agent_profile = root / "agent.json"
         inference_profile = root / "inference.json"
         runtime_log = root / "inference.stderr.log"

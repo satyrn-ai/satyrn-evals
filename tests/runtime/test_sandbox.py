@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
@@ -13,6 +14,7 @@ from pathlib import Path
 from typing import cast, override
 from unittest.mock import AsyncMock, patch
 
+from satyrn_evals.cases.fixture import prove_fixture
 from satyrn_evals.cases.loader import LoadedCase, load_case
 from satyrn_evals.cases.registry import Registry
 from satyrn_evals.runtime.attempt import (
@@ -27,6 +29,7 @@ from satyrn_evals.runtime.config import EngineConfig
 from satyrn_evals.runtime.grade import GRADER_TIMEOUT_SECONDS
 from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
 from satyrn_evals.sandbox.agent import PI_AGENT, SUBSTITUTE_AGENT
+from satyrn_evals.sandbox.contract import load_host_profile
 from satyrn_evals.sandbox.process import CommandRequest
 from tests.cases.conftest import TemporaryCase, write_case
 from tests.runtime.attempt_helpers import (
@@ -63,6 +66,23 @@ from app import app  # noqa: E402 - the trusted variable names the workspace
 def test_app_is_importable() -> None:
     assert app == "trusted app"
 """
+
+
+def _verifier_owner(request: CommandRequest) -> Path:
+    """Return the directory that one verifier request treats as its root.
+
+    The proof and the trial each own a root. Both name the verifier tree and
+    the copied workspace below it, so the shape of the two requests is the
+    same and the roots are not.
+    """
+    return request.cwd.parent.parent
+
+
+def _without_root(environment: dict[str, str], root: Path) -> dict[str, str]:
+    """Return one environment with the caller's own root replaced by a name."""
+    return {
+        key: value.replace(str(root), "{root}") for key, value in environment.items()
+    }
 
 
 class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
@@ -169,7 +189,7 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
     async def test_agent_verifier_and_inference_use_separate_profiles(self) -> None:
         await self.sandbox.start()
         await self.sandbox.run_agent("instruction")
-        await self.sandbox.run_grader("grader_tests/test_phase1_home.py::test_home", 1)
+        await self.sandbox.run_grader(DOCTYPE_CHECK, 1)
 
         self.assertIs(self.sandbox.provider, self.provider)
         agent, verifier = self.runner.requests[0], self.runner.requests[1]
@@ -365,7 +385,7 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         self.inference_start.assert_not_awaited()
         self.assertEqual(self.runner.requests, [])
         self.assertFalse(self.sandbox.metadata().hardware.requested)
-        await self.sandbox.run_grader("grader_tests/test_phase1_home.py::test_home", 1)
+        await self.sandbox.run_grader(DOCTYPE_CHECK, 1)
         request = self.runner.requests[0]
         self.assertIn("pytest", request.argv)
         self.assertIn(
@@ -554,9 +574,7 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         self.runner.fail_phase = "verifier"
 
         with self.assertRaises(AttemptStageError) as caught:
-            await self.sandbox.run_grader(
-                "grader_tests/test_phase1_home.py::test_home", 1
-            )
+            await self.sandbox.run_grader(DOCTYPE_CHECK, 1)
 
         self.assertEqual(caught.exception.stage, "verifier")
         await self.sandbox.close()
@@ -610,12 +628,84 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_grader_uses_the_shared_timeout(self) -> None:
         await self.sandbox.start_verifier()
 
-        await self.sandbox.run_grader("grader_tests/test_phase1_home.py::test_home", 1)
+        await self.sandbox.run_grader(DOCTYPE_CHECK, 1)
 
         self.assertEqual(
             self.runner.requests[-1].timeout_seconds,
             GRADER_TIMEOUT_SECONDS,
         )
+
+    async def test_a_missing_grader_file_is_a_verifier_fault(self) -> None:
+        """The trial refuses an expected check that names no grader file.
+
+        The fixture proof reports such a check as a case fault. The trial
+        must refuse the same check at the verifier stage, so one invalid
+        node id is not refused by one path and graded by the other.
+        """
+        await self.sandbox.start_verifier()
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await self.sandbox.run_grader("grader_tests/test_absent.py::test_absent", 1)
+
+        self.assertEqual(caught.exception.stage, "verifier")
+        self.assertIn("test_absent.py", str(caught.exception))
+        self.assertEqual(self.runner.requests, [])
+
+    def test_the_proof_and_the_trial_build_the_same_verifier_request(
+        self,
+    ) -> None:
+        """The proof and a trial must run the one shared verifier contract.
+
+        Both paths copy the grader and the workspace the same way, so for the
+        same case, host, node id, and index they must run the same command in
+        the same directory with the same environment and the same time limit.
+        Each caller supplies only the log directory and the profile file name
+        below the root that it owns.
+
+        The proof runs its own event loop, so this test drives both paths
+        from a synchronous method.
+        """
+        prove_fixture(
+            self.provider,
+            load_host_profile(self.host_path),
+            self.case,
+            self.case.known_good,
+            hardware=False,
+        )
+        proof = self.runner.requests[-1]
+        asyncio.run(self.sandbox.start_verifier())
+        asyncio.run(self.sandbox.run_grader(DOCTYPE_CHECK, 1))
+        trial = self.runner.requests[-1]
+
+        proof_root = _verifier_owner(proof)
+        trial_root = _verifier_owner(trial)
+        self.assertNotEqual(proof_root, trial_root)
+        self.assertEqual(
+            tuple(
+                argument.replace(str(proof_root), "{root}") for argument in proof.argv
+            ),
+            tuple(
+                argument.replace(str(trial_root), "{root}") for argument in trial.argv
+            ),
+        )
+        self.assertEqual(
+            _without_root(proof.env, proof_root),
+            _without_root(trial.env, trial_root),
+        )
+        self.assertEqual(proof.timeout_seconds, trial.timeout_seconds)
+        self.assertEqual(
+            proof.cwd.relative_to(proof_root),
+            trial.cwd.relative_to(trial_root),
+        )
+        self.assertEqual(proof.profile_path.parent, proof_root)
+        self.assertEqual(trial.profile_path.parent, trial_root)
+        self.assertEqual(proof.stdout_path.name, trial.stdout_path.name)
+        self.assertEqual(proof.stderr_path.name, trial.stderr_path.name)
+        self.assertEqual(
+            proof.stdout_path.relative_to(proof_root),
+            Path("verifier") / "logs" / proof.stdout_path.name,
+        )
+        self.assertEqual(trial.stdout_path.parent, trial_root)
 
     def run_captured_command(
         self, request: CommandRequest
