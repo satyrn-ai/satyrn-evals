@@ -261,6 +261,55 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(stored_error["stage"], "agent")
         self.assertIn(diagnostic, str(stored_error["message"]))
 
+    async def test_a_stdout_only_uv_diagnostic_reaches_the_public_error(
+        self,
+    ) -> None:
+        """A tool that reports on stdout still supplies the cause.
+
+        The seed helper reads stderr first. This stub writes the cause on
+        stdout only, so the fallback must carry it into the public error.
+        """
+        error = await self._seed_failure(
+            'printf "%s\\n" "no wheel for the frozen lock"\nexit 1\n',
+            "stdout-seed-run",
+        )
+
+        message = str(error)
+        self.assertEqual(error.stage, "agent")
+        self.assertIn("no wheel for the frozen lock", message)
+        self.assertIn("returned non-zero exit status 1", message)
+
+    async def test_a_silent_uv_failure_keeps_the_old_message(self) -> None:
+        """An empty capture adds no text, so the old message stays whole."""
+        error = await self._seed_failure("exit 1\n", "silent-seed-run")
+
+        message = str(error)
+        self.assertEqual(error.stage, "agent")
+        self.assertIn(str(self.root / "uv"), message)
+        self.assertIn("returned non-zero exit status 1", message)
+        self.assertTrue(message.endswith("exit status 1."))
+
+    async def _seed_failure(self, uv_script: str, run_name: str) -> AttemptStageError:
+        """Run the seed step with one uv stub and return the public fault."""
+        host_path = self._write_host()
+        uv = self.root / "uv"
+        uv.write_text("#!/bin/sh\n" + uv_script)
+        uv.chmod(0o755)
+        (self.case.workspace / "uv.lock").write_text("version = 1\n")
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=host_path,
+            run_root=self.root / run_name,
+        )
+        attempt = prepare_attempt("pydantic-evals", config, self.case)
+
+        with (
+            patch.dict(os.environ, {"HOME": str(self.root)}),
+            self.assertRaises(AttemptStageError) as caught,
+        ):
+            await run_agent_async(attempt, self.provider)
+        return caught.exception
+
     async def test_a_host_profile_without_a_usable_uv_is_a_preflight_fault(
         self,
     ) -> None:
