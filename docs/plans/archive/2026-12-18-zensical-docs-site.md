@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.14, uv, devenv, Zensical 0.1.7, GitHub Actions, GitHub Pages.
 
-**Spec:** [docs/specs/2026-12-18-zensical-docs-site-design.md](../specs/2026-12-18-zensical-docs-site-design.md)
+**Spec:** [docs/specs/2026-12-18-zensical-docs-site-design.md](../../specs/2026-12-18-zensical-docs-site-design.md)
 
 - Status: closed
 
