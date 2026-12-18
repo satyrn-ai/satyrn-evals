@@ -275,19 +275,56 @@ def _reload_is_true(call: ast.Call) -> bool:
     )
 
 
-def test_app_runs_uvicorn_with_reload_only_under_a_main_guard():
-    module = ast.parse((WORKSPACE_PATH / "app.py").read_text())
-    calls = [node for node in ast.walk(module) if isinstance(node, ast.Call)]
-    runs = [call for call in calls if _is_uvicorn_run(call)]
-    guarded = {
-        id(node)
-        for statement in module.body
-        if isinstance(statement, ast.If) and _is_main_guard(statement.test)
-        for node in ast.walk(statement)
+def _called_names(statements) -> set[str]:
+    """Return the plain function names that one statement list calls."""
+    return {
+        child.func.id
+        for statement in statements
+        for child in ast.walk(statement)
+        if isinstance(child, ast.Call) and isinstance(child.func, ast.Name)
     }
 
+
+def test_app_runs_uvicorn_with_reload_only_under_a_main_guard():
+    """Every startup call must be reachable only from the main guard.
+
+    A direct call inside the guard is the plain form. A helper that only the
+    guard calls is the runtime-correct variant, so one level of that indirection
+    is accepted. A helper that any unguarded statement also calls can start the
+    server on import, so it is refused.
+    """
+    module = ast.parse((WORKSPACE_PATH / "app.py").read_text())
+    functions = {
+        node.name: node for node in module.body if isinstance(node, ast.FunctionDef)
+    }
+    guards = [
+        statement
+        for statement in module.body
+        if isinstance(statement, ast.If) and _is_main_guard(statement.test)
+    ]
+    unguarded = [
+        statement
+        for statement in module.body
+        if not (isinstance(statement, ast.If) and _is_main_guard(statement.test))
+    ]
+    helpers = {name for name in _called_names(guards) if name in functions} - (
+        _called_names(unguarded)
+    )
+    allowed = {
+        id(node)
+        for node in (
+            *[child for guard in guards for child in ast.walk(guard)],
+            *[child for name in helpers for child in ast.walk(functions[name])],
+        )
+    }
+    runs = [
+        node
+        for node in ast.walk(module)
+        if isinstance(node, ast.Call) and _is_uvicorn_run(node)
+    ]
+
     assert runs
-    assert [call for call in runs if id(call) not in guarded] == []
+    assert [call for call in runs if id(call) not in allowed] == []
     assert all(_reload_is_true(call) for call in runs)
     # Reload imports the application again in a subprocess, so the argument
     # must be an import string, not the application object.
