@@ -6,26 +6,45 @@ workspace does not have one yet, and pytest imports a test module during
 collection, before any selector applies. A check that reached it could
 therefore not grade phase 1 at all.
 
-Assertion bodies are copied verbatim from
+The four checks that start with "test_home_has_html5_doctype",
+"test_home_html_element_declares_english_language",
+"test_home_still_returns_200_and_tagline", and
+"test_home_still_has_navigation_links" are copied verbatim from
 agentclinic-repair-depth-3/overlay/test_acceptance.py (:47-:79). Only the
-module structure differs; provenance is claimed per check and enforced by
-tests/test_agentclinic_session_phased.py.
+module structure differs. Those four checks do not cover the rest of the
+Phase 1 contract, so the other checks in this module enforce the remaining
+requirements of instruction.md lines 29-34. Each of them names one
+requirement, and a submission that omits it fails.
 """
 
-from turbohtml import parse
+import ast
+import re
 
+from fastapi import FastAPI
 from grader_tests._contract import (
+    FAVICON_URL,
     TAGLINE,
+    WELCOME_MINIMUM_WORDS,
+    WORKSPACE_PATH,
+    _body,
+    _bootstrap_asset_major,
     _has_html5_doctype,
+    _head,
     _normalized_text,
+    _rel_tokens,
+    app,
     client,
 )
+from turbohtml import Element, parse
 
 
-def test_home_still_returns_200_and_tagline():
-    response = client.get("/")
-    assert response.status_code == 200
-    assert TAGLINE in response.text
+def _home_document():
+    """Return the parsed home page that the application serves."""
+    return parse(client.get("/").text)
+
+
+def test_app_module_exposes_the_fastapi_application():
+    assert isinstance(app, FastAPI)
 
 
 def test_home_has_html5_doctype():
@@ -39,6 +58,12 @@ def test_home_html_element_declares_english_language():
     html = document.select_one("html")
 
     assert html is not None and html.attr("lang").casefold() == "en"
+
+
+def test_home_still_returns_200_and_tagline():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert TAGLINE in response.text
 
 
 def test_home_still_has_navigation_links():
@@ -55,3 +80,171 @@ def test_home_still_has_navigation_links():
         and _normalized_text(link).casefold() == "complaints"
         for link in document.select("a")
     )
+
+
+def test_home_declares_a_responsive_viewport():
+    head = _head(_home_document())
+
+    assert any(
+        (meta.attr("name") or "").casefold() == "viewport"
+        and "width=device-width"
+        in (meta.attr("content") or "").replace(" ", "").casefold()
+        for meta in head.select("meta")
+    )
+
+
+def test_home_loads_bootstrap_css_in_the_head():
+    head = _head(_home_document())
+
+    assert any(
+        "stylesheet" in _rel_tokens(link)
+        and _bootstrap_asset_major(link.attr("href")) == 5
+        for link in head.select("link")
+    )
+
+
+def test_home_loads_the_bootstrap_bundle_at_the_end_of_the_body():
+    body = _body(_home_document())
+    elements = [child for child in body.children if isinstance(child, Element)]
+
+    assert elements
+    last = elements[-1]
+    assert last.tag.casefold() == "script"
+    assert "bundle" in (last.attr("src") or "").casefold()
+    assert _bootstrap_asset_major(last.attr("src")) == 5
+
+
+def test_home_declares_the_python_favicon():
+    head = _head(_home_document())
+
+    assert any(
+        "icon" in _rel_tokens(link) and link.attr("href") == FAVICON_URL
+        for link in head.select("link")
+    )
+
+
+def test_home_titles_the_page_agentclinic():
+    title = _home_document().select_one("head title")
+
+    assert title is not None and _normalized_text(title) == "AgentClinic"
+
+
+def _navbar(document):
+    """Return the navbar that holds the brand and both navigation links."""
+    brand_and_links = {
+        ("/", "agentclinic"),
+        ("/", "home"),
+        ("/complaints", "complaints"),
+    }
+    for navbar in document.select("nav, .navbar"):
+        labels = {
+            (anchor.attr("href"), _normalized_text(anchor).casefold())
+            for anchor in navbar.select("a")
+        }
+        if brand_and_links <= labels:
+            return navbar
+    return None
+
+
+def test_home_renders_a_navbar_with_brand_and_links():
+    document = _home_document()
+
+    assert _navbar(document) is not None
+
+
+def _hero(document):
+    """Return the section that holds the tagline and a welcoming paragraph."""
+    for hero in document.select("section, .hero"):
+        if TAGLINE not in _normalized_text(hero):
+            continue
+        paragraphs = [
+            paragraph
+            for paragraph in hero.select("p")
+            if len(_normalized_text(paragraph).split()) >= WELCOME_MINIMUM_WORDS
+        ]
+        if paragraphs:
+            return hero
+    return None
+
+
+def test_home_renders_a_hero_with_tagline_and_welcome_paragraph():
+    document = _home_document()
+
+    assert _hero(document) is not None
+
+
+def _extends(source: str, name: str) -> bool:
+    """Return whether one template declares that it extends a layout."""
+    pattern = rf"\{{%-?\s*extends\s+[\"']{re.escape(name)}[\"']"
+    return re.search(pattern, source) is not None
+
+
+def test_templates_share_the_base_layout():
+    base = WORKSPACE_PATH / "templates" / "base.html"
+    templates = [
+        path
+        for path in sorted((WORKSPACE_PATH / "templates").rglob("*.html"))
+        if path != base
+    ]
+    extenders = [path for path in templates if _extends(path.read_text(), base.name)]
+
+    assert base.is_file()
+    assert any(TAGLINE in path.read_text() for path in extenders)
+
+
+def _is_uvicorn_run(call: ast.Call) -> bool:
+    """Return whether one call node calls uvicorn.run."""
+    function = call.func
+    return (
+        isinstance(function, ast.Attribute)
+        and function.attr == "run"
+        and isinstance(function.value, ast.Name)
+        and function.value.id == "uvicorn"
+    )
+
+
+def _is_main_guard(test: ast.expr) -> bool:
+    """Return whether one if-test compares __name__ with "__main__"."""
+    if not isinstance(test, ast.Compare) or len(test.ops) != 1:
+        return False
+    if not isinstance(test.ops[0], ast.Eq):
+        return False
+    left, right = test.left, test.comparators[0]
+    module_name = "__main__"
+    return (
+        isinstance(left, ast.Name)
+        and left.id == "__name__"
+        and isinstance(right, ast.Constant)
+        and right.value == module_name
+    ) or (
+        isinstance(right, ast.Name)
+        and right.id == "__name__"
+        and isinstance(left, ast.Constant)
+        and left.value == module_name
+    )
+
+
+def _reload_is_true(call: ast.Call) -> bool:
+    """Return whether one call passes reload=True."""
+    return any(
+        keyword.arg == "reload"
+        and isinstance(keyword.value, ast.Constant)
+        and keyword.value.value is True
+        for keyword in call.keywords
+    )
+
+
+def test_app_runs_uvicorn_with_reload_only_under_a_main_guard():
+    module = ast.parse((WORKSPACE_PATH / "app.py").read_text())
+    calls = [node for node in ast.walk(module) if isinstance(node, ast.Call)]
+    runs = [call for call in calls if _is_uvicorn_run(call)]
+    guarded = {
+        id(node)
+        for statement in module.body
+        if isinstance(statement, ast.If) and _is_main_guard(statement.test)
+        for node in ast.walk(statement)
+    }
+
+    assert runs
+    assert [call for call in runs if id(call) not in guarded] == []
+    assert all(_reload_is_true(call) for call in runs)
