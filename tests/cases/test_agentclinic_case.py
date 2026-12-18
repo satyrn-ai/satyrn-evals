@@ -849,6 +849,50 @@ def test_the_offline_grader_rejects_a_bootstrap_asset_from_an_unknown_host(
     assert failures == (BOOTSTRAP_CSS_CHECK,)
 
 
+def test_the_offline_grader_rejects_an_unknown_bootstrap_style_file(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A file that the Bootstrap distribution does not ship is not Bootstrap CSS."""
+    case = _loaded()
+    files = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+    entry = "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    assert entry in files["templates/base.html"]
+    files["templates/base.html"] = files["templates/base.html"].replace(
+        entry,
+        "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/not-bootstrap.css",
+    )
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == (BOOTSTRAP_CSS_CHECK,)
+
+
+def test_the_offline_grader_rejects_an_unknown_bootstrap_script_file(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A file that the Bootstrap distribution does not ship is not the bundle."""
+    case = _loaded()
+    files = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+    entry = (
+        "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+    )
+    assert entry in files["templates/base.html"]
+    files["templates/base.html"] = files["templates/base.html"].replace(
+        entry,
+        "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/not-bootstrap.bundle.js",
+    )
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == (BOOTSTRAP_BUNDLE_CHECK,)
+
+
 def test_the_offline_grader_accepts_a_cdnjs_bootstrap_asset(
     case_python: Path, tmp_path: Path
 ) -> None:
