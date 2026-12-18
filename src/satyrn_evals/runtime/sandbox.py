@@ -63,7 +63,7 @@ PI_VERSION_ARGUMENT: str = "--version"
 AGENT_VERSION_TIMEOUT_SECONDS: int = 60
 """The time limit for the one version probe of the host agent executable."""
 
-_SEMANTIC_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+_SEMANTIC_VERSION: re.Pattern[str] = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 """The complete semantic version that one agent version report must hold.
 
 The whole report must be one `major.minor.patch` version. Pre-release

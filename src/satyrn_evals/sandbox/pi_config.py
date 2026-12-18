@@ -9,8 +9,8 @@ from satyrn_evals.runtime.json import JsonValue, read_json
 from satyrn_evals.sandbox.contract import require_object, require_string
 
 TEMPLATE_PATH: Path = Path(__file__).resolve().parents[1] / "pi-models.template.json"
-LOCAL_PROVIDER = "satyrn-local"
-PORT_PLACEHOLDER = "__PORT__"
+LOCAL_PROVIDER: str = "satyrn-local"
+PORT_PLACEHOLDER: str = "__PORT__"
 MAX_PORT: int = 65535
 
 

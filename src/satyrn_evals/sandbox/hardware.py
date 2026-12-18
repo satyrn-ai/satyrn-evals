@@ -64,7 +64,7 @@ async def _probe(  # noqa: PLR0913, PLR0917 - one probe names its runner and pat
     return result, stdout, stderr
 
 
-_GENERATION = """import base64,http.client,json,os,sys
+_GENERATION: str = """import base64,http.client,json,os,sys
 from urllib.parse import unquote,urlsplit
 url=sys.argv[1]
 payload=json.loads(sys.argv[2])
