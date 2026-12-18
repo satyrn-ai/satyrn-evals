@@ -10,7 +10,7 @@
 
 **Spec:** `docs/specs/2026-12-13-eval-harness-design.md` on the `eval-harness` source branch
 
-- Status: active
+- Status: closed
 
 ## Global Constraints
 
@@ -135,7 +135,7 @@ git commit -m "docs: record the eval harness design and evidence"
 
 **Files:**
 - Modify: Pull request descriptions and review evidence on GitHub.
-- Modify: `docs/plans/2026-12-15-split-eval-harness-pr.md` for closure.
+- Modify: this plan for closure, then move it to `docs/plans/archive/`.
 
 **Interfaces:**
 - Consumes: Three validated local branches and preserved PR #27.
@@ -160,3 +160,24 @@ Comment on PR #27 with all three replacement links. Close PR #27 as replaced by 
 - [ ] **Step 5: Close this plan**
 
 Record the three pull request links and review outcomes in `## Result`. Change the status to `closed`, move this plan to `docs/plans/archive/`, update affected links, and commit the result on the docs branch.
+
+## Result
+
+Closed on 2026-12-15. Three stacked pull requests replaced
+[PR #27](https://github.com/satyrn-ai/satyrn-evals/pull/27), and PR #27 closed
+unmerged as replaced. The source branch `eval-harness` stays at
+`7c21ca5f7db70f6f439202a54df12c17e82c11a2`, and its worktree and review
+evidence stay.
+
+| Pull request | Scope | Head | Review result |
+| --- | --- | --- | --- |
+| [PR #30](https://github.com/satyrn-ai/satyrn-evals/pull/30) | The framework | `7e1e83e` | Cap after 3 rounds. 27 findings: 23 fixed, 3 declined, 1 deferred to [#33](https://github.com/satyrn-ai/satyrn-evals/issues/33) |
+| [PR #31](https://github.com/satyrn-ai/satyrn-evals/pull/31) | The AgentClinic case | `02bfdca` | Cap after 3 rounds. 24 findings: 21 fixed, 3 declined |
+| [PR #32](https://github.com/satyrn-ai/satyrn-evals/pull/32) | The documentation and research | `fc87d31` | Clean after 1 round. 10 findings: 6 fixed, 3 declined, 1 deferred to [#36](https://github.com/satyrn-ai/satyrn-evals/issues/36) |
+
+The fixture proof passes on this host. A fresh real model trial is
+[#36](https://github.com/satyrn-ai/satyrn-evals/issues/36). The
+[harness verification note](../../research/2026-12-13-m3.3-harness-verification.md)
+holds the evidence and the security limitation. The check outcome of a recorded
+trial does not measure the agent, so do not read these results as a
+model-quality claim.
