@@ -50,7 +50,7 @@ no provenance, no manifest, and no report over several cases.
 ```text
 cases/
 ├── manifest.json                 approved ids, content hashes, approver
-└── m3-home-page/
+└── agentclinic-01-home-page/
     ├── case.yaml                 the case record
     ├── instruction.md            what the agent is told
     ├── workspace/                the starting state, as a directory
@@ -65,17 +65,62 @@ cases/
     └── provenance.json           source reference and redaction record
 ```
 
-A case id is the directory name. It uses lower case, digits, and hyphens.
+A case id is the directory name. The [case naming](#case-naming) section
+states the form of an id.
 
 The loader requires `grader/layout.json`. The grader test modules sit in
 `grader/`, not in `grader/tests/`. The verifier copies `grader/` to
 `grader_tests/` in its workspace, one level below. A test module in
 `grader/tests/` would put its node ids out of reach.
 
+## Case naming
+
+A case id uses lower case, digits, and hyphens. It follows one of two forms.
+
+| Form | Pattern | Use when |
+| --- | --- | --- |
+| Ordered | `<project>-<sequence>-<task>` | A later task depends on an earlier task |
+| Independent | `<project>-<task>[-<variant>]` | The task stands alone |
+
+`<project>` names the product or the workspace of the case. `<task>` names the
+task in one to four words. `<variant>` separates two cases of the same task.
+`<sequence>` is two digits.
+
+Rules:
+
+1. Add `<sequence>` only when a later task depends on an earlier task. The
+   sequence states a task dependency. It does not state the order of eval
+   runs.
+2. Use two digits for `<sequence>`, and start at `01`.
+3. Do not renumber a published case. A gap in the sequence is permitted when a
+   planned task never becomes a case.
+4. Keep an id stable after publication. An id holds no model, engine,
+   milestone, author, date, or relative difficulty.
+5. Add `<variant>` only when a task already has a case.
+
+These examples show the two forms:
+
+| Id | Form | Case |
+| --- | --- | --- |
+| `agentclinic-01-home-page` | Ordered | The home page of the first AgentClinic task |
+| `agentclinic-02-complaints-board` | Ordered | The complaints board, which needs the home page |
+| `agentclinic-03-add-complaint` | Ordered | The add action, which needs the complaints board |
+| `agentclinic-04-resolve-reopen` | Ordered | The resolve and reopen actions, which need a complaint |
+| `agentclinic-report-filter` | Independent | A report filter with no task dependency |
+| `agentclinic-report-filter-csv` | Independent | The CSV variant of the report filter |
+
+The first case of this repository was `cases/m3-home-page`. The name held the
+milestone token `m3`, and rule 4 forbids it. The case files and the
+provenance did not change, except for the `id` value in `case.yaml`. The
+directory is now
+[`cases/agentclinic-01-home-page`](../../cases/agentclinic-01-home-page/). The
+rename changed the id and the content hash. The approver approved the new id
+and the new hash again.
+
 ## The case record
 
 ```yaml
-id: m3-home-page
+id: agentclinic-01-home-page
 title: The home page renders with an HTML5 document
 inputs:
   instruction: instruction.md
@@ -157,14 +202,14 @@ A case without both patches is not a case. Remove it or finish it.
 `provenance.json` holds the source of the case:
 
 1. For a copy of a published suite, the suite URL, the commit, and the license.
-   The `m3-home-page` case is a copy of a published MIT suite.
+   The `agentclinic-01-home-page` case is a copy of a published MIT suite.
 2. The author and the reviewer.
 3. The redaction record: the pattern names applied and the time.
 
 A case that comes from a recorded session also keeps the sanitized session
 metadata in `recorded-session.json`. That file holds the source name and the
-SHA-256 of the session file and the fixture. The `m3-home-page` case has no
-session file, so it has no session hash.
+SHA-256 of the session file and the fixture. The `agentclinic-01-home-page`
+case has no session file, so it has no session hash.
 
 Rules:
 
@@ -184,7 +229,11 @@ Rules:
 ```json
 {
   "cases": [
-    {"id": "m3-home-page", "sha256": "<content hash>", "approved_by": "name"}
+    {
+      "id": "agentclinic-01-home-page",
+      "sha256": "<content hash>",
+      "approved_by": "name"
+    }
   ]
 }
 ```

@@ -18,7 +18,7 @@ from satyrn_evals.sandbox.provider import create_provider
 from tests.support import as_array, text
 
 REPOSITORY_ROOT: Path = Path(__file__).parents[2]
-CASE_ID: str = "m3-home-page"
+CASE_ID: str = "agentclinic-01-home-page"
 APPROVER: str = "rochecompaan"
 EXPECTED_CHECKS: tuple[str, ...] = (
     "grader_tests/test_phase1_home.py::test_home_has_html5_doctype",

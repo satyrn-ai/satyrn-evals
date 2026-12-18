@@ -90,7 +90,7 @@ def _record(
 ) -> PublicRecord:
     return PublicRecord(
         schema_version=4,
-        case="m3-home-page",
+        case="agentclinic-01-home-page",
         case_sha256=CASE_SHA256,
         engine="pydantic-evals",
         run_id="pydantic-evals-20261212T000000Z-abc123",

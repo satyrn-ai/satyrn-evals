@@ -96,7 +96,7 @@ src/satyrn_evals/
     ├── process_groups.py  profile.py  worker.py
 cases/
 ├── manifest.json
-└── m3-home-page/
+└── agentclinic-01-home-page/
     ├── case.yaml  instruction.md  provenance.json
     ├── workspace/  grader/  baseline/known-good/  baseline/known-broken/
 tests/
@@ -198,7 +198,7 @@ the code that reads them, and it adds one field to the case record.
 `task.json` does not move. `case.yaml` replaces it.
 
 ```yaml
-id: m3-home-page
+id: agentclinic-01-home-page
 title: The home page renders with an HTML5 document
 inputs:
   instruction: instruction.md
@@ -389,8 +389,8 @@ One entry point, `satyrn-evals`, with two subcommands:
 
 | Command | Effect | Exit code |
 | --- | --- | --- |
-| `satyrn-evals qualify --case m3-home-page --host-profile <path>` | Does the fixture proof and the grader check in the sandbox | 0 on pass, 1 on a fault |
-| `satyrn-evals run --case m3-home-page --provider nono --host-profile <path>` | Builds the dataset and calls `Dataset.evaluate` | 0 on a valid trial, 1 on a mechanical fault |
+| `satyrn-evals qualify --case agentclinic-01-home-page --host-profile <path>` | Does the fixture proof and the grader check in the sandbox | 0 on pass, 1 on a fault |
+| `satyrn-evals run --case agentclinic-01-home-page --provider nono --host-profile <path>` | Builds the dataset and calls `Dataset.evaluate` | 0 on a valid trial, 1 on a mechanical fault |
 
 Both subcommands require `--host-profile`.
 

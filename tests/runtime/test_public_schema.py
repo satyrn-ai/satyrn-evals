@@ -26,7 +26,7 @@ def public_record(
     """Return one complete version four record."""
     return {
         "schema_version": schema_version,
-        "case": "m3-home-page",
+        "case": "agentclinic-01-home-page",
         "case_sha256": "a" * 64,
         "engine": "pydantic-evals",
         "run_id": "pydantic-evals-20261212T000000Z-abc123",
