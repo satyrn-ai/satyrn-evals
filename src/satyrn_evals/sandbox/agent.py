@@ -11,9 +11,9 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-LOCAL_MODEL = "satyrn-local/qwen3.8-27b"
+LOCAL_MODEL: str = "satyrn-local/qwen3.8-27b"
 
-_SUBSTITUTE_SCRIPT = """import hashlib, json, sys
+_SUBSTITUTE_SCRIPT: str = """import hashlib, json, sys
 instruction = sys.argv[1]
 print(json.dumps({
     "event": "start",
@@ -106,7 +106,7 @@ def _substitute_command(executable: Path, instruction: str) -> tuple[str, ...]:
     return (str(executable), "-c", _SUBSTITUTE_SCRIPT, instruction)
 
 
-PI_AGENT = AgentSpec(
+PI_AGENT: AgentSpec = AgentSpec(
     name="pi",
     version="1.6.1",
     model=LOCAL_MODEL,
@@ -116,7 +116,7 @@ PI_AGENT = AgentSpec(
     command_factory=_pi_command,
 )
 
-SUBSTITUTE_AGENT = AgentSpec(
+SUBSTITUTE_AGENT: AgentSpec = AgentSpec(
     name="deterministic-substitute",
     version="1",
     model="none",

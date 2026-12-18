@@ -23,24 +23,24 @@ from satyrn_evals.sandbox.profile import (
     require_toolchains,
 )
 
-_ACCESS = {
+_ACCESS: dict[str, AccessMode] = {
     "read": AccessMode.READ,
     "write": AccessMode.WRITE,
     "read_write": AccessMode.READ_WRITE,
 }
-_NVIDIA_FILES = (
+_NVIDIA_FILES: tuple[str, ...] = (
     "/dev/nvidia0",
     "/dev/nvidiactl",
     "/dev/nvidia-uvm",
     "/dev/nvidia-uvm-tools",
 )
-_METAL_DIRECTORIES = (
+_METAL_DIRECTORIES: tuple[str, ...] = (
     "/System/Library/Frameworks/Metal.framework",
     "/System/Library/PrivateFrameworks/MetalTools.framework",
 )
 # Equivalent to the Nono `--allow-gpu` flag. Metal compute needs the AGX
 # device user client. Nono adds no other IOKit class on Apple Silicon.
-_METAL_PLATFORM_RULES = (
+_METAL_PLATFORM_RULES: tuple[str, ...] = (
     '(allow iokit-open (iokit-user-client-class "AGXDeviceUserClient"))',
 )
 

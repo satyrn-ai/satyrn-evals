@@ -7,7 +7,7 @@ from pathlib import Path
 from satyrn_evals.runtime.json import JsonValue, read_json
 from satyrn_evals.sandbox.contract import require_int, require_object, require_string
 
-SOURCE_PATH = Path(__file__).resolve().parents[1] / "SOURCE.json"
+SOURCE_PATH: Path = Path(__file__).resolve().parents[1] / "SOURCE.json"
 
 
 def pinned_block(name: str) -> dict[str, JsonValue]:
