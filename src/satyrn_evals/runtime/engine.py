@@ -76,7 +76,9 @@ class TrialEvaluator(Evaluator[CaseInput, PublicRecord, CaseMetadata]):
     async def __call__(self, inputs: CaseInput) -> PublicRecord:
         """Run the attempt lifecycle and return its public record."""
         case = self._case_for_inputs(inputs)
-        attempt = prepare_attempt(ENGINE_NAME, self.config, case)
+        attempt = prepare_attempt(
+            ENGINE_NAME, self.config, case, agent=self.config.agent
+        )
         try:
             await run_agent_async(attempt, self.provider)
             await grade_attempt_async(attempt, self.provider)

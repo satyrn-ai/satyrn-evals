@@ -20,6 +20,7 @@ from satyrn_evals.runtime.attempt import write_public_record
 from satyrn_evals.runtime.config import EngineConfig
 from satyrn_evals.runtime.engine import TrialEvaluator, evaluate
 from satyrn_evals.runtime.record import PublicRecord
+from satyrn_evals.sandbox.agent import PI_AGENT, SUBSTITUTE_AGENT
 from satyrn_evals.sandbox.contract import HostProfile, load_host_profile
 from tests.cases.conftest import write_case
 from tests.runtime.attempt_helpers import (
@@ -217,6 +218,76 @@ def test_engine_records_the_primary_fault_before_cleanup(
     assert record.error.message == "agent failed"
     assert record.sandbox.cleanup.complete is False
     assert record.mechanical_status == "invalid"
+
+
+def _run_one_trial(
+    root: Path, case: LoadedCase, config: EngineConfig, provider: FakeProvider
+) -> PublicRecord:
+    """Run one trial as the engine does, and return its public record."""
+    evaluator = TrialEvaluator(
+        root=root,
+        registry=Registry.load(root),
+        config=config,
+        provider=provider,
+        cases=(case,),
+    )
+    return asyncio.run(
+        evaluator(CaseInput(instruction=case.instruction, workspace=case.workspace))
+    )
+
+
+def test_a_configured_substitute_agent_is_the_agent_that_runs(
+    tmp_path: Path, host_profile: Path
+) -> None:
+    """A configured agent must reach the trial instead of the default.
+
+    The engine passes the configured agent through to the trial. A caller
+    that selects the deterministic substitute must get the substitute in the
+    public record, and no command may name the local model.
+    """
+    root = tmp_path / "repo"
+    _write_cases(root, ("alpha",))
+    case = load_case(Registry.load(root).entry("alpha"), root)
+    runner = FakeRunner()
+    config = EngineConfig(
+        sandbox_provider="nono",
+        host_profile_path=_host(host_profile).source_path,
+        run_root=tmp_path / "runs",
+        agent=SUBSTITUTE_AGENT,
+    )
+
+    record = _run_one_trial(root, case, config, FakeProvider(runner))
+
+    assert record.agent.name == SUBSTITUTE_AGENT.name
+    assert record.agent.model == SUBSTITUTE_AGENT.model
+    assert runner.requests
+    assert all(
+        "satyrn-local/qwen3.8-27b" not in request.argv for request in runner.requests
+    )
+
+
+def test_the_default_agent_stays_the_pi_agent(
+    tmp_path: Path, host_profile: Path
+) -> None:
+    """A configuration without an agent keeps the frozen Pi agent."""
+    root = tmp_path / "repo"
+    _write_cases(root, ("alpha",))
+    host = _host(host_profile)
+    case = load_case(Registry.load(root).entry("alpha"), root)
+    config = EngineConfig(
+        sandbox_provider="nono",
+        host_profile_path=host.source_path,
+        run_root=tmp_path / "runs",
+    )
+
+    with patch(
+        "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+        new=AsyncMock(return_value=FakeServer()),
+    ):
+        record = _run_one_trial(root, case, config, FakeProvider(FakeRunner()))
+
+    assert record.agent.name == PI_AGENT.name
+    assert record.agent.model == case.spec.metadata.model
 
 
 def test_metadata_alone_resolves_the_loaded_case(
