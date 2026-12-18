@@ -79,12 +79,18 @@ A case id uses lower case, digits, and hyphens. It follows one of two forms.
 
 | Form | Pattern | Use when |
 | --- | --- | --- |
-| Ordered | `<project>-<sequence>-<task>` | A later task depends on an earlier task |
+| Ordered | `<project>-<sequence>-<task>[-<variant>]` | A later task depends on an earlier task |
 | Independent | `<project>-<task>[-<variant>]` | The task stands alone |
 
 `<project>` names the product or the workspace of the case. `<task>` names the
 task in one to four words. `<variant>` separates two cases of the same task.
 `<sequence>` is two digits.
+
+A variant comes after the complete `<task>` name. It is the last part of the
+id, and the task keeps every one of its words before it. The case text names
+the task, so a reader can tell where the task name ends. An example is
+`agentclinic-01-home-page-compact`: the task is `home-page` and the variant is
+`compact`.
 
 Rules:
 
@@ -103,6 +109,7 @@ These examples show the two forms:
 | Id | Form | Case |
 | --- | --- | --- |
 | `agentclinic-01-home-page` | Ordered | The home page of the first AgentClinic task |
+| `agentclinic-01-home-page-compact` | Ordered | The compact variant of the first AgentClinic task |
 | `agentclinic-02-complaints-board` | Ordered | The complaints board, which needs the home page |
 | `agentclinic-03-add-complaint` | Ordered | The add action, which needs the complaints board |
 | `agentclinic-04-resolve-reopen` | Ordered | The resolve and reopen actions, which need a complaint |
