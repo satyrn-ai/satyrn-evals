@@ -6,6 +6,7 @@ import hashlib
 import json
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, override
 from unittest.mock import AsyncMock, patch
@@ -14,8 +15,10 @@ from satyrn_evals.runtime.json import read_json
 from satyrn_evals.sandbox.contract import HostProfile
 from satyrn_evals.sandbox.evidence import write_qualification
 from satyrn_evals.sandbox.hardware import qualify_hardware
+from satyrn_evals.sandbox.pinned import model_pin
 from satyrn_evals.sandbox.process import CommandResult
 from satyrn_evals.sandbox.profile import PreflightResult, ProfileRequest
+from tests.support import as_object, field, parse_json
 
 if TYPE_CHECKING:
     from satyrn_evals.runtime.json import JsonValue
@@ -28,6 +31,9 @@ RUNTIME_LOG: str = "inference.stderr.log"
 class StubProvider:
     """Name one provider revision and write profiles without a sandbox."""
 
+    def __init__(self) -> None:
+        self.runner = StubRunner()
+
     def preflight(self) -> PreflightResult:
         return PreflightResult("1", "0.16.0", ("stub",))
 
@@ -36,7 +42,7 @@ class StubProvider:
         return PROFILE_DIGEST
 
     def create_runner(self) -> ProcessRunner:
-        return StubRunner()
+        return self.runner
 
     def package_revision(self) -> str:
         return "0.16.0"
@@ -44,6 +50,9 @@ class StubProvider:
 
 class StubRunner:
     """Answer each qualification probe from the output file that it names."""
+
+    def __init__(self) -> None:
+        self.requests: list[CommandRequest] = []
 
     async def start(self, request: CommandRequest) -> StubRunner:
         return self
@@ -55,6 +64,7 @@ class StubRunner:
         return
 
     async def run(self, request: CommandRequest) -> CommandResult:
+        self.requests.append(request)
         stdout = request.stdout_path
         stderr = request.stderr_path
         assert stdout is not None
@@ -272,6 +282,38 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(document["overall_status"], "passed")
         self.assertEqual(code, 0)
 
+    async def test_the_marker_payload_comes_from_the_pinned_model(self) -> None:
+        """The qualification probe must ask for the pinned model and sampling.
+
+        The hardware evidence names the model that the probe served, so a pin
+        change must reach the probe payload.
+        """
+        pin = replace(
+            model_pin(),
+            id="pinned-model",
+            seed=7,
+            temperature=0.5,
+            top_p=0.25,
+        )
+        with patch("satyrn_evals.sandbox.hardware.model_pin", return_value=pin):
+            document, code, _server = await self._qualify(
+                close_error=None, qualified=True
+            )
+
+        payloads = [
+            as_object(parse_json(request.argv[-1]))
+            for request in self.provider.runner.requests
+            if request.stdout_path.name.startswith("generation-")
+        ]
+        self.assertEqual(document["overall_status"], "passed")
+        self.assertEqual(code, 0)
+        self.assertEqual(len(payloads), 2)
+        for payload in payloads:
+            self.assertEqual(field(payload, "model"), "pinned-model")
+            self.assertEqual(field(payload, "seed"), 7)
+            self.assertEqual(field(payload, "temperature"), 0.5)
+            self.assertEqual(field(payload, "top_p"), 0.25)
+
     async def test_failing_records_report_one_in_both_outputs(self) -> None:
         """Every failing record set must report the same status and exit code."""
         for close_error in (None, RuntimeError("inference process still running")):
@@ -296,6 +338,8 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
         host, host_path = _host(root)
         output = root / "cuda.json"
         server = StubServer(close_error=close_error)
+        provider = StubProvider()
+        self.provider = provider
 
         def start_server(
             host_profile: HostProfile,
@@ -318,7 +362,7 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch(
                 "satyrn_evals.sandbox.hardware.create_provider",
-                return_value=StubProvider(),
+                return_value=provider,
             ),
             patch(
                 "satyrn_evals.sandbox.hardware.LocalQwenServer.start",

@@ -19,6 +19,7 @@ from satyrn_evals.sandbox.evidence import (
 )
 from satyrn_evals.sandbox.inference import LocalQwenServer
 from satyrn_evals.sandbox.loopback import loopback_port
+from satyrn_evals.sandbox.pinned import model_pin
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult, ProcessRunner
 from satyrn_evals.sandbox.profile import ProfileRequest
 from satyrn_evals.sandbox.provider import create_provider
@@ -63,6 +64,9 @@ async def _probe(  # noqa: PLR0913, PLR0917 - one probe names its runner and pat
     result = await runner.run(request)
     return result, stdout, stderr
 
+
+MARKER_MAX_OUTPUT_TOKENS: int = 64
+"""The output limit of one marker probe. One marker word fits well below it."""
 
 _GENERATION: str = """import base64,http.client,json,os,sys
 from urllib.parse import unquote,urlsplit
@@ -198,17 +202,12 @@ async def qualify_hardware(  # noqa: PLR0915 - one qualification records in orde
                 "role": "user",
                 "content": "Reply with exactly SATYRN_CUDA_OK",
             }
-            messages: list[JsonValue] = [message]
             template_kwargs: dict[str, JsonValue] = {"enable_thinking": False}
-            payload: dict[str, JsonValue] = {
-                "model": "qwen3.8-27b",
-                "messages": messages,
-                "temperature": 0,
-                "top_p": 1,
-                "max_tokens": 64,
-                "seed": 1,
-                "chat_template_kwargs": template_kwargs,
-            }
+            payload: dict[str, JsonValue] = model_pin().chat_payload(
+                [message],
+                max_tokens=MARKER_MAX_OUTPUT_TOKENS,
+                chat_template_kwargs=template_kwargs,
+            )
             python = next(
                 path
                 for path in host.toolchain_paths["python"]

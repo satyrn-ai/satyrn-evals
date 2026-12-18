@@ -51,6 +51,13 @@ def require_int(value: JsonValue, field: str) -> int:
     raise ValueError(f"{field} must be an integer")
 
 
+def require_float(value: JsonValue, field: str) -> float:
+    """Return one JSON number as a float, or raise for another type."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    raise ValueError(f"{field} must be a number")
+
+
 def require_object(value: JsonValue, field: str) -> dict[str, JsonValue]:
     """Return one JSON object, or raise when the field holds another type."""
     if isinstance(value, dict):
