@@ -82,6 +82,11 @@ alternate_style = true
 combine_header_slug = true
 [project.markdown_extensions.pymdownx.tasklist]
 custom_checkbox = true
+[project.markdown_extensions.zensical_glossary]
+glossary_file = "glossary.md"
+heading_level = 2
+first_only = true
+base_url = "https://satyrn-ai.github.io/satyrn-evals/glossary/"
 
 [project.validation]
 shadowed_definitions = true
