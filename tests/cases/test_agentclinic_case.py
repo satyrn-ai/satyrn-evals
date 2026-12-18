@@ -576,6 +576,57 @@ def test_the_offline_grader_rejects_a_uvicorn_application_object(
     assert failures == (UVICORN_CHECK,)
 
 
+GUARDED_STARTUP: str = '''if __name__ == "__main__":
+    uvicorn.run("app:app", reload=True)
+'''
+"""The startup block at the end of the real known-good application."""
+
+
+def test_the_offline_grader_accepts_a_guarded_uvicorn_helper(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A helper that only the main guard calls still starts the app under it."""
+    case = _loaded()
+    files = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+    assert GUARDED_STARTUP in files["app.py"]
+    files["app.py"] = files["app.py"].replace(
+        GUARDED_STARTUP,
+        'def start():\n    uvicorn.run("app:app", reload=True)\n'
+        '\n\nif __name__ == "__main__":\n    start()\n',
+        1,
+    )
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == ()
+
+
+def test_the_offline_grader_rejects_an_unguarded_uvicorn_helper(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A helper that an unguarded function calls can start the app on import."""
+    case = _loaded()
+    files = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+    assert GUARDED_STARTUP in files["app.py"]
+    files["app.py"] = files["app.py"].replace(
+        GUARDED_STARTUP,
+        'def start():\n    uvicorn.run("app:app", reload=True)\n'
+        "\n\ndef boot():\n    start()\n"
+        '\n\nif __name__ == "__main__":\n    boot()\n',
+        1,
+    )
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == (UVICORN_CHECK,)
+
+
 def test_the_offline_grader_rejects_a_bootstrap_asset_from_an_unknown_host(
     case_python: Path, tmp_path: Path
 ) -> None:
