@@ -111,7 +111,7 @@ def test_home_loads_bootstrap_css_in_the_head():
 
     assert any(
         "stylesheet" in _rel_tokens(link)
-        and _bootstrap_asset_major(link.attr("href"), ".css") == 5
+        and _bootstrap_asset_major(link.attr("href"), "css") == 5
         for link in head.select("link")
     )
 
@@ -122,7 +122,7 @@ def _is_bootstrap_bundle(element) -> bool:
     return (
         element.tag.casefold() == "script"
         and "bundle" in source
-        and _bootstrap_asset_major(source, ".js") == 5
+        and _bootstrap_asset_major(source, "js") == 5
     )
 
 
