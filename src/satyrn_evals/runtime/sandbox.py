@@ -72,9 +72,10 @@ release, so the probe does not match a prefix of them.
 def _reported_version(executable: Path, argument: str) -> str:
     """Return the one semantic version that a host executable reports.
 
-    The supported `pi --version` output is one line with the version only. The
-    whole report must be one semantic version, so a suffix, a fourth part, or
-    extra text is a fault and not a prefix match.
+    The supported `pi --version` output is one line on stdout with the version
+    only. The probe reads stdout alone and refuses a non-empty stderr, because
+    the two streams must not combine into one version. A suffix, a fourth part,
+    or extra text is a fault and not a prefix match.
     """
     try:
         completed = subprocess.run(  # noqa: S603 - the host profile names the executable
@@ -94,7 +95,14 @@ def _reported_version(executable: Path, argument: str) -> str:
             "The host profile agent executable exited "
             f"{completed.returncode} for {argument}",
         )
-    reported = (completed.stdout + completed.stderr).strip()
+    reported = completed.stdout.strip()
+    diagnostic = completed.stderr.strip()
+    if diagnostic:
+        raise AttemptStageError(
+            "preflight",
+            "The host profile agent executable writes text on stderr for "
+            f"{argument}, so the version report is ambiguous: {diagnostic!r}",
+        )
     if _SEMANTIC_VERSION.fullmatch(reported) is None:
         raise AttemptStageError(
             "preflight",

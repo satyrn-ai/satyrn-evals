@@ -403,6 +403,44 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         """A report with extra text must not match on its prefix."""
         await self._refuse_pi_version("1.6.1 extra")
 
+    async def test_a_pi_version_split_across_streams_is_a_preflight_fault(
+        self,
+    ) -> None:
+        """Require one stdout report.
+
+        The two streams must not combine into the frozen version. The stub
+        prints `1.6` with no line end on stdout and `.1` on stderr, so the old
+        probe read the concatenation `1.6.1`.
+        """
+        host_path = self._write_host()
+        pi = self.root / "pi"
+        pi.write_text(
+            "#!/bin/sh\n"
+            'if [ "$1" = "--version" ]; then\n'
+            '  printf "1.6"\n'
+            '  printf ".1" >&2\n'
+            "  exit 0\n"
+            "fi\n"
+            "exit 0\n"
+        )
+        pi.chmod(0o755)
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=host_path,
+            run_root=self.root / "split-stream-run",
+        )
+        attempt = prepare_attempt("pydantic-evals", config, self.case)
+        sandbox = AttemptSandbox(attempt, self.provider)
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await sandbox.start_verifier()
+
+        self.assertEqual(caught.exception.stage, "preflight")
+        self.assertIn("stderr", str(caught.exception))
+        self.assertIn(".1", str(caught.exception))
+        self.inference_start.assert_not_awaited()
+        self.assertEqual(self.runner.requests, [])
+
     async def _refuse_pi_version(self, reported: str) -> None:
         """Prove preflight refuses one version report and starts nothing."""
         host_path = self._write_host(pi_version=reported)
