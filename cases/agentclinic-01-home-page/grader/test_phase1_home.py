@@ -301,27 +301,54 @@ def _reload_is_true(call: ast.Call) -> bool:
     )
 
 
-def _called_names(statements) -> set[str]:
-    """Return the plain function names that one statement list calls."""
-    return {
-        child.func.id
-        for statement in statements
-        for child in ast.walk(statement)
-        if isinstance(child, ast.Call) and isinstance(child.func, ast.Name)
-    }
+def _executed_calls(statements) -> set[str]:
+    """Return the plain function names that one statement list calls when it runs.
+
+    A function body does not run at its definition, so the walk stops at one.
+    A class body does run, so the walk enters it.
+    """
+    names: set[str] = set()
+    pending = list(statements)
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            names.add(node.func.id)
+        pending.extend(ast.iter_child_nodes(node))
+    return names
+
+
+def _reached_functions(names: set[str], functions) -> set[str]:
+    """Return the functions that one set of call sites reaches, in any depth."""
+    reached: set[str] = set()
+    pending = [name for name in names if name in functions]
+    while pending:
+        name = pending.pop()
+        if name in reached:
+            continue
+        reached.add(name)
+        pending.extend(
+            child
+            for child in _executed_calls(functions[name].body)
+            if child in functions
+        )
+    return reached
 
 
 def test_app_runs_uvicorn_with_reload_only_under_a_main_guard():
     """Every startup call must be reachable only from the main guard.
 
-    A direct call inside the guard is the plain form. A helper that only the
-    guard calls is the runtime-correct variant, so one level of that indirection
-    is accepted. A helper that any unguarded statement also calls can start the
-    server on import, so it is refused.
+    Reachability follows the calls that actually run at module level, so a
+    finite helper chain below the guard is accepted. A chain that any unguarded
+    module-level statement also reaches can start the server on import, so it
+    is refused.
     """
     module = ast.parse((WORKSPACE_PATH / "app.py").read_text())
     functions = {
-        node.name: node for node in module.body if isinstance(node, ast.FunctionDef)
+        node.name: node
+        for node in module.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
     }
     guards = [
         statement
@@ -333,14 +360,14 @@ def test_app_runs_uvicorn_with_reload_only_under_a_main_guard():
         for statement in module.body
         if not (isinstance(statement, ast.If) and _is_main_guard(statement.test))
     ]
-    helpers = {name for name in _called_names(guards) if name in functions} - (
-        _called_names(unguarded)
-    )
+    reached = _reached_functions(
+        _executed_calls(guards), functions
+    ) - _reached_functions(_executed_calls(unguarded), functions)
     allowed = {
         id(node)
         for node in (
             *[child for guard in guards for child in ast.walk(guard)],
-            *[child for name in helpers for child in ast.walk(functions[name])],
+            *[child for name in reached for child in ast.walk(functions[name])],
         )
     }
     runs = [

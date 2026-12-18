@@ -742,10 +742,10 @@ def test_the_offline_grader_accepts_a_guarded_uvicorn_helper(
     assert failures == ()
 
 
-def test_the_offline_grader_rejects_an_unguarded_uvicorn_helper(
+def test_the_offline_grader_accepts_a_guarded_startup_chain(
     case_python: Path, tmp_path: Path
 ) -> None:
-    """A helper that an unguarded function calls can start the app on import."""
+    """A finite helper chain below the main guard starts the app under it."""
     case = _loaded()
     files = {
         name: content.decode()
@@ -756,6 +756,30 @@ def test_the_offline_grader_rejects_an_unguarded_uvicorn_helper(
         GUARDED_STARTUP,
         'def start():\n    uvicorn.run("app:app", reload=True)\n'
         "\n\ndef boot():\n    start()\n"
+        '\n\nif __name__ == "__main__":\n    boot()\n',
+        1,
+    )
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == ()
+
+
+def test_the_offline_grader_rejects_a_chain_reached_without_the_guard(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A chain that module-level code also calls can start the app on import."""
+    case = _loaded()
+    files = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+    assert GUARDED_STARTUP in files["app.py"]
+    files["app.py"] = files["app.py"].replace(
+        GUARDED_STARTUP,
+        'def start():\n    uvicorn.run("app:app", reload=True)\n'
+        "\n\ndef boot():\n    start()\n"
+        "\n\nif False:\n    boot()\n"
         '\n\nif __name__ == "__main__":\n    boot()\n',
         1,
     )
