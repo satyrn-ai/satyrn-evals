@@ -1,0 +1,11 @@
+{
+  "source": "https://github.com/andrevanzuydam/mellum-worker",
+  "commit": "f6e5f48a706b8e98e74d82e526c1934f022e169a",
+  "license": "MIT",
+  "author": "rochecompaan",
+  "reviewer": "rochecompaan",
+  "redaction": {
+    "patterns": ["credential", "home-path", "email", "ip-address"],
+    "applied_at": "2026-12-14T23:58:24Z"
+  }
+}

@@ -1,0 +1,20 @@
+id: agentclinic-01-home-page
+title: The home page renders with an HTML5 document
+inputs:
+  instruction: instruction.md
+  workspace: workspace
+sandbox:
+  hardware: local-qwen
+  network: loopback-only
+  artifacts: [workspace]
+  toolchains: [pi, python, llama.cpp]
+expected_output:
+  checks:
+    - grader_tests/test_phase1_home.py::test_home_has_html5_doctype
+    - grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language
+    - grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline
+    - grader_tests/test_phase1_home.py::test_home_still_has_navigation_links
+metadata:
+  tags: [web, templating]
+  source: provenance.json
+  model: satyrn-local/qwen3.8-27b
