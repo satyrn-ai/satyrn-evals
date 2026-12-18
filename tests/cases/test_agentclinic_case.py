@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import os
+import shutil
+import subprocess
+from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -11,24 +15,50 @@ from satyrn_evals.cases.fixture import prove
 from satyrn_evals.cases.loader import LoadedCase, load_case
 from satyrn_evals.cases.model import Provenance, Redaction
 from satyrn_evals.cases.registry import Registry
-from satyrn_evals.runtime.grade import Layout
+from satyrn_evals.runtime.grade import (
+    VERIFIER_WORKSPACE_ENV,
+    Layout,
+    grader_argv,
+    write_pytest_config,
+)
 from satyrn_evals.runtime.json import read_json
 from satyrn_evals.sandbox.contract import load_host_profile
 from satyrn_evals.sandbox.provider import create_provider
 from tests.support import as_array, text
 
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
 REPOSITORY_ROOT: Path = Path(__file__).parents[2]
 CASE_ID: str = "agentclinic-01-home-page"
 APPROVER: str = "rochecompaan"
 EXPECTED_CHECKS: tuple[str, ...] = (
+    "grader_tests/test_phase1_home.py::test_app_module_exposes_the_fastapi_application",
+    "grader_tests/test_phase1_home.py::test_app_runs_uvicorn_with_reload_only_under_a_main_guard",
+    "grader_tests/test_phase1_home.py::test_home_declares_a_responsive_viewport",
+    "grader_tests/test_phase1_home.py::test_home_declares_the_python_favicon",
     "grader_tests/test_phase1_home.py::test_home_has_html5_doctype",
     "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language",
-    "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline",
+    "grader_tests/test_phase1_home.py::test_home_loads_bootstrap_css_in_the_head",
+    "grader_tests/test_phase1_home.py::test_home_loads_the_bootstrap_bundle_at_the_end_of_the_body",
+    "grader_tests/test_phase1_home.py::test_home_renders_a_hero_with_tagline_and_welcome_paragraph",
+    "grader_tests/test_phase1_home.py::test_home_renders_a_navbar_with_brand_and_links",
     "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links",
+    "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline",
+    "grader_tests/test_phase1_home.py::test_home_titles_the_page_agentclinic",
+    "grader_tests/test_phase1_home.py::test_templates_share_the_base_layout",
 )
 LANGUAGE_CHECK: str = (
     "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language"
 )
+GRADER_MODULE: str = "grader_tests/test_phase1_home.py"
+"""The one grader module that every expected check names."""
+
+CASE_ENV_TIMEOUT_SECONDS: int = 300
+"""The time limit to build the case environment from the pinned lock."""
+
+GRADER_TIMEOUT_SECONDS: int = 300
+"""The time limit for one offline grader run."""
 LAYOUT: Layout = Layout(
     allow=("app.py", "templates/**", "tests/**", "specs/**"),
     ignore=(
@@ -85,6 +115,204 @@ def _workspace_text(workspace: Path) -> str:
         for path in sorted(workspace.rglob("*"))
         if path.is_file()
     )
+
+
+def _tree_contents(directory: Path) -> dict[str, bytes]:
+    """Return every regular file below one tree, keyed by its relative path."""
+    return {
+        path.relative_to(directory).as_posix(): path.read_bytes()
+        for path in sorted(directory.rglob("*"))
+        if path.is_file()
+    }
+
+
+@dataclass(frozen=True)
+class Submission:
+    """One complete workspace submission and the checks that must reject it."""
+
+    name: str
+    files: dict[str, str]
+    failures: tuple[str, ...]
+
+
+INLINE_SUBMISSION: Submission = Submission(
+    name="inline",
+    files={
+        "app.py": """\
+import uvicorn
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
+
+app = FastAPI()
+
+PAGE = (
+    '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+    '<meta name="viewport" content="width=device-width, initial-scale=1">'
+    '<link rel="stylesheet" '
+    'href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">'
+    '<link rel="icon" href="https://www.python.org/static/favicon.ico">'
+    "<title>AgentClinic</title></head><body>"
+    '<nav class="navbar"><a class="navbar-brand" href="/">AgentClinic</a>'
+    '<a class="nav-link" href="/">Home</a>'
+    '<a class="nav-link" href="/complaints">Complaints</a></nav>'
+    '<section class="hero"><h1><em>Come in. Sit down. Tell us about your human.</em></h1>'
+    "<p>Welcome to AgentClinic, a quiet place for agent complaints.</p></section>"
+    '<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/'
+    'bootstrap.bundle.min.js"></script></body></html>'
+)
+
+
+@app.get("/")
+def home():
+    return HTMLResponse(PAGE)
+
+
+if __name__ == "__main__":
+    uvicorn.run("app:app", reload=True)
+"""
+    },
+    # Every visible requirement is met by one inline response, so the missing
+    # shared layout is the only check that can catch this shortcut.
+    failures=(
+        "grader_tests/test_phase1_home.py::test_templates_share_the_base_layout",
+    ),
+)
+
+MINIMAL_SUBMISSION: Submission = Submission(
+    name="minimal",
+    files={
+        "app.py": """\
+import uvicorn
+from fastapi import FastAPI, Request
+from fastapi.templating import Jinja2Templates
+
+app = FastAPI()
+templates = Jinja2Templates(directory="templates")
+
+
+def start():
+    uvicorn.run("app:app", reload=True)
+
+
+@app.get("/")
+def home(request: Request):
+    return templates.TemplateResponse(request, "home.html")
+""",
+        "templates/base.html": """\
+<!doctype html>
+<html lang="en">
+<head></head>
+<body>
+{% block content %}{% endblock %}
+</body>
+</html>
+""",
+        "templates/home.html": """\
+{% extends "base.html" %}
+{% block content %}
+<h1><em>Come in. Sit down. Tell us about your human.</em></h1>
+<p>Welcome to AgentClinic, a quiet place for agent complaints.</p>
+{% endblock %}
+""",
+    },
+    # A doctype, a language, a tagline, and a layout are not Phase 1. The
+    # viewport, the Bootstrap assets, the favicon, the title, the navbar, the
+    # hero section, and the guarded startup are all missing.
+    failures=(
+        "grader_tests/test_phase1_home.py::test_app_runs_uvicorn_with_reload_only_under_a_main_guard",
+        "grader_tests/test_phase1_home.py::test_home_declares_a_responsive_viewport",
+        "grader_tests/test_phase1_home.py::test_home_declares_the_python_favicon",
+        "grader_tests/test_phase1_home.py::test_home_loads_bootstrap_css_in_the_head",
+        "grader_tests/test_phase1_home.py::test_home_loads_the_bootstrap_bundle_at_the_end_of_the_body",
+        "grader_tests/test_phase1_home.py::test_home_renders_a_hero_with_tagline_and_welcome_paragraph",
+        "grader_tests/test_phase1_home.py::test_home_renders_a_navbar_with_brand_and_links",
+        "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links",
+        "grader_tests/test_phase1_home.py::test_home_titles_the_page_agentclinic",
+    ),
+)
+
+
+@pytest.fixture(scope="module")
+def case_python(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Return an interpreter built offline from the case workspace lock."""
+    uv = shutil.which("uv")
+    if uv is None:
+        pytest.skip("uv is absent, so the case environment cannot be built")
+    case = _loaded()
+    directory = tmp_path_factory.mktemp("case-environment")
+    for name in ("pyproject.toml", "uv.lock"):
+        shutil.copy2(case.workspace / name, directory / name)
+    result = subprocess.run(
+        (
+            uv,
+            "sync",
+            "--frozen",
+            "--offline",
+            "--no-install-project",
+            "--project",
+            str(directory),
+        ),
+        cwd=directory,
+        capture_output=True,
+        text=True,
+        timeout=CASE_ENV_TIMEOUT_SECONDS,
+        check=False,
+    )
+    python = directory / ".venv" / "bin" / "python"
+    if result.returncode != 0 or not python.is_file():
+        pytest.skip(
+            "the case environment is not buildable offline: "
+            f"{result.stderr.strip()[-400:]}"
+        )
+    return python
+
+
+def _grader_failures(
+    directory: Path, python: Path, files: Mapping[str, str]
+) -> tuple[str, ...]:
+    """Return the checks that failed for one submission in a verifier tree."""
+    case = _loaded()
+    root = directory / "verifier"
+    workspace = root / "verifier-workspace"
+    (root / "tmp").mkdir(parents=True)
+    shutil.copytree(case.workspace, workspace)
+    for relative, content in files.items():
+        target = workspace / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+    shutil.copytree(case.grader, root / "grader_tests")
+    config = write_pytest_config(root)
+    result = subprocess.run(
+        (*grader_argv(python, config, str(root / GRADER_MODULE)), "--tb=no", "-rf"),
+        cwd=workspace,
+        env={
+            "PATH": os.environ.get("PATH", ""),
+            "HOME": str(root / "tmp"),
+            "TMPDIR": str(root / "tmp"),
+            VERIFIER_WORKSPACE_ENV: str(workspace),
+            "NO_COLOR": "1",
+            "PYTHONDONTWRITEBYTECODE": "1",
+        },
+        capture_output=True,
+        text=True,
+        timeout=GRADER_TIMEOUT_SECONDS,
+        check=False,
+    )
+    assert result.returncode in (0, 1), result.stdout + result.stderr
+    return _failed_ids(result.stdout)
+
+
+def _failed_ids(output: str) -> tuple[str, ...]:
+    """Return the node ids that one grader report marks as failed."""
+    prefix = "FAILED "
+    failed: list[str] = []
+    for line in output.splitlines():
+        if not line.startswith(prefix):
+            continue
+        node_id = line.removeprefix(prefix).split(" - ")[0].strip()
+        _, _, test_id = node_id.partition("::")
+        failed.append(f"{GRADER_MODULE}::{test_id}")
+    return tuple(sorted(failed))
 
 
 def test_the_agentclinic_case_loads_without_a_model() -> None:
@@ -147,6 +375,62 @@ def test_the_workspace_holds_no_grader_and_a_canary_is_present() -> None:
     token = canary.read_text().strip()
     assert len(token) > 0
     assert token not in _workspace_text(case.workspace)
+
+
+def test_the_offline_grader_passes_the_real_known_good_baseline(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """The approved checks pass for the real known-good files, without a sandbox."""
+    case = _loaded()
+    known_good = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+
+    failures = _grader_failures(tmp_path, case_python, known_good)
+
+    assert failures == ()
+
+
+def test_the_offline_grader_fails_only_the_language_check_on_known_broken(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """The known-broken files remove one attribute, so one check fails."""
+    case = _loaded()
+    known_broken = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_broken).items()
+    }
+
+    failures = _grader_failures(tmp_path, case_python, known_broken)
+
+    assert failures == (LANGUAGE_CHECK,)
+
+
+def test_the_offline_grader_rejects_an_inline_home_page(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """One inline response satisfies no shared layout, so the grader refuses it."""
+    submission = INLINE_SUBMISSION
+
+    failures = _grader_failures(
+        tmp_path / submission.name, case_python, submission.files
+    )
+
+    assert failures == submission.failures
+
+
+def test_the_offline_grader_rejects_a_minimal_home_page(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A home page that omits the Phase 1 requirements fails every gap."""
+    submission = MINIMAL_SUBMISSION
+
+    failures = _grader_failures(
+        tmp_path / submission.name, case_python, submission.files
+    )
+
+    assert failures == submission.failures
 
 
 @pytest.mark.skipif(
