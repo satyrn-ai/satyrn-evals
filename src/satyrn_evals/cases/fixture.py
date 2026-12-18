@@ -9,7 +9,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
-from satyrn_evals.runtime.grade import CheckResult, build_check_results
+from satyrn_evals.runtime.grade import (
+    CheckResult,
+    build_check_results,
+    check_exit_kind,
+    check_exit_owner,
+)
 from satyrn_evals.runtime.verifier import (
     VerifierPaths,
     VerifierRequestError,
@@ -38,27 +43,6 @@ VERIFIER_PROFILE_FILE: str = "verifier.json"
 
 ProofStage = Literal["case", "provider"]
 """The two owners of one proof fault. A provider fault is not a case fault."""
-
-CHECK_EXIT_CODES: frozenset[int] = frozenset({0, 1})
-"""The only exit codes that a grader check reports.
-
-pytest returns 0 for a passed check and 1 for a failed check. Every other code
-means the check did not run, so it cannot describe the grader result.
-"""
-
-_UNEXPECTED_EXIT_STAGES: dict[int, ProofStage] = {
-    # pytest could not use or collect the test, so the case owns the fault.
-    2: "case",
-    # The sandbox time limit ended the check.
-    124: "provider",
-    # The sandbox reported a fault.
-    125: "provider",
-}
-"""The stage that owns a known unexpected grader exit code.
-
-An exit code that is not in this map is a provider fault too, because the
-check produced no pytest result at all.
-"""
 
 
 class ProofFault(RuntimeError):
@@ -304,11 +288,10 @@ def _require_check_exit(node_id: CheckId, exit_code: int) -> None:
     must stop the proof, because such an exit says nothing about whether the
     grader detects the intended defect.
     """
-    if exit_code in CHECK_EXIT_CODES:
+    if check_exit_kind(exit_code) != "infrastructure":
         return
-    stage = _UNEXPECTED_EXIT_STAGES.get(exit_code, "provider")
     raise ProofFault(
-        stage,
+        check_exit_owner(exit_code),
         f"The grader exited {exit_code} for {node_id}, and a check reports "
         "only 0 (passed) or 1 (failed)",
     )

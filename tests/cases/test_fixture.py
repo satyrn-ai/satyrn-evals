@@ -12,6 +12,9 @@ from satyrn_evals.cases.fixture import ProofFault, prove
 from satyrn_evals.cases.loader import LoadedCase
 from satyrn_evals.cases.model import CheckId
 from satyrn_evals.nono.provider import NonoProvider
+from satyrn_evals.runtime.attempt import mechanical_status_for, status_for
+from satyrn_evals.runtime.grade import check_exit_kind, check_exit_owner
+from satyrn_evals.runtime.record import Status
 from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
 from satyrn_evals.sandbox.process import (
     CommandRequest,
@@ -19,6 +22,7 @@ from satyrn_evals.sandbox.process import (
     ProcessRunner,
 )
 from satyrn_evals.sandbox.profile import PreflightResult, ProfileRequest
+from tests.runtime.attempt_helpers import grade_with
 
 DOCTYPE_CHECK: CheckId = "grader_tests/test_home.py::test_home_has_html5_doctype"
 LANGUAGE_CHECK: CheckId = (
@@ -258,6 +262,53 @@ def test_a_broken_exit_that_is_not_a_check_result_fails_the_proof(
     assert caught.value.stage == stage
     assert LANGUAGE_CHECK in str(caught.value)
     assert str(exit_code) in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("exit_code", "record_status"),
+    [
+        (2, "grader_failed"),
+        (7, "grader_failed"),
+        (124, "stopped"),
+        (125, "sandbox_failed"),
+    ],
+)
+def test_the_proof_and_the_record_share_one_exit_taxonomy(
+    tmp_path: Path,
+    loaded_case: LoadedCase,
+    exit_code: int,
+    record_status: Status,
+) -> None:
+    """One exit code must mean the same thing to the proof and to the record.
+
+    The proof maps an infrastructure exit to the party that owns it, and the
+    record maps the same code to a mechanical failure. If one side reported a
+    check result for a code that the other called infrastructure, the two
+    verdicts would contradict each other.
+    """
+    case, provider = _proof(tmp_path, loaded_case)
+    provider.runner.broken_exits = {LANGUAGE_CHECK: exit_code}
+    grade = grade_with(LANGUAGE_CHECK, exit_code=exit_code)
+
+    with pytest.raises(ProofFault) as caught:
+        prove(case, provider)
+
+    assert check_exit_kind(exit_code) == "infrastructure"
+    assert caught.value.stage == check_exit_owner(exit_code)
+    assert status_for(0, grade) == record_status
+    assert mechanical_status_for(None, grade, (LANGUAGE_CHECK,)) == "invalid"
+
+
+@pytest.mark.parametrize(("exit_code", "expected"), [(0, "passed"), (1, "failed")])
+def test_the_record_reads_a_check_result_as_the_taxonomy_does(
+    exit_code: int, expected: str
+) -> None:
+    """A check result must never be read as a fault, or the reverse."""
+    grade = grade_with(LANGUAGE_CHECK, exit_code=exit_code)
+
+    assert check_exit_kind(exit_code) == expected
+    assert status_for(0, grade) == expected
+    assert mechanical_status_for(None, grade, (LANGUAGE_CHECK,)) == "valid"
 
 
 def test_known_broken_that_fails_two_checks_fails_the_proof(
