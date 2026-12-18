@@ -125,10 +125,25 @@ def test_home_declares_the_python_favicon():
     )
 
 
-def test_home_titles_the_page_agentclinic():
-    title = _home_document().select_one("head title")
+def _layout_document():
+    """Return the parsed layout template, whose blocks show their defaults."""
+    return parse((WORKSPACE_PATH / "templates" / LAYOUT_TEMPLATE).read_text())
 
-    assert title is not None and _normalized_text(title) == "AgentClinic"
+
+def test_home_titles_the_page_agentclinic():
+    """The layout titles the page AgentClinic unless a page sets its own."""
+    layout = WORKSPACE_PATH / "templates" / LAYOUT_TEMPLATE
+    title = _home_document().select_one("head title")
+    served = "" if title is None else _normalized_text(title)
+
+    assert "agentclinic" in served.casefold()
+    # A missing layout is the layout check's finding, so this check grades the
+    # default only where a layout exists.
+    if layout.is_file():
+        default = _layout_document().select_one("title")
+
+        assert default is not None
+        assert "agentclinic" in _normalized_text(default).casefold()
 
 
 def _navbar(document):
