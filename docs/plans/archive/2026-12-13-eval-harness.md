@@ -12,11 +12,11 @@ The slice is small on purpose. It proves one path end to end.
 
 **Tech Stack:** Python 3.14, `uv`, Pydantic 2, Pydantic Evals, `nono-py`, `basedpyright` strict, `ruff`, `pytest`.
 
-**Spec:** [docs/specs/2026-12-13-eval-harness-design.md](../specs/2026-12-13-eval-harness-design.md)
+**Spec:** [docs/specs/2026-12-13-eval-harness-design.md](../../specs/2026-12-13-eval-harness-design.md)
 
-- Status: active
+- Status: closed
 
-**Spec dependency:** The spec cites [ADR 0002](../adr/0002-pydantic-evals-engine-nono-sandbox.md), which is in pull request #21. Merge #21 before the harness pull request, or rebase the branch on it. The [case format design](../specs/2026-12-13-eval-case-format-design.md) lives only on the comparison branch. Task 11 copies it here.
+**Spec dependency:** The spec cites [ADR 0002](../../adr/0002-pydantic-evals-engine-nono-sandbox.md), which is in pull request #21. Merge #21 before the harness pull request, or rebase the branch on it. The [case format design](../../specs/2026-12-13-eval-case-format-design.md) lives only on the comparison branch. Task 11 copies it here.
 
 ## Global Constraints
 
@@ -491,7 +491,7 @@ git commit -m "feat(cases): load a case directory into a Pydantic Evals case"
   - `run_metrics(trial: Path) -> RunMetrics`
   - `TraceEvent` as a discriminated union on `type`, and `parse_trace(path: Path) -> tuple[TraceEvent, ...]`
   - `CheckResult`, `build_check_results(expected: tuple[CheckId, ...], exit_codes: dict[CheckId, int | None]) -> tuple[CheckResult, ...]`
-  - `Layout`, `LayoutReport`, `pristine_map(workspace: Path) -> dict[RelativePosixPath, Sha256Hex]`, and `layout_report(workspace: Path, pristine: dict[RelativePosixPath, Sha256Hex], layout: Layout) -> LayoutReport`
+  - `Layout`, `LayoutReport`, `pristine_map(workspace: Path) -> dict[str, Sha256Hex]`, and `layout_report(workspace: Path, pristine: dict[str, Sha256Hex], layout: Layout) -> LayoutReport`
 - [ ] **Step 1: Copy the tests and run them**
 
 `test_qualify.py` and `agentclinic/qualify.py` do not move. `cases/fixture.py`
@@ -1008,14 +1008,14 @@ terms.
 Criterion 2 names the proof command, so run it and record the output:
 
 ```bash
-uv run satyrn-evals qualify --case m3-home-page --host-profile ~/.pi/host-profile.json
+uv run satyrn-evals qualify --case m3-home-page --host-profile docs/research/2026-12-13-nono-host-profile.json
 ```
 
 Expected: one JSON line with `passed: true`, and exit code 0.
 
 
 ```bash
-uv run satyrn-evals run --case m3-home-page --provider nono --host-profile ~/.pi/host-profile.json --run-root runs/2026-12-13-nono
+uv run satyrn-evals run --case m3-home-page --provider nono --host-profile docs/research/2026-12-13-nono-host-profile.json --run-root runs/2026-12-13-nono
 ```
 
 Make sure that the trial passes the mechanical trial rule. Copy the record to
@@ -1025,7 +1025,7 @@ the sandbox revision, and the retention path of the raw artifacts.
 - [ ] **Step 3: Operate the Nono behaviour rows**
 
 ```bash
-SATYRN_HOST_PROFILE=<path> SATYRN_REAL_NONO=1 uv run pytest tests/nono/test_nono_integration.py -v
+SATYRN_HOST_PROFILE=docs/research/2026-12-13-nono-host-profile.json SATYRN_REAL_NONO=1 uv run pytest tests/nono/test_nono_integration.py -v
 ```
 
 Expected: all 12 rows pass. The module id is
@@ -1052,3 +1052,41 @@ State the evidence, the limits, and the one item that this cycle does not prove:
 git add docs README.md
 git commit -m "docs: record the harness evidence and the case format"
 ```
+
+## Result
+
+Closed on 2026-12-15. The harness, the case, and the Nono sandbox shipped in the
+commits before this plan closed. The evidence is in the
+[harness verification note](../../research/2026-12-13-m3.3-harness-verification.md).
+
+**Security limitation.** The verifier imports the agent application in its own
+Python process. Agent-controlled code can read the hidden grader tests and can
+stop the verifier before a check runs, and the harness trusts the pytest exit
+code. The check outcomes in this record are historical evidence, not a
+check-quality claim. Do not judge models with this harness until a separately
+approved design isolates the verifier from agent code.
+
+The run count of mechanically valid trials is one. Trial
+`pydantic-evals-20261215T101101Z-3aa0dc` ran on the pinned `b9190` inference
+server and reported `mechanical_status: valid`. The 12 Nono behaviour rows
+passed in 132.57s. The fixture proof passed.
+
+These limits stay open:
+
+1. The four grader checks of the valid trial failed on a verifier sandbox read
+   of the repository `pyproject.toml`. The check outcome does not measure the
+   agent output.
+2. `recorded_session.py` has no real session input.
+3. The two failed closure attempts and their causes stay in the verification
+   note.
+
+Direct checks passed: pytest 210 passed and 12 skipped, basedpyright with 0
+errors, `ty check` clean, the bare `ruff check .` clean, and
+`prek run --all-files` with 17 of 17 hooks. The root `/runs/` entry in
+`.gitignore` is ignored by Git, so the raw trial evidence stays out of the Ruff
+scan and out of the default commit.
+
+One earlier run of the suite failed once in
+`tests.nono.test_nono_process.ProcessGroupTests.test_recorded_group_includes_child_and_grandchild`,
+a process-cleanup timing test. An immediate rerun of the same command passed
+with 210 passed.
