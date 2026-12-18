@@ -6,6 +6,11 @@ track better than bare Pi. It uses retained evidence for those comparisons.
 This project is under development. It does not yet provide a supported user
 workflow or a published package.
 
+## Operator guide
+
+To qualify the case and operate a trial on a host, read the
+[eval operator guide](docs/run-evals.md).
+
 ## Project records
 
 - [Development process](docs/sdd.md)
