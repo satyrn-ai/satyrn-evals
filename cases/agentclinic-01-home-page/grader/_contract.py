@@ -39,6 +39,8 @@ TAGLINE = "Come in. Sit down. Tell us about your human."
 FAVICON_URL = "https://www.python.org/static/favicon.ico"
 WELCOME_MINIMUM_WORDS = 5
 LAYOUT_TEMPLATE = "base.html"
+STARTUP_TARGET = "app:app"
+"""The import target that a reloading uvicorn must start."""
 
 
 def _normalized_text(element) -> str:
