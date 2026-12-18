@@ -63,6 +63,9 @@ LANGUAGE_CHECK: str = (
 LAYOUT_CHECK: str = (
     "grader_tests/test_phase1_home.py::test_home_renders_the_shared_layout"
 )
+BOOTSTRAP_CSS_CHECK: str = (
+    "grader_tests/test_phase1_home.py::test_home_loads_bootstrap_css_in_the_head"
+)
 TITLE_CHECK: str = (
     "grader_tests/test_phase1_home.py::test_home_titles_the_page_agentclinic"
 )
@@ -571,6 +574,51 @@ def test_the_offline_grader_rejects_a_uvicorn_application_object(
     failures = _grader_failures(tmp_path, case_python, files)
 
     assert failures == (UVICORN_CHECK,)
+
+
+def test_the_offline_grader_rejects_a_bootstrap_asset_from_an_unknown_host(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """An asset URL that no CDN serves cannot load Bootstrap."""
+    case = _loaded()
+    files = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+    entry = (
+        "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    )
+    assert entry in files["templates/base.html"]
+    files["templates/base.html"] = files["templates/base.html"].replace(
+        entry, "https://example.invalid/bootstrap@5.3.3/bootstrap.min.css"
+    )
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == (BOOTSTRAP_CSS_CHECK,)
+
+
+def test_the_offline_grader_accepts_a_cdnjs_bootstrap_asset(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A second official CDN form is compliant."""
+    case = _loaded()
+    files = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+    entry = (
+        "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    )
+    assert entry in files["templates/base.html"]
+    files["templates/base.html"] = files["templates/base.html"].replace(
+        entry,
+        "https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/css/bootstrap.min.css",
+    )
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == ()
 
 
 def test_the_offline_grader_rejects_an_unused_shared_layout(

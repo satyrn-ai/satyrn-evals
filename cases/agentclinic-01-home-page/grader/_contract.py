@@ -13,6 +13,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import jinja2
 
@@ -98,11 +99,30 @@ def _served_templates(path):
     return response.text, recorded
 
 
-def _bootstrap_asset_major(href) -> int | None:
-    """Return the Bootstrap major version of one CDN asset URL, or None."""
-    if not href or not href.startswith("https://"):
+BOOTSTRAP_CDN_PATHS = {
+    "cdn.jsdelivr.net": re.compile(r"^/npm/bootstrap(?:@|/v?)(?P<major>\d+)(?:\.|/)"),
+    "cdnjs.cloudflare.com": re.compile(
+        r"^/ajax/libs/bootstrap/(?P<major>\d+)(?:\.|/)"
+    ),
+    "stackpath.bootstrapcdn.com": re.compile(r"^/bootstrap/(?P<major>\d+)(?:\.|/)"),
+    "maxcdn.bootstrapcdn.com": re.compile(r"^/bootstrap/(?P<major>\d+)(?:\.|/)"),
+}
+"""The official CDN hosts and the path that holds a Bootstrap version."""
+
+
+def _bootstrap_asset_major(href, suffix) -> int | None:
+    """Return the Bootstrap major version of one official CDN asset, or None.
+
+    The host, the version path, and the file type must name a real asset, so a
+    made-up host or path cannot stand in for the Bootstrap 5 files.
+    """
+    if not href:
         return None
-    if "bootstrap" not in href.casefold():
+    parts = urlsplit(href)
+    pattern = BOOTSTRAP_CDN_PATHS.get((parts.hostname or "").casefold())
+    if parts.scheme != "https" or pattern is None:
         return None
-    match = re.search(r"bootstrap(?:@|/v?|%40)(\d+)", href, re.IGNORECASE)
-    return int(match.group(1)) if match else None
+    if not parts.path.casefold().endswith(suffix):
+        return None
+    match = pattern.match(parts.path)
+    return int(match.group("major")) if match else None
