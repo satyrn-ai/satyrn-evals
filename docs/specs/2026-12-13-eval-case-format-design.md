@@ -92,6 +92,9 @@ the task, so a reader can tell where the task name ends. An example is
 `agentclinic-01-home-page-compact`: the task is `home-page` and the variant is
 `compact`.
 
+Publication is the merge of a case to `main`. Before publication, the approver
+can approve a corrected id. After publication, the id does not change.
+
 Rules:
 
 1. Add `<sequence>` only when a later task depends on an earlier task. The
@@ -122,7 +125,10 @@ provenance did not change, except for the `id` value in `case.yaml`. The
 directory is now
 [`cases/agentclinic-01-home-page`](../../cases/agentclinic-01-home-page/). The
 rename changed the id and the content hash. The approver approved the new id
-and the new hash again.
+and the new hash. This rename was a correction before publication, because the
+case had not merged to `main` at that time. Rule 4 permits a correction before
+publication. A published id stays immutable, and the committed public trial
+records keep the old id and the old hash as historical evidence.
 
 ## The case record
 

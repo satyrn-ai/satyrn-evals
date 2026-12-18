@@ -17,6 +17,8 @@ Related: [case format](specs/2026-12-13-eval-case-format-design.md),
 The name of the [case](#case) directory, in lower case, digits, and hyphens. It
 identifies the case in the [manifest](#manifest) and the
 [public record](#public-record), and it does not change after publication.
+Publication is the merge of the case to `main`. The approver can approve a
+corrected id before publication.
 
 Related: [case format](specs/2026-12-13-eval-case-format-design.md), which
 states the naming rule.
