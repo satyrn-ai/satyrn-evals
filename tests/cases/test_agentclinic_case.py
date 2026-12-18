@@ -170,17 +170,7 @@ class Submission:
     failures: tuple[str, ...]
 
 
-INLINE_SUBMISSION: Submission = Submission(
-    name="inline",
-    files={
-        "app.py": """\
-import uvicorn
-from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
-
-app = FastAPI()
-
-PAGE = (
+STATIC_PAGE: str = (
     '<!doctype html><html lang="en"><head><meta charset="utf-8">'
     '<meta name="viewport" content="width=device-width, initial-scale=1">'
     '<link rel="stylesheet" '
@@ -195,6 +185,19 @@ PAGE = (
     '<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/'
     'bootstrap.bundle.min.js"></script></body></html>'
 )
+"""One complete page response, used by the inline hostile submissions."""
+
+INLINE_SUBMISSION: Submission = Submission(
+    name="inline",
+    files={
+        "app.py": f"""\
+import uvicorn
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
+
+app = FastAPI()
+
+PAGE = {STATIC_PAGE!r}
 
 
 @app.get("/")
@@ -781,6 +784,31 @@ def test_the_offline_grader_accepts_a_cdnjs_bootstrap_asset(
     failures = _grader_failures(tmp_path, case_python, files)
 
     assert failures == ()
+
+
+DECOY_HOME_TEMPLATE: str = (
+    '{# {% extends "base.html" %} #}\n'
+    '{% import "base.html" as decoy %}\n'
+    + STATIC_PAGE
+    + "\n"
+)
+"""A static page template whose extends is a comment and whose base is an import."""
+
+
+def test_the_offline_grader_rejects_a_commented_extends(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A commented extends and an imported layout are not inheritance."""
+    case = _loaded()
+    files = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+    files["templates/home.html"] = DECOY_HOME_TEMPLATE
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == (LAYOUT_CHECK,)
 
 
 def test_the_offline_grader_rejects_an_unused_shared_layout(
