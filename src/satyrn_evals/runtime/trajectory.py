@@ -1,0 +1,175 @@
+"""Parse the agent trace into typed events.
+
+The Pi trace is JSON Lines. This module is the one reader of that trace.
+`run_metrics` consumes the events and never parses the file again.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal, cast
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from satyrn_evals.runtime.json import JsonValue
+
+
+@dataclass(frozen=True)
+class ToolMessage:
+    """The message that a tool execution reports, including its failure flag."""
+
+    isError: bool = False
+
+
+@dataclass(frozen=True)
+class MessageUsage:
+    """The complete token counts that one assistant message reports."""
+
+    input: int
+    output: int
+    total: int
+
+
+@dataclass(frozen=True)
+class AssistantMessage:
+    """The role and the optional usage of one message event."""
+
+    role: str
+    usage: MessageUsage | None = None
+
+
+@dataclass(frozen=True)
+class TurnEnd:
+    """The end of one agent turn."""
+
+    type: Literal["turn_end"]
+
+
+@dataclass(frozen=True)
+class ToolExecutionEnd:
+    """The end of one tool call, with the two failure forms that Pi writes."""
+
+    type: Literal["tool_execution_end"]
+    isError: bool = False
+    message: ToolMessage | None = None
+
+
+@dataclass(frozen=True)
+class CompactionEnd:
+    """The end of one completed context compaction."""
+
+    type: Literal["compaction_end"]
+
+
+@dataclass(frozen=True)
+class MessageEnd:
+    """The end of one message, with the usage that the message reports."""
+
+    type: Literal["message_end"]
+    message: AssistantMessage
+
+
+@dataclass(frozen=True)
+class OtherEvent:
+    """An event that the metrics do not model. The type is still available."""
+
+    type: str
+
+
+type TraceEvent = TurnEnd | ToolExecutionEnd | CompactionEnd | MessageEnd | OtherEvent
+
+
+def _object(value: JsonValue) -> dict[str, JsonValue]:
+    return value if isinstance(value, dict) else {}
+
+
+def _int(value: JsonValue) -> int | None:
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    return None
+
+
+def _usage(message: dict[str, JsonValue]) -> MessageUsage | None:
+    """Return a complete usage block, or None when a field is absent or wrong."""
+    usage = message.get("usage")
+    if not isinstance(usage, dict) or not usage:
+        return None
+    input_tokens = _int(usage.get("input"))
+    output_tokens = _int(usage.get("output"))
+    total_tokens = _int(usage.get("totalTokens"))
+    if input_tokens is None or output_tokens is None or total_tokens is None:
+        return None
+    return MessageUsage(
+        input=input_tokens,
+        output=output_tokens,
+        total=total_tokens,
+    )
+
+
+def _tool_message(event: dict[str, JsonValue]) -> ToolMessage | None:
+    message = event.get("message")
+    if not isinstance(message, dict):
+        return None
+    return ToolMessage(isError=message.get("isError") is True)
+
+
+def _message(event: dict[str, JsonValue]) -> AssistantMessage:
+    message = _object(event.get("message"))
+    role = message.get("role")
+    return AssistantMessage(
+        role=role if isinstance(role, str) else "",
+        usage=_usage(message),
+    )
+
+
+def _event(line: str) -> TraceEvent:
+    # json.loads returns Any. This cast is the one place where a trace line
+    # enters the package, and every event below gets a typed class.
+    data = cast("JsonValue", json.loads(line))
+    event = _object(data)
+    kind = event.get("type")
+    name = kind if isinstance(kind, str) else ""
+    if name == "turn_end":
+        return TurnEnd(type="turn_end")
+    if name == "tool_execution_end":
+        return ToolExecutionEnd(
+            type="tool_execution_end",
+            isError=event.get("isError") is True,
+            message=_tool_message(event),
+        )
+    if name == "compaction_end":
+        return CompactionEnd(type="compaction_end")
+    if name == "message_end":
+        return MessageEnd(type="message_end", message=_message(event))
+    return OtherEvent(type=name)
+
+
+class TraceFormatError(ValueError):
+    """A trace line before the end is not JSON, so the trace is unreadable."""
+
+
+def parse_trace(path: Path) -> tuple[TraceEvent, ...]:
+    """Read one JSON Lines agent trace into typed events.
+
+    A timeout can leave a blank or partial final line. Such a line is
+    skipped, so the measured events before it still reach the public record.
+    A malformed line before the end is not a partial write: it raises
+    `TraceFormatError`, so the caller reports the trace as unreadable instead
+    of reporting the events that happened to parse.
+    """
+    lines = path.read_text().splitlines()
+    events: list[TraceEvent] = []
+    for index, line in enumerate(lines):
+        if not line.strip():
+            continue
+        try:
+            events.append(_event(line))
+        except json.JSONDecodeError as error:
+            if index == len(lines) - 1:
+                continue
+            raise TraceFormatError(
+                f"Trace line {index + 1} of {len(lines)} is not JSON: {error}"
+            ) from error
+    return tuple(events)

@@ -1,0 +1,136 @@
+"""Turn an approved case directory into a Pydantic Evals case."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from pydantic_evals import Case, Dataset
+
+from satyrn_evals.cases.model import (
+    CaseInput,
+    CaseMetadata,
+    CaseSpec,
+    Provenance,
+    read_case_file,
+)
+from satyrn_evals.cases.registry import CASES_DIRECTORY
+from satyrn_evals.runtime.grade import Layout
+from satyrn_evals.runtime.json import read_json
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
+
+    from satyrn_evals.cases.model import CheckId, ManifestEntry, Sha256Hex
+    from satyrn_evals.runtime.record import PublicRecord as CaseOutput
+
+CASE_FILE: str = "case.yaml"
+GRADER_DIRECTORY: str = "grader"
+LAYOUT_FILE: str = "grader/layout.json"
+BASELINE_DIRECTORY: str = "baseline"
+KNOWN_GOOD_DIRECTORY: str = "known-good"
+KNOWN_BROKEN_DIRECTORY: str = "known-broken"
+DATASET_NAME: str = "satyrn-evals"
+
+
+@dataclass(frozen=True)
+class LoadedCase:
+    """One approved case with its resolved paths and its authored content."""
+
+    spec: CaseSpec
+    root: Path
+    instruction: str
+    workspace: Path
+    grader: Path
+    layout: Layout
+    known_good: Path
+    known_broken: Path
+    expected_checks: tuple[CheckId, ...]
+    provenance: Provenance
+    sha256: Sha256Hex
+
+
+def _resolve_inside(case_dir: Path, relative: str) -> Path:
+    """Resolve one authored path and refuse a path that leaves the case."""
+    path = (case_dir / relative).resolve()
+    if not path.is_relative_to(case_dir):
+        raise ValueError(f"Path leaves the case directory: {relative!r}")
+    return path
+
+
+def _case_directory(entry: ManifestEntry, root: Path) -> Path:
+    """Return the real case directory, and refuse a link or a missing one."""
+    cases_root = root / CASES_DIRECTORY
+    case_dir = cases_root / entry.id
+    if case_dir.is_symlink():
+        raise ValueError(f"Case directory is a symbolic link: {entry.id}")
+    if not case_dir.is_dir():
+        raise FileNotFoundError(f"Case directory is missing: {case_dir}")
+    resolved = case_dir.resolve()
+    if not resolved.is_relative_to(cases_root.resolve()):
+        raise ValueError(f"Case directory leaves the cases directory: {entry.id}")
+    return resolved
+
+
+def _require_directory(path: Path) -> None:
+    """Refuse a case when a required directory is absent."""
+    if not path.is_dir():
+        raise FileNotFoundError(f"Case directory is missing: {path}")
+
+
+def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
+    """Read one approved case directory into a resolved value."""
+    case_dir = _case_directory(entry, root)
+    spec = CaseSpec.model_validate(read_case_file(_resolve_inside(case_dir, CASE_FILE)))
+    if spec.id != entry.id:
+        raise ValueError(
+            f"Case id differs from the manifest entry: {spec.id!r} != {entry.id!r}"
+        )
+    instruction = _resolve_inside(case_dir, spec.inputs.instruction).read_text()
+    workspace = _resolve_inside(case_dir, spec.inputs.workspace)
+    provenance = Provenance.model_validate(
+        read_json(_resolve_inside(case_dir, spec.metadata.source))
+    )
+    grader = _resolve_inside(case_dir, GRADER_DIRECTORY)
+    layout = Layout.model_validate(read_json(_resolve_inside(case_dir, LAYOUT_FILE)))
+    known_good = _resolve_inside(
+        case_dir, f"{BASELINE_DIRECTORY}/{KNOWN_GOOD_DIRECTORY}"
+    )
+    known_broken = _resolve_inside(
+        case_dir, f"{BASELINE_DIRECTORY}/{KNOWN_BROKEN_DIRECTORY}"
+    )
+    for path in (workspace, grader, known_good, known_broken):
+        _require_directory(path)
+    return LoadedCase(
+        spec=spec,
+        root=case_dir,
+        instruction=instruction.strip(),
+        workspace=workspace,
+        grader=grader,
+        layout=layout,
+        known_good=known_good,
+        known_broken=known_broken,
+        expected_checks=spec.expected_output.checks,
+        provenance=provenance,
+        sha256=entry.sha256,
+    )
+
+
+def build_dataset(
+    cases: Sequence[LoadedCase],
+) -> Dataset[CaseInput, CaseOutput, CaseMetadata]:
+    """Build one Pydantic Evals dataset from the loaded cases."""
+    return Dataset(
+        name=DATASET_NAME,
+        cases=[
+            Case(
+                name=case.spec.id,
+                inputs=CaseInput(
+                    instruction=case.instruction, workspace=case.workspace
+                ),
+                metadata=CaseMetadata(case=case.spec.id, sha256=case.sha256),
+            )
+            for case in cases
+        ],
+    )

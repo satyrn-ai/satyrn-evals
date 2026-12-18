@@ -1,0 +1,551 @@
+"""Own one agent trial, its local inference, and its verifier sandbox."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import platform
+import re
+import shutil
+import subprocess
+import uuid
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal, cast
+
+from satyrn_evals.runtime.record import (
+    CleanupBlock,
+    HardwareBlock,
+    PreflightBlock,
+    SandboxMetadata,
+)
+from satyrn_evals.runtime.verifier import (
+    VERIFIER_WORKSPACE_NAME,
+    VerifierPaths,
+    verifier_paths,
+    verifier_request,
+)
+from satyrn_evals.sandbox.agent import PI_AGENT
+from satyrn_evals.sandbox.contract import HostProfile, load_host_profile
+from satyrn_evals.sandbox.inference import LocalQwenServer
+from satyrn_evals.sandbox.loopback import loopback_port
+from satyrn_evals.sandbox.pi_config import pi_model_id, write_pi_models
+from satyrn_evals.sandbox.process import CommandRequest, CommandResult, ProcessRunner
+from satyrn_evals.sandbox.profile import ProfileRequest
+from satyrn_evals.sandbox.toolchain import (
+    ToolchainError,
+    toolchain_executable,
+    toolchain_path,
+)
+
+if TYPE_CHECKING:
+    from satyrn_evals.cases.model import CheckId
+    from satyrn_evals.runtime.attempt import Attempt
+    from satyrn_evals.sandbox.provider import SandboxProvider
+
+type InternalStage = Literal[
+    "preflight",
+    "proxy",
+    "hardware",
+    "agent",
+    "verifier",
+    "cleanup",
+]
+"""The internal stage that raised one fault. The proxy stage is not public."""
+
+AGENT_NETWORK_POLICY: Literal["loopback-only"] = "loopback-only"
+"""The network policy that the Nono agent phase builds and serves."""
+
+PI_VERSION_ARGUMENT: str = "--version"
+"""The one argument that asks the host Pi executable for its version."""
+
+AGENT_VERSION_TIMEOUT_SECONDS: int = 60
+"""The time limit for the one version probe of the host agent executable."""
+
+_SEMANTIC_VERSION: re.Pattern[str] = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+"""The complete semantic version that one agent version report must hold.
+
+The whole report must be one `major.minor.patch` version. Pre-release
+suffixes, a fourth part, and extra text name something other than the frozen
+release, so the probe does not match a prefix of them.
+"""
+
+
+def _reported_version(executable: Path, argument: str) -> str:
+    """Return the one semantic version that a host executable reports.
+
+    The supported `pi --version` output is one line on stdout with the version
+    only. The probe reads stdout alone and refuses a non-empty stderr, because
+    the two streams must not combine into one version. A suffix, a fourth part,
+    or extra text is a fault and not a prefix match.
+    """
+    try:
+        completed = subprocess.run(  # noqa: S603 - the host profile names the executable
+            [str(executable), argument],
+            capture_output=True,
+            text=True,
+            timeout=AGENT_VERSION_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise AttemptStageError(
+            "preflight", f"The host profile agent executable does not run: {error}"
+        ) from error
+    if completed.returncode != 0:
+        raise AttemptStageError(
+            "preflight",
+            "The host profile agent executable exited "
+            f"{completed.returncode} for {argument}",
+        )
+    reported = completed.stdout.strip()
+    diagnostic = completed.stderr.strip()
+    if diagnostic:
+        raise AttemptStageError(
+            "preflight",
+            "The host profile agent executable writes text on stderr for "
+            f"{argument}, so the version report is ambiguous: {diagnostic!r}",
+        )
+    if _SEMANTIC_VERSION.fullmatch(reported) is None:
+        raise AttemptStageError(
+            "preflight",
+            "The host profile agent executable reports no semantic version "
+            f"for {argument}: {reported!r}",
+        )
+    return reported
+
+
+class AttemptStageError(RuntimeError):
+    """One attempt stage failed, and the stage names where it failed."""
+
+    def __init__(self, stage: InternalStage, message: str) -> None:
+        super().__init__(message)
+        self.stage: InternalStage = stage
+
+
+def _seed_failure_message(error: subprocess.CalledProcessError) -> str:
+    """Return the seed fault message with the diagnostic that the command printed.
+
+    The message keeps the command and the exit status of the fault. It adds the
+    stderr text, or the stdout text when stderr is empty, and it adds nothing
+    from the environment that the step passes to the command.
+    """
+    # subprocess reports these two streams as untyped, and this step never
+    # captures text, so each stream is bytes or None.
+    stderr = cast("bytes | None", error.stderr) or b""
+    stdout = cast("bytes | None", error.stdout) or b""
+    diagnostic = stderr.decode(errors="replace").strip()
+    if not diagnostic:
+        diagnostic = stdout.decode(errors="replace").strip()
+    if not diagnostic:
+        return str(error)
+    return f"{str(error).rstrip('.')}: {diagnostic}"
+
+
+class AttemptSandbox:
+    """The provider, the profiles, and the commands of one trial."""
+
+    def __init__(self, attempt: Attempt, provider: SandboxProvider) -> None:
+        self.attempt = attempt
+        self.host_profile_path = attempt.config.host_profile_path
+        self.host: HostProfile | None = None
+        self.provider = provider
+        self.runner: ProcessRunner | None = None
+        self.server: LocalQwenServer | None = None
+        self.agent_profile_path = attempt.artifacts / "sandbox-agent.json"
+        self.verifier_profile_path = attempt.artifacts / "sandbox-verifier.json"
+        self.inference_profile_path = attempt.artifacts / "sandbox-inference.json"
+        self.verifier_root = attempt.artifacts / "verifier"
+        self.verifier_workspace = self.verifier_root / VERIFIER_WORKSPACE_NAME
+        self.scratch = attempt.artifacts / "scratch"
+        self.pi_state = attempt.artifacts / "pi"
+        self.port: int | None = None
+        self._verifier_paths: VerifierPaths | None = None
+        self._provider_revision = "unavailable"
+        self._inference_package_revision = "unavailable"
+        self._agent_profile_sha256 = ""
+        self._verifier_profile_sha256 = ""
+        self._inference_profile_sha256 = ""
+        self._host_profile_sha256 = ""
+        self._hardware = HardwareBlock(
+            requested=True, qualified=False, offload_evidence=""
+        )
+        self._preflight = PreflightBlock(qualified=False, capabilities=())
+        self._cleanup = CleanupBlock(complete=False, error=None)
+        attempt.sandbox = self
+        attempt.sandbox_metadata = self.metadata()
+
+    def metadata(self) -> SandboxMetadata:
+        """Return one frozen sandbox block for the public record."""
+        return SandboxMetadata(
+            provider=self.attempt.config.sandbox_provider,
+            package_revision=self._provider_revision,
+            inference_package_revision=self._inference_package_revision,
+            agent_profile_sha256=self._agent_profile_sha256,
+            verifier_profile_sha256=self._verifier_profile_sha256,
+            inference_profile_sha256=self._inference_profile_sha256,
+            host_profile_sha256=self._host_profile_sha256,
+            platform=platform.system(),
+            architecture=platform.machine(),
+            hardware=self._hardware,
+            preflight=self._preflight,
+            cleanup=self._cleanup,
+        )
+
+    def _check_case(self, host: HostProfile) -> None:
+        """Refuse a case that the host profile or the agent phase cannot serve."""
+        model = self.attempt.case.spec.metadata.model
+        if model != pi_model_id():
+            raise AttemptStageError(
+                "preflight",
+                f"The case names the model {model}, and Pi runs the pinned "
+                f"model {pi_model_id()}",
+            )
+        declared = self.attempt.case.spec.sandbox.network
+        if declared != AGENT_NETWORK_POLICY:
+            raise AttemptStageError(
+                "preflight",
+                f"The agent phase serves {AGENT_NETWORK_POLICY}, not {declared}",
+            )
+        missing = [
+            name
+            for name in self.attempt.case.spec.sandbox.toolchains
+            if name not in host.toolchain_paths
+        ]
+        if missing:
+            raise AttemptStageError(
+                "preflight",
+                f"The host profile lacks toolchains: {', '.join(missing)}",
+            )
+
+    def _check_agent_version(self) -> None:
+        """Require the host agent executable to report the recorded version.
+
+        The public record names the frozen agent version. A Pi executable that
+        reports another version would make that record false, so the trial
+        stops before inference or agent startup.
+        """
+        agent = self.attempt.agent
+        if agent.toolchain != PI_AGENT.toolchain:
+            return
+        reported = _reported_version(
+            self._executable(agent.toolchain), PI_VERSION_ARGUMENT
+        )
+        if reported != agent.version:
+            raise AttemptStageError(
+                "preflight",
+                f"The host profile runs {agent.name} {reported}, "
+                f"and the record names {agent.name} {agent.version}",
+            )
+
+    async def start_verifier(self) -> None:
+        """Prepare all profiles without starting inference or an agent."""
+        try:
+            host = load_host_profile(self.host_profile_path)
+            self._check_case(host)
+            self.host = host
+            self._check_agent_version()
+            provider = self.provider
+            self._provider_revision = provider.package_revision()
+            self._inference_package_revision = host.inference_package_revision
+            self._host_profile_sha256 = hashlib.sha256(
+                self.host_profile_path.read_bytes()
+            ).hexdigest()
+            result = provider.preflight()
+            self._preflight = PreflightBlock(
+                qualified=True, capabilities=tuple(result.capabilities)
+            )
+            self.port = loopback_port()
+            self.scratch.mkdir(parents=True, exist_ok=True)
+            self.pi_state.mkdir(parents=True, exist_ok=True)
+            agent_request = ProfileRequest(
+                phase="agent",
+                trial_root=self.attempt.artifacts,
+                workspace=self.attempt.workspace,
+                verifier_root=self.verifier_root,
+                scratch_root=self.scratch,
+                pi_state=self.pi_state,
+                inference_port=self.port,
+                hardware=False,
+            )
+            verifier_request = ProfileRequest(
+                phase="verifier",
+                trial_root=self.attempt.artifacts,
+                workspace=self.attempt.workspace,
+                verifier_root=self.verifier_root,
+                scratch_root=self.scratch,
+                pi_state=None,
+                inference_port=None,
+                hardware=False,
+            )
+            inference_request = ProfileRequest(
+                phase="inference",
+                trial_root=self.attempt.artifacts,
+                workspace=self.attempt.workspace,
+                verifier_root=self.verifier_root,
+                scratch_root=self.scratch,
+                pi_state=None,
+                inference_port=self.port,
+                hardware=True,
+            )
+            self._agent_profile_sha256 = provider.write_profile(
+                agent_request, self.agent_profile_path
+            )
+            self._verifier_profile_sha256 = provider.write_profile(
+                verifier_request, self.verifier_profile_path
+            )
+            self._inference_profile_sha256 = provider.write_profile(
+                inference_request, self.inference_profile_path
+            )
+            write_pi_models(self.pi_state / "agent/models.json", self.port)
+            self.runner = provider.create_runner()
+            self._hardware = HardwareBlock(
+                requested=False, qualified=False, offload_evidence=""
+            )
+        except Exception as error:
+            if isinstance(error, AttemptStageError):
+                raise
+            raise AttemptStageError("preflight", str(error)) from error
+
+    async def start(self) -> None:
+        await self.start_verifier()
+        if not self.attempt.agent.requires_inference:
+            self._hardware = HardwareBlock(
+                requested=False, qualified=False, offload_evidence=""
+            )
+            return
+        try:
+            self._hardware = HardwareBlock(
+                requested=True, qualified=False, offload_evidence=""
+            )
+            self.server = await LocalQwenServer.start(
+                self._require_host(),
+                self._require_runner("hardware"),
+                self.inference_profile_path,
+                self.attempt.artifacts,
+                self._require_port(),
+            )
+            self._hardware = HardwareBlock(
+                requested=True,
+                qualified=True,
+                offload_evidence=self.server.offload_evidence,
+            )
+        except Exception as error:
+            if isinstance(error, AttemptStageError):
+                raise
+            raise AttemptStageError("hardware", str(error)) from error
+
+    def _executable(self, name: str) -> Path:
+        if self.host is None:
+            raise AttemptStageError("preflight", "The host profile is not loaded")
+        try:
+            return toolchain_executable(self.host, name)
+        except ToolchainError as error:
+            raise AttemptStageError("preflight", str(error)) from error
+
+    def _require_host(self) -> HostProfile:
+        if self.host is None:
+            raise AttemptStageError("preflight", "The host profile is not loaded")
+        return self.host
+
+    def _require_runner(self, stage: InternalStage) -> ProcessRunner:
+        if self.runner is None:
+            raise AttemptStageError(stage, "The sandbox runner is not ready")
+        return self.runner
+
+    def _require_verifier_paths(self) -> VerifierPaths:
+        if self._verifier_paths is None:
+            raise AttemptStageError("verifier", "The verifier tree is not ready")
+        return self._verifier_paths
+
+    def _require_port(self) -> int:
+        if self.port is None:
+            raise AttemptStageError("hardware", "No loopback port was reserved")
+        return self.port
+
+    def _require_agent_hardware(self) -> None:
+        agent = self.attempt.agent
+        if agent.requires_inference and self.server is None:
+            raise AttemptStageError("hardware", "Local inference is not ready")
+        self._require_port()
+
+    def _base_environment(self) -> dict[str, str]:
+        return {
+            "PATH": toolchain_path(self._require_host()),
+            "NO_COLOR": "1",
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
+
+    async def run_agent(self, instruction: str) -> CommandResult:
+        result = await self._run_agent_command(instruction)
+        if result.cleanup_error is not None and result.cleanup_error.startswith(
+            "proxy:"
+        ):
+            raise AttemptStageError("proxy", result.cleanup_error)
+        return result
+
+    async def _run_agent_command(self, instruction: str) -> CommandResult:
+        try:
+            agent = self.attempt.agent
+            self._require_agent_hardware()
+            home = self.pi_state / "home"
+            home.mkdir(parents=True, exist_ok=True)
+            environment = self._base_environment()
+            environment.update(
+                {
+                    "HOME": str(home),
+                    "TMPDIR": str(self.scratch),
+                    "PI_CODING_AGENT_DIR": str(self.pi_state / "agent"),
+                    "UV_PROJECT_ENVIRONMENT": str(self.scratch / "agent-venv"),
+                    "UV_CACHE_DIR": str(self.scratch / "uv-cache"),
+                }
+            )
+            environment.update(self._seed_project_environment())
+            request = CommandRequest(
+                argv=agent.command_factory(
+                    self._executable(agent.toolchain), instruction
+                ),
+                cwd=self.attempt.workspace,
+                env=environment,
+                profile_path=self.agent_profile_path,
+                stdout_path=self.attempt.artifacts / "agent.trace.jsonl",
+                stderr_path=self.attempt.artifacts / "agent.stderr.log",
+                timeout_seconds=agent.timeout_seconds,
+            )
+            return await self._require_runner("agent").run(request)
+        except Exception as error:
+            if isinstance(error, AttemptStageError):
+                raise
+            raise AttemptStageError("agent", str(error)) from error
+
+    def _seed_cache(self, lock: Path, interpreter: Path) -> Path:
+        """Return the cache entry for one case, its lock, and its interpreter.
+
+        Two cases can name the same lock and interpreter, so the approved
+        case hash is part of the key. A repeated attempt of one case keeps
+        the same key, so the entry is reused.
+        """
+        key = hashlib.sha256(
+            "\0".join(
+                (
+                    hashlib.sha256(lock.read_bytes()).hexdigest(),
+                    str(interpreter),
+                    self.attempt.case.sha256,
+                )
+            ).encode()
+        ).hexdigest()[:16]
+        return Path.home() / ".cache" / "satyrn-evals" / "venvs" / key
+
+    def _seed_project_environment(self) -> dict[str, str]:
+        """Copy a prepared Python environment into the trial, offline.
+
+        The sandbox has no package index. A project with a lock file gets a
+        cached environment built on the host, copied into the scratch space,
+        and pinned with UV_OFFLINE so the agent can run its tests.
+        """
+        lock = self.attempt.workspace / "uv.lock"
+        if not lock.exists():
+            return {}
+        host = self._require_host()
+        interpreter = toolchain_executable(host, "python")
+        cache = self._seed_cache(lock, interpreter)
+        target = self.scratch / "agent-venv"
+        if not cache.is_dir():
+            build = self.scratch / "venv-build"
+            shutil.copytree(
+                self.attempt.workspace,
+                build,
+                ignore=shutil.ignore_patterns(".venv", "agent-venv"),
+            )
+            uv = next(
+                (
+                    path
+                    for path in host.toolchain_paths["python"]
+                    if path.name == "uv" and path.is_file()
+                ),
+                None,
+            )
+            if uv is None:
+                raise AttemptStageError(
+                    "preflight", "The host profile names no uv executable"
+                )
+            try:
+                subprocess.run(  # noqa: S603 - the host profile names the executable
+                    [
+                        str(uv),
+                        "sync",
+                        "--frozen",
+                        "--python",
+                        str(interpreter),
+                    ],
+                    cwd=build,
+                    check=True,
+                    capture_output=True,
+                    env={**os.environ, "UV_PROJECT_ENVIRONMENT": str(build / ".venv")},
+                )
+            except subprocess.CalledProcessError as error:
+                raise AttemptStageError(
+                    "agent", _seed_failure_message(error)
+                ) from error
+            self._publish_seed(build / ".venv", cache)
+            shutil.rmtree(build, ignore_errors=True)
+        shutil.copytree(cache, target, symlinks=True, dirs_exist_ok=True)
+        return {"UV_OFFLINE": "1"}
+
+    def _publish_seed(self, environment: Path, cache: Path) -> None:
+        """Publish one completed seed environment in one step.
+
+        A copy that fails or is interrupted must not leave a partial entry,
+        because the next trial would trust it and copy a broken environment.
+        The build is copied to a unique sibling, and `os.replace` publishes
+        that copy only after it is complete. A concurrent publisher keeps the
+        complete entry that it published first, and the losing copy is
+        removed.
+        """
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        temporary = cache.with_name(f"{cache.name}.tmp-{uuid.uuid4().hex}")
+        try:
+            shutil.copytree(environment, temporary, symlinks=True)
+            try:
+                temporary.replace(cache)
+            except OSError:
+                if not cache.is_dir():
+                    raise
+                # Another trial published a complete entry while this copy ran.
+        finally:
+            if temporary.exists():
+                shutil.rmtree(temporary, ignore_errors=True)
+
+    def _prepare_verifier_snapshot(self) -> None:
+        if self._verifier_paths is not None:
+            return
+        self._verifier_paths = verifier_paths(
+            self.verifier_root,
+            self.attempt.case.grader,
+            self.attempt.workspace,
+            self.verifier_profile_path,
+            self.attempt.artifacts,
+        )
+
+    async def run_grader(self, node_id: CheckId, index: int) -> CommandResult:
+        try:
+            self._prepare_verifier_snapshot()
+            request = verifier_request(
+                self._require_verifier_paths(),
+                node_id,
+                index,
+                self._require_host(),
+                self._executable("python"),
+            )
+            return await self._require_runner("verifier").run(request)
+        except Exception as error:
+            if isinstance(error, AttemptStageError):
+                raise
+            raise AttemptStageError("verifier", str(error)) from error
+
+    async def close(self) -> None:
+        try:
+            if self.server is not None:
+                await self.server.close()
+            self._cleanup = CleanupBlock(complete=True, error=None)
+        except Exception as error:
+            self._cleanup = CleanupBlock(complete=False, error=str(error))
+            raise AttemptStageError("cleanup", str(error)) from error

@@ -70,8 +70,9 @@ Run the unit tests:
 uv run --frozen pytest
 ```
 
-The repository has no tests yet, so `pytest` exits with code 5. The first test
-arrives with the first production module. Add a test only when it obeys the
+The suite runs the unit tests. It skips the opt-in Nono rows unless
+`SATYRN_REAL_NONO=1` is set, and it runs the real-case proof when
+`SATYRN_HOST_PROFILE` names a host profile. Add a test only when it obeys the
 [Testing Value Gate](.agents/skills/testing-value-gate/SKILL.md).
 
 ## Documentation language

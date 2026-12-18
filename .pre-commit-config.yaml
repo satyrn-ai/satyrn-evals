@@ -16,6 +16,7 @@ repos:
         args: [--fix=lf]
       - id: pretty-format-json
         args: [--autofix, --no-sort-keys, --no-ensure-ascii]
+        exclude: ^cases/
       - id: trailing-whitespace
 
   - repo: https://github.com/tox-dev/pyproject-fmt
@@ -23,6 +24,7 @@ repos:
     hooks:
       - id: pyproject-fmt
         args: [--keep-full-version, --no-generate-python-version-classifiers, --max-supported-python=3.15]
+        exclude: ^cases/
 
   - repo: https://github.com/adrienverge/yamllint
     rev: v1.38.0

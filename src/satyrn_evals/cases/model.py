@@ -1,0 +1,182 @@
+"""The case record that a contributor authors, and the hash of one case."""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path  # noqa: TC003 # Pydantic resolves field annotations here.
+from typing import TYPE_CHECKING, Annotated, Literal, cast
+
+import yaml
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+
+if TYPE_CHECKING:
+    from satyrn_evals.runtime.json import JsonValue
+
+CaseId = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")]
+"""The name of the case directory. It uses lower case, digits, and hyphens."""
+
+Sha256Hex = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+"""The content hash of one case directory."""
+
+_PATH_SEGMENT: str = r"[^/\\]*[^./\\][^/\\]*"
+
+
+def _reject_escape(path: str) -> str:
+    """Reject an empty, dot, or line-break segment in a path below a case."""
+    for segment in path.split("/"):
+        if segment in {"", ".", ".."} or "\n" in segment or "\r" in segment:
+            raise ValueError(f"Path is not below the case directory: {path!r}")
+    return path
+
+
+RelativePosixPath = Annotated[
+    str,
+    # The pattern rejects an empty segment, a leading slash, a trailing slash,
+    # and a backslash. pydantic-core matches "$" before a line break, so the
+    # validator also rejects dot segments and line breaks in a segment.
+    Field(pattern=rf"^(?:{_PATH_SEGMENT}/)*{_PATH_SEGMENT}$"),
+    AfterValidator(_reject_escape),
+]
+"""A path below the case directory, in posix form, that cannot leave it."""
+
+CheckId = Annotated[str, Field(pattern=r"^[^\s]+\.py::[^\s]+$")]
+"""A pytest node id. The grader reports node ids and looks them up by node id."""
+
+EngineName = Literal["pydantic-evals"]
+"""The one engine that ships."""
+
+
+class Inputs(BaseModel):
+    """The instruction file and the workspace directory of one case."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    instruction: RelativePosixPath
+    workspace: RelativePosixPath
+
+
+class Sandbox(BaseModel):
+    """The sandbox declaration of one case."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    hardware: str
+    network: Literal["loopback-only", "open"]
+    artifacts: tuple[RelativePosixPath, ...]
+    toolchains: tuple[str, ...]
+
+
+class ExpectedOutput(BaseModel):
+    """The pytest node ids that the grader must report as passing."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    checks: tuple[CheckId, ...]
+
+
+class Metadata(BaseModel):
+    """The tags, the provenance file, and the model of one case."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    tags: tuple[str, ...]
+    source: RelativePosixPath
+    model: str
+
+
+class CaseSpec(BaseModel):
+    """The case record. It replaces task.json."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    id: CaseId
+    title: str
+    inputs: Inputs
+    sandbox: Sandbox
+    expected_output: ExpectedOutput
+    metadata: Metadata
+
+
+class Redaction(BaseModel):
+    """The patterns that the author applied, and the time of the scan."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    patterns: tuple[str, ...]
+    applied_at: str
+
+
+class Provenance(BaseModel):
+    """The source, the license, the author, the reviewer, and the redaction."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    source: str
+    commit: str
+    license: str
+    author: str
+    reviewer: str
+    redaction: Redaction
+
+
+class ManifestEntry(BaseModel):
+    """One approved case and its content hash."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    id: CaseId
+    sha256: Sha256Hex
+    approved_by: str
+
+
+class Manifest(BaseModel):
+    """The approved cases of this repository."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    cases: tuple[ManifestEntry, ...]
+
+
+class CaseInput(BaseModel):
+    """What one trial gives the agent."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    instruction: str
+    workspace: Path
+
+
+class CaseMetadata(BaseModel):
+    """The case identity that the evaluator writes in the public record."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    case: CaseId
+    sha256: Sha256Hex
+
+
+def read_case_file(path: Path) -> JsonValue:
+    """Read one authored case YAML file. A model owns the data after this call."""
+    # yaml.safe_load returns Any. This cast is the one place where untyped data
+    # enters the package from YAML, and this comment is the exception that
+    # rule 2 allows.
+    return cast("JsonValue", yaml.safe_load(path.read_text()))
+
+
+def content_hash(case_dir: Path) -> Sha256Hex:
+    """Return the one digest for the files below a case directory.
+
+    The recipe takes the relative posix paths in sorted order. For each file,
+    it feeds the path, one null byte, and the file bytes into one SHA-256.
+    """
+    relative_paths = sorted(
+        path.relative_to(case_dir).as_posix()
+        for path in case_dir.rglob("*")
+        if path.is_file()
+    )
+    digest = hashlib.sha256()
+    for relative in relative_paths:
+        digest.update(relative.encode())
+        digest.update(b"\0")
+        digest.update((case_dir / relative).read_bytes())
+    return digest.hexdigest()
