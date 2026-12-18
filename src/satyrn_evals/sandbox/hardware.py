@@ -12,7 +12,11 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from satyrn_evals.sandbox.evidence import sha256, write_qualification
+from satyrn_evals.sandbox.evidence import (
+    overall_status,
+    sha256,
+    write_qualification,
+)
 from satyrn_evals.sandbox.inference import LocalQwenServer
 from satyrn_evals.sandbox.loopback import loopback_port
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult, ProcessRunner
@@ -102,14 +106,6 @@ def _hardware_evidence() -> tuple[bool, str]:
     if system == "Darwin":
         return True, platform.machine()
     return False, f"unsupported platform {system}"
-
-
-def _all_passed(records: list[JsonValue]) -> bool:
-    """Report whether every recorded behavior passed."""
-    return bool(records) and all(
-        isinstance(record, dict) and record.get("status") == "passed"
-        for record in records
-    )
 
 
 async def qualify_hardware(  # noqa: PLR0915 - one qualification records in order
@@ -344,4 +340,4 @@ async def qualify_hardware(  # noqa: PLR0915 - one qualification records in orde
     write_qualification(
         output, kind, provider_name, provider, host, host_path, records, profiles
     )
-    return 0 if _all_passed(records) else 1
+    return 0 if overall_status(records) == "passed" else 1

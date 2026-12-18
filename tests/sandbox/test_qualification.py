@@ -43,19 +43,36 @@ class StubProvider:
 
 
 class StubRunner:
-    """Run nothing, because a stub server answers every probe."""
+    """Answer each qualification probe from the output file that it names."""
 
     async def start(self, request: CommandRequest) -> StubRunner:
         return self
 
     async def wait(self) -> CommandResult:
-        raise AssertionError("A failing qualification must run no probe")
+        raise AssertionError("A stub runner starts no command")
 
     async def stop(self) -> None:
         return
 
     async def run(self, request: CommandRequest) -> CommandResult:
-        raise AssertionError("A failing qualification must run no probe")
+        stdout = request.stdout_path
+        stderr = request.stderr_path
+        assert stdout is not None
+        assert stderr is not None
+        if stdout.name.startswith("generation-"):
+            stdout.write_text("SATYRN_CUDA_OK\n")
+            return _command_result(0)
+        stderr.write_text("denied\n")
+        return _command_result(1)
+
+
+def _command_result(exit_code: int) -> CommandResult:
+    return CommandResult(
+        exit_code=exit_code,
+        started_at="start",
+        finished_at="stop",
+        cleanup_error=None,
+    )
 
 
 class StubServer:
@@ -63,7 +80,8 @@ class StubServer:
 
     def __init__(self, *, close_error: RuntimeError | None = None) -> None:
         self.close_error = close_error
-        self.offload_evidence = "CUDA offload by stub"
+        self.endpoint = "http://127.0.0.1:9931/v1"
+        self.offload_evidence = "CUDA offload; Metal offload; stub"
         self.closed = 0
 
     async def close(self) -> None:
@@ -199,30 +217,33 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_clean_cleanup_is_recorded_as_passed(self) -> None:
         """A closed port with no close fault is the passing cleanup record."""
-        records, code, server = await self._qualify(close_error=None)
+        document, code, server = await self._qualify(close_error=None)
 
-        cleanup = records[-1]
+        cleanup = _records(document)[-1]
         self.assertEqual(cleanup["kind"], "nono-hardware-cleanup")
         self.assertEqual(cleanup["status"], "passed")
         self.assertEqual(cleanup["observed"], "port closed")
         self.assertEqual(server.closed, 1)
+        self.assertEqual(document["overall_status"], "failed")
         self.assertEqual(code, 1)
 
     async def test_a_close_fault_fails_the_cleanup_record(self) -> None:
         """A server that does not stop must fail the cleanup record."""
         failure = RuntimeError("inference process still running")
-        records, code, server = await self._qualify(close_error=failure)
+        document, code, server = await self._qualify(close_error=failure)
 
-        cleanup = records[-1]
+        cleanup = _records(document)[-1]
         self.assertEqual(cleanup["kind"], "nono-hardware-cleanup")
         self.assertEqual(cleanup["status"], "failed")
         self.assertEqual(cleanup["observed"], str(failure))
         self.assertEqual(server.closed, 1)
+        self.assertEqual(document["overall_status"], "failed")
         self.assertEqual(code, 1)
 
     async def test_a_fault_is_one_record_and_the_cleanup_still_runs(self) -> None:
         """The qualification reports its fault and still records the cleanup."""
-        records, code, _server = await self._qualify(close_error=None)
+        document, code, _server = await self._qualify(close_error=None)
+        records = _records(document)
 
         self.assertEqual(
             [record["status"] for record in records],
@@ -231,13 +252,46 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(records[1]["kind"], "nono-hardware-error")
         self.assertIn("offload", str(records[1]["observed"]))
         self.assertEqual(records[-1]["kind"], "nono-hardware-cleanup")
+        self.assertEqual(document["overall_status"], "failed")
         self.assertEqual(code, 1)
 
+    async def test_a_passing_qualification_reports_zero_and_passed(self) -> None:
+        """The process result and the written status come from one rule.
+
+        The two outputs describe the same qualification, so they must agree
+        for a passing record set as well as for a failing one.
+        """
+        document, code, _server = await self._qualify(close_error=None, qualified=True)
+
+        records = _records(document)
+        self.assertTrue(records)
+        self.assertEqual(
+            [record["status"] for record in records],
+            ["passed"] * len(records),
+        )
+        self.assertEqual(document["overall_status"], "passed")
+        self.assertEqual(code, 0)
+
+    async def test_failing_records_report_one_in_both_outputs(self) -> None:
+        """Every failing record set must report the same status and exit code."""
+        for close_error in (None, RuntimeError("inference process still running")):
+            with self.subTest(close_error=close_error):
+                document, code, _server = await self._qualify(
+                    close_error=close_error, root_suffix=str(close_error)
+                )
+
+                self.assertEqual(document["overall_status"], "failed")
+                self.assertEqual(code, 1)
+
     async def _qualify(
-        self, *, close_error: RuntimeError | None
-    ) -> tuple[list[dict[str, JsonValue]], int, StubServer]:
-        """Qualify one host that reports no accelerator, without a model."""
-        root = self.base / "qualification"
+        self,
+        *,
+        close_error: RuntimeError | None,
+        qualified: bool = False,
+        root_suffix: str = "",
+    ) -> tuple[dict[str, JsonValue], int, StubServer]:
+        """Qualify one host with stubs, and without a model or a network."""
+        root = self.base / f"qualification-{qualified}-{root_suffix}"
         root.mkdir()
         host, host_path = _host(root)
         output = root / "cuda.json"
@@ -256,6 +310,11 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
             (trial_root / RUNTIME_LOG).write_text("stub runtime log\n")
             return server
 
+        evidence = (
+            (True, "stub accelerator")
+            if qualified
+            else (False, "no qualified accelerator")
+        )
         with (
             patch(
                 "satyrn_evals.sandbox.hardware.create_provider",
@@ -267,12 +326,15 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
             ),
             patch(
                 "satyrn_evals.sandbox.hardware._hardware_evidence",
-                return_value=(False, "no qualified accelerator"),
+                return_value=evidence,
+            ),
+            patch(
+                "satyrn_evals.sandbox.hardware.socket.create_connection",
             ),
         ):
             code = await qualify_hardware("nono", host, host_path, output)
 
-        return _records(_read(output)), code, server
+        return _read(output), code, server
 
 
 if __name__ == "__main__":
