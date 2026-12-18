@@ -19,3 +19,6 @@ htmlcov/
 
 # Core dumps
 core.*
+
+# Zensical
+site/
