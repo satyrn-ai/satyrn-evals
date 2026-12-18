@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from satyrn_evals.runtime.json import JsonValue, read_json
-from satyrn_evals.sandbox.contract import require_object, require_string
+from satyrn_evals.sandbox.fields import require_object, require_string
 from satyrn_evals.sandbox.pinned import ModelPin, model_pin
 
 TEMPLATE_PATH: Path = Path(__file__).resolve().parents[1] / "pi-models.template.json"

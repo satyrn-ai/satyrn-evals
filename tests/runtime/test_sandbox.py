@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, cast, override
 from unittest.mock import AsyncMock, patch
@@ -33,6 +34,7 @@ from satyrn_evals.runtime.verifier import VERIFIER_WORKSPACE_NAME, VerifierPaths
 from satyrn_evals.runtime.verifier import verifier_paths as real_verifier_paths
 from satyrn_evals.sandbox.agent import PI_AGENT, SUBSTITUTE_AGENT
 from satyrn_evals.sandbox.contract import load_host_profile
+from satyrn_evals.sandbox.pinned import model_pin
 from satyrn_evals.sandbox.process import CommandRequest
 from tests.cases.conftest import TemporaryCase, write_case
 from tests.runtime.attempt_helpers import (
@@ -124,6 +126,14 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         self.inference_start = patch(
             "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
             new=AsyncMock(return_value=self.server),
+        ).start()
+        # The fixture model is not the pinned weights, so the contract reads a
+        # pin that names the fixture digest for the length of the test.
+        patch(
+            "satyrn_evals.sandbox.contract.model_pin",
+            return_value=replace(
+                model_pin(), sha256=hashlib.sha256(b"model").hexdigest()
+            ),
         ).start()
         self.attempt = self.make_attempt(self.case)
         self.sandbox = AttemptSandbox(self.attempt, self.provider)

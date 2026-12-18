@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from satyrn_evals.runtime.json import JsonValue, read_json
-from satyrn_evals.sandbox.contract import (
+from satyrn_evals.sandbox.fields import (
     require_float,
     require_int,
     require_object,
@@ -45,6 +45,9 @@ class ModelPin:
 
     id: str
     """The served model id. Pi adds its provider prefix to this id."""
+
+    sha256: str
+    """The digest of the pinned weights. A host profile must name them."""
 
     context_window: int
     """The context window that the inference server serves."""
@@ -98,6 +101,7 @@ def model_pin() -> ModelPin:
     block = pinned_block("model")
     return ModelPin(
         id=pinned_string(block, "id"),
+        sha256=pinned_string(block, "sha256"),
         context_window=pinned_int(block, "context_window"),
         max_output_tokens=pinned_int(block, "max_output_tokens"),
         seed=pinned_int(block, "seed"),
