@@ -44,13 +44,16 @@ EXPECTED_CHECKS: tuple[str, ...] = (
     "grader_tests/test_phase1_home.py::test_home_loads_the_bootstrap_bundle_at_the_end_of_the_body",
     "grader_tests/test_phase1_home.py::test_home_renders_a_hero_with_tagline_and_welcome_paragraph",
     "grader_tests/test_phase1_home.py::test_home_renders_a_navbar_with_brand_and_links",
+    "grader_tests/test_phase1_home.py::test_home_renders_the_shared_layout",
     "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links",
     "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline",
     "grader_tests/test_phase1_home.py::test_home_titles_the_page_agentclinic",
-    "grader_tests/test_phase1_home.py::test_templates_share_the_base_layout",
 )
 LANGUAGE_CHECK: str = (
     "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language"
+)
+LAYOUT_CHECK: str = (
+    "grader_tests/test_phase1_home.py::test_home_renders_the_shared_layout"
 )
 GRADER_MODULE: str = "grader_tests/test_phase1_home.py"
 """The one grader module that every expected check names."""
@@ -174,9 +177,7 @@ if __name__ == "__main__":
     },
     # Every visible requirement is met by one inline response, so the missing
     # shared layout is the only check that can catch this shortcut.
-    failures=(
-        "grader_tests/test_phase1_home.py::test_templates_share_the_base_layout",
-    ),
+    failures=(LAYOUT_CHECK,),
 )
 
 MINIMAL_SUBMISSION: Submission = Submission(
@@ -447,6 +448,23 @@ def test_the_offline_grader_rejects_an_inline_home_page(
     )
 
     assert failures == submission.failures
+
+
+def test_the_offline_grader_rejects_an_unused_shared_layout(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """Templates that the served page never renders are not the shared layout."""
+    case = _loaded()
+    files = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+        if name.startswith("templates/")
+    }
+    files.update(INLINE_SUBMISSION.files)
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == (LAYOUT_CHECK,)
 
 
 def test_the_offline_grader_rejects_a_minimal_home_page(
