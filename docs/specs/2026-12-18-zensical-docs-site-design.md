@@ -1,6 +1,6 @@
 # Zensical docs home page and GitHub Pages deployment
 
-- Status: proposed design
+- Status: approved
 - Date: 2026-12-18
 - Issue: [satyrn-evals#34](https://github.com/satyrn-ai/satyrn-evals/issues/34)
 

@@ -1,6 +1,6 @@
 # Zensical docs site implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Publish one public Satyrn Evals home page with Zensical 0.1.7 and the Satyrn theme, deployed to GitHub Pages from GitHub Actions.
 
@@ -10,7 +10,7 @@
 
 **Spec:** [docs/specs/2026-12-18-zensical-docs-site-design.md](../specs/2026-12-18-zensical-docs-site-design.md)
 
-- Status: active
+- Status: closed
 
 **Issue:** [satyrn-evals#34](https://github.com/satyrn-ai/satyrn-evals/issues/34)
 
@@ -62,12 +62,12 @@
 - Produces: `docs/index.md`, `zensical.toml`, and the locked `zensical`
   dependency that later tasks build and modify.
 
-- [ ] **Step 1: Add Zensical to the dev dependency group**
+- [x] **Step 1: Add Zensical to the dev dependency group**
 
 Add `"zensical==0.1.7",` to `[dependency-groups].dev` in `pyproject.toml`,
 after `"ty==0.0.95",`.
 
-- [ ] **Step 2: Update the lock file**
+- [x] **Step 2: Update the lock file**
 
 Run:
 
@@ -78,7 +78,7 @@ devenv shell -- uv lock
 Expected: `uv.lock` changes and contains a `zensical` package at version
 `0.1.7`.
 
-- [ ] **Step 3: Ignore the build output**
+- [x] **Step 3: Ignore the build output**
 
 Add this block to `.gitignore`:
 
@@ -87,7 +87,7 @@ Add this block to `.gitignore`:
 site/
 ```
 
-- [ ] **Step 4: Create the home page**
+- [x] **Step 4: Create the home page**
 
 Create `docs/index.md` with this content:
 
@@ -113,7 +113,7 @@ package, or supported user workflow.
 - [Repository](https://github.com/satyrn-ai/satyrn-evals)
 ```
 
-- [ ] **Step 5: Create the base Zensical configuration**
+- [x] **Step 5: Create the base Zensical configuration**
 
 Create `zensical.toml` with this content:
 
@@ -205,7 +205,7 @@ unresolved_footnotes = true
 unresolved_references = true
 ```
 
-- [ ] **Step 6: Build the site and check the public pages**
+- [x] **Step 6: Build the site and check the public pages**
 
 Run:
 
@@ -217,7 +217,7 @@ find site -name '*.html' | sort
 Expected: the build succeeds. `find` prints only `site/404.html` and
 `site/index.html`. No internal record page exists in `site/`.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add pyproject.toml uv.lock .gitignore zensical.toml docs/index.md
@@ -240,7 +240,7 @@ git commit -m "feat(site): add Zensical and the docs home page"
 - Consumes: `zensical.toml` from Task 1.
 - Produces: the theme assets that the workflow build in Task 3 includes.
 
-- [ ] **Step 1: Copy the theme files**
+- [x] **Step 1: Copy the theme files**
 
 Run:
 
@@ -253,7 +253,7 @@ cp ~/projects/satyrn/satyrn-website/src/assets/favicon.svg docs/assets/favicon.s
 cp ~/projects/satyrn/satyrn-website/overrides/partials/logo.html overrides/partials/logo.html
 ```
 
-- [ ] **Step 2: Update the provenance comment**
+- [x] **Step 2: Update the provenance comment**
 
 In `docs/stylesheets/satyrn.css`, replace the last sentence of the font
 comment:
@@ -271,7 +271,7 @@ Satyrn Evals copies this stylesheet from satyrn-pi on 2026-12-18.
    omitted Outline and Script faces are the difference.
 ```
 
-- [ ] **Step 3: Wire the theme into `zensical.toml`**
+- [x] **Step 3: Wire the theme into `zensical.toml`**
 
 In `[project]`, after `site_dir = "site"`, add:
 
@@ -286,7 +286,7 @@ custom_dir = "overrides"
 favicon = "assets/favicon.svg"
 ```
 
-- [ ] **Step 4: Build and check the assets**
+- [x] **Step 4: Build and check the assets**
 
 Run:
 
@@ -306,7 +306,7 @@ If the build fails or warns on a template path or configuration key, change
 that value to match the installed Zensical 0.1.7 template or config schema,
 then rerun the build.
 
-- [ ] **Step 5: Check the page in a browser**
+- [x] **Step 5: Check the page in a browser**
 
 Run:
 
@@ -318,7 +318,7 @@ Open `http://localhost:8000/`. Check the header logo mark, favicon, Triple
 Charm headings, greige light page, charcoal dark page, and underlined links.
 Switch the palette with the header toggle. Stop the server.
 
-- [ ] **Step 6: Run the quality gate**
+- [x] **Step 6: Run the quality gate**
 
 ```bash
 devenv shell -- uv run --frozen prek run --all-files --show-diff-on-failure
@@ -326,7 +326,7 @@ devenv shell -- uv run --frozen prek run --all-files --show-diff-on-failure
 
 Expected: all hooks pass.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add docs/stylesheets docs/assets overrides/partials/logo.html zensical.toml
@@ -344,7 +344,7 @@ git commit -m "feat(site): add the Satyrn theme"
 - Consumes: the build command and `site/` output from Task 1 and Task 2.
 - Produces: `.github/workflows/site.yml`, the Page deployment artifact flow.
 
-- [ ] **Step 1: Create the workflow**
+- [x] **Step 1: Create the workflow**
 
 Create `.github/workflows/site.yml` with this content:
 
@@ -418,7 +418,7 @@ jobs:
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 ```
 
-- [ ] **Step 2: Check the workflow configuration**
+- [x] **Step 2: Check the workflow configuration**
 
 Run:
 
@@ -430,7 +430,7 @@ grep -n "if: github.event_name == 'push'" .github/workflows/site.yml
 Expected: all hooks pass. `grep` prints the `if:` line in the `deploy` job.
 The `deploy` job also has `needs: build`.
 
-- [ ] **Step 3: Enable GitHub Actions as the Pages source**
+- [x] **Step 3: Enable GitHub Actions as the Pages source**
 
 Run:
 
@@ -444,7 +444,7 @@ use `--method PUT` for the first command. If the token lacks admin access,
 record the manual setting in the PR description: Settings > Pages > Build and
 deployment > Source = GitHub Actions.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add .github/workflows/site.yml
@@ -463,7 +463,7 @@ git commit -m "ci(site): deploy the docs site to GitHub Pages"
 - Consumes: the decisions in the approved spec.
 - Produces: the ADR and the site rules in `AGENTS.md`.
 
-- [ ] **Step 1: Write ADR 0003**
+- [x] **Step 1: Write ADR 0003**
 
 Create `docs/adr/0003-zensical-github-pages-docs.md` with this content:
 
@@ -521,7 +521,7 @@ The design records the full comparison in
 - A custom domain, preview deployments, or analytics need a new decision.
 ```
 
-- [ ] **Step 2: Update `AGENTS.md`**
+- [x] **Step 2: Update `AGENTS.md`**
 
 Add a `## Documentation site` section between `## Development environment`
 and `## Quality gate`:
@@ -558,7 +558,7 @@ After a change to the site, also run `uv run --frozen zensical build --strict
 --clean`.
 ```
 
-- [ ] **Step 3: Check the links and the quality gate**
+- [x] **Step 3: Check the links and the quality gate**
 
 Run:
 
@@ -570,7 +570,7 @@ devenv shell -- uv run --frozen prek run --all-files --show-diff-on-failure
 
 Expected: both `test` commands print their `ok` line. All hooks pass.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add docs/adr/0003-zensical-github-pages-docs.md AGENTS.md
@@ -590,12 +590,12 @@ git commit -m "docs(site): record the Zensical and GitHub Pages decision"
 - Consumes: the files and results from Tasks 1 to 4.
 - Produces: the approved spec, the archived plan, and the final check output.
 
-- [ ] **Step 1: Mark the spec approved**
+- [x] **Step 1: Mark the spec approved**
 
 Change `- Status: proposed design` in
 `docs/specs/2026-12-18-zensical-docs-site-design.md` to `- Status: approved`.
 
-- [ ] **Step 2: Move the plan to the archive and add the result**
+- [x] **Step 2: Move the plan to the archive and add the result**
 
 Run:
 
@@ -628,7 +628,7 @@ Direct checks:
 Add the pull request link here when the pull request opens.
 ```
 
-- [ ] **Step 3: Run the final checks**
+- [x] **Step 3: Run the final checks**
 
 Run:
 
@@ -643,9 +643,28 @@ Expected: the build succeeds. All hooks pass. `find` prints only
 `site/404.html` and `site/index.html`. `git status --short` shows only the
 intended changes.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add docs/specs/2026-12-18-zensical-docs-site-design.md docs/plans/archive/2026-12-18-zensical-docs-site.md
 git commit -m "docs(site): close the Zensical docs site plan"
 ```
+
+## Result
+
+Closed on 2026-12-18. Added `zensical==0.1.7`, `zensical.toml`,
+`docs/index.md`, the Satyrn theme files, `.github/workflows/site.yml`,
+ADR 0003, and the documentation site rules in `AGENTS.md`.
+
+Direct checks:
+
+- `uv run --frozen zensical build --strict --clean` succeeded.
+- `site/` held only `index.html` and `404.html`.
+- The built HTML referenced `stylesheets/satyrn.css`, the favicon, and the
+  logo mark. It contained no Google Fonts URL.
+- `site/assets/fonts/triplecharm-sans-webfont.woff2` existed.
+- The browser check passed for the logo, favicon, headings, links, and both
+  palettes.
+- `uv run --frozen prek run --all-files --show-diff-on-failure` passed.
+
+Add the pull request link here when the pull request opens.
