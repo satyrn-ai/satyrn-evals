@@ -314,6 +314,27 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(field(payload, "temperature"), 0.5)
             self.assertEqual(field(payload, "top_p"), 0.25)
 
+    async def test_a_host_without_a_runnable_python_names_the_toolchain(self) -> None:
+        """A toolchain with no executable must report a clear fault.
+
+        The qualification runs its probes through the python toolchain. A
+        profile that names no runnable entry must say so, instead of failing
+        with the obscured error that a bare `next()` raises.
+        """
+        unavailable = self.base / "python-not-runnable"
+        unavailable.write_text("not executable")
+
+        document, code, _server = await self._qualify(
+            close_error=None, qualified=True, python_paths=(unavailable,)
+        )
+
+        error_record = _records(document)[1]
+        observed = str(error_record["observed"])
+        self.assertEqual(document["overall_status"], "failed")
+        self.assertEqual(code, 1)
+        self.assertIn("python", observed)
+        self.assertNotIn("StopIteration", observed)
+
     async def test_failing_records_report_one_in_both_outputs(self) -> None:
         """Every failing record set must report the same status and exit code."""
         for close_error in (None, RuntimeError("inference process still running")):
@@ -331,11 +352,14 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
         close_error: RuntimeError | None,
         qualified: bool = False,
         root_suffix: str = "",
+        python_paths: tuple[Path, ...] | None = None,
     ) -> tuple[dict[str, JsonValue], int, StubServer]:
         """Qualify one host with stubs, and without a model or a network."""
         root = self.base / f"qualification-{qualified}-{root_suffix}"
         root.mkdir()
         host, host_path = _host(root)
+        if python_paths is not None:
+            host.toolchain_paths["python"] = python_paths
         output = root / "cuda.json"
         server = StubServer(close_error=close_error)
         provider = StubProvider()

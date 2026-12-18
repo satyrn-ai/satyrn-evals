@@ -438,7 +438,7 @@ class AttemptSandbox:
         if not lock.exists():
             return {}
         host = self._require_host()
-        interpreter = host.toolchain_paths["python"][0]
+        interpreter = toolchain_executable(host, "python")
         cache = self._seed_cache(lock, interpreter)
         target = self.scratch / "agent-venv"
         if not cache.is_dir():

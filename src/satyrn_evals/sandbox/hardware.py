@@ -23,6 +23,7 @@ from satyrn_evals.sandbox.pinned import model_pin
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult, ProcessRunner
 from satyrn_evals.sandbox.profile import ProfileRequest
 from satyrn_evals.sandbox.provider import create_provider
+from satyrn_evals.sandbox.toolchain import toolchain_executable
 
 if TYPE_CHECKING:
     from satyrn_evals.runtime.json import JsonValue
@@ -208,11 +209,7 @@ async def qualify_hardware(  # noqa: PLR0915 - one qualification records in orde
                 max_tokens=MARKER_MAX_OUTPUT_TOKENS,
                 chat_template_kwargs=template_kwargs,
             )
-            python = next(
-                path
-                for path in host.toolchain_paths["python"]
-                if path.is_file() and os.access(path, os.X_OK)
-            )
+            python = toolchain_executable(host, "python")
             responses: list[str] = []
             generation_hashes: list[JsonValue] = []
             for index in range(2):

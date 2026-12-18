@@ -30,11 +30,13 @@ def toolchain_executable(host: HostProfile, name: str) -> Path:
 
 
 def toolchain_path(host: HostProfile) -> str:
-    """Return the PATH value that every sandbox phase runs with.
+    """Return the PATH value of the agent, verifier, and hardware phases.
 
     The host profile names the toolchains, so their directories come first.
     The system entries follow, because a tool can need a shell or a loader
-    that the profile does not declare.
+    that the profile does not declare. The inference phase keeps its own
+    value, because it serves one executable and the directory that holds its
+    driver libraries.
     """
     parents = sorted(
         {

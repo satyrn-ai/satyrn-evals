@@ -44,6 +44,7 @@ from tests.runtime.attempt_helpers import (
     object_value,
     stored_record,
 )
+from tests.support import parse_json
 
 DOCTYPE_CHECK: str = "grader_tests/test_home.py::test_home_has_html5_doctype"
 SEED_LOCK: str = "version = 1\n"
@@ -154,12 +155,14 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
             executable.chmod(0o755)
             executables[name] = executable
         recorded_environment = self.root / "uv-environment.txt"
+        recorded_arguments = self.root / "uv-arguments.txt"
         uv = self.root / "uv"
         if with_uv:
             if uv_failure is None:
                 uv.write_text(
                     "#!/bin/sh\n"
                     f"printf '%s\\n' \"$UV_PROJECT_ENVIRONMENT\" > '{recorded_environment}'\n"
+                    f"printf '%s\\n' \"$@\" > '{recorded_arguments}'\n"
                     "mkdir -p .venv\n"
                 )
             else:
@@ -302,6 +305,31 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
             await run_agent_async(self.make_attempt(self.case), self.provider)
 
         self.assertEqual(len(self._seed_entries()), 1)
+
+    async def test_the_seed_uses_the_first_runnable_interpreter(self) -> None:
+        """A first entry that cannot run must not build the seed environment.
+
+        A host profile can name a directory or a file without the execute
+        bit. The shared rule skips it, so the seed step builds with the
+        executable below it instead of handing uv an unusable path.
+        """
+        (self.case.workspace / "uv.lock").write_text(SEED_LOCK)
+        unavailable = self.root / "python-not-runnable"
+        unavailable.write_text("not executable")
+        profile = object_value(parse_json(self.host_path.read_text()))
+        toolchains = object_value(profile["toolchain_paths"])
+        python_paths = toolchains["python"]
+        assert isinstance(python_paths, list)
+        toolchains["python"] = [str(unavailable), *python_paths]
+        self.host_path.write_text(json.dumps(profile))
+
+        with patch.dict(os.environ, {"HOME": str(self.root / "home")}):
+            await run_agent_async(self.make_attempt(self.case), self.provider)
+
+        arguments = (self.root / "uv-arguments.txt").read_text().splitlines()
+        interpreter = arguments[arguments.index("--python") + 1]
+        self.assertNotEqual(interpreter, str(unavailable))
+        self.assertEqual(Path(interpreter).name, "python")
 
     def _seed_entries(self) -> list[Path]:
         """Return the seed environment cache entries below the test home."""
