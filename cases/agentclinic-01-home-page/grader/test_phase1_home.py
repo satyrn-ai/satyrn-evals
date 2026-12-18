@@ -100,7 +100,7 @@ def test_home_loads_bootstrap_css_in_the_head():
 
     assert any(
         "stylesheet" in _rel_tokens(link)
-        and _bootstrap_asset_major(link.attr("href")) == 5
+        and _bootstrap_asset_major(link.attr("href"), ".css") == 5
         for link in head.select("link")
     )
 
@@ -113,7 +113,7 @@ def test_home_loads_the_bootstrap_bundle_at_the_end_of_the_body():
     last = elements[-1]
     assert last.tag.casefold() == "script"
     assert "bundle" in (last.attr("src") or "").casefold()
-    assert _bootstrap_asset_major(last.attr("src")) == 5
+    assert _bootstrap_asset_major(last.attr("src"), ".js") == 5
 
 
 def test_home_declares_the_python_favicon():
