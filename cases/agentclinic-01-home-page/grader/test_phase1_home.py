@@ -105,15 +105,42 @@ def test_home_loads_bootstrap_css_in_the_head():
     )
 
 
-def test_home_loads_the_bootstrap_bundle_at_the_end_of_the_body():
+def _is_bootstrap_bundle(element) -> bool:
+    """Return whether one element loads the Bootstrap 5 bundle."""
+    source = (element.attr("src") or "").casefold()
+    return (
+        element.tag.casefold() == "script"
+        and "bundle" in source
+        and _bootstrap_asset_major(source, ".js") == 5
+    )
+
+
+def test_home_loads_the_bootstrap_bundle_after_the_page_content():
+    """The bundle follows the page content, and only inline scripts follow it.
+
+    Bootstrap wires the page after the markup loads, so the bundle must come
+    after the content. A trailing inline script is part of the page and is
+    allowed; a later external script would load without the bundle and is not.
+    """
     body = _body(_home_document())
     elements = [child for child in body.children if isinstance(child, Element)]
+    bundles = [
+        index
+        for index, element in enumerate(elements)
+        if _is_bootstrap_bundle(element)
+    ]
 
-    assert elements
-    last = elements[-1]
-    assert last.tag.casefold() == "script"
-    assert "bundle" in (last.attr("src") or "").casefold()
-    assert _bootstrap_asset_major(last.attr("src"), ".js") == 5
+    assert len(bundles) == 1
+    content = [
+        element
+        for element in elements[: bundles[0]]
+        if element.tag.casefold() != "script"
+    ]
+    after = elements[bundles[0] + 1 :]
+
+    assert content
+    assert all(element.tag.casefold() == "script" for element in after)
+    assert all(not element.attr("src") for element in after)
 
 
 def test_home_declares_the_python_favicon():
