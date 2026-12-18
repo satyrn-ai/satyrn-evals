@@ -1,16 +1,24 @@
 [build-system]
-build-backend = "uv_build"
-requires = [ "uv-build>=0.13.0,<0.14.0" ]
+build-backend = "hatchling.build"
+requires = [ "hatchling" ]
 
 [project]
 name = "satyrn-evals"
-version = "0.0.0"
+version = "0.1.0a5"
 description = "Satyrn eval harness and retained evidence tooling"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+  "nono-py==0.16.0",
+  "pydantic>=2.14",
+  "pydantic-evals>=2.81",
+  "pyyaml>=6.0",
+]
+scripts.satyrn-evals = "satyrn_evals.cli:main"
 
 [dependency-groups]
 dev = [
+  "basedpyright>=1.31",
+  "jsonschema>=4.26",
   "prek==0.5.7",
   "pytest>=9.1.1",
   "pytest-cov>=7.1.0",
@@ -18,19 +26,28 @@ dev = [
   "ty==0.0.95",
 ]
 
+[tool.hatch]
+build.targets.wheel.packages = [ "src/satyrn_evals" ]
+
 [tool.ruff]
-line-length = 120
+line-length = 88
+src = [ "src", "tests" ]
+exclude = [ "cases/*" ]
 lint.select = [
   "ANN",
   "ASYNC",
+  "B",
   "BLE",
   "C90",
   "complexity",
   "correctness",
   "DTZ",
+  "E",
+  "F",
   "FBT",
   "FURB",
   "G",
+  "I",
   "LOG",
   "performance",
   "PGH",
@@ -61,26 +78,30 @@ lint.ignore = [
 ]
 lint.explicit-preview-rules = true
 lint.per-file-ignores."tests/**/*.py" = [
-  "ANN401",  # Dynamic test doubles can require Any.
-  "DTZ001",  # Naive local-time fixtures are intentional.
-  "FBT",     # Boolean test fixtures are intentional.
-  "INP001",  # pytest does not require packages for test directories.
-  "N806",    # Model and class names can be uppercase in tests.
-  "PLC0415", # Local imports isolate optional test dependencies.
-  "PLC2701", # Tests can exercise private third-party imports.
-  "PLR0904", # Test classes can expose many test methods.
-  "PLR0913", # Test helpers can need many fixtures.
-  "PLR0915", # Scenario tests can be longer than production functions.
-  "PLR0917", # Test helpers can need many positional fixtures.
-  "PLR2004", # Expected protocol and payload values can be literals.
-  "PLR6301", # Test methods do not need to use self.
-  "PT018",   # Composite assertions keep protocol scenarios readable.
-  "S",       # Tests intentionally exercise subprocesses and unsafe boundaries.
-  "SLF001",  # Tests can inspect private implementation state.
-  "TC001",   # Test fixtures can keep first-party runtime imports.
-  "TC002",   # Test fixtures can keep third-party runtime imports.
-  "TC003",   # Test fixtures can keep standard-library runtime imports.
-  "TID251",  # Dynamic test doubles can import Any; TypeGuard has a separate ban.
+  "ANN401",   # Dynamic test doubles can require Any.
+  "ASYNC110", # Scenario tests poll process state until a deadline.
+  "ASYNC240", # Scenario tests read and write fixture files between awaits.
+  "DTZ001",   # Naive local-time fixtures are intentional.
+  "FBT",      # Boolean test fixtures are intentional.
+  "INP001",   # pytest does not require packages for test directories.
+  "N806",     # Model and class names can be uppercase in tests.
+  "PLC0415",  # Local imports isolate optional test dependencies.
+  "PLC2701",  # Tests can exercise private third-party imports.
+  "PLR0904",  # Test classes can expose many test methods.
+  "PLR0913",  # Test helpers can need many fixtures.
+  "PLR0915",  # Scenario tests can be longer than production functions.
+  "PLR0917",  # Test helpers can need many positional fixtures.
+  "PLR2004",  # Expected protocol and payload values can be literals.
+  "PLR6301",  # Test methods do not need to use self.
+  "PT009",    # Kept scenario tests assert with unittest methods.
+  "PT018",    # Composite assertions keep protocol scenarios readable.
+  "PT027",    # Kept scenario tests raise with unittest assertions.
+  "S",        # Tests intentionally exercise subprocesses and unsafe boundaries.
+  "SLF001",   # Tests can inspect private implementation state.
+  "TC001",    # Test fixtures can keep first-party runtime imports.
+  "TC002",    # Test fixtures can keep third-party runtime imports.
+  "TC003",    # Test fixtures can keep standard-library runtime imports.
+  "TID251",   # Dynamic test doubles can import Any; TypeGuard has a separate ban.
 ]
 lint.flake8-tidy-imports.banned-api."typing.Any".msg = "Use a precise type; Any requires an approved dynamic boundary."
 lint.mccabe.max-complexity = 15
@@ -111,3 +132,9 @@ analysis.strict-generic-narrowing = true
 
 [tool.pytest]
 ini_options.testpaths = [ "tests" ]
+
+[tool.basedpyright]
+typeCheckingMode = "strict"
+include = [ "src", "tests" ]
+reportAny = "error"
+reportExplicitAny = "error"

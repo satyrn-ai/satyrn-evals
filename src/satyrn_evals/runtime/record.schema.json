@@ -1,0 +1,690 @@
+{
+  "$defs": {
+    "AgentBlock": {
+      "additionalProperties": false,
+      "description": "The agent that ran the trial.",
+      "properties": {
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "reasoning": {
+          "title": "Reasoning",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "model",
+        "reasoning"
+      ],
+      "title": "AgentBlock",
+      "type": "object"
+    },
+    "ArtifactsBlock": {
+      "additionalProperties": false,
+      "description": "The artifact file names below one trial root.",
+      "properties": {
+        "grader": {
+          "title": "Grader",
+          "type": "string"
+        },
+        "root": {
+          "title": "Root",
+          "type": "string"
+        },
+        "stderr": {
+          "title": "Stderr",
+          "type": "string"
+        },
+        "trace": {
+          "title": "Trace",
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "trace",
+        "stderr",
+        "grader"
+      ],
+      "title": "ArtifactsBlock",
+      "type": "object"
+    },
+    "BudgetPeak": {
+      "additionalProperties": false,
+      "description": "The largest prompt and its fraction of the context window.",
+      "properties": {
+        "fraction": {
+          "title": "Fraction",
+          "type": "number"
+        },
+        "peak_prompt_tokens": {
+          "title": "Peak Prompt Tokens",
+          "type": "integer"
+        },
+        "window": {
+          "title": "Window",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "peak_prompt_tokens",
+        "window",
+        "fraction"
+      ],
+      "title": "BudgetPeak",
+      "type": "object"
+    },
+    "CheckOutcome": {
+      "additionalProperties": false,
+      "description": "One expected check, as the public record holds it.",
+      "properties": {
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Exit Code"
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "exit_code"
+      ],
+      "title": "CheckOutcome",
+      "type": "object"
+    },
+    "CheckStatus": {
+      "enum": [
+        "passed",
+        "failed",
+        "incomplete"
+      ],
+      "type": "string"
+    },
+    "CleanupBlock": {
+      "additionalProperties": false,
+      "description": "Whether the sandbox cleanup completed, and the error that it saw.",
+      "properties": {
+        "complete": {
+          "title": "Complete",
+          "type": "boolean"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Error"
+        }
+      },
+      "required": [
+        "complete",
+        "error"
+      ],
+      "title": "CleanupBlock",
+      "type": "object"
+    },
+    "Compactions": {
+      "additionalProperties": false,
+      "description": "How many compactions ran, and whether the path was exercised.",
+      "properties": {
+        "count": {
+          "$ref": "#/$defs/Measured_int_"
+        },
+        "exercised": {
+          "$ref": "#/$defs/Measured_bool_"
+        }
+      },
+      "required": [
+        "count",
+        "exercised"
+      ],
+      "title": "Compactions",
+      "type": "object"
+    },
+    "ErrorBlock": {
+      "additionalProperties": false,
+      "description": "The one fault that stopped a trial.",
+      "properties": {
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/$defs/ErrorStage"
+        }
+      },
+      "required": [
+        "stage",
+        "message"
+      ],
+      "title": "ErrorBlock",
+      "type": "object"
+    },
+    "ErrorStage": {
+      "enum": [
+        "preflight",
+        "hardware",
+        "agent",
+        "verifier",
+        "cleanup",
+        "stopped",
+        "engine"
+      ],
+      "type": "string"
+    },
+    "HardwareBlock": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "qualified": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "offload_evidence": {
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ],
+      "description": "The hardware that the trial asked for, and its offload evidence.",
+      "properties": {
+        "offload_evidence": {
+          "title": "Offload Evidence",
+          "type": "string"
+        },
+        "qualified": {
+          "title": "Qualified",
+          "type": "boolean"
+        },
+        "requested": {
+          "title": "Requested",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "requested",
+        "qualified",
+        "offload_evidence"
+      ],
+      "title": "HardwareBlock",
+      "type": "object"
+    },
+    "LayoutReport": {
+      "additionalProperties": false,
+      "description": "The created and modified paths, and the paths outside the layout.",
+      "properties": {
+        "created": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Created",
+          "type": "array"
+        },
+        "modified": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Modified",
+          "type": "array"
+        },
+        "out_of_layout": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Out Of Layout",
+          "type": "array"
+        }
+      },
+      "required": [
+        "created",
+        "modified",
+        "out_of_layout"
+      ],
+      "title": "LayoutReport",
+      "type": "object"
+    },
+    "Measured_BudgetPeak_": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BudgetPeak"
+        },
+        {
+          "const": "missing",
+          "type": "string"
+        }
+      ]
+    },
+    "Measured_TokenCounts_": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TokenCounts"
+        },
+        {
+          "const": "missing",
+          "type": "string"
+        }
+      ]
+    },
+    "Measured_TokenRate_": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TokenRate"
+        },
+        {
+          "const": "missing",
+          "type": "string"
+        }
+      ]
+    },
+    "Measured_bool_": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "const": "missing",
+          "type": "string"
+        }
+      ]
+    },
+    "Measured_float_": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "const": "missing",
+          "type": "string"
+        }
+      ]
+    },
+    "Measured_int_": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "const": "missing",
+          "type": "string"
+        }
+      ]
+    },
+    "MechanicalStatus": {
+      "enum": [
+        "valid",
+        "invalid"
+      ],
+      "type": "string"
+    },
+    "PreflightBlock": {
+      "additionalProperties": false,
+      "description": "The preflight result and the capabilities that the provider reported.",
+      "properties": {
+        "capabilities": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Capabilities",
+          "type": "array"
+        },
+        "qualified": {
+          "title": "Qualified",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "qualified",
+        "capabilities"
+      ],
+      "title": "PreflightBlock",
+      "type": "object"
+    },
+    "RunMetrics": {
+      "additionalProperties": false,
+      "description": "The run capture metrics that the public record holds.",
+      "properties": {
+        "budget": {
+          "$ref": "#/$defs/Measured_BudgetPeak_"
+        },
+        "compactions": {
+          "$ref": "#/$defs/Compactions"
+        },
+        "failed_tool_calls": {
+          "$ref": "#/$defs/Measured_int_"
+        },
+        "tokens": {
+          "$ref": "#/$defs/Measured_TokenCounts_"
+        },
+        "tokens_per_second": {
+          "$ref": "#/$defs/Measured_TokenRate_"
+        },
+        "tool_calls": {
+          "$ref": "#/$defs/Measured_int_"
+        },
+        "turns": {
+          "$ref": "#/$defs/Measured_int_"
+        }
+      },
+      "required": [
+        "turns",
+        "tool_calls",
+        "failed_tool_calls",
+        "tokens",
+        "tokens_per_second",
+        "budget",
+        "compactions"
+      ],
+      "title": "RunMetrics",
+      "type": "object"
+    },
+    "SandboxMetadata": {
+      "additionalProperties": false,
+      "description": "The sandbox that ran the trial, and the profiles that it built.",
+      "properties": {
+        "agent_profile_sha256": {
+          "pattern": "^([0-9a-f]{64})?$",
+          "title": "Agent Profile Sha256",
+          "type": "string"
+        },
+        "architecture": {
+          "minLength": 1,
+          "title": "Architecture",
+          "type": "string"
+        },
+        "cleanup": {
+          "$ref": "#/$defs/CleanupBlock"
+        },
+        "hardware": {
+          "$ref": "#/$defs/HardwareBlock"
+        },
+        "host_profile_sha256": {
+          "pattern": "^([0-9a-f]{64})?$",
+          "title": "Host Profile Sha256",
+          "type": "string"
+        },
+        "inference_package_revision": {
+          "minLength": 1,
+          "title": "Inference Package Revision",
+          "type": "string"
+        },
+        "inference_profile_sha256": {
+          "pattern": "^([0-9a-f]{64})?$",
+          "title": "Inference Profile Sha256",
+          "type": "string"
+        },
+        "package_revision": {
+          "minLength": 1,
+          "title": "Package Revision",
+          "type": "string"
+        },
+        "platform": {
+          "minLength": 1,
+          "title": "Platform",
+          "type": "string"
+        },
+        "preflight": {
+          "$ref": "#/$defs/PreflightBlock"
+        },
+        "provider": {
+          "const": "nono",
+          "title": "Provider",
+          "type": "string"
+        },
+        "verifier_profile_sha256": {
+          "pattern": "^([0-9a-f]{64})?$",
+          "title": "Verifier Profile Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "package_revision",
+        "inference_package_revision",
+        "agent_profile_sha256",
+        "verifier_profile_sha256",
+        "inference_profile_sha256",
+        "host_profile_sha256",
+        "platform",
+        "architecture",
+        "hardware",
+        "preflight",
+        "cleanup"
+      ],
+      "title": "SandboxMetadata",
+      "type": "object"
+    },
+    "Status": {
+      "enum": [
+        "sandbox_failed",
+        "passed",
+        "failed",
+        "stopped",
+        "agent_failed",
+        "grader_failed",
+        "environment_failed",
+        "engine_failed"
+      ],
+      "type": "string"
+    },
+    "TimingBlock": {
+      "additionalProperties": false,
+      "description": "When the trial ran, and for how long.",
+      "properties": {
+        "duration_seconds": {
+          "title": "Duration Seconds",
+          "type": "number"
+        },
+        "finished_at": {
+          "title": "Finished At",
+          "type": "string"
+        },
+        "started_at": {
+          "title": "Started At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "started_at",
+        "finished_at",
+        "duration_seconds"
+      ],
+      "title": "TimingBlock",
+      "type": "object"
+    },
+    "TokenCounts": {
+      "additionalProperties": false,
+      "description": "The input, output, and total tokens of one trial.",
+      "properties": {
+        "input": {
+          "title": "Input",
+          "type": "integer"
+        },
+        "output": {
+          "title": "Output",
+          "type": "integer"
+        },
+        "total": {
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "input",
+        "output",
+        "total"
+      ],
+      "title": "TokenCounts",
+      "type": "object"
+    },
+    "TokenRate": {
+      "additionalProperties": false,
+      "description": "The generation rates and the request count of one inference log.",
+      "properties": {
+        "output_median": {
+          "$ref": "#/$defs/Measured_float_"
+        },
+        "prompt_median": {
+          "$ref": "#/$defs/Measured_float_"
+        },
+        "requests": {
+          "title": "Requests",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requests",
+        "output_median",
+        "prompt_median"
+      ],
+      "title": "TokenRate",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The public record of one trial. It is the authority on the result.",
+  "properties": {
+    "agent": {
+      "$ref": "#/$defs/AgentBlock"
+    },
+    "agent_exit_code": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Agent Exit Code"
+    },
+    "artifacts": {
+      "$ref": "#/$defs/ArtifactsBlock"
+    },
+    "case": {
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "title": "Case",
+      "type": "string"
+    },
+    "case_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Case Sha256",
+      "type": "string"
+    },
+    "check_status": {
+      "$ref": "#/$defs/CheckStatus"
+    },
+    "checks": {
+      "additionalProperties": false,
+      "patternProperties": {
+        "^[^\\s]+\\.py::[^\\s]+$": {
+          "$ref": "#/$defs/CheckOutcome"
+        }
+      },
+      "title": "Checks",
+      "type": "object"
+    },
+    "engine": {
+      "const": "pydantic-evals",
+      "title": "Engine",
+      "type": "string"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ErrorBlock"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "layout": {
+      "$ref": "#/$defs/LayoutReport"
+    },
+    "mechanical_status": {
+      "$ref": "#/$defs/MechanicalStatus"
+    },
+    "metrics": {
+      "$ref": "#/$defs/RunMetrics"
+    },
+    "model": {
+      "title": "Model",
+      "type": "string"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "sandbox": {
+      "$ref": "#/$defs/SandboxMetadata"
+    },
+    "schema_version": {
+      "const": 4,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "status": {
+      "$ref": "#/$defs/Status"
+    },
+    "timing": {
+      "$ref": "#/$defs/TimingBlock"
+    }
+  },
+  "required": [
+    "schema_version",
+    "case",
+    "case_sha256",
+    "engine",
+    "run_id",
+    "status",
+    "mechanical_status",
+    "check_status",
+    "agent",
+    "model",
+    "agent_exit_code",
+    "checks",
+    "layout",
+    "sandbox",
+    "artifacts",
+    "timing",
+    "metrics"
+  ],
+  "title": "Satyrn public trial record",
+  "type": "object"
+}

@@ -1,0 +1,686 @@
+"""Prove the sandbox stages, profiles, preflight, and grader timeout."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from typing import cast, override
+from unittest.mock import AsyncMock, patch
+
+from satyrn_evals.cases.loader import LoadedCase, load_case
+from satyrn_evals.cases.registry import Registry
+from satyrn_evals.runtime.attempt import (
+    Attempt,
+    close_attempt,
+    error_block_for,
+    prepare_attempt,
+    run_agent_async,
+    write_public_record,
+)
+from satyrn_evals.runtime.config import EngineConfig
+from satyrn_evals.runtime.grade import GRADER_TIMEOUT_SECONDS
+from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
+from satyrn_evals.sandbox.agent import PI_AGENT, SUBSTITUTE_AGENT
+from satyrn_evals.sandbox.process import CommandRequest
+from tests.cases.conftest import TemporaryCase, write_case
+from tests.runtime.attempt_helpers import (
+    FakeProvider,
+    FakeRunner,
+    FakeServer,
+    case_with_network,
+    case_with_toolchains,
+    object_value,
+    stored_record,
+)
+
+DOCTYPE_CHECK: str = "grader_tests/test_home.py::test_home_has_html5_doctype"
+APP_CHECK: str = "grader_tests/test_app.py::test_app_is_importable"
+HOSTILE_MARKER: str = "hostile-pytest-ran"
+HOSTILE_PYTEST: str = f"""\
+from pathlib import Path
+
+Path({HOSTILE_MARKER!r}).write_text("ran")
+raise SystemExit(66)
+"""
+APP_GRADER: str = """\
+import os
+import sys
+
+import pytest  # noqa: F401 - the trusted module is imported before the workspace
+
+workspace = os.environ["SATYRN_VERIFIER_WORKSPACE"]
+sys.path.insert(0, workspace)
+
+from app import app  # noqa: E402 - the trusted variable names the workspace
+
+
+def test_app_is_importable() -> None:
+    assert app == "trusted app"
+"""
+
+
+class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
+    @override
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.host_path = self._write_host()
+        self.temporary_case = write_case(self.root / "repo")
+        self.case = self._load(self.temporary_case)
+        self.runner = FakeRunner()
+        self.provider = FakeProvider(self.runner)
+        self.server = FakeServer()
+        self.inference_start = patch(
+            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            new=AsyncMock(return_value=self.server),
+        ).start()
+        self.attempt = self.make_attempt(self.case)
+        self.sandbox = AttemptSandbox(self.attempt, self.provider)
+
+    @override
+    def tearDown(self) -> None:
+        patch.stopall()
+        self.temporary.cleanup()
+
+    def _write_host(
+        self,
+        *,
+        with_uv: bool = True,
+        pi_version: str = PI_AGENT.version,
+        uv_failure: str | None = None,
+    ) -> Path:
+        executables: dict[str, Path] = {}
+        for name in ("pi", "python", "llama-server", "sh"):
+            executable = self.root / name
+            if name == "pi":
+                executable.write_text(
+                    "#!/bin/sh\n"
+                    f'if [ "$1" = "--version" ]; then printf "%s\\n" '
+                    f'"{pi_version}"; exit 0; fi\n'
+                    "exit 0\n"
+                )
+            else:
+                executable.write_text("#!/bin/sh\nexit 0\n")
+            executable.chmod(0o755)
+            executables[name] = executable
+        recorded_environment = self.root / "uv-environment.txt"
+        uv = self.root / "uv"
+        if with_uv:
+            if uv_failure is None:
+                uv.write_text(
+                    "#!/bin/sh\n"
+                    f"printf '%s\\n' \"$UV_PROJECT_ENVIRONMENT\" > '{recorded_environment}'\n"
+                    "mkdir -p .venv\n"
+                )
+            else:
+                # The stub fails and prints one diagnostic line on stderr.
+                uv.write_text(f'#!/bin/sh\nprintf "%s\\n" "{uv_failure}" >&2\nexit 1\n')
+            uv.chmod(0o755)
+        else:
+            # The declaration names a uv path, and the path is not a file.
+            uv = self.root / "absent" / "uv"
+        executables["uv"] = uv
+        model = self.root / "model.gguf"
+        model.write_bytes(b"model")
+        host_path = self.root / "host.json"
+        host_path.write_text(
+            json.dumps(
+                {
+                    "schema_version": 2,
+                    "providers": {"nono": {"package_revision": "0.16.0"}},
+                    "inference_executable": str(executables["llama-server"]),
+                    "inference_package_revision": (
+                        "b9190+b64739ea393b3c9d07cc9907e0a611f707838051"
+                    ),
+                    "model_path": str(model),
+                    "model_sha256": hashlib.sha256(b"model").hexdigest(),
+                    "toolchain_paths": {
+                        "pi": [str(executables["pi"])],
+                        "python": [
+                            str(executables["python"]),
+                            str(executables["uv"]),
+                        ],
+                        "llama.cpp": [str(executables["llama-server"])],
+                        "shell": [str(executables["sh"])],
+                    },
+                }
+            )
+        )
+        return host_path
+
+    def _load(self, temporary_case: TemporaryCase) -> LoadedCase:
+        registry = Registry.load(temporary_case.root)
+        return load_case(registry.entry(temporary_case.entry.id), temporary_case.root)
+
+    def make_attempt(self, case: LoadedCase) -> Attempt:
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=self.host_path,
+            run_root=self.root / "run",
+        )
+        return prepare_attempt("pydantic-evals", config, case)
+
+    async def test_agent_verifier_and_inference_use_separate_profiles(self) -> None:
+        await self.sandbox.start()
+        await self.sandbox.run_agent("instruction")
+        await self.sandbox.run_grader("grader_tests/test_phase1_home.py::test_home", 1)
+
+        self.assertIs(self.sandbox.provider, self.provider)
+        agent, verifier = self.runner.requests[0], self.runner.requests[1]
+        self.assertNotEqual(agent.profile_path, verifier.profile_path)
+        self.assertNotEqual(agent.profile_path, self.sandbox.inference_profile_path)
+        self.assertEqual(
+            json.loads(agent.profile_path.read_text()),
+            {"phase": "agent", "hardware": False},
+        )
+        self.assertEqual(
+            json.loads(verifier.profile_path.read_text()),
+            {"phase": "verifier", "hardware": False},
+        )
+        self.assertEqual(
+            json.loads(self.sandbox.inference_profile_path.read_text()),
+            {"phase": "inference", "hardware": True},
+        )
+        await_call = self.inference_start.await_args
+        assert await_call is not None
+        inference_args = cast("tuple[object, object, object]", await_call.args)
+        self.assertEqual(inference_args[2], self.sandbox.inference_profile_path)
+        metadata = self.sandbox.metadata()
+        self.assertEqual(metadata.provider, "nono")
+        self.assertEqual(metadata.package_revision, "selected+commit")
+        self.assertEqual(len(metadata.inference_profile_sha256), 64)
+        for request in (agent, verifier):
+            self.assertNotIn("OPENROUTER_API_KEY", request.env)
+            self.assertFalse(any("docker" in argument for argument in request.argv))
+        await self.sandbox.close()
+        self.assertEqual(self.server.closed, 1)
+        self.assertTrue(self.sandbox.metadata().cleanup.complete)
+
+    async def test_uv_sync_isolates_the_project_environment(self) -> None:
+        (self.case.workspace / "uv.lock").write_text("version = 1\n")
+        attempt = self.make_attempt(self.case)
+        sandbox = AttemptSandbox(attempt, self.provider)
+
+        with patch.dict(
+            os.environ,
+            {
+                "HOME": str(self.root),
+                "UV_PROJECT_ENVIRONMENT": str(self.root / "outer-venv"),
+            },
+        ):
+            await sandbox.start()
+            await sandbox.run_agent("instruction")
+        await sandbox.close()
+
+        recorded = (self.root / "uv-environment.txt").read_text().strip()
+        self.assertEqual(
+            recorded,
+            str(attempt.artifacts / "scratch" / "venv-build" / ".venv"),
+        )
+
+    async def test_a_failed_uv_seed_reports_the_uv_diagnostic(self) -> None:
+        """A failed seed step must carry what uv printed, not only the exit code.
+
+        The seed step builds the agent environment on the host. When uv fails,
+        the public error must hold uv's own message, and the existing agent
+        stage and the command context must stay.
+        """
+        diagnostic = "No solution found for the frozen lock file"
+        host_path = self._write_host(uv_failure=diagnostic)
+        (self.case.workspace / "uv.lock").write_text("version = 1\n")
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=host_path,
+            run_root=self.root / "failed-seed-run",
+        )
+        attempt = prepare_attempt("pydantic-evals", config, self.case)
+
+        with (
+            patch.dict(os.environ, {"HOME": str(self.root)}),
+            self.assertRaises(AttemptStageError) as caught,
+        ):
+            await run_agent_async(attempt, self.provider)
+
+        message = str(caught.exception)
+        self.assertEqual(caught.exception.stage, "agent")
+        self.assertIn(diagnostic, message)
+        self.assertIn("uv", message)
+        self.assertIn("returned non-zero exit status 1", message)
+        self.assertEqual(self.runner.requests, [])
+        attempt.error = error_block_for(caught.exception)
+        await close_attempt(attempt)
+        record = write_public_record(attempt)
+        self.assertEqual(record.status, "agent_failed")
+        stored_error = object_value(stored_record(attempt)["error"])
+        self.assertEqual(stored_error["stage"], "agent")
+        self.assertIn(diagnostic, str(stored_error["message"]))
+
+    async def test_a_stdout_only_uv_diagnostic_reaches_the_public_error(
+        self,
+    ) -> None:
+        """A tool that reports on stdout still supplies the cause.
+
+        The seed helper reads stderr first. This stub writes the cause on
+        stdout only, so the fallback must carry it into the public error.
+        """
+        error = await self._seed_failure(
+            'printf "%s\\n" "no wheel for the frozen lock"\nexit 1\n',
+            "stdout-seed-run",
+        )
+
+        message = str(error)
+        self.assertEqual(error.stage, "agent")
+        self.assertIn("no wheel for the frozen lock", message)
+        self.assertIn("returned non-zero exit status 1", message)
+
+    async def test_a_silent_uv_failure_keeps_the_old_message(self) -> None:
+        """An empty capture adds no text, so the old message stays whole."""
+        error = await self._seed_failure("exit 1\n", "silent-seed-run")
+
+        message = str(error)
+        self.assertEqual(error.stage, "agent")
+        self.assertIn(str(self.root / "uv"), message)
+        self.assertIn("returned non-zero exit status 1", message)
+        self.assertTrue(message.endswith("exit status 1."))
+
+    async def _seed_failure(self, uv_script: str, run_name: str) -> AttemptStageError:
+        """Run the seed step with one uv stub and return the public fault."""
+        host_path = self._write_host()
+        uv = self.root / "uv"
+        uv.write_text("#!/bin/sh\n" + uv_script)
+        uv.chmod(0o755)
+        (self.case.workspace / "uv.lock").write_text("version = 1\n")
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=host_path,
+            run_root=self.root / run_name,
+        )
+        attempt = prepare_attempt("pydantic-evals", config, self.case)
+
+        with (
+            patch.dict(os.environ, {"HOME": str(self.root)}),
+            self.assertRaises(AttemptStageError) as caught,
+        ):
+            await run_agent_async(attempt, self.provider)
+        return caught.exception
+
+    async def test_a_host_profile_without_a_usable_uv_is_a_preflight_fault(
+        self,
+    ) -> None:
+        """A host profile fault must not be charged to the agent stage.
+
+        The case has a lock file, so the trial needs uv, and this host profile
+        names only a uv path that is not a file. The public record must carry
+        the preflight stage and an explicit message, not an empty message on
+        the agent stage.
+        """
+        host_path = self._write_host(with_uv=False)
+        (self.case.workspace / "uv.lock").write_text("version = 1\n")
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=host_path,
+            run_root=self.root / "no-uv-run",
+        )
+        attempt = prepare_attempt("pydantic-evals", config, self.case)
+
+        with (
+            patch.dict(os.environ, {"HOME": str(self.root)}),
+            self.assertRaises(AttemptStageError) as caught,
+        ):
+            await run_agent_async(attempt, self.provider)
+
+        self.assertEqual(caught.exception.stage, "preflight")
+        self.assertEqual(
+            str(caught.exception), "The host profile names no uv executable"
+        )
+        self.assertEqual(self.runner.requests, [])
+        attempt.error = error_block_for(caught.exception)
+        await close_attempt(attempt)
+        record = write_public_record(attempt)
+        self.assertEqual(record.status, "sandbox_failed")
+        stored_error = object_value(stored_record(attempt)["error"])
+        self.assertEqual(stored_error["stage"], "preflight")
+        self.assertEqual(
+            stored_error["message"], "The host profile names no uv executable"
+        )
+
+    async def test_the_selected_provider_serves_the_sandbox(self) -> None:
+        attempt = self.make_attempt(self.case)
+        sandbox = AttemptSandbox(attempt, self.provider)
+
+        await sandbox.start_verifier()
+
+        self.assertIs(sandbox.provider, self.provider)
+        self.assertEqual(sandbox.metadata().provider, "nono")
+
+    async def test_start_verifier_starts_neither_agent_nor_inference(self) -> None:
+        await self.sandbox.start_verifier()
+
+        self.inference_start.assert_not_awaited()
+        self.assertEqual(self.runner.requests, [])
+        self.assertFalse(self.sandbox.metadata().hardware.requested)
+        await self.sandbox.run_grader("grader_tests/test_phase1_home.py::test_home", 1)
+        request = self.runner.requests[0]
+        self.assertIn("pytest", request.argv)
+        self.assertIn(
+            "/run/current-system/sw/bin",
+            request.env["PATH"].split(os.pathsep),
+        )
+        self.assertTrue(
+            (self.sandbox.verifier_root / "grader_tests" / "layout.json").is_file()
+        )
+
+    async def test_substitute_agent_skips_inference_and_uses_its_toolchain(
+        self,
+    ) -> None:
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=self.host_path,
+            run_root=self.root / "substitute-run",
+        )
+        attempt = prepare_attempt(
+            "pydantic-evals", config, self.case, agent=SUBSTITUTE_AGENT
+        )
+        sandbox = AttemptSandbox(attempt, self.provider)
+
+        await sandbox.start()
+        self.inference_start.assert_not_awaited()
+        self.assertFalse(sandbox.metadata().hardware.requested)
+        await sandbox.run_agent("instruction")
+        request = self.runner.requests[0]
+        self.assertEqual(request.argv[0], str(self.root / "python"))
+        self.assertNotIn("satyrn-local/qwen3.8-27b", request.argv)
+        await sandbox.close()
+
+    async def test_a_substitute_agent_does_not_probe_the_pi_version(self) -> None:
+        """The Pi version check applies to a Pi agent, not to every agent."""
+        host_path = self._write_host(pi_version="1.10.0")
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=host_path,
+            run_root=self.root / "substitute-run-version",
+        )
+        attempt = prepare_attempt(
+            "pydantic-evals", config, self.case, agent=SUBSTITUTE_AGENT
+        )
+        sandbox = AttemptSandbox(attempt, self.provider)
+
+        await sandbox.start()
+        await sandbox.run_agent("instruction")
+
+        self.assertEqual(self.runner.requests[-1].argv[0], str(self.root / "python"))
+        await sandbox.close()
+
+    async def test_a_pi_binary_with_no_version_report_is_a_preflight_fault(
+        self,
+    ) -> None:
+        """An unreadable version must not pass the check silently."""
+        host_path = self._write_host(pi_version="")
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=host_path,
+            run_root=self.root / "silent-pi-run",
+        )
+        attempt = prepare_attempt("pydantic-evals", config, self.case)
+        sandbox = AttemptSandbox(attempt, self.provider)
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await sandbox.start_verifier()
+
+        self.assertEqual(caught.exception.stage, "preflight")
+        self.assertIn("no semantic version", str(caught.exception))
+        self.inference_start.assert_not_awaited()
+        self.assertEqual(self.runner.requests, [])
+
+    async def test_a_pi_pre_release_version_is_a_preflight_fault(self) -> None:
+        """`1.6.1-beta` names a pre-release, not the frozen release."""
+        await self._refuse_pi_version("1.6.1-beta")
+
+    async def test_a_pi_four_part_version_is_a_preflight_fault(self) -> None:
+        """`1.6.1.2` is not one semantic version, so it cannot match."""
+        await self._refuse_pi_version("1.6.1.2")
+
+    async def test_a_pi_version_with_an_extra_token_is_a_preflight_fault(
+        self,
+    ) -> None:
+        """A report with extra text must not match on its prefix."""
+        await self._refuse_pi_version("1.6.1 extra")
+
+    async def test_a_pi_version_split_across_streams_is_a_preflight_fault(
+        self,
+    ) -> None:
+        """Require one stdout report.
+
+        The two streams must not combine into the frozen version. The stub
+        prints `1.6` with no line end on stdout and `.1` on stderr, so the old
+        probe read the concatenation `1.6.1`.
+        """
+        host_path = self._write_host()
+        pi = self.root / "pi"
+        pi.write_text(
+            "#!/bin/sh\n"
+            'if [ "$1" = "--version" ]; then\n'
+            '  printf "1.6"\n'
+            '  printf ".1" >&2\n'
+            "  exit 0\n"
+            "fi\n"
+            "exit 0\n"
+        )
+        pi.chmod(0o755)
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=host_path,
+            run_root=self.root / "split-stream-run",
+        )
+        attempt = prepare_attempt("pydantic-evals", config, self.case)
+        sandbox = AttemptSandbox(attempt, self.provider)
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await sandbox.start_verifier()
+
+        self.assertEqual(caught.exception.stage, "preflight")
+        self.assertIn("stderr", str(caught.exception))
+        self.assertIn(".1", str(caught.exception))
+        self.inference_start.assert_not_awaited()
+        self.assertEqual(self.runner.requests, [])
+
+    async def _refuse_pi_version(self, reported: str) -> None:
+        """Prove preflight refuses one version report and starts nothing."""
+        host_path = self._write_host(pi_version=reported)
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=host_path,
+            run_root=self.root / f"version-run-{reported.replace(' ', '-')}",
+        )
+        attempt = prepare_attempt("pydantic-evals", config, self.case)
+        sandbox = AttemptSandbox(attempt, self.provider)
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await sandbox.start_verifier()
+
+        self.assertEqual(caught.exception.stage, "preflight")
+        self.assertIn(reported, str(caught.exception))
+        self.assertIn("no semantic version", str(caught.exception))
+        self.inference_start.assert_not_awaited()
+        self.assertEqual(self.runner.requests, [])
+
+    async def test_preflight_failure_prevents_agent_startup(self) -> None:
+        self.provider.preflight_error = "missing namespace"
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await self.sandbox.start()
+
+        self.assertEqual(caught.exception.stage, "preflight")
+        self.assertEqual(self.runner.requests, [])
+        self.inference_start.assert_not_awaited()
+
+    async def test_proxy_failure_is_distinct(self) -> None:
+        await self.sandbox.start()
+        self.runner.proxy_error = True
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await self.sandbox.run_agent("instruction")
+
+        self.assertEqual(caught.exception.stage, "proxy")
+        await self.sandbox.close()
+
+    async def test_hardware_failure_is_distinct(self) -> None:
+        self.inference_start.side_effect = RuntimeError("missing CUDA")
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await self.sandbox.start()
+
+        self.assertEqual(caught.exception.stage, "hardware")
+        self.assertFalse(self.sandbox.metadata().hardware.qualified)
+
+    async def test_agent_failure_is_distinct(self) -> None:
+        await self.sandbox.start()
+        self.runner.fail_phase = "agent"
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await self.sandbox.run_agent("instruction")
+
+        self.assertEqual(caught.exception.stage, "agent")
+        await self.sandbox.close()
+
+    async def test_verifier_failure_is_distinct(self) -> None:
+        await self.sandbox.start()
+        self.runner.fail_phase = "verifier"
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await self.sandbox.run_grader(
+                "grader_tests/test_phase1_home.py::test_home", 1
+            )
+
+        self.assertEqual(caught.exception.stage, "verifier")
+        await self.sandbox.close()
+
+    async def test_cleanup_failure_is_distinct(self) -> None:
+        await self.sandbox.start()
+        self.server.close_error = RuntimeError("still running")
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await self.sandbox.close()
+
+        self.assertEqual(caught.exception.stage, "cleanup")
+        self.assertFalse(self.sandbox.metadata().cleanup.complete)
+
+    async def test_a_case_that_needs_a_missing_toolchain_stops_at_preflight(
+        self,
+    ) -> None:
+        case = case_with_toolchains(
+            self.temporary_case, ("pi", "python", "llama.cpp", "node")
+        )
+        attempt = self.make_attempt(case)
+        AttemptSandbox(attempt, self.provider)
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await run_agent_async(attempt, self.provider)
+
+        self.assertEqual(caught.exception.stage, "preflight")
+        self.assertIn("node", str(caught.exception))
+        self.assertEqual(self.runner.requests, [])
+        self.assertEqual(self.provider.preflight_calls, 0)
+        attempt.error = error_block_for(caught.exception)
+        await close_attempt(attempt)
+        record = write_public_record(attempt)
+        self.assertEqual(record.status, "sandbox_failed")
+        self.assertEqual(record.error, attempt.error)
+        stored = stored_record(attempt)
+        self.assertEqual(object_value(stored["error"])["stage"], "preflight")
+
+    async def test_a_case_with_open_network_stops_at_preflight(self) -> None:
+        case = case_with_network(self.temporary_case, "open")
+        attempt = self.make_attempt(case)
+        AttemptSandbox(attempt, self.provider)
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await run_agent_async(attempt, self.provider)
+
+        self.assertEqual(caught.exception.stage, "preflight")
+        self.assertIn("loopback-only", str(caught.exception))
+        self.assertEqual(self.runner.requests, [])
+
+    async def test_the_grader_uses_the_shared_timeout(self) -> None:
+        await self.sandbox.start_verifier()
+
+        await self.sandbox.run_grader("grader_tests/test_phase1_home.py::test_home", 1)
+
+        self.assertEqual(
+            self.runner.requests[-1].timeout_seconds,
+            GRADER_TIMEOUT_SECONDS,
+        )
+
+    def run_captured_command(
+        self, request: CommandRequest
+    ) -> subprocess.CompletedProcess[str]:
+        """Run one captured verifier command with the test interpreter."""
+        environment = {
+            key: value
+            for key, value in {**os.environ, **request.env}.items()
+            if not key.startswith("PYTEST")
+        }
+        return subprocess.run(
+            [sys.executable, *request.argv[1:]],
+            cwd=request.cwd,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    async def test_the_grader_never_reads_a_config_above_the_verifier_root(
+        self,
+    ) -> None:
+        """A config file above the verifier root must not reach the grader.
+
+        pytest climbs from the directory that it runs in to the first config
+        file. Here the config above the verifier root carries an addopts
+        selector, so a grader that read it selects no check and exits 5. The
+        trusted config keeps root discovery inside the verifier root, so the
+        expected check runs and exits 0.
+        """
+        above = self.root / "pyproject.toml"
+        above.write_text('[tool.pytest]\nini_options.addopts = "-k no_such_check"\n')
+        await self.sandbox.start_verifier()
+
+        await self.sandbox.run_grader(DOCTYPE_CHECK, 1)
+
+        request = self.runner.requests[-1]
+        config = self.sandbox.verifier_root / "pytest.ini"
+        self.assertEqual(request.argv[request.argv.index("-c") + 1], str(config))
+        self.assertTrue(config.is_file())
+        self.assertTrue(config.is_relative_to(self.sandbox.verifier_root))
+        completed = self.run_captured_command(request)
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+
+    async def test_a_workspace_module_cannot_shadow_trusted_pytest(self) -> None:
+        """An agent pytest module must not replace the trusted one.
+
+        The agent workspace holds a pytest module that would end the run with
+        its own exit code. The trusted grader imports pytest before it adds
+        the workspace to `sys.path` from the trusted variable, so the check
+        runs, and the application still imports from the workspace.
+        """
+        (self.case.grader / "test_app.py").write_text(APP_GRADER)
+        (self.attempt.workspace / "app.py").write_text("app = 'trusted app'\n")
+        (self.attempt.workspace / "pytest.py").write_text(HOSTILE_PYTEST)
+        await self.sandbox.start_verifier()
+
+        await self.sandbox.run_grader(APP_CHECK, 1)
+
+        request = self.runner.requests[-1]
+        self.assertIn("-P", request.argv)
+        completed = self.run_captured_command(request)
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        self.assertFalse((self.sandbox.verifier_workspace / HOSTILE_MARKER).exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

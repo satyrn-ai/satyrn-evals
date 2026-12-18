@@ -1,0 +1,219 @@
+"""The public record of one trial, and the one schema that it owns."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Annotated, Literal, Self, cast
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from satyrn_evals.cases.model import (  # noqa: TC001 # Pydantic resolves these.
+    CaseId,
+    CheckId,
+    EngineName,
+    Sha256Hex,
+)
+from satyrn_evals.runtime.grade import LayoutReport  # noqa: TC001 # Pydantic resolves it.
+from satyrn_evals.runtime.metrics import RunMetrics  # noqa: TC001 # Pydantic resolves it.
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from satyrn_evals.runtime.json import JsonValue
+
+_SCHEMA_URI: str = "https://json-schema.org/draft/2020-12/schema"
+"""The dialect of the committed record schema."""
+
+NonEmptyStr = Annotated[str, Field(min_length=1)]
+"""A text value that a record never leaves empty."""
+
+ProfileDigest = Annotated[str, Field(pattern=r"^([0-9a-f]{64})?$")]
+"""A profile hash, or the empty value of a profile that a phase did not build."""
+
+type Status = Literal[
+    "sandbox_failed",
+    "passed",
+    "failed",
+    "stopped",
+    "agent_failed",
+    "grader_failed",
+    "environment_failed",
+    "engine_failed",
+]
+"""The outcome of one trial, from the sandbox and the graded checks."""
+
+type MechanicalStatus = Literal["valid", "invalid"]
+"""What the engine and the sandbox did, apart from the result."""
+
+type CheckStatus = Literal["passed", "failed", "incomplete"]
+"""The outcome of the graded checks only."""
+
+type ErrorStage = Literal[
+    "preflight",
+    "hardware",
+    "agent",
+    "verifier",
+    "cleanup",
+    "stopped",
+    "engine",
+]
+"""The stage that raised the one fault of a trial."""
+
+_OFFLOAD_EVIDENCE_RULE: dict[str, JsonValue] = {
+    "if": {"properties": {"qualified": {"const": True}}},
+    "then": {"properties": {"offload_evidence": {"minLength": 1}}},
+}
+"""The v3 schema rule that a qualified hardware block reports its evidence."""
+
+
+class CheckOutcome(BaseModel):
+    """One expected check, as the public record holds it."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    status: Literal["passed", "failed"]
+    exit_code: int | None
+
+
+class ErrorBlock(BaseModel):
+    """The one fault that stopped a trial."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    stage: ErrorStage
+    message: str
+
+
+class AgentBlock(BaseModel):
+    """The agent that ran the trial."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: str
+    version: str
+    model: str
+    reasoning: str
+
+
+class HardwareBlock(BaseModel):
+    """The hardware that the trial asked for, and its offload evidence."""
+
+    model_config = ConfigDict(
+        frozen=True,
+        extra="forbid",
+        json_schema_extra={"allOf": [_OFFLOAD_EVIDENCE_RULE]},
+    )
+
+    requested: bool
+    qualified: bool
+    offload_evidence: str
+
+    @model_validator(mode="after")
+    def _require_offload_evidence(self) -> Self:
+        """Refuse a qualified hardware block that reports no evidence."""
+        if self.qualified and not self.offload_evidence:
+            raise ValueError("Qualified hardware must report offload evidence")
+        return self
+
+
+class PreflightBlock(BaseModel):
+    """The preflight result and the capabilities that the provider reported."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    qualified: bool
+    capabilities: tuple[str, ...]
+
+
+class CleanupBlock(BaseModel):
+    """Whether the sandbox cleanup completed, and the error that it saw."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    complete: bool
+    error: str | None
+
+
+class SandboxMetadata(BaseModel):
+    """The sandbox that ran the trial, and the profiles that it built."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    provider: Literal["nono"]
+    package_revision: NonEmptyStr
+    inference_package_revision: NonEmptyStr
+    agent_profile_sha256: ProfileDigest
+    verifier_profile_sha256: ProfileDigest
+    inference_profile_sha256: ProfileDigest
+    host_profile_sha256: ProfileDigest
+    platform: NonEmptyStr
+    architecture: NonEmptyStr
+    hardware: HardwareBlock
+    preflight: PreflightBlock
+    cleanup: CleanupBlock
+
+
+class ArtifactsBlock(BaseModel):
+    """The artifact file names below one trial root."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    root: str
+    trace: str
+    stderr: str
+    grader: str
+
+
+class TimingBlock(BaseModel):
+    """When the trial ran, and for how long."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    started_at: str
+    finished_at: str
+    duration_seconds: float
+
+
+class PublicRecord(BaseModel):
+    """The public record of one trial. It is the authority on the result."""
+
+    model_config = ConfigDict(
+        frozen=True, extra="forbid", title="Satyrn public trial record"
+    )
+
+    schema_version: Literal[4]
+    case: CaseId
+    case_sha256: Sha256Hex
+    engine: EngineName
+    run_id: str
+    status: Status
+    mechanical_status: MechanicalStatus
+    check_status: CheckStatus
+    agent: AgentBlock
+    model: str
+    agent_exit_code: int | None
+    checks: Annotated[
+        dict[CheckId, CheckOutcome],
+        Field(json_schema_extra={"additionalProperties": False}),
+    ]
+    layout: LayoutReport
+    sandbox: SandboxMetadata
+    artifacts: ArtifactsBlock
+    timing: TimingBlock
+    metrics: RunMetrics
+    error: ErrorBlock | None = None
+
+
+def write_record(record: PublicRecord, path: Path) -> None:
+    """Write one public record as the one JSON artifact of a trial."""
+    # The v3 artifact omits the fault key when a trial did not fault, and keeps
+    # the required agent_exit_code key, which a valid trial leaves null.
+    excluded = {"error"} if record.error is None else None
+    path.write_text(record.model_dump_json(indent=2, exclude=excluded) + "\n")
+
+
+def record_json_schema() -> dict[str, JsonValue]:
+    """Return the committed record schema, generated from the record model."""
+    # Pydantic builds the schema from untyped JSON data. This cast is the one
+    # place where the schema enters the package, and rule 2 allows it.
+    schema = cast("dict[str, JsonValue]", PublicRecord.model_json_schema())
+    return {"$schema": _SCHEMA_URI, **schema}
