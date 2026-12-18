@@ -606,7 +606,7 @@ def test_the_offline_grader_accepts_a_trailing_inline_script(
     assert BUNDLE_ELEMENT in files["templates/base.html"]
     files["templates/base.html"] = files["templates/base.html"].replace(
         BUNDLE_ELEMENT,
-        BUNDLE_ELEMENT + '  <script>document.title = document.title;</script>\n',
+        BUNDLE_ELEMENT + "  <script>document.title = document.title;</script>\n",
         1,
     )
 
