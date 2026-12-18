@@ -9,6 +9,11 @@ from pathlib import Path
 from typing import Literal
 
 from satyrn_evals.runtime.json import JsonValue, read_json
+from satyrn_evals.sandbox.fields import (
+    require_object,
+    require_string,
+)
+from satyrn_evals.sandbox.pinned import model_pin
 
 ProviderName = Literal["nono"]
 
@@ -42,20 +47,6 @@ class HostProfile:
             raise ProviderConfigError(
                 f"Selected provider is absent from the host profile: {name}"
             ) from error
-
-
-def require_object(value: JsonValue, field: str) -> dict[str, JsonValue]:
-    """Return one JSON object, or raise when the field holds another type."""
-    if isinstance(value, dict):
-        return value
-    raise ValueError(f"{field} must be an object")
-
-
-def require_string(value: JsonValue, field: str) -> str:
-    """Return one non-empty JSON string, or raise for another type."""
-    if isinstance(value, str) and value:
-        return value
-    raise ValueError(f"{field} must be a non-empty string")
 
 
 def _read_object(path: Path) -> dict[str, JsonValue]:
@@ -112,6 +103,18 @@ def load_host_profile(profile_path: Path) -> HostProfile:
     if actual_digest != expected_digest:
         raise ValueError(
             f"model_sha256 mismatch: expected {expected_digest}, got {actual_digest}"
+        )
+    pin = model_pin()
+    declared_id = profile.get("model_id")
+    if declared_id is not None and declared_id != pin.id:
+        raise ValueError(
+            f"model_id must be the pinned model {pin.id}, not {declared_id!r}"
+        )
+    if expected_digest != pin.sha256:
+        raise ValueError(
+            f"model_sha256 names weights other than the pinned model {pin.id}: "
+            f"expected {pin.sha256}, got {expected_digest}. Change SOURCE.json "
+            "to pin other weights."
         )
     raw_toolchains = require_object(profile.get("toolchain_paths"), "toolchain_paths")
     required = {"pi", "python", "llama.cpp", "shell"}

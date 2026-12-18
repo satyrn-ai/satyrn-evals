@@ -7,33 +7,34 @@ import os
 import platform
 import re
 import shutil
-import socket
 import subprocess
-from pathlib import Path, PurePath
+import uuid
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
 
-from satyrn_evals.runtime.grade import (
-    GRADER_TIMEOUT_SECONDS,
-    VERIFIER_WORKSPACE_ENV,
-    grader_argv,
-    write_pytest_config,
-)
 from satyrn_evals.runtime.record import (
     CleanupBlock,
     HardwareBlock,
     PreflightBlock,
     SandboxMetadata,
 )
+from satyrn_evals.runtime.verifier import (
+    VERIFIER_WORKSPACE_NAME,
+    VerifierPaths,
+    verifier_paths,
+    verifier_request,
+)
 from satyrn_evals.sandbox.agent import PI_AGENT
 from satyrn_evals.sandbox.contract import HostProfile, load_host_profile
 from satyrn_evals.sandbox.inference import LocalQwenServer
-from satyrn_evals.sandbox.pi_config import write_pi_models
+from satyrn_evals.sandbox.loopback import loopback_port
+from satyrn_evals.sandbox.pi_config import pi_model_id, write_pi_models
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult, ProcessRunner
 from satyrn_evals.sandbox.profile import ProfileRequest
-from satyrn_evals.sandbox.transfer import (
-    copy_declared_tree,
-    resolve_declared_path,
-    snapshot_agent_workspace,
+from satyrn_evals.sandbox.toolchain import (
+    ToolchainError,
+    toolchain_executable,
+    toolchain_path,
 )
 
 if TYPE_CHECKING:
@@ -60,7 +61,7 @@ PI_VERSION_ARGUMENT: str = "--version"
 AGENT_VERSION_TIMEOUT_SECONDS: int = 60
 """The time limit for the one version probe of the host agent executable."""
 
-_SEMANTIC_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+_SEMANTIC_VERSION: re.Pattern[str] = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 """The complete semantic version that one agent version report must hold.
 
 The whole report must be one `major.minor.patch` version. Pre-release
@@ -139,13 +140,6 @@ def _seed_failure_message(error: subprocess.CalledProcessError) -> str:
     return f"{str(error).rstrip('.')}: {diagnostic}"
 
 
-def _loopback_port() -> int:
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        address = cast("tuple[str, int]", listener.getsockname())
-        return address[1]
-
-
 class AttemptSandbox:
     """The provider, the profiles, and the commands of one trial."""
 
@@ -160,11 +154,11 @@ class AttemptSandbox:
         self.verifier_profile_path = attempt.artifacts / "sandbox-verifier.json"
         self.inference_profile_path = attempt.artifacts / "sandbox-inference.json"
         self.verifier_root = attempt.artifacts / "verifier"
-        self.verifier_workspace = self.verifier_root / "verifier-workspace"
+        self.verifier_workspace = self.verifier_root / VERIFIER_WORKSPACE_NAME
         self.scratch = attempt.artifacts / "scratch"
         self.pi_state = attempt.artifacts / "pi"
         self.port: int | None = None
-        self._snapshot_ready = False
+        self._verifier_paths: VerifierPaths | None = None
         self._provider_revision = "unavailable"
         self._inference_package_revision = "unavailable"
         self._agent_profile_sha256 = ""
@@ -198,6 +192,13 @@ class AttemptSandbox:
 
     def _check_case(self, host: HostProfile) -> None:
         """Refuse a case that the host profile or the agent phase cannot serve."""
+        model = self.attempt.case.spec.metadata.model
+        if model != pi_model_id():
+            raise AttemptStageError(
+                "preflight",
+                f"The case names the model {model}, and Pi runs the pinned "
+                f"model {pi_model_id()}",
+            )
         declared = self.attempt.case.spec.sandbox.network
         if declared != AGENT_NETWORK_POLICY:
             raise AttemptStageError(
@@ -252,7 +253,7 @@ class AttemptSandbox:
             self._preflight = PreflightBlock(
                 qualified=True, capabilities=tuple(result.capabilities)
             )
-            self.port = _loopback_port()
+            self.port = loopback_port()
             self.scratch.mkdir(parents=True, exist_ok=True)
             self.pi_state.mkdir(parents=True, exist_ok=True)
             agent_request = ProfileRequest(
@@ -335,13 +336,10 @@ class AttemptSandbox:
     def _executable(self, name: str) -> Path:
         if self.host is None:
             raise AttemptStageError("preflight", "The host profile is not loaded")
-        paths = self.host.toolchain_paths.get(name)
-        if paths is None:
-            raise AttemptStageError("preflight", f"Unknown toolchain: {name}")
-        for path in paths:
-            if path.is_file() and os.access(path, os.X_OK):
-                return path
-        raise AttemptStageError("preflight", f"No executable for toolchain {name}")
+        try:
+            return toolchain_executable(self.host, name)
+        except ToolchainError as error:
+            raise AttemptStageError("preflight", str(error)) from error
 
     def _require_host(self) -> HostProfile:
         if self.host is None:
@@ -352,6 +350,11 @@ class AttemptSandbox:
         if self.runner is None:
             raise AttemptStageError(stage, "The sandbox runner is not ready")
         return self.runner
+
+    def _require_verifier_paths(self) -> VerifierPaths:
+        if self._verifier_paths is None:
+            raise AttemptStageError("verifier", "The verifier tree is not ready")
+        return self._verifier_paths
 
     def _require_port(self) -> int:
         if self.port is None:
@@ -365,23 +368,8 @@ class AttemptSandbox:
         self._require_port()
 
     def _base_environment(self) -> dict[str, str]:
-        host = self._require_host()
-        parents = sorted(
-            {
-                str(path.parent)
-                for paths in host.toolchain_paths.values()
-                for path in paths
-                if path.is_file()
-            }
-        )
         return {
-            "PATH": os.pathsep.join(
-                [
-                    *parents,
-                    "/run/current-system/sw/bin",
-                    "/usr/bin:/bin",
-                ]
-            ),
+            "PATH": toolchain_path(self._require_host()),
             "NO_COLOR": "1",
             "PYTHONDONTWRITEBYTECODE": "1",
         }
@@ -428,6 +416,24 @@ class AttemptSandbox:
                 raise
             raise AttemptStageError("agent", str(error)) from error
 
+    def _seed_cache(self, lock: Path, interpreter: Path) -> Path:
+        """Return the cache entry for one case, its lock, and its interpreter.
+
+        Two cases can name the same lock and interpreter, so the approved
+        case hash is part of the key. A repeated attempt of one case keeps
+        the same key, so the entry is reused.
+        """
+        key = hashlib.sha256(
+            "\0".join(
+                (
+                    hashlib.sha256(lock.read_bytes()).hexdigest(),
+                    str(interpreter),
+                    self.attempt.case.sha256,
+                )
+            ).encode()
+        ).hexdigest()[:16]
+        return Path.home() / ".cache" / "satyrn-evals" / "venvs" / key
+
     def _seed_project_environment(self) -> dict[str, str]:
         """Copy a prepared Python environment into the trial, offline.
 
@@ -439,13 +445,10 @@ class AttemptSandbox:
         if not lock.exists():
             return {}
         host = self._require_host()
-        interpreter = host.toolchain_paths["python"][0]
-        key = hashlib.sha256(lock.read_bytes() + str(interpreter).encode()).hexdigest()[
-            :16
-        ]
-        cache = Path.home() / ".cache" / "satyrn-evals" / "venvs" / key
+        interpreter = toolchain_executable(host, "python")
+        cache = self._seed_cache(lock, interpreter)
         target = self.scratch / "agent-venv"
-        if not cache.exists():
+        if not cache.is_dir():
             build = self.scratch / "venv-build"
             shutil.copytree(
                 self.attempt.workspace,
@@ -482,59 +485,55 @@ class AttemptSandbox:
                 raise AttemptStageError(
                     "agent", _seed_failure_message(error)
                 ) from error
-            cache.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(build / ".venv", cache, symlinks=True)
+            self._publish_seed(build / ".venv", cache)
             shutil.rmtree(build, ignore_errors=True)
         shutil.copytree(cache, target, symlinks=True, dirs_exist_ok=True)
         return {"UV_OFFLINE": "1"}
 
+    def _publish_seed(self, environment: Path, cache: Path) -> None:
+        """Publish one completed seed environment in one step.
+
+        A copy that fails or is interrupted must not leave a partial entry,
+        because the next trial would trust it and copy a broken environment.
+        The build is copied to a unique sibling, and `os.replace` publishes
+        that copy only after it is complete. A concurrent publisher keeps the
+        complete entry that it published first, and the losing copy is
+        removed.
+        """
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        temporary = cache.with_name(f"{cache.name}.tmp-{uuid.uuid4().hex}")
+        try:
+            shutil.copytree(environment, temporary, symlinks=True)
+            try:
+                temporary.replace(cache)
+            except OSError:
+                if not cache.is_dir():
+                    raise
+                # Another trial published a complete entry while this copy ran.
+        finally:
+            if temporary.exists():
+                shutil.rmtree(temporary, ignore_errors=True)
+
     def _prepare_verifier_snapshot(self) -> None:
-        if self._snapshot_ready:
+        if self._verifier_paths is not None:
             return
-        self.verifier_root.mkdir(parents=True, exist_ok=True)
-        for name in ("logs", "results", "tmp"):
-            (self.verifier_root / name).mkdir(exist_ok=True)
-        snapshot_agent_workspace(self.attempt.workspace, self.verifier_workspace)
-        copy_declared_tree(
-            self.attempt.case.grader, self.verifier_root / "grader_tests"
+        self._verifier_paths = verifier_paths(
+            self.verifier_root,
+            self.attempt.case.grader,
+            self.attempt.workspace,
+            self.verifier_profile_path,
+            self.attempt.artifacts,
         )
-        self._snapshot_ready = True
 
     async def run_grader(self, node_id: CheckId, index: int) -> CommandResult:
         try:
             self._prepare_verifier_snapshot()
-            relative_node, separator, test_id = node_id.partition("::")
-            relative = relative_node.removeprefix("grader_tests/")
-            test_path = resolve_declared_path(
-                self.verifier_root / "grader_tests", PurePath(relative)
-            )
-            target = str(test_path) + (separator + test_id if separator else "")
-            host = self._require_host()
-            environment = self._base_environment()
-            environment.update(
-                {
-                    "HOME": str(self.verifier_root / "tmp"),
-                    "TMPDIR": str(self.verifier_root / "tmp"),
-                    VERIFIER_WORKSPACE_ENV: str(self.verifier_workspace),
-                    "PYTHONPATH": os.pathsep.join(
-                        str(path)
-                        for path in host.toolchain_paths["python"]
-                        if path.is_dir()
-                    ),
-                }
-            )
-            request = CommandRequest(
-                argv=grader_argv(
-                    self._executable("python"),
-                    write_pytest_config(self.verifier_root),
-                    target,
-                ),
-                cwd=self.verifier_workspace,
-                env=environment,
-                profile_path=self.verifier_profile_path,
-                stdout_path=(self.attempt.artifacts / f"grader-{index}.stdout.log"),
-                stderr_path=(self.attempt.artifacts / f"grader-{index}.stderr.log"),
-                timeout_seconds=GRADER_TIMEOUT_SECONDS,
+            request = verifier_request(
+                self._require_verifier_paths(),
+                node_id,
+                index,
+                self._require_host(),
+                self._executable("python"),
             )
             return await self._require_runner("verifier").run(request)
         except Exception as error:

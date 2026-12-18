@@ -10,8 +10,10 @@ from unittest.mock import patch
 
 from satyrn_evals.nono.profile import build_profile, preflight
 from satyrn_evals.runtime.json import JsonValue
+from satyrn_evals.runtime.verifier import verifier_environment
 from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
 from satyrn_evals.sandbox.profile import ProfileRequest
+from satyrn_evals.sandbox.toolchain import toolchain_path
 from tests.support import as_array, as_object, field
 from tests.support import text as as_text
 
@@ -98,6 +100,48 @@ class NonoProfileTests(unittest.TestCase):
             "llama-runtime",
         ):
             self.assertNotIn(forbidden, serialized)
+
+    def test_agent_and_verifier_share_one_search_path(self) -> None:
+        """Both phases must run with the one shared search path.
+
+        The shared helper owns the host directories, their order, and the
+        system entries. A second builder in the provider would drift from the
+        helper that the verifier request uses.
+        """
+        host = replace(
+            self.host,
+            toolchain_paths={
+                "python": (self.root / "alpha-tools" / "python",),
+                "shell": (self.root / "alpha-tools" / "sh",),
+                "pi": (self.root / "beta-tools" / "pi",),
+            },
+        )
+        for paths in host.toolchain_paths.values():
+            for path in paths:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("#!/bin/sh\nexit 0\n")
+                path.chmod(0o755)
+
+        agent = build_profile(self.request("agent"), host)
+        agent_path = as_text(as_object(agent["environment"])["PATH"])
+        verifier_path = verifier_environment(host, self.verifier, self.workspace)[
+            "PATH"
+        ]
+        parents = [
+            str(self.root / "alpha-tools"),
+            str(self.root / "beta-tools"),
+        ]
+
+        self.assertEqual(agent_path, toolchain_path(host))
+        self.assertEqual(verifier_path, agent_path)
+        self.assertEqual(
+            agent_path.split(":")[: len(parents)],
+            parents,
+        )
+        self.assertEqual(
+            agent_path.split(":")[len(parents) :],
+            ["/run/current-system/sw/bin", "/usr/bin", "/bin"],
+        )
 
     def test_verifier_has_no_agent_or_network_capability(self) -> None:
         profile = build_profile(self.request("verifier"), self.host)

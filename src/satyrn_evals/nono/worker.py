@@ -13,7 +13,7 @@ from nono_py import AccessMode, ProxyConfig, sandboxed_exec, start_proxy
 
 from satyrn_evals.nono.profile import capabilities_from_profile
 from satyrn_evals.runtime.json import JsonValue, read_json
-from satyrn_evals.sandbox.contract import require_object, require_string
+from satyrn_evals.sandbox.fields import require_object, require_string
 
 
 def _launcher_runtime(scratch: Path) -> Path:

@@ -44,10 +44,15 @@ def test_sandbox_error_stages_share_public_status(stage: ErrorStage) -> None:
     assert status_for(None, EMPTY_GRADE, error) == "sandbox_failed"
 
 
-def test_a_proxy_fault_maps_to_the_hardware_stage() -> None:
+def test_a_proxy_fault_keeps_its_own_public_stage() -> None:
+    """A proxy fault is not a hardware fault.
+
+    An operator who reads a hardware stage looks at the host and the GPU. The
+    proxy stage names the process that the agent phase served through.
+    """
     error = error_block_for(AttemptStageError("proxy", "proxy: startup failed"))
 
-    assert error.stage == "hardware"
+    assert error.stage == "proxy"
     assert error.message == "proxy: startup failed"
     assert status_for(None, EMPTY_GRADE, error) == "sandbox_failed"
     assert (
@@ -60,6 +65,13 @@ def test_a_proxy_fault_maps_to_the_hardware_stage() -> None:
         )
         == "invalid"
     )
+
+
+@pytest.mark.parametrize("stage", ["preflight", "hardware", "proxy", "cleanup"])
+def test_a_sandbox_fault_reports_a_sandbox_failure(stage: ErrorStage) -> None:
+    error = ErrorBlock(stage=stage, message="sandbox stopped")
+
+    assert status_for(None, EMPTY_GRADE, error) == "sandbox_failed"
 
 
 @pytest.mark.parametrize("exit_code", [2, 3, 4, 126, 127])

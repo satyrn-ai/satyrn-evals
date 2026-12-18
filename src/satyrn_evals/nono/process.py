@@ -14,13 +14,16 @@ from satyrn_evals.nono.process_groups import kill_process_groups, read_process_g
 from satyrn_evals.runtime.json import JsonValue, read_json
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult
 
-WORKER_EXIT_TIMEOUT_SECONDS = 5.0
+WORKER_EXIT_TIMEOUT_SECONDS: float = 5.0
 
-PACKAGE_ROOT = Path(__file__).resolve().parents[2]
+PACKAGE_ROOT: Path = Path(__file__).resolve().parents[2]
 
 # The formatter drops the parentheses of a two-name except clause, so the pair
 # stays a name.
-_MISSING_WORKER_RESULT = (FileNotFoundError, json.JSONDecodeError)
+_MISSING_WORKER_RESULT: tuple[type[OSError], type[ValueError]] = (
+    FileNotFoundError,
+    json.JSONDecodeError,
+)
 
 
 def _utc_now() -> str:

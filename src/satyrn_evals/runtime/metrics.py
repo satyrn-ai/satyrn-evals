@@ -17,14 +17,14 @@ from satyrn_evals.runtime.trajectory import (
     CompactionEnd,
     MessageEnd,
     ToolExecutionEnd,
+    TraceFormatError,
     TurnEnd,
     parse_trace,
 )
+from satyrn_evals.sandbox.pinned import model_context_window
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-WINDOW_TOKENS: int = 32000
 
 type Measured[T] = T | Literal["missing"]
 
@@ -77,10 +77,24 @@ class Compactions(BaseModel):
     exercised: Measured[bool]
 
 
+type TraceState = Literal["measured", "missing", "corrupt"]
+"""What the run trace gave the metrics.
+
+`measured` names a trace that the harness read, `missing` a trace that does
+not exist or is not trusted, and `corrupt` a trace that exists and cannot be
+read. A reader of the record alone can then tell an absent trace from an
+unreadable one.
+"""
+
+
 class RunMetrics(BaseModel):
     """The run capture metrics that the public record holds."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
+
+    trace: TraceState = "missing"
+    """The trace state. A record written before this field existed reads as
+    `missing`, which claims neither a measurement nor a corruption."""
 
     turns: Measured[int]
     tool_calls: Measured[int]
@@ -93,6 +107,7 @@ class RunMetrics(BaseModel):
 
 @dataclass(frozen=True)
 class _TraceMetrics:
+    state: TraceState
     turns: Measured[int]
     tool_calls: Measured[int]
     failed_tool_calls: Measured[int]
@@ -101,6 +116,16 @@ class _TraceMetrics:
 
 
 _MISSING_TRACE: _TraceMetrics = _TraceMetrics(
+    state="missing",
+    turns="missing",
+    tool_calls="missing",
+    failed_tool_calls="missing",
+    tokens="missing",
+    compactions=Compactions(count="missing", exercised="missing"),
+)
+
+_CORRUPT_TRACE: _TraceMetrics = _TraceMetrics(
+    state="corrupt",
     turns="missing",
     tool_calls="missing",
     failed_tool_calls="missing",
@@ -138,6 +163,23 @@ def _find_inference_logs(trial: Path) -> list[Path]:
             continue
         logs.append(path)
     return logs
+
+
+def _trace_metrics(trial: Path) -> _TraceMetrics:
+    """Return the trace metrics, and the state of the trace that gave them.
+
+    An absent or untrusted trace is missing. A trace with a malformed line
+    before its partial final line is corrupt: it exists, and its metrics are
+    not measured, because zero activity would claim that the harness saw no
+    activity. The state keeps the two apart in the public record.
+    """
+    trace = _find_trace(trial)
+    if trace is None:
+        return _MISSING_TRACE
+    try:
+        return _metrics_from_trace(trace)
+    except TraceFormatError:
+        return _CORRUPT_TRACE
 
 
 def _metrics_from_trace(path: Path) -> _TraceMetrics:
@@ -185,6 +227,7 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:
         else "missing"
     )
     return _TraceMetrics(
+        state="measured",
         turns=turns,
         tool_calls=tool_calls,
         failed_tool_calls=failed,
@@ -224,19 +267,22 @@ def _metrics_from_inference(
     if not prompt_sizes:
         return rate, "missing"
     peak = max(prompt_sizes)
+    # The window is the pinned model context, so the fraction names the real
+    # headroom instead of a second copy of the context size.
+    window = model_context_window()
     return rate, BudgetPeak(
         peak_prompt_tokens=peak,
-        window=WINDOW_TOKENS,
-        fraction=round(peak / WINDOW_TOKENS, 4),
+        window=window,
+        fraction=round(peak / window, 4),
     )
 
 
 def run_metrics(trial: Path) -> RunMetrics:
     """Return the run capture metrics for one trial directory."""
-    trace = _find_trace(trial)
-    trace_metrics = _MISSING_TRACE if trace is None else _metrics_from_trace(trace)
+    trace_metrics = _trace_metrics(trial)
     rate, budget = _metrics_from_inference(_find_inference_logs(trial))
     return RunMetrics(
+        trace=trace_metrics.state,
         turns=trace_metrics.turns,
         tool_calls=trace_metrics.tool_calls,
         failed_tool_calls=trace_metrics.failed_tool_calls,

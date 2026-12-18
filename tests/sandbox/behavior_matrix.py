@@ -18,6 +18,7 @@ from satyrn_evals.sandbox.contract import ProviderName, load_host_profile
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult
 from satyrn_evals.sandbox.profile import ProfileRequest
 from satyrn_evals.sandbox.provider import create_provider
+from satyrn_evals.sandbox.toolchain import toolchain_executable, toolchain_path
 from satyrn_evals.sandbox.transfer import snapshot_agent_workspace
 
 _HTTP_GET = """import base64,http.client,os,sys
@@ -135,11 +136,7 @@ class SandboxIntegrationMixin(_MixinBase):
             "verifier_profile_sha256": verifier_digest,
         }
         self.runner = self.provider.create_runner()
-        self.python = next(
-            path
-            for path in self.host.toolchain_paths["python"]
-            if path.is_file() and os.access(path, os.X_OK)
-        )
+        self.python = toolchain_executable(self.host, "python")
         self._counter = 0
 
     @override
@@ -162,13 +159,7 @@ class SandboxIntegrationMixin(_MixinBase):
         stdout = output_root / f"probe-{self._counter}.stdout"
         stderr = output_root / f"probe-{self._counter}.stderr"
         environment = {
-            "PATH": os.pathsep.join(
-                [
-                    str(self.python.parent),
-                    "/run/current-system/sw/bin",
-                    "/usr/bin:/bin",
-                ]
-            ),
+            "PATH": toolchain_path(self.host),
             "HOME": str(self.scratch),
             "TMPDIR": str(self.scratch),
             "PYTHONDONTWRITEBYTECODE": "1",

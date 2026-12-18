@@ -14,8 +14,11 @@ from satyrn_evals.cases.model import (  # noqa: TC001 # Pydantic resolves it.
     CheckId,
 )
 from satyrn_evals.runtime.grade import (
+    SANDBOX_FAILURE_EXIT_CODE,
+    TIMEOUT_EXIT_CODE,
     LayoutReport,
     build_check_results,
+    check_exit_kind,
     layout_report,
     pristine_map,
 )
@@ -86,24 +89,22 @@ class Attempt:
 
 _PUBLIC_STAGES: dict[InternalStage, ErrorStage] = {
     "preflight": "preflight",
-    "proxy": "hardware",
+    "proxy": "proxy",
     "hardware": "hardware",
     "agent": "agent",
     "verifier": "verifier",
     "cleanup": "cleanup",
 }
-"""The public stage of each internal stage. The proxy fault stays private."""
+"""The public stage of each internal stage.
+
+The proxy stage names the process that the agent phase served through, so an
+operator does not read a proxy fault as a host or GPU fault.
+"""
 
 MECHANICAL_FAILURES: frozenset[ErrorStage] = frozenset(
-    {"preflight", "hardware", "cleanup", "verifier", "engine"}
+    {"preflight", "hardware", "proxy", "cleanup", "verifier", "engine"}
 )
 """The fault stages that make a trial a mechanical failure, not a result."""
-
-SANDBOX_FAILURE_EXIT_CODE: int = 125
-"""The command exit code that reports a sandbox fault."""
-
-TIMEOUT_EXIT_CODE: int = 124
-"""The command exit code that reports a timeout."""
 
 
 def error_block_for(error: AttemptStageError) -> ErrorBlock:
@@ -205,7 +206,7 @@ def status_for(  # noqa: PLR0911 - the status rules are one ordered table
 ) -> Status:
     """Report the trial outcome from the sandbox, the agent, and the checks."""
     stage = error.stage if error is not None else None
-    if stage in {"preflight", "hardware", "cleanup"}:
+    if stage in {"preflight", "hardware", "proxy", "cleanup"}:
         return "sandbox_failed"
     exit_codes = [check.exit_code for check in grade.checks.values()]
     if (
@@ -225,7 +226,10 @@ def status_for(  # noqa: PLR0911 - the status rules are one ordered table
         return "agent_failed"
     if stage == "engine":
         return "engine_failed"
-    if any(code is not None and code not in {0, 1} for code in exit_codes):
+    if any(
+        code is not None and check_exit_kind(code) == "infrastructure"
+        for code in exit_codes
+    ):
         return "grader_failed"
     return "passed" if grade.all_passed and grade.checks else "failed"
 
@@ -248,7 +252,10 @@ def mechanical_status_for(
     if agent_exit_code not in {0, None}:
         return "invalid"
     exit_codes = [check.exit_code for check in grade.checks.values()]
-    if any(code is not None and code not in {0, 1} for code in exit_codes):
+    if any(
+        code is not None and check_exit_kind(code) == "infrastructure"
+        for code in exit_codes
+    ):
         return "invalid"
     if len(grade.checks) != len(expected_checks):
         return "invalid"

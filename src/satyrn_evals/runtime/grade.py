@@ -20,6 +20,60 @@ GRADER_TIMEOUT_SECONDS: int = 60
 PYTEST_CONFIG_FILE: str = "pytest.ini"
 """The trusted pytest config file that a verifier owns."""
 
+PASSED_EXIT_CODE: int = 0
+"""The exit code of a passed check."""
+
+FAILED_EXIT_CODE: int = 1
+"""The exit code of a failed check. This is a result, not a fault."""
+
+COLLECTION_EXIT_CODE: int = 2
+"""The pytest exit code for a test that could not be used or collected."""
+
+TIMEOUT_EXIT_CODE: int = 124
+"""The command exit code that reports a timeout."""
+
+SANDBOX_FAILURE_EXIT_CODE: int = 125
+"""The command exit code that reports a sandbox fault."""
+
+type CheckExitKind = Literal["passed", "failed", "infrastructure"]
+"""What one grader exit code reports: a check result, or no result at all."""
+
+type CheckExitOwner = Literal["case", "provider"]
+"""The party that owns a grader exit which reports no check result."""
+
+_EXIT_OWNERS: dict[int, CheckExitOwner] = {
+    # pytest could not use or collect the test, so the case owns the fault.
+    COLLECTION_EXIT_CODE: "case",
+    # The sandbox time limit ended the check.
+    TIMEOUT_EXIT_CODE: "provider",
+    # The sandbox reported a fault.
+    SANDBOX_FAILURE_EXIT_CODE: "provider",
+}
+"""The owner of each known infrastructure exit code.
+
+An exit code that is not in this map produced no pytest result at all, so the
+provider owns it.
+"""
+
+
+def check_exit_kind(exit_code: int) -> CheckExitKind:
+    """Return what one grader exit code reports."""
+    if exit_code == PASSED_EXIT_CODE:
+        return "passed"
+    if exit_code == FAILED_EXIT_CODE:
+        return "failed"
+    return "infrastructure"
+
+
+def check_exit_owner(exit_code: int) -> CheckExitOwner:
+    """Return the party that owns one infrastructure exit code.
+
+    The answer is meaningful only for a code that `check_exit_kind` reports
+    as infrastructure.
+    """
+    return _EXIT_OWNERS.get(exit_code, "provider")
+
+
 VERIFIER_WORKSPACE_ENV: str = "SATYRN_VERIFIER_WORKSPACE"
 """The trusted variable that names the copied workspace for the grader.
 

@@ -4,8 +4,14 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from satyrn_evals.sandbox.pi_config import render_pi_models, write_pi_models
+from satyrn_evals.sandbox.pi_config import (
+    TEMPLATE_PATH,
+    render_pi_models,
+    write_pi_models,
+)
+from satyrn_evals.sandbox.pinned import model_pin
 from tests.support import as_array, as_object, field, parse_json
 
 
@@ -24,6 +30,42 @@ class PiConfigTests(unittest.TestCase):
         self.assertEqual(field(model, "contextWindow"), 32768)
         self.assertEqual(field(model, "maxTokens"), 4096)
         self.assertEqual(field(model, "samplingParams"), {"temperature": 0, "top_p": 1})
+
+    def test_served_model_values_match_the_pinned_source(self) -> None:
+        """The shipped template must serve exactly the pinned model block.
+
+        The template is a static resource. A pin change that does not reach it
+        would serve a model that the public record does not name.
+        """
+        pin = model_pin()
+        providers = as_object(field(render_pi_models(9931), "providers"))
+        provider = as_object(providers["satyrn-local"])
+        model = as_object(as_array(field(provider, "models"))[0])
+        sampling = as_object(field(model, "samplingParams"))
+
+        self.assertEqual(field(model, "id"), pin.id)
+        self.assertEqual(field(model, "contextWindow"), pin.context_window)
+        self.assertEqual(field(model, "maxTokens"), pin.max_output_tokens)
+        self.assertEqual(field(sampling, "temperature"), pin.temperature)
+        self.assertEqual(field(sampling, "top_p"), pin.top_p)
+
+    def test_a_template_that_drifts_from_the_pin_is_refused(self) -> None:
+        """A template that serves another window must not render."""
+        document = as_object(parse_json(TEMPLATE_PATH.read_text()))
+        provider = as_object(as_object(field(document, "providers"))["satyrn-local"])
+        model = as_object(as_array(field(provider, "models"))[0])
+        model["contextWindow"] = 16384
+
+        with tempfile.TemporaryDirectory() as temporary:
+            drifted = Path(temporary) / "pi-models.template.json"
+            drifted.write_text(json.dumps(document))
+            with (
+                patch("satyrn_evals.sandbox.pi_config.TEMPLATE_PATH", drifted),
+                self.assertRaises(ValueError) as caught,
+            ):
+                render_pi_models(9931)
+
+        self.assertIn("contextWindow", str(caught.exception))
 
     def test_config_has_no_openrouter_or_credential_interpolation(self) -> None:
         serialized = json.dumps(render_pi_models(9931)).lower()

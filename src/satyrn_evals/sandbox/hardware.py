@@ -10,25 +10,24 @@ import subprocess
 import tempfile
 import uuid
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
-from satyrn_evals.sandbox.evidence import sha256, write_qualification
+from satyrn_evals.sandbox.evidence import (
+    overall_status,
+    sha256,
+    write_qualification,
+)
 from satyrn_evals.sandbox.inference import LocalQwenServer
+from satyrn_evals.sandbox.loopback import loopback_port
+from satyrn_evals.sandbox.pinned import model_pin
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult, ProcessRunner
 from satyrn_evals.sandbox.profile import ProfileRequest
 from satyrn_evals.sandbox.provider import create_provider
+from satyrn_evals.sandbox.toolchain import toolchain_executable
 
 if TYPE_CHECKING:
     from satyrn_evals.runtime.json import JsonValue
     from satyrn_evals.sandbox.contract import HostProfile, ProviderName
-
-
-def _port() -> int:
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        # socket.getsockname is untyped in typeshed.
-        address = cast("tuple[str, int]", listener.getsockname())
-    return address[1]
 
 
 async def _probe(  # noqa: PLR0913, PLR0917 - one probe names its runner and paths
@@ -67,7 +66,10 @@ async def _probe(  # noqa: PLR0913, PLR0917 - one probe names its runner and pat
     return result, stdout, stderr
 
 
-_GENERATION = """import base64,http.client,json,os,sys
+MARKER_MAX_OUTPUT_TOKENS: int = 64
+"""The output limit of one marker probe. One marker word fits well below it."""
+
+_GENERATION: str = """import base64,http.client,json,os,sys
 from urllib.parse import unquote,urlsplit
 url=sys.argv[1]
 payload=json.loads(sys.argv[2])
@@ -111,14 +113,6 @@ def _hardware_evidence() -> tuple[bool, str]:
     return False, f"unsupported platform {system}"
 
 
-def _all_passed(records: list[JsonValue]) -> bool:
-    """Report whether every recorded behavior passed."""
-    return bool(records) and all(
-        isinstance(record, dict) and record.get("status") == "passed"
-        for record in records
-    )
-
-
 async def qualify_hardware(  # noqa: PLR0915 - one qualification records in order
     provider_name: ProviderName,
     host: HostProfile,
@@ -139,7 +133,7 @@ async def qualify_hardware(  # noqa: PLR0915 - one qualification records in orde
         verifier = root / "verifier"
         for path in (workspace, scratch, pi_state, verifier):
             path.mkdir(parents=True)
-        port = _port()
+        port = loopback_port()
         agent_profile = root / "agent.json"
         inference_profile = root / "inference.json"
         runtime_log = root / "inference.stderr.log"
@@ -209,22 +203,13 @@ async def qualify_hardware(  # noqa: PLR0915 - one qualification records in orde
                 "role": "user",
                 "content": "Reply with exactly SATYRN_CUDA_OK",
             }
-            messages: list[JsonValue] = [message]
             template_kwargs: dict[str, JsonValue] = {"enable_thinking": False}
-            payload: dict[str, JsonValue] = {
-                "model": "qwen3.8-27b",
-                "messages": messages,
-                "temperature": 0,
-                "top_p": 1,
-                "max_tokens": 64,
-                "seed": 1,
-                "chat_template_kwargs": template_kwargs,
-            }
-            python = next(
-                path
-                for path in host.toolchain_paths["python"]
-                if path.is_file() and os.access(path, os.X_OK)
+            payload: dict[str, JsonValue] = model_pin().chat_payload(
+                [message],
+                max_tokens=MARKER_MAX_OUTPUT_TOKENS,
+                chat_template_kwargs=template_kwargs,
             )
+            python = toolchain_executable(host, "python")
             responses: list[str] = []
             generation_hashes: list[JsonValue] = []
             for index in range(2):
@@ -351,4 +336,4 @@ async def qualify_hardware(  # noqa: PLR0915 - one qualification records in orde
     write_qualification(
         output, kind, provider_name, provider, host, host_path, records, profiles
     )
-    return 0 if _all_passed(records) else 1
+    return 0 if overall_status(records) == "passed" else 1
