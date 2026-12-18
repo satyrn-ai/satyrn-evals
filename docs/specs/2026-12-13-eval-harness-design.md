@@ -222,25 +222,19 @@ sandbox:
   toolchains: [pi, python, llama.cpp]
 expected_output:
   checks:
-    - grader_tests/test_phase1_home.py::test_app_module_exposes_the_fastapi_application
-    - grader_tests/test_phase1_home.py::test_app_runs_uvicorn_with_reload_only_under_a_main_guard
-    - grader_tests/test_phase1_home.py::test_home_declares_a_responsive_viewport
-    - grader_tests/test_phase1_home.py::test_home_declares_the_python_favicon
     - grader_tests/test_phase1_home.py::test_home_has_html5_doctype
     - grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language
-    - grader_tests/test_phase1_home.py::test_home_loads_bootstrap_css_in_the_head
-    - grader_tests/test_phase1_home.py::test_home_loads_the_bootstrap_bundle_after_the_page_content
-    - grader_tests/test_phase1_home.py::test_home_renders_a_hero_with_tagline_and_welcome_paragraph
-    - grader_tests/test_phase1_home.py::test_home_renders_a_navbar_with_brand_and_links
-    - grader_tests/test_phase1_home.py::test_home_renders_the_shared_layout
-    - grader_tests/test_phase1_home.py::test_home_still_has_navigation_links
-    - grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline
-    - grader_tests/test_phase1_home.py::test_home_titles_the_page_agentclinic
 metadata:
   tags: [web, templating]
   source: provenance.json
   model: satyrn-local/qwen3.8-27b
 ```
+
+The example holds two of the fourteen checks of the current case. The
+[case format design](2026-12-13-eval-case-format-design.md#the-current-case)
+states the full check list and the grading behavior, and it is the
+documentation authority for the case. `case.yaml` and `cases/manifest.json`
+stay the authority for the values that a trial reads.
 
 Rules:
 
