@@ -55,6 +55,7 @@ LANGUAGE_CHECK: str = (
 LAYOUT_CHECK: str = (
     "grader_tests/test_phase1_home.py::test_home_renders_the_shared_layout"
 )
+TITLE_CHECK: str = "grader_tests/test_phase1_home.py::test_home_titles_the_page_agentclinic"
 UVICORN_CHECK: str = (
     "grader_tests/test_phase1_home.py"
     "::test_app_runs_uvicorn_with_reload_only_under_a_main_guard"
@@ -452,6 +453,47 @@ def test_the_offline_grader_rejects_an_inline_home_page(
     )
 
     assert failures == submission.failures
+
+
+def test_the_offline_grader_accepts_a_page_title_override(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """The layout defaults the title, and the instruction lets a page set its own."""
+    case = _loaded()
+    files = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+    files["templates/home.html"] = files["templates/home.html"].replace(
+        '{% extends "base.html" %}\n',
+        '{% extends "base.html" %}\n'
+        "{% block title %}Welcome to AgentClinic{% endblock %}\n",
+        1,
+    )
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == ()
+
+
+def test_the_offline_grader_rejects_a_layout_with_no_default_title(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A layout that supplies no default title, and a page that sets none, fails."""
+    case = _loaded()
+    files = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+    entry = "<title>{% block title %}AgentClinic{% endblock %}</title>"
+    assert entry in files["templates/base.html"]
+    files["templates/base.html"] = files["templates/base.html"].replace(
+        entry, "<title>{% block title %}{% endblock %}</title>"
+    )
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == (TITLE_CHECK,)
 
 
 def test_the_offline_grader_rejects_a_uvicorn_application_object(
