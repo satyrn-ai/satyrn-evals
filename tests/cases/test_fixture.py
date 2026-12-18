@@ -124,6 +124,8 @@ class FakeProofRunner:
         self.requests: list[CommandRequest] = []
         self.snapshots: list[dict[str, str]] = []
         self.extra_broken_failures: frozenset[CheckId] = frozenset()
+        self.good_exits: dict[CheckId, int] = {}
+        self.broken_exits: dict[CheckId, int] = {}
 
     async def start(self, request: CommandRequest) -> FakeProofRunner:
         return self
@@ -149,8 +151,10 @@ class FakeProofRunner:
         failed = broken and (
             node_id == LANGUAGE_CHECK or node_id in self.extra_broken_failures
         )
+        forced = (self.broken_exits if broken else self.good_exits).get(node_id)
+        exit_code = forced if forced is not None else (1 if failed else 0)
         return CommandResult(
-            exit_code=1 if failed else 0,
+            exit_code=exit_code,
             started_at="start",
             finished_at="stop",
             cleanup_error=None,
@@ -230,6 +234,30 @@ def test_known_broken_fails_only_the_named_check(
         if check.id != LANGUAGE_CHECK
     )
     assert result.passed is True
+
+
+@pytest.mark.parametrize(
+    ("exit_code", "stage"),
+    [(125, "provider"), (124, "provider"), (2, "case")],
+)
+def test_a_broken_exit_that_is_not_a_check_result_fails_the_proof(
+    tmp_path: Path, loaded_case: LoadedCase, exit_code: int, stage: str
+) -> None:
+    """A sandbox fault, a timeout, or a pytest error is not a check failure.
+
+    The known-broken baseline needs exactly one check that fails with the
+    pytest failure code. An infrastructure exit says nothing about whether
+    the grader detects the intended defect, so it must stop the proof.
+    """
+    case, provider = _proof(tmp_path, loaded_case)
+    provider.runner.broken_exits = {LANGUAGE_CHECK: exit_code}
+
+    with pytest.raises(ProofFault) as caught:
+        prove(case, provider)
+
+    assert caught.value.stage == stage
+    assert LANGUAGE_CHECK in str(caught.value)
+    assert str(exit_code) in str(caught.value)
 
 
 def test_known_broken_that_fails_two_checks_fails_the_proof(

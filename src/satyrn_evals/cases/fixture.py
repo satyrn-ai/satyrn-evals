@@ -42,6 +42,27 @@ VERIFIER_PROFILE_FILE: str = "verifier.json"
 ProofStage = Literal["case", "provider"]
 """The two owners of one proof fault. A provider fault is not a case fault."""
 
+CHECK_EXIT_CODES: frozenset[int] = frozenset({0, 1})
+"""The only exit codes that a grader check reports.
+
+pytest returns 0 for a passed check and 1 for a failed check. Every other code
+means the check did not run, so it cannot describe the grader result.
+"""
+
+_UNEXPECTED_EXIT_STAGES: dict[int, ProofStage] = {
+    # pytest could not use or collect the test, so the case owns the fault.
+    2: "case",
+    # The sandbox time limit ended the check.
+    124: "provider",
+    # The sandbox reported a fault.
+    125: "provider",
+}
+"""The stage that owns a known unexpected grader exit code.
+
+An exit code that is not in this map is a provider fault too, because the
+check produced no pytest result at all.
+"""
+
 
 class ProofFault(RuntimeError):
     """One proof stage failed, and the stage names which party owns it."""
@@ -302,8 +323,27 @@ async def _prove_fixture_async(
                 profile,
             )
             result = await _run(runner, request)
+            _require_check_exit(node_id, result.exit_code)
             exit_codes[node_id] = result.exit_code
         return build_check_results(case.expected_checks, exit_codes)
+
+
+def _require_check_exit(node_id: CheckId, exit_code: int) -> None:
+    """Refuse a grader exit that is not a pass or a check failure.
+
+    A known-broken baseline is qualified by exactly one check that fails with
+    the pytest failure code. A sandbox fault, a timeout, or a pytest error
+    must stop the proof, because such an exit says nothing about whether the
+    grader detects the intended defect.
+    """
+    if exit_code in CHECK_EXIT_CODES:
+        return
+    stage = _UNEXPECTED_EXIT_STAGES.get(exit_code, "provider")
+    raise ProofFault(
+        stage,
+        f"The grader exited {exit_code} for {node_id}, and a check reports "
+        "only 0 (passed) or 1 (failed)",
+    )
 
 
 def prove_fixture(
