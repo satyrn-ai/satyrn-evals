@@ -50,6 +50,7 @@ type CheckStatus = Literal["passed", "failed", "incomplete"]
 type ErrorStage = Literal[
     "preflight",
     "hardware",
+    "proxy",
     "agent",
     "verifier",
     "cleanup",

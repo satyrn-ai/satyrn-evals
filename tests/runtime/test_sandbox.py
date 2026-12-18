@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
-from typing import cast, override
+from typing import TYPE_CHECKING, cast, override
 from unittest.mock import AsyncMock, patch
 
+from satyrn_evals.cases.fixture import prove_fixture
 from satyrn_evals.cases.loader import LoadedCase, load_case
 from satyrn_evals.cases.registry import Registry
 from satyrn_evals.runtime.attempt import (
@@ -26,20 +30,30 @@ from satyrn_evals.runtime.attempt import (
 from satyrn_evals.runtime.config import EngineConfig
 from satyrn_evals.runtime.grade import GRADER_TIMEOUT_SECONDS
 from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
+from satyrn_evals.runtime.verifier import VERIFIER_WORKSPACE_NAME, VerifierPaths
+from satyrn_evals.runtime.verifier import verifier_paths as real_verifier_paths
 from satyrn_evals.sandbox.agent import PI_AGENT, SUBSTITUTE_AGENT
+from satyrn_evals.sandbox.contract import load_host_profile
+from satyrn_evals.sandbox.pinned import model_pin
 from satyrn_evals.sandbox.process import CommandRequest
 from tests.cases.conftest import TemporaryCase, write_case
 from tests.runtime.attempt_helpers import (
     FakeProvider,
     FakeRunner,
     FakeServer,
+    case_with_model,
     case_with_network,
     case_with_toolchains,
     object_value,
     stored_record,
 )
+from tests.support import parse_json
 
 DOCTYPE_CHECK: str = "grader_tests/test_home.py::test_home_has_html5_doctype"
+SEED_LOCK: str = "version = 1\n"
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 APP_CHECK: str = "grader_tests/test_app.py::test_app_is_importable"
 HOSTILE_MARKER: str = "hostile-pytest-ran"
 HOSTILE_PYTEST: str = f"""\
@@ -65,6 +79,40 @@ def test_app_is_importable() -> None:
 """
 
 
+def _verifier_owner(request: CommandRequest) -> Path:
+    """Return the directory that one verifier request treats as its root.
+
+    The proof and the trial each own a root. Both name the verifier tree and
+    the copied workspace below it, so the shape of the two requests is the
+    same and the roots are not.
+    """
+    return request.cwd.parent.parent
+
+
+def _verifier_shape(root: Path) -> tuple[list[str], dict[str, str]]:
+    """Return every path below one verifier root and its trusted file contents.
+
+    The proof overlays a baseline on the copied workspace, so the workspace
+    contents differ by design and are compared by path only. The layout and
+    every trusted file outside the workspace must be the same.
+    """
+    paths: list[str] = []
+    trusted: dict[str, str] = {}
+    for path in sorted(root.rglob("*")):
+        relative = path.relative_to(root)
+        paths.append(str(relative))
+        if relative.parts[0] != VERIFIER_WORKSPACE_NAME and path.is_file():
+            trusted[str(relative)] = path.read_text(encoding="utf-8", errors="replace")
+    return paths, trusted
+
+
+def _without_root(environment: dict[str, str], root: Path) -> dict[str, str]:
+    """Return one environment with the caller's own root replaced by a name."""
+    return {
+        key: value.replace(str(root), "{root}") for key, value in environment.items()
+    }
+
+
 class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
     @override
     def setUp(self) -> None:
@@ -79,6 +127,14 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         self.inference_start = patch(
             "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
             new=AsyncMock(return_value=self.server),
+        ).start()
+        # The fixture model is not the pinned weights, so the contract reads a
+        # pin that names the fixture digest for the length of the test.
+        patch(
+            "satyrn_evals.sandbox.contract.model_pin",
+            return_value=replace(
+                model_pin(), sha256=hashlib.sha256(b"model").hexdigest()
+            ),
         ).start()
         self.attempt = self.make_attempt(self.case)
         self.sandbox = AttemptSandbox(self.attempt, self.provider)
@@ -110,12 +166,14 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
             executable.chmod(0o755)
             executables[name] = executable
         recorded_environment = self.root / "uv-environment.txt"
+        recorded_arguments = self.root / "uv-arguments.txt"
         uv = self.root / "uv"
         if with_uv:
             if uv_failure is None:
                 uv.write_text(
                     "#!/bin/sh\n"
                     f"printf '%s\\n' \"$UV_PROJECT_ENVIRONMENT\" > '{recorded_environment}'\n"
+                    f"printf '%s\\n' \"$@\" > '{recorded_arguments}'\n"
                     "mkdir -p .venv\n"
                 )
             else:
@@ -166,10 +224,49 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         )
         return prepare_attempt("pydantic-evals", config, case)
 
+    async def test_a_case_model_that_is_not_the_pinned_one_is_a_preflight_fault(
+        self,
+    ) -> None:
+        """A bare or foreign model id must fail before inference.
+
+        Pi is asked to run the provider-prefixed pinned model, so a case that
+        names another string would make every trial an agent fault.
+        """
+        case = case_with_model(self.temporary_case, "qwen3.8-27b")
+        attempt = self.make_attempt(case)
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await AttemptSandbox(attempt, self.provider).start()
+
+        self.assertEqual(caught.exception.stage, "preflight")
+        self.assertIn("satyrn-local/qwen3.8-27b", str(caught.exception))
+        self.assertIn("qwen3.8-27b", str(caught.exception))
+
+    async def test_a_case_model_from_another_provider_is_a_preflight_fault(
+        self,
+    ) -> None:
+        """Another provider prefix names a model that this host does not serve."""
+        case = case_with_model(self.temporary_case, "openrouter/qwen3.8-27b")
+        attempt = self.make_attempt(case)
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await AttemptSandbox(attempt, self.provider).start()
+
+        self.assertEqual(caught.exception.stage, "preflight")
+        self.assertIn("openrouter/qwen3.8-27b", str(caught.exception))
+
+    async def test_the_pinned_pi_model_starts_the_sandbox(self) -> None:
+        """The pinned provider-prefixed id is the one that the case must name."""
+        sandbox = AttemptSandbox(self.attempt, self.provider)
+
+        await sandbox.start()
+
+        self.assertIsNotNone(sandbox.host)
+
     async def test_agent_verifier_and_inference_use_separate_profiles(self) -> None:
         await self.sandbox.start()
         await self.sandbox.run_agent("instruction")
-        await self.sandbox.run_grader("grader_tests/test_phase1_home.py::test_home", 1)
+        await self.sandbox.run_grader(DOCTYPE_CHECK, 1)
 
         self.assertIs(self.sandbox.provider, self.provider)
         agent, verifier = self.runner.requests[0], self.runner.requests[1]
@@ -222,6 +319,144 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             recorded,
             str(attempt.artifacts / "scratch" / "venv-build" / ".venv"),
+        )
+
+    async def test_two_cases_do_not_share_one_seed_environment(self) -> None:
+        """The seed cache is per case, not per lock file.
+
+        Two approved cases can name the same lock file and the same
+        interpreter. A shared entry would give the second case the first
+        case's installed project, so each case gets its own entry.
+        """
+        (self.case.workspace / "uv.lock").write_text(SEED_LOCK)
+        other = self._load(write_case(self.root / "other-repo", case_id="beta"))
+        (other.workspace / "uv.lock").write_text(SEED_LOCK)
+        self.assertNotEqual(self.case.sha256, other.sha256)
+
+        with patch.dict(os.environ, {"HOME": str(self.root / "home")}):
+            await run_agent_async(self.make_attempt(self.case), self.provider)
+            await run_agent_async(self.make_attempt(other), self.provider)
+
+        self.assertEqual(len(self._seed_entries()), 2)
+
+    async def test_a_repeated_attempt_reuses_the_seed_environment(self) -> None:
+        """A repeated attempt of one case reuses its environment offline.
+
+        The second attempt must not run the seed step again, so a host tool
+        that no longer works cannot disturb it.
+        """
+        (self.case.workspace / "uv.lock").write_text(SEED_LOCK)
+
+        with patch.dict(os.environ, {"HOME": str(self.root / "home")}):
+            await run_agent_async(self.make_attempt(self.case), self.provider)
+            uv = self.root / "uv"
+            uv.write_text("#!/bin/sh\nexit 1\n")
+            uv.chmod(0o755)
+            await run_agent_async(self.make_attempt(self.case), self.provider)
+
+        self.assertEqual(len(self._seed_entries()), 1)
+
+    async def test_the_seed_uses_the_first_runnable_interpreter(self) -> None:
+        """A first entry that cannot run must not build the seed environment.
+
+        A host profile can name a directory or a file without the execute
+        bit. The shared rule skips it, so the seed step builds with the
+        executable below it instead of handing uv an unusable path.
+        """
+        (self.case.workspace / "uv.lock").write_text(SEED_LOCK)
+        unavailable = self.root / "python-not-runnable"
+        unavailable.write_text("not executable")
+        profile = object_value(parse_json(self.host_path.read_text()))
+        toolchains = object_value(profile["toolchain_paths"])
+        python_paths = toolchains["python"]
+        assert isinstance(python_paths, list)
+        toolchains["python"] = [str(unavailable), *python_paths]
+        self.host_path.write_text(json.dumps(profile))
+
+        with patch.dict(os.environ, {"HOME": str(self.root / "home")}):
+            await run_agent_async(self.make_attempt(self.case), self.provider)
+
+        arguments = (self.root / "uv-arguments.txt").read_text().splitlines()
+        interpreter = arguments[arguments.index("--python") + 1]
+        self.assertNotEqual(interpreter, str(unavailable))
+        self.assertEqual(Path(interpreter).name, "python")
+
+    def _seed_entries(self) -> list[Path]:
+        """Return the seed environment cache entries below the test home."""
+        cache = self._seed_root()
+        return sorted(cache.iterdir()) if cache.is_dir() else []
+
+    def _seed_root(self) -> Path:
+        return self.root / "home" / ".cache" / "satyrn-evals" / "venvs"
+
+    async def test_a_failed_publication_leaves_no_cache_entry(self) -> None:
+        """A copy that fails must not leave an entry that a trial trusts.
+
+        An interrupted seed leaves a partial directory. A later trial that
+        finds it would copy a broken environment, and the agent's tests would
+        fail for infrastructure reasons. The failed copy must leave nothing.
+        """
+        (self.case.workspace / "uv.lock").write_text(SEED_LOCK)
+        seed_root = self._seed_root()
+        forward = cast("Callable[..., str]", shutil.copytree)
+
+        def fail_publication(
+            source: Path, destination: Path, *args: object, **kwargs: object
+        ) -> str:
+            if seed_root in Path(destination).parents:
+                Path(destination).mkdir(parents=True, exist_ok=True)
+                (Path(destination) / "partial.txt").write_text("partial")
+                raise OSError("no space left on device")
+            return forward(source, destination, *args, **kwargs)
+
+        with (
+            patch.dict(os.environ, {"HOME": str(self.root / "home")}),
+            patch(
+                "satyrn_evals.runtime.sandbox.shutil.copytree",
+                side_effect=fail_publication,
+            ),
+            self.assertRaises(AttemptStageError),
+        ):
+            await run_agent_async(self.make_attempt(self.case), self.provider)
+
+        self.assertEqual(self._seed_entries(), [])
+
+    async def test_a_published_entry_is_not_overwritten_by_a_late_copy(
+        self,
+    ) -> None:
+        """A concurrent publisher keeps the entry that it published.
+
+        Two trials can build the same entry at once. The slower copy must not
+        replace the complete entry with its own, and it must not fail the
+        trial that made it.
+        """
+        (self.case.workspace / "uv.lock").write_text(SEED_LOCK)
+        seed_root = self._seed_root()
+        forward = cast("Callable[..., str]", shutil.copytree)
+
+        def publish_meanwhile(
+            source: Path, destination: Path, *args: object, **kwargs: object
+        ) -> str:
+            target = Path(destination)
+            if seed_root in target.parents:
+                published = target.parent / target.name.partition(".tmp-")[0]
+                published.mkdir(parents=True, exist_ok=True)
+                (published / "concurrent.txt").write_text("complete")
+            return forward(source, destination, *args, **kwargs)
+
+        with (
+            patch.dict(os.environ, {"HOME": str(self.root / "home")}),
+            patch(
+                "satyrn_evals.runtime.sandbox.shutil.copytree",
+                side_effect=publish_meanwhile,
+            ),
+        ):
+            await run_agent_async(self.make_attempt(self.case), self.provider)
+
+        entries = self._seed_entries()
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(
+            [path.name for path in sorted(entries[0].iterdir())], ["concurrent.txt"]
         )
 
     async def test_a_failed_uv_seed_reports_the_uv_diagnostic(self) -> None:
@@ -365,7 +600,7 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         self.inference_start.assert_not_awaited()
         self.assertEqual(self.runner.requests, [])
         self.assertFalse(self.sandbox.metadata().hardware.requested)
-        await self.sandbox.run_grader("grader_tests/test_phase1_home.py::test_home", 1)
+        await self.sandbox.run_grader(DOCTYPE_CHECK, 1)
         request = self.runner.requests[0]
         self.assertIn("pytest", request.argv)
         self.assertIn(
@@ -554,9 +789,7 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         self.runner.fail_phase = "verifier"
 
         with self.assertRaises(AttemptStageError) as caught:
-            await self.sandbox.run_grader(
-                "grader_tests/test_phase1_home.py::test_home", 1
-            )
+            await self.sandbox.run_grader(DOCTYPE_CHECK, 1)
 
         self.assertEqual(caught.exception.stage, "verifier")
         await self.sandbox.close()
@@ -610,12 +843,128 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_grader_uses_the_shared_timeout(self) -> None:
         await self.sandbox.start_verifier()
 
-        await self.sandbox.run_grader("grader_tests/test_phase1_home.py::test_home", 1)
+        await self.sandbox.run_grader(DOCTYPE_CHECK, 1)
 
         self.assertEqual(
             self.runner.requests[-1].timeout_seconds,
             GRADER_TIMEOUT_SECONDS,
         )
+
+    async def test_a_missing_grader_file_is_a_verifier_fault(self) -> None:
+        """The trial refuses an expected check that names no grader file.
+
+        The fixture proof reports such a check as a case fault. The trial
+        must refuse the same check at the verifier stage, so one invalid
+        node id is not refused by one path and graded by the other.
+        """
+        await self.sandbox.start_verifier()
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await self.sandbox.run_grader("grader_tests/test_absent.py::test_absent", 1)
+
+        self.assertEqual(caught.exception.stage, "verifier")
+        self.assertIn("test_absent.py", str(caught.exception))
+        self.assertEqual(self.runner.requests, [])
+
+    def test_the_proof_and_the_trial_build_the_same_verifier_request(
+        self,
+    ) -> None:
+        """The proof and a trial must run the one shared verifier contract.
+
+        Both paths copy the grader and the workspace the same way, so for the
+        same case, host, node id, and index they must run the same command in
+        the same directory with the same environment and the same time limit.
+        Each caller supplies only the log directory and the profile file name
+        below the root that it owns.
+
+        The proof runs its own event loop, so this test drives both paths
+        from a synchronous method.
+        """
+        prove_fixture(
+            self.provider,
+            load_host_profile(self.host_path),
+            self.case,
+            self.case.known_good,
+            hardware=False,
+        )
+        proof = self.runner.requests[-1]
+        asyncio.run(self.sandbox.start_verifier())
+        asyncio.run(self.sandbox.run_grader(DOCTYPE_CHECK, 1))
+        trial = self.runner.requests[-1]
+
+        proof_root = _verifier_owner(proof)
+        trial_root = _verifier_owner(trial)
+        self.assertNotEqual(proof_root, trial_root)
+        self.assertEqual(
+            tuple(
+                argument.replace(str(proof_root), "{root}") for argument in proof.argv
+            ),
+            tuple(
+                argument.replace(str(trial_root), "{root}") for argument in trial.argv
+            ),
+        )
+        self.assertEqual(
+            _without_root(proof.env, proof_root),
+            _without_root(trial.env, trial_root),
+        )
+        self.assertEqual(proof.timeout_seconds, trial.timeout_seconds)
+        self.assertEqual(
+            proof.cwd.relative_to(proof_root),
+            trial.cwd.relative_to(trial_root),
+        )
+        self.assertEqual(proof.profile_path.parent, proof_root)
+        self.assertEqual(trial.profile_path.parent, trial_root)
+        self.assertEqual(proof.stdout_path.name, trial.stdout_path.name)
+        self.assertEqual(proof.stderr_path.name, trial.stderr_path.name)
+        self.assertEqual(
+            proof.stdout_path.relative_to(proof_root),
+            Path("verifier") / "logs" / proof.stdout_path.name,
+        )
+        self.assertEqual(trial.stdout_path.parent, trial_root)
+
+    def test_the_proof_and_the_trial_build_the_same_verifier_tree(self) -> None:
+        """Both callers must build one verifier tree, not two look-alikes.
+
+        The factory owns the directories, the snapshot name, and the grader
+        copy. A proof that passes on a tree that a trial never builds proves
+        nothing, so each caller must produce the same layout and the same
+        trusted files below the root that it owns.
+        """
+        trees: list[tuple[list[str], dict[str, str]]] = []
+
+        def record(
+            root: Path,
+            grader_source: Path,
+            workspace_source: Path,
+            profile: Path,
+            log_directory: Path,
+        ) -> VerifierPaths:
+            paths = real_verifier_paths(
+                root, grader_source, workspace_source, profile, log_directory
+            )
+            trees.append(_verifier_shape(root))
+            return paths
+
+        with (
+            patch("satyrn_evals.cases.fixture.verifier_paths", side_effect=record),
+            patch("satyrn_evals.runtime.sandbox.verifier_paths", side_effect=record),
+        ):
+            prove_fixture(
+                self.provider,
+                load_host_profile(self.host_path),
+                self.case,
+                self.case.known_good,
+                hardware=False,
+            )
+            asyncio.run(self.sandbox.start_verifier())
+            asyncio.run(self.sandbox.run_grader(DOCTYPE_CHECK, 1))
+
+        self.assertEqual(len(trees), 2)
+        self.assertEqual(trees[0], trees[1])
+        paths, trusted = trees[0]
+        self.assertIn("grader_tests/test_home.py", trusted)
+        for name in ("logs", "results", "tmp", VERIFIER_WORKSPACE_NAME):
+            self.assertIn(name, paths)
 
     def run_captured_command(
         self, request: CommandRequest

@@ -4,18 +4,32 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
+
+from satyrn_evals.sandbox.pinned import model_pin
 
 FIXTURE_MODEL_BYTES = b"satyrn evals fixture model\n"
 
 
 @pytest.fixture
-def host_profile(tmp_path: Path) -> Path:
-    """Write a host profile with absolute paths and a matching model hash."""
+def host_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Write a host profile with absolute paths and a matching model hash.
+
+    The fixture model is not the pinned weights, so the contract reads a pin
+    that names the fixture digest for the length of the test. The pin
+    regressions in the contract tests read the packaged pin.
+    """
     model_path = tmp_path / "model.gguf"
     model_path.write_bytes(FIXTURE_MODEL_BYTES)
+    monkeypatch.setattr(
+        "satyrn_evals.sandbox.contract.model_pin",
+        lambda: replace(
+            model_pin(), sha256=hashlib.sha256(FIXTURE_MODEL_BYTES).hexdigest()
+        ),
+    )
     profile = {
         "schema_version": 2,
         "providers": {"nono": {"package_revision": "0.16.0"}},

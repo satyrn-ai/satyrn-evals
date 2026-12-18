@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast, override
@@ -19,8 +20,10 @@ from satyrn_evals.runtime.json import JsonValue
 from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
 from satyrn_evals.sandbox.inference import (
     LocalQwenServer,
+    _chat_payload,  # pyright: ignore[reportPrivateUsage]
     _with_driver_loader,  # pyright: ignore[reportPrivateUsage]
 )
+from satyrn_evals.sandbox.pinned import model_pin
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult
 from tests.support import as_array, parse_json
 
@@ -283,9 +286,55 @@ HTTPServer((host, port), Handler).serve_forever()
             self.assertIn("-ngl", argv)
             self.assertIn("all", argv)
             self.assertIn(str(self.model), argv)
-            self.assertIn("32768", argv)
+            self.assertIn(str(model_pin().context_window), argv)
         finally:
             await server.close()
+
+    async def test_the_server_arguments_come_from_the_pinned_model(self) -> None:
+        """A pin change must reach the server arguments.
+
+        The server serves the pinned model, window, and seed, so a record that
+        names the pin cannot describe a window the server never served.
+        """
+        self.fake_server()
+        pin = replace(model_pin(), id="pinned-model", context_window=1234, seed=7)
+        with patch("satyrn_evals.sandbox.inference.model_pin", return_value=pin):
+            server = await self.start(free_port())
+        try:
+            request = self.runner.request
+            assert request is not None
+            arguments = request.argv
+            self.assertEqual(arguments[arguments.index("--ctx-size") + 1], "1234")
+            self.assertEqual(arguments[arguments.index("--seed") + 1], "7")
+            self.assertEqual(arguments[arguments.index("--alias") + 1], "pinned-model")
+        finally:
+            await server.close()
+
+    def test_the_chat_payload_comes_from_the_pinned_model(self) -> None:
+        """The chat payload must carry the pinned sampling, not a copy."""
+        pin = replace(
+            model_pin(),
+            id="pinned-model",
+            max_output_tokens=64,
+            seed=7,
+            temperature=0.5,
+            top_p=0.25,
+        )
+
+        with patch("satyrn_evals.sandbox.inference.model_pin", return_value=pin):
+            payload = _chat_payload("hi")
+
+        self.assertEqual(
+            payload,
+            {
+                "model": "pinned-model",
+                "messages": [{"role": "user", "content": "hi"}],
+                "temperature": 0.5,
+                "top_p": 0.25,
+                "max_tokens": 64,
+                "seed": 7,
+            },
+        )
 
     def test_declared_cuda_driver_uses_explicit_elf_library_path(self) -> None:
         driver = self.root / "driver"

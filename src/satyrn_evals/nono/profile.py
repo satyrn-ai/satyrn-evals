@@ -22,25 +22,26 @@ from satyrn_evals.sandbox.profile import (
     agent_toolchains,
     require_toolchains,
 )
+from satyrn_evals.sandbox.toolchain import toolchain_path
 
-_ACCESS = {
+_ACCESS: dict[str, AccessMode] = {
     "read": AccessMode.READ,
     "write": AccessMode.WRITE,
     "read_write": AccessMode.READ_WRITE,
 }
-_NVIDIA_FILES = (
+_NVIDIA_FILES: tuple[str, ...] = (
     "/dev/nvidia0",
     "/dev/nvidiactl",
     "/dev/nvidia-uvm",
     "/dev/nvidia-uvm-tools",
 )
-_METAL_DIRECTORIES = (
+_METAL_DIRECTORIES: tuple[str, ...] = (
     "/System/Library/Frameworks/Metal.framework",
     "/System/Library/PrivateFrameworks/MetalTools.framework",
 )
 # Equivalent to the Nono `--allow-gpu` flag. Metal compute needs the AGX
 # device user client. Nono adds no other IOKit class on Apple Silicon.
-_METAL_PLATFORM_RULES = (
+_METAL_PLATFORM_RULES: tuple[str, ...] = (
     '(allow iokit-open (iokit-user-client-class "AGXDeviceUserClient"))',
 )
 
@@ -113,23 +114,6 @@ def _linux_hardware_grants() -> list[JsonValue]:
     return grants
 
 
-def _sandbox_path(host: HostProfile) -> str:
-    """Return the search path the sandbox must use.
-
-    Nono replaces the environment it is given, so every toolchain a phase
-    grants must also appear here, or a command such as `uv` is not found.
-    """
-    parents = sorted(
-        {
-            str(path.parent)
-            for paths in host.toolchain_paths.values()
-            for path in paths
-            if path.is_file()
-        }
-    )
-    return ":".join([*parents, "/run/current-system/sw/bin", "/usr/bin", "/bin"])
-
-
 def _present(value: Path | None, field: str) -> Path:
     """Return a path that the phase validation already requires."""
     if value is None:
@@ -176,7 +160,9 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict[str, JsonV
             "mode": "proxy_only",
             "allowed_hosts": ["127.0.0.1", "localhost"],
         }
-        environment = {"NO_PROXY": "", "no_proxy": "", "PATH": _sandbox_path(host)}
+        # Nono replaces the environment it receives, so the agent profile
+        # carries the one search path that every phase shares.
+        environment = {"NO_PROXY": "", "no_proxy": "", "PATH": toolchain_path(host)}
     elif request.phase == "verifier":
         verifier_root = _present(request.verifier_root, "verifier_root")
         filesystem = [

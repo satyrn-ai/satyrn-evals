@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, cast
 
 from pydantic import BaseModel, Field, ValidationError
 
-from satyrn_evals.sandbox.pinned import pinned_block, pinned_string
+from satyrn_evals.sandbox.pinned import model_pin, pinned_block, pinned_string
 from satyrn_evals.sandbox.process import CommandRequest, ProcessRunner, RunningCommand
 
 HTTP_OK: int = 200
@@ -54,17 +54,9 @@ class _ChatResponse(BaseModel):
 
 
 def _chat_payload(prompt: str) -> dict[str, JsonValue]:
-    """Return one deterministic chat completion request."""
+    """Return one deterministic chat completion request for the pin."""
     message: dict[str, JsonValue] = {"role": "user", "content": prompt}
-    messages: list[JsonValue] = [message]
-    return {
-        "model": "qwen3.8-27b",
-        "messages": messages,
-        "temperature": 0,
-        "top_p": 1,
-        "max_tokens": 4096,
-        "seed": 1,
-    }
+    return model_pin().chat_payload([message])
 
 
 def _http_request(
@@ -241,18 +233,13 @@ class LocalQwenServer:
                     str(port),
                     "-ngl",
                     "all",
-                    "--ctx-size",
-                    "32768",
-                    "--seed",
-                    "1",
                     "-lv",
                     "4",
                     "--reasoning",
                     "off",
                     "--chat-template-kwargs",
                     '{"enable_thinking": false}',
-                    "--alias",
-                    "qwen3.8-27b",
+                    *model_pin().server_arguments(),
                 ),
             ),
             cwd=trial_root,
