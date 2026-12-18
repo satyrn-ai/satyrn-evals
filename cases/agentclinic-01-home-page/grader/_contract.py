@@ -36,7 +36,6 @@ client.__enter__()  # run FastAPI lifespan/startup before any snapshot
 
 WORKSPACE_PATH = Path(WORKSPACE)
 TAGLINE = "Come in. Sit down. Tell us about your human."
-SEED_COMPLAINT = "Scope creep never ends."
 FAVICON_URL = "https://www.python.org/static/favicon.ico"
 WELCOME_MINIMUM_WORDS = 5
 LAYOUT_TEMPLATE = "base.html"
