@@ -28,7 +28,7 @@ from satyrn_evals.sandbox.agent import PI_AGENT
 from satyrn_evals.sandbox.contract import HostProfile, load_host_profile
 from satyrn_evals.sandbox.inference import LocalQwenServer
 from satyrn_evals.sandbox.loopback import loopback_port
-from satyrn_evals.sandbox.pi_config import write_pi_models
+from satyrn_evals.sandbox.pi_config import pi_model_id, write_pi_models
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult, ProcessRunner
 from satyrn_evals.sandbox.profile import ProfileRequest
 from satyrn_evals.sandbox.toolchain import (
@@ -192,6 +192,13 @@ class AttemptSandbox:
 
     def _check_case(self, host: HostProfile) -> None:
         """Refuse a case that the host profile or the agent phase cannot serve."""
+        model = self.attempt.case.spec.metadata.model
+        if model != pi_model_id():
+            raise AttemptStageError(
+                "preflight",
+                f"The case names the model {model}, and Pi runs the pinned "
+                f"model {pi_model_id()}",
+            )
         declared = self.attempt.case.spec.sandbox.network
         if declared != AGENT_NETWORK_POLICY:
             raise AttemptStageError(

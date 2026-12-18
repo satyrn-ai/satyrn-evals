@@ -15,6 +15,16 @@ PORT_PLACEHOLDER: str = "__PORT__"
 MAX_PORT: int = 65535
 
 
+def pi_model_id() -> str:
+    """Return the provider-prefixed model id that Pi is asked to run.
+
+    Pi addresses a model as `provider/model`, and the local provider serves
+    the pinned model id. A case that names another string makes every trial
+    an agent fault, so the pin is the one owner of this value.
+    """
+    return f"{LOCAL_PROVIDER}/{model_pin().id}"
+
+
 def _served_model(local: dict[str, JsonValue], pin: ModelPin) -> dict[str, JsonValue]:
     """Return the served model, and refuse a value that drifts from the pin.
 

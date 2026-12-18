@@ -41,6 +41,7 @@ from tests.runtime.attempt_helpers import (
     FakeProvider,
     FakeRunner,
     FakeServer,
+    case_with_model,
     case_with_network,
     case_with_toolchains,
     object_value,
@@ -222,6 +223,45 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
             run_root=self.root / "run",
         )
         return prepare_attempt("pydantic-evals", config, case)
+
+    async def test_a_case_model_that_is_not_the_pinned_one_is_a_preflight_fault(
+        self,
+    ) -> None:
+        """A bare or foreign model id must fail before inference.
+
+        Pi is asked to run the provider-prefixed pinned model, so a case that
+        names another string would make every trial an agent fault.
+        """
+        case = case_with_model(self.temporary_case, "qwen3.8-27b")
+        attempt = self.make_attempt(case)
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await AttemptSandbox(attempt, self.provider).start()
+
+        self.assertEqual(caught.exception.stage, "preflight")
+        self.assertIn("satyrn-local/qwen3.8-27b", str(caught.exception))
+        self.assertIn("qwen3.8-27b", str(caught.exception))
+
+    async def test_a_case_model_from_another_provider_is_a_preflight_fault(
+        self,
+    ) -> None:
+        """Another provider prefix names a model that this host does not serve."""
+        case = case_with_model(self.temporary_case, "openrouter/qwen3.8-27b")
+        attempt = self.make_attempt(case)
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await AttemptSandbox(attempt, self.provider).start()
+
+        self.assertEqual(caught.exception.stage, "preflight")
+        self.assertIn("openrouter/qwen3.8-27b", str(caught.exception))
+
+    async def test_the_pinned_pi_model_starts_the_sandbox(self) -> None:
+        """The pinned provider-prefixed id is the one that the case must name."""
+        sandbox = AttemptSandbox(self.attempt, self.provider)
+
+        await sandbox.start()
+
+        self.assertIsNotNone(sandbox.host)
 
     async def test_agent_verifier_and_inference_use_separate_profiles(self) -> None:
         await self.sandbox.start()

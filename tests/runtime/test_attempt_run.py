@@ -96,9 +96,17 @@ def test_the_case_model_drives_the_pi_command_metadata_and_record(
     provider = FakeProvider(runner)
     server = FakeServer()
 
-    with patch(
-        "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
-        new=AsyncMock(return_value=server),
+    with (
+        # The case names another model, so the preflight reads a pin that
+        # serves it. The pinned id itself is proven by the preflight tests.
+        patch(
+            "satyrn_evals.runtime.sandbox.pi_model_id",
+            return_value="satyrn-local/other-model",
+        ),
+        patch(
+            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            new=AsyncMock(return_value=server),
+        ),
     ):
         attempt.sandbox = AttemptSandbox(attempt, provider)
         asyncio.run(run_agent_async(attempt, provider))

@@ -8,10 +8,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from satyrn_evals.sandbox.pi_config import pi_model_id
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-LOCAL_MODEL: str = "satyrn-local/qwen3.8-27b"
+LOCAL_MODEL: str = pi_model_id()
+"""The provider-prefixed model id that the local provider serves."""
 
 _SUBSTITUTE_SCRIPT: str = """import hashlib, json, sys
 instruction = sys.argv[1]
