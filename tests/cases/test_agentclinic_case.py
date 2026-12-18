@@ -23,6 +23,14 @@ from satyrn_evals.runtime.grade import (
     write_pytest_config,
 )
 from satyrn_evals.runtime.json import read_json
+from satyrn_evals.runtime.verifier import (
+    GRADER_DIRECTORY,
+    VERIFIER_DIRECTORIES,
+    VERIFIER_WORKSPACE_NAME,
+    VerifierPaths,
+    grader_target,
+    verifier_paths,
+)
 from satyrn_evals.sandbox.contract import load_host_profile
 from satyrn_evals.sandbox.provider import create_provider
 from tests.support import as_array, text
@@ -62,6 +70,8 @@ UVICORN_CHECK: str = (
     "grader_tests/test_phase1_home.py"
     "::test_app_runs_uvicorn_with_reload_only_under_a_main_guard"
 )
+VERIFIER_PROFILE_NAME: str = "verifier.json"
+"""The throwaway profile file name that the offline tree names."""
 GRADER_MODULE: str = "grader_tests/test_phase1_home.py"
 """The one grader module that every expected check names."""
 
@@ -291,25 +301,22 @@ def _grader_failures(
     directory: Path, python: Path, files: Mapping[str, str]
 ) -> tuple[str, ...]:
     """Return the checks that failed for one submission in a verifier tree."""
-    case = _loaded()
-    root = directory / "verifier"
-    workspace = root / "verifier-workspace"
-    (root / "tmp").mkdir(parents=True)
-    shutil.copytree(case.workspace, workspace)
-    for relative, content in files.items():
-        target = workspace / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8")
-    shutil.copytree(case.grader, root / "grader_tests")
-    config = write_pytest_config(root)
+    paths = _verifier_tree(directory, files)
+    config = write_pytest_config(paths.root)
     result = subprocess.run(
-        (*grader_argv(python, config, str(root / GRADER_MODULE)), "--tb=no", "-rf"),
-        cwd=workspace,
+        (
+            *grader_argv(python, config, grader_target(paths.root, GRADER_MODULE)),
+            "--tb=no",
+            "-rf",
+        ),
+        cwd=paths.workspace,
+        # The environment override stays local: the proof has no host profile,
+        # so it cannot take the trusted environment that a trial gets.
         env={
             "PATH": os.environ.get("PATH", ""),
-            "HOME": str(root / "tmp"),
-            "TMPDIR": str(root / "tmp"),
-            VERIFIER_WORKSPACE_ENV: str(workspace),
+            "HOME": str(paths.root / "tmp"),
+            "TMPDIR": str(paths.root / "tmp"),
+            VERIFIER_WORKSPACE_ENV: str(paths.workspace),
             "NO_COLOR": "1",
             "PYTHONDONTWRITEBYTECODE": "1",
         },
@@ -333,6 +340,56 @@ def _failed_ids(output: str) -> tuple[str, ...]:
         _, _, test_id = node_id.partition("::")
         failed.append(f"{GRADER_MODULE}::{test_id}")
     return tuple(sorted(failed))
+
+
+def _verifier_tree(directory: Path, files: Mapping[str, str]) -> VerifierPaths:
+    """Return the verifier tree that the proof and a trial must share."""
+    case = _loaded()
+    source = directory / "submission"
+    shutil.copytree(case.workspace, source)
+    for relative, content in files.items():
+        target = source / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+    return _verifier_tree_from(directory, source)
+
+
+def _verifier_tree_from(directory: Path, source: Path) -> VerifierPaths:
+    """Install one submission workspace in a verifier tree."""
+    root = directory / "verifier"
+    return verifier_paths(
+        root=root,
+        grader_source=_loaded().grader,
+        workspace_source=source,
+        profile=root / VERIFIER_PROFILE_NAME,
+        log_directory=root / "logs",
+    )
+
+
+def test_the_offline_verifier_tree_matches_the_production_layout(
+    tmp_path: Path,
+) -> None:
+    """The offline proof must grade the tree that a trial builds."""
+    paths = _verifier_tree(tmp_path, {})
+
+    assert paths.root == tmp_path / "verifier"
+    assert paths.workspace == paths.root / VERIFIER_WORKSPACE_NAME
+    assert paths.workspace.is_dir()
+    assert (paths.root / GRADER_DIRECTORY / "test_phase1_home.py").is_file()
+    for name in VERIFIER_DIRECTORIES:
+        assert (paths.root / name).is_dir()
+
+
+def test_the_offline_verifier_tree_refuses_a_linked_submission(
+    tmp_path: Path,
+) -> None:
+    """The trusted copy refuses a link, so the proof grades what a trial grades."""
+    source = tmp_path / "submission"
+    shutil.copytree(_loaded().workspace, source)
+    (source / "escape.py").symlink_to("/etc/hostname")
+
+    with pytest.raises(ValueError, match="symbolic link"):
+        _verifier_tree_from(tmp_path, source)
 
 
 def test_the_agentclinic_case_loads_without_a_model() -> None:
