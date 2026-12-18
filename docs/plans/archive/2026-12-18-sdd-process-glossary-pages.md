@@ -380,7 +380,7 @@ git commit -m "docs(site): close the SDD process and glossary pages plan"
 
 ## Result
 
-Closed on 2026-12-18. Published `docs/sdd.md` and `docs/glossary.md`, added the
+Closed on 2026-12-18 and updated during [PR #37](https://github.com/satyrn-ai/satyrn-evals/pull/37). Published `docs/sdd.md` and `docs/glossary.md`, added the
 navigation and roadmap link, pointed the home page links at the local pages,
 and enabled `zensical-glossary` term links and tooltips. Updated issue #6.
 
@@ -397,4 +397,4 @@ Direct checks:
   links, tooltip, and both palettes.
 - `uv run --frozen prek run --all-files --show-diff-on-failure` passed.
 
-Add the pull request link here when the pull request opens.
+Pull request: [satyrn-evals#37](https://github.com/satyrn-ai/satyrn-evals/pull/37).
