@@ -237,9 +237,10 @@ def home(request: Request):
 {% endblock %}
 """,
     },
-    # A doctype, a language, a tagline, and a layout are not Phase 1. The
-    # viewport, the Bootstrap assets, the favicon, the title, the navbar, the
-    # hero section, and the guarded startup are all missing.
+    # A doctype, a language, a tagline, and a layout are the only Phase 1
+    # items this submission meets. The viewport, the Bootstrap assets, the
+    # favicon, the title, the navbar, the hero section, and the guarded
+    # startup are all missing.
     failures=(
         "grader_tests/test_phase1_home.py::test_app_runs_uvicorn_with_reload_only_under_a_main_guard",
         "grader_tests/test_phase1_home.py::test_home_declares_a_responsive_viewport",
