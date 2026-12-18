@@ -12,8 +12,8 @@ package, or supported user workflow.
 
 ## Project records
 
-- [Development process](https://github.com/satyrn-ai/satyrn-evals/blob/main/docs/sdd.md)
-- [Glossary](https://github.com/satyrn-ai/satyrn-evals/blob/main/docs/glossary.md)
+- [Development process](sdd.md)
+- [Glossary](glossary.md)
 - [Architecture decision records](https://github.com/satyrn-ai/satyrn-evals/tree/main/docs/adr)
 - [Roadmap (GitHub Milestones)](https://github.com/satyrn-ai/satyrn-evals/milestones)
 - [Repository](https://github.com/satyrn-ai/satyrn-evals)

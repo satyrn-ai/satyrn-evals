@@ -3,7 +3,7 @@
 This file defines how Satyrn Evals plans, tracks, documents, and reviews work.
 If this file disagrees with a spec or plan, this file governs.
 Use the [glossary](glossary.md) for project-specific or potentially ambiguous
-terms. Obey the [documentation language rules](../AGENTS.md#documentation-language)
+terms. Obey the [documentation language rules](https://github.com/satyrn-ai/satyrn-evals/blob/main/AGENTS.md#documentation-language)
 for every project document.
 
 ## Records and tracking
@@ -18,7 +18,7 @@ Each record has one purpose:
 | `docs/specs/` | Designs for product behavior and public contracts |
 | `docs/plans/` | Implementation plans for work that needs them |
 | `docs/research/` | Investigations, eval screens, and verdicts |
-| [Architecture decision records](adr/README.md) | Durable cross-cycle decisions |
+| [Architecture decision records](https://github.com/satyrn-ai/satyrn-evals/blob/main/docs/adr/README.md) | Durable cross-cycle decisions |
 | [Glossary](glossary.md) | Project-specific or potentially ambiguous terms |
 
 Link each feature-cycle pull request to its GitHub issue with `Closes #N`.
@@ -65,7 +65,7 @@ implement workflow:
    effects, or an uncertain implementation path. Put it in
    `docs/plans/YYYY-MM-DD-<topic>.md`.
 4. Implement one bounded cycle, apply the
-   [Testing Value Gate](../.agents/skills/testing-value-gate/SKILL.md), and
+   [Testing Value Gate](https://github.com/satyrn-ai/satyrn-evals/blob/main/.agents/skills/testing-value-gate/SKILL.md), and
    update its documentation.
 5. Review the result and evidence before cycle closure. Before human review,
    use the [PR review loop](https://github.com/rochecompaan/pi-config/tree/main/skills/pr-review-loop).
@@ -145,7 +145,7 @@ Before you merge the pull request:
 3. Write or update the plan `## Result` and move the completed plan to
    `docs/plans/archive/` when a plan exists.
 4. Make sure that every claim has supporting evidence.
-5. Apply the [Testing Value Gate](../.agents/skills/testing-value-gate/SKILL.md)
+5. Apply the [Testing Value Gate](https://github.com/satyrn-ai/satyrn-evals/blob/main/.agents/skills/testing-value-gate/SKILL.md)
    and do the project checks that apply to the change.
 
 Close the GitHub milestone when all its issues close. Cycle closure does not
