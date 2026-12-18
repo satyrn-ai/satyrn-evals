@@ -652,7 +652,7 @@ git commit -m "docs(site): close the Zensical docs site plan"
 
 ## Result
 
-Closed on 2026-12-18. Added `zensical==0.1.7`, `zensical.toml`,
+Closed on 2026-12-18 and updated during [PR #35](https://github.com/satyrn-ai/satyrn-evals/pull/35). Added `zensical==0.1.7`, `zensical.toml`,
 `docs/index.md`, the Satyrn theme files, `.github/workflows/site.yml`,
 ADR 0003, and the documentation site rules in `AGENTS.md`.
 
@@ -667,4 +667,4 @@ Direct checks:
   palettes.
 - `uv run --frozen prek run --all-files --show-diff-on-failure` passed.
 
-Add the pull request link here when the pull request opens.
+Pull request: [satyrn-evals#35](https://github.com/satyrn-ai/satyrn-evals/pull/35).
