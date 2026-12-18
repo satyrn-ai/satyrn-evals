@@ -577,9 +577,9 @@ def test_the_offline_grader_rejects_a_uvicorn_application_object(
     assert failures == (UVICORN_CHECK,)
 
 
-GUARDED_STARTUP: str = '''if __name__ == "__main__":
+GUARDED_STARTUP: str = """if __name__ == "__main__":
     uvicorn.run("app:app", reload=True)
-'''
+"""
 """The startup block at the end of the real known-good application."""
 
 
@@ -637,9 +637,7 @@ def test_the_offline_grader_rejects_a_bootstrap_asset_from_an_unknown_host(
         name: content.decode()
         for name, content in _tree_contents(case.known_good).items()
     }
-    entry = (
-        "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-    )
+    entry = "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
     assert entry in files["templates/base.html"]
     files["templates/base.html"] = files["templates/base.html"].replace(
         entry, "https://example.invalid/bootstrap@5.3.3/bootstrap.min.css"
@@ -659,9 +657,7 @@ def test_the_offline_grader_accepts_a_cdnjs_bootstrap_asset(
         name: content.decode()
         for name, content in _tree_contents(case.known_good).items()
     }
-    entry = (
-        "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-    )
+    entry = "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
     assert entry in files["templates/base.html"]
     files["templates/base.html"] = files["templates/base.html"].replace(
         entry,
