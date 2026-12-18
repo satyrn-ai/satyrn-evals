@@ -146,18 +146,30 @@ def _event(line: str) -> TraceEvent:
     return OtherEvent(type=name)
 
 
+class TraceFormatError(ValueError):
+    """A trace line before the end is not JSON, so the trace is unreadable."""
+
+
 def parse_trace(path: Path) -> tuple[TraceEvent, ...]:
     """Read one JSON Lines agent trace into typed events.
 
     A timeout can leave a blank or partial final line. Such a line is
     skipped, so the measured events before it still reach the public record.
+    A malformed line before the end is not a partial write: it raises
+    `TraceFormatError`, so the caller reports the trace as unreadable instead
+    of reporting the events that happened to parse.
     """
+    lines = path.read_text().splitlines()
     events: list[TraceEvent] = []
-    for line in path.read_text().splitlines():
+    for index, line in enumerate(lines):
         if not line.strip():
             continue
         try:
             events.append(_event(line))
-        except json.JSONDecodeError:
-            continue
+        except json.JSONDecodeError as error:
+            if index == len(lines) - 1:
+                continue
+            raise TraceFormatError(
+                f"Trace line {index + 1} of {len(lines)} is not JSON: {error}"
+            ) from error
     return tuple(events)

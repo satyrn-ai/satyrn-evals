@@ -180,6 +180,31 @@ def test_the_record_carries_the_trial_metrics(
     assert stored_budget["peak_prompt_tokens"] == 354
 
 
+def test_a_malformed_non_final_trace_line_still_writes_the_record(
+    loaded_case: LoadedCase, tmp_path: Path
+) -> None:
+    """An unreadable trace writes a record and reports missing metrics.
+
+    The record tells the reader that the trace could not be measured. It must
+    not claim that the trial showed no activity.
+    """
+    attempt = make_attempt(
+        loaded_case,
+        tmp_path,
+        grade=grade_with(CASE_CHECK),
+        sandbox_metadata=sandbox_block(),
+    )
+    (attempt.artifacts / "agent.trace.jsonl").write_text(
+        '{"type": "turn_end"}\n{not json}\n{"type": "turn_end"}\n'
+    )
+
+    record = _recorded(attempt)
+
+    assert (attempt.artifacts / "result.json").is_file()
+    assert record.metrics.turns == "missing"
+    assert record.metrics.tool_calls == "missing"
+
+
 def test_a_partial_final_trace_line_does_not_stop_the_public_record(
     loaded_case: LoadedCase, tmp_path: Path
 ) -> None:

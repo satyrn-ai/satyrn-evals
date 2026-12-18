@@ -17,6 +17,7 @@ from satyrn_evals.runtime.trajectory import (
     CompactionEnd,
     MessageEnd,
     ToolExecutionEnd,
+    TraceFormatError,
     TurnEnd,
     parse_trace,
 )
@@ -139,6 +140,22 @@ def _find_inference_logs(trial: Path) -> list[Path]:
     return logs
 
 
+def _trace_metrics(trial: Path) -> _TraceMetrics:
+    """Return the trace metrics, and a missing trace as missing.
+
+    An absent or untrusted trace is not measured. A trace with a malformed
+    line before its partial final line is unreadable, so it is not measured
+    either: zero activity would claim that the harness saw no activity.
+    """
+    trace = _find_trace(trial)
+    if trace is None:
+        return _MISSING_TRACE
+    try:
+        return _metrics_from_trace(trace)
+    except TraceFormatError:
+        return _MISSING_TRACE
+
+
 def _metrics_from_trace(path: Path) -> _TraceMetrics:
     turns = 0
     tool_calls = 0
@@ -235,8 +252,7 @@ def _metrics_from_inference(
 
 def run_metrics(trial: Path) -> RunMetrics:
     """Return the run capture metrics for one trial directory."""
-    trace = _find_trace(trial)
-    trace_metrics = _MISSING_TRACE if trace is None else _metrics_from_trace(trace)
+    trace_metrics = _trace_metrics(trial)
     rate, budget = _metrics_from_inference(_find_inference_logs(trial))
     return RunMetrics(
         turns=trace_metrics.turns,

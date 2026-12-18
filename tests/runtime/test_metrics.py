@@ -131,6 +131,32 @@ class EngineLayoutTests(unittest.TestCase):
         self.assertEqual(tokens(metrics).input, 300)
         self.assertEqual(tokens(metrics).output, 60)
 
+    def test_a_malformed_non_final_line_reports_missing_trace_metrics(
+        self,
+    ) -> None:
+        """A line before the end makes the whole trace unreadable.
+
+        Only a partial final line may be skipped. A malformed line before it
+        must not become measured zero activity, so every metric that comes
+        from the trace is missing, while the inference log still reports what
+        it measured.
+        """
+        (self.trial / "agent.trace.jsonl").write_text(
+            trace_text(turns=2) + "{not json}\n" + event("turn_end")
+        )
+        (self.trial / "inference.stderr.log").write_text(INFERENCE)
+
+        metrics = run_metrics(self.trial)
+
+        self.assertEqual(metrics.turns, "missing")
+        self.assertEqual(metrics.tool_calls, "missing")
+        self.assertEqual(metrics.failed_tool_calls, "missing")
+        self.assertEqual(metrics.tokens, "missing")
+        assert metrics.compactions.count == "missing"
+        assert metrics.compactions.exercised == "missing"
+        self.assertEqual(rate(metrics).requests, 2)
+        self.assertEqual(budget(metrics).peak_prompt_tokens, 915)
+
     def test_reads_the_rate_and_the_prompt_size_from_the_inference_log(self) -> None:
         (self.trial / "agent.trace.jsonl").write_text(trace_text())
         (self.trial / "inference.stderr.log").write_text(INFERENCE)
