@@ -80,7 +80,7 @@ src/satyrn_evals/
 ├── SOURCE.json  pi-models.template.json
 ├── cli.py
 ├── runtime/
-│   ├── attempt.py  engine.py  sandbox.py  grade.py
+│   ├── attempt.py  engine.py  sandbox.py  grade.py  verifier.py
 │   ├── record.py   record.schema.json
 │   ├── metrics.py  trajectory.py  config.py  json.py
 │   ├── recorded_session.py
@@ -91,6 +91,7 @@ src/satyrn_evals/
 │   ├── contract.py  provider.py  process.py   profile.py
 │   ├── agent.py     pi_config.py  inference.py hardware.py
 │   ├── evidence.py  transfer.py  pinned.py
+│   ├── fields.py    loopback.py  toolchain.py
 └── nono/
     ├── provider.py  launcher.py  process.py
     ├── process_groups.py  profile.py  worker.py
@@ -170,7 +171,10 @@ class Compactions(BaseModel):
     count: Measured[int]
     exercised: Measured[bool]
 
+type TraceState = Literal["measured", "missing", "corrupt"]
+
 class RunMetrics(BaseModel):
+    trace: TraceState = "missing"
     turns: Measured[int]
     tool_calls: Measured[int]
     failed_tool_calls: Measured[int]
@@ -187,6 +191,14 @@ writes. The spike writes `false` for `exercised` in that case, and this design
 does not, because nothing is known about a trace that does not exist.
 The inference log can hold one rate form and not the other, so each rate field
 carries its own `Measured` union.
+
+`trace` names the state of the trace source. `measured` names a trace that the
+harness read. `missing` names a trace that does not exist, or that the harness
+does not trust. `corrupt` names a trace that exists and cannot be read, because
+it holds a malformed line before its partial final line. A reader of the record
+can then tell an absent trace from an unreadable one. The field has a default,
+so a record that a v4 harness wrote before the field existed still reads. Such
+a record reports `missing`, which claims neither a measurement nor a corruption.
 
 ## The case layer
 
@@ -210,10 +222,20 @@ sandbox:
   toolchains: [pi, python, llama.cpp]
 expected_output:
   checks:
+    - grader_tests/test_phase1_home.py::test_app_module_exposes_the_fastapi_application
+    - grader_tests/test_phase1_home.py::test_app_runs_uvicorn_with_reload_only_under_a_main_guard
+    - grader_tests/test_phase1_home.py::test_home_declares_a_responsive_viewport
+    - grader_tests/test_phase1_home.py::test_home_declares_the_python_favicon
     - grader_tests/test_phase1_home.py::test_home_has_html5_doctype
     - grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language
-    - grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline
+    - grader_tests/test_phase1_home.py::test_home_loads_bootstrap_css_in_the_head
+    - grader_tests/test_phase1_home.py::test_home_loads_the_bootstrap_bundle_after_the_page_content
+    - grader_tests/test_phase1_home.py::test_home_renders_a_hero_with_tagline_and_welcome_paragraph
+    - grader_tests/test_phase1_home.py::test_home_renders_a_navbar_with_brand_and_links
+    - grader_tests/test_phase1_home.py::test_home_renders_the_shared_layout
     - grader_tests/test_phase1_home.py::test_home_still_has_navigation_links
+    - grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline
+    - grader_tests/test_phase1_home.py::test_home_titles_the_page_agentclinic
 metadata:
   tags: [web, templating]
   source: provenance.json
@@ -244,12 +266,22 @@ Rules:
    one would need a reader, and this slice has none.
 5. The other files below the case directory have fixed paths, so the record
    names none of them: `grader/expected.json`, `grader/layout.json`,
-   `grader/test_<name>.py`, `grader/canary`, `baseline/known-good/`, and
-   `baseline/known-broken/`. The layout rule keeps its fixed path because
-   every case needs one. A field that always holds the same value adds no
-   information. The grader test modules sit in `grader/` itself. The grader
-   copies them into `grader_tests/`, one level below, so the node ids in
-   `expected.json` keep their form.
+   `grader/test_<name>.py`, `grader/_contract.py`, `grader/__init__.py`,
+   `grader/canary`, `baseline/known-good/`, and `baseline/known-broken/`. The
+   layout rule keeps its fixed path because every case needs one. A field that
+   always holds the same value adds no information. The grader test modules sit
+   in `grader/` itself. The grader copies them into `grader_tests/`, one level
+   below, so the node ids in `expected.json` keep their form.
+6. `metadata.model` is the provider-prefixed model id that Pi is asked to run,
+   and `pi_model_id` is its one owner. Pi addresses a model as
+   `provider/model`, and the local provider serves the pinned model. The value
+   is `satyrn-local/qwen3.8-27b` for the pinned `qwen3.8-27b`. The preflight
+   compares the case value with the pin, and a different value stops the trial.
+7. The host profile must name the same pin. `model_sha256` must equal the
+   weights digest in `SOURCE.json`, and the harness refuses a profile that
+   names other weights. A profile may also declare `model_id`, and then it must
+   equal the pinned id. The harness computes the file digest itself, so a
+   profile cannot claim weights that it does not hold.
 
 ### The registry
 
@@ -316,6 +348,14 @@ string, and the proof makes sure that the marker appears in no workspace
 snapshot that the agent can read. If the case does not need that check, remove
 the canary file instead of leaving it unread.
 
+The proof and a trial build the verifier tree with the same code.
+`runtime/verifier.py` owns the verifier directories, the workspace snapshot
+name, the grader copy, the environment, the target resolution, and the request.
+`runtime/grade.py` owns the trusted pytest config and the grader command. The
+proof supplies the temporary verifier root and its log directory. A trial
+supplies the trial artifacts directory. Neither caller holds a second copy of
+the layout, so a proof cannot pass on a tree that a trial never builds.
+
 ## The public record
 
 The record is the authority. The Pydantic Evals report is derived from it.
@@ -333,10 +373,12 @@ The record changes from version 3 to version 4 in three ways:
 | Case revision | absent | `case_sha256` holds the approved content hash |
 | Run capture | absent | `metrics` holds the run capture block |
 
-The metrics block holds the values in acceptance criterion 4 of the issue:
+The metrics block holds the values in acceptance criterion 4 of the issue, and
+the state of the trace that gave them:
 
 | Field | Type | Source |
 | --- | --- | --- |
+| `trace` | `TraceState` | Agent trace |
 | `turns` | `Measured[int]` | Agent trace |
 | `tool_calls` | `Measured[int]` | Agent trace |
 | `failed_tool_calls` | `Measured[int]` | Agent trace |
@@ -348,6 +390,12 @@ The metrics block holds the values in acceptance criterion 4 of the issue:
 A source that does not hold a value reports `missing`. No field reports `0`
 for a value that no source holds.
 
+`budget.window` is the context window of the pinned model, and
+`model_context_window` reads it from `SOURCE.json`. The pinned value is 32768.
+The code holds no second copy of the window, so the fraction names the real
+headroom. A record that an earlier harness wrote holds the 32000 value that the
+constant named at that time. Such a record stays as the run wrote it.
+
 The version note above and these five items are the full list of public
 changes:
 
@@ -355,7 +403,10 @@ changes:
    `status` and an `exit_code`. The internal `CheckResult` tuple serializes to
    that object.
 2. `error` stays an optional block with a `stage` and a `message`, and it
-   becomes the `ErrorBlock` model.
+   becomes the `ErrorBlock` model. The stage set holds `preflight`, `hardware`,
+   `proxy`, `agent`, `verifier`, `cleanup`, `stopped`, and `engine`. `proxy`
+   names the process that the agent phase serves through, so an operator does
+   not read a proxy fault as a host or a GPU fault.
 3. `engine` narrows from the three comparison engines to
    `Literal["pydantic-evals"]`, because one engine ships.
 4. `sandbox.provider` narrows from `fence` and `nono` to `Literal["nono"]`.
@@ -377,7 +428,19 @@ changes:
 `runtime/config.py` holds `EngineConfig` and reads no host profile. The host
 profile arrives as an argument to `evaluate`, and the command line requires it
 through `--host-profile`. The default path that pointed at `spikes/shared` is
-gone.
+gone. `load_host_profile` refuses a profile whose `model_sha256` differs from
+the pinned weights digest, and it hashes the model file itself. The rule is in
+the case layer section above.
+
+The agent phase copies one prepared Python environment into the trial when the
+workspace holds a `uv.lock`. The sandbox has no package index, so the host
+builds the environment and the trial copies it. The cache key holds the lock
+file digest, the Python interpreter, and the approved case hash. The case hash
+is part of the key because two cases can name the same lock and interpreter. A
+repeated attempt of one case reuses the entry. The build goes to a unique
+sibling directory, and `os.replace` publishes it in one step after the copy is
+complete. A failed or interrupted copy therefore leaves no partial entry that a
+later trial would trust.
 
 The provider set narrows. `ProviderName` becomes `Literal["nono"]`, and
 `create_provider` loses the Fence branch. The `SandboxProvider` protocol stays,

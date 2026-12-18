@@ -40,7 +40,7 @@ support a comparative claim or product decision.
 A model-free check that applies the known-good and known-broken baselines to a
 copy of the workspace and operates the grader in the sandbox. It passes only
 when every expected check passes on the known-good copy, and the known-broken
-copy fails only the named check.
+copy fails exactly one check.
 
 Related: [case](#case), [public record](#public-record), and the
 [case schema](../src/satyrn_evals/cases/case.schema.json).
@@ -74,3 +74,11 @@ Related: [case](#case) and the
 The measured run values that one [public record](#public-record) holds, such as
 turns, tool calls, tokens, and token rate. A source that holds no value reports
 `missing` and not `0`.
+
+Related: [trace state](#trace-state).
+
+## Trace state
+
+The `metrics.trace` value of one [public record](#public-record). It is
+`measured`, `missing`, or `corrupt`, and it tells an absent trace from an
+unreadable one.
