@@ -53,6 +53,29 @@ pins the Python tools. The shell sets `UV_PYTHON` to the devenv interpreter and
 sets `UV_PYTHON_DOWNLOADS=never`, so uv does not download a second interpreter.
 Do not install a second hook runner or a second Python environment.
 
+## Documentation site
+
+The public site is built with Zensical from `docs/`. The configuration is
+`zensical.toml`. The copied theme is in `docs/stylesheets/`, `docs/assets/`,
+and `overrides/`. See
+[ADR 0003](docs/adr/0003-zensical-github-pages-docs.md).
+
+Zensical publishes every Markdown file in `docs/` unless `exclude_docs` lists
+it. Keep the internal records in `exclude_docs` until a cycle adds a public
+page.
+
+Build the site inside the devenv shell:
+
+```bash
+uv run --frozen zensical build --strict --clean
+```
+
+Run the local server:
+
+```bash
+uv run --frozen zensical serve
+```
+
 ## Quality gate
 
 Run the complete gate after a change:
@@ -63,6 +86,9 @@ uv run --frozen prek run --all-files --show-diff-on-failure
 
 The gate runs Ruff lint and format, ty, pyproject-fmt, yamllint, the file
 hygiene hooks, and the `TypeGuard` ban.
+
+After a change to the site, also run `uv run --frozen zensical build --strict
+--clean`.
 
 Run the unit tests:
 
