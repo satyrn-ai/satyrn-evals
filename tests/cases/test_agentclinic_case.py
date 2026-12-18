@@ -55,6 +55,10 @@ LANGUAGE_CHECK: str = (
 LAYOUT_CHECK: str = (
     "grader_tests/test_phase1_home.py::test_home_renders_the_shared_layout"
 )
+UVICORN_CHECK: str = (
+    "grader_tests/test_phase1_home.py"
+    "::test_app_runs_uvicorn_with_reload_only_under_a_main_guard"
+)
 GRADER_MODULE: str = "grader_tests/test_phase1_home.py"
 """The one grader module that every expected check names."""
 
@@ -448,6 +452,24 @@ def test_the_offline_grader_rejects_an_inline_home_page(
     )
 
     assert failures == submission.failures
+
+
+def test_the_offline_grader_rejects_a_uvicorn_application_object(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """Reload needs an import string, so an application object cannot start it."""
+    case = _loaded()
+    files = {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+    entry = 'uvicorn.run("app:app", reload=True)'
+    assert entry in files["app.py"]
+    files["app.py"] = files["app.py"].replace(entry, "uvicorn.run(app, reload=True)")
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == (UVICORN_CHECK,)
 
 
 def test_the_offline_grader_rejects_an_unused_shared_layout(

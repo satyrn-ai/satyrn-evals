@@ -232,6 +232,24 @@ def _is_main_guard(test: ast.expr) -> bool:
     )
 
 
+def _application_argument(call: ast.Call) -> ast.expr | None:
+    """Return the application argument of one uvicorn.run call."""
+    if call.args:
+        return call.args[0]
+    for keyword in call.keywords:
+        if keyword.arg == "app":
+            return keyword.value
+    return None
+
+
+def _is_import_string(node: ast.expr | None) -> bool:
+    """Return whether one argument names an import target, such as "app:app"."""
+    if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+        return False
+    module, separator, attribute = node.value.partition(":")
+    return bool(module and separator and attribute)
+
+
 def _reload_is_true(call: ast.Call) -> bool:
     """Return whether one call passes reload=True."""
     return any(
@@ -256,3 +274,6 @@ def test_app_runs_uvicorn_with_reload_only_under_a_main_guard():
     assert runs
     assert [call for call in runs if id(call) not in guarded] == []
     assert all(_reload_is_true(call) for call in runs)
+    # Reload imports the application again in a subprocess, so the argument
+    # must be an import string, not the application object.
+    assert all(_is_import_string(_application_argument(call)) for call in runs)
