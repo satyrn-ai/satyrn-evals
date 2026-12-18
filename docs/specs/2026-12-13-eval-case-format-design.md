@@ -53,15 +53,18 @@ cases/
 └── agentclinic-01-home-page/
     ├── case.yaml                 the case record
     ├── instruction.md            what the agent is told
+    ├── SUITE-LICENSE             the license text of the source suite
     ├── workspace/                the starting state, as a directory
     ├── grader/
+    │   ├── __init__.py           the package marker of the copied grader
+    │   ├── _contract.py          the shared trusted fixtures
     │   ├── canary                the marker that must not reach the agent
     │   ├── expected.json         the check identifiers that must appear
     │   ├── layout.json           the allowed and ignored workspace paths
     │   └── test_phase1_home.py   the hidden test module
     ├── baseline/
     │   ├── known-good/           patch that passes every check
-    │   └── known-broken/         patch that fails only the expected check
+    │   └── known-broken/         patch that fails exactly one check
     └── provenance.json           source reference and redaction record
 ```
 
@@ -71,7 +74,49 @@ states the form of an id.
 The loader requires `grader/layout.json`. The grader test modules sit in
 `grader/`, not in `grader/tests/`. The verifier copies `grader/` to
 `grader_tests/` in its workspace, one level below. A test module in
-`grader/tests/` would put its node ids out of reach.
+`grader/tests/` would put its node ids out of reach. A case can add trusted
+helper modules beside its test modules. `grader/_contract.py` holds the shared
+fixtures of the current case, and `grader/__init__.py` makes the copied
+directory a package, so its modules import as `grader_tests.<module>`.
+
+### The current case
+
+The `agentclinic-01-home-page` case holds these current values:
+
+| Item | Value |
+| --- | --- |
+| Checks | Fourteen node ids of `grader_tests/test_phase1_home.py` |
+| Server stack | Python 3.14, `fastapi[standard]` 0.115.10, Uvicorn 0.52.4, Jinja2 3.1.6, and Bootstrap 5 from a CDN |
+| License | `SUITE-LICENSE` holds the MIT text of the source suite |
+| Content hash | `86db2ed1cc847767c55ab430d63d0c1e47d073b14ddf00e436b8f740846167fe` |
+
+The check count is not fixed. `case.yaml` and `cases/manifest.json` are the
+authority for the current count and the current hash. A change to any case file
+changes the hash and returns the case to review.
+
+The fourteen checks enforce the Phase 1 requirement of `instruction.md`. Four
+checks are copied from the source suite: the HTML5 doctype, the `lang` value,
+the 200 response with the tagline, and the navigation links. The other ten
+checks name the rest of the requirement, one requirement each:
+
+1. `app.py` exposes the FastAPI application as `app`.
+2. `uvicorn.run` runs only under a main guard, with `reload=True` and the
+   `app:app` startup target.
+3. The page declares a responsive viewport.
+4. The page declares the Python favicon.
+5. The head loads Bootstrap 5 CSS.
+6. The body loads the Bootstrap 5 bundle after the page content, and only
+   inline scripts follow it.
+7. The hero holds the tagline and a welcome paragraph beyond the tagline.
+8. The navbar holds the AgentClinic brand and the Home and Complaints links.
+9. The served page template extends the shared layout.
+10. The layout defaults the page title to AgentClinic, and a page may override
+    it with a nonempty title.
+
+The Bootstrap checks accept only an official CDN host and a file name that the
+Bootstrap distribution ships. A made-up host, path, or file does not pass. The
+tagline check reads the rendered text, so markup inside the tagline does not
+fail it.
 
 ## Case naming
 
@@ -145,10 +190,20 @@ sandbox:
   toolchains: [pi, python, llama.cpp]
 expected_output:
   checks:
+    - grader_tests/test_phase1_home.py::test_app_module_exposes_the_fastapi_application
+    - grader_tests/test_phase1_home.py::test_app_runs_uvicorn_with_reload_only_under_a_main_guard
+    - grader_tests/test_phase1_home.py::test_home_declares_a_responsive_viewport
+    - grader_tests/test_phase1_home.py::test_home_declares_the_python_favicon
     - grader_tests/test_phase1_home.py::test_home_has_html5_doctype
     - grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language
-    - grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline
+    - grader_tests/test_phase1_home.py::test_home_loads_bootstrap_css_in_the_head
+    - grader_tests/test_phase1_home.py::test_home_loads_the_bootstrap_bundle_after_the_page_content
+    - grader_tests/test_phase1_home.py::test_home_renders_a_hero_with_tagline_and_welcome_paragraph
+    - grader_tests/test_phase1_home.py::test_home_renders_a_navbar_with_brand_and_links
+    - grader_tests/test_phase1_home.py::test_home_renders_the_shared_layout
     - grader_tests/test_phase1_home.py::test_home_still_has_navigation_links
+    - grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline
+    - grader_tests/test_phase1_home.py::test_home_titles_the_page_agentclinic
 metadata:
   tags: [web, templating]
   source: provenance.json
@@ -195,7 +250,7 @@ A case carries two patches:
 | Patch | Requirement |
 | --- | --- |
 | `known-good` | Every expected check passes. |
-| `known-broken` | The named check fails, and no other check fails. |
+| `known-broken` | Exactly one check fails, and no other check fails. |
 
 The check that proves the case needs no model, no network, and no GPU. It
 applies each patch to a copy of the workspace, runs the grader in the selected
@@ -215,7 +270,9 @@ A case without both patches is not a case. Remove it or finish it.
 `provenance.json` holds the source of the case:
 
 1. For a copy of a published suite, the suite URL, the commit, and the license.
-   The `agentclinic-01-home-page` case is a copy of a published MIT suite.
+   The `agentclinic-01-home-page` case is a copy of a published MIT suite. The
+   case holds the license text in `SUITE-LICENSE`, at the case root, so a
+   reader of the case can check the redistribution term.
 2. The author and the reviewer.
 3. The redaction record: the pattern names applied and the time.
 
