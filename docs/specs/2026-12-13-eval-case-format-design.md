@@ -1,6 +1,6 @@
 # Eval case format
 
-- Status: proposed design
+- Status: implemented
 - Date: 2026-12-13
 
 ## Purpose
