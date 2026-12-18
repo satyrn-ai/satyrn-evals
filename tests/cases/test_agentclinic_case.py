@@ -788,9 +788,7 @@ def test_the_offline_grader_accepts_a_cdnjs_bootstrap_asset(
 
 DECOY_HOME_TEMPLATE: str = (
     '{# {% extends "base.html" %} #}\n'
-    '{% import "base.html" as decoy %}\n'
-    + STATIC_PAGE
-    + "\n"
+    '{% import "base.html" as decoy %}\n' + STATIC_PAGE + "\n"
 )
 """A static page template whose extends is a comment and whose base is an import."""
 
