@@ -406,6 +406,24 @@ class AttemptSandbox:
                 raise
             raise AttemptStageError("agent", str(error)) from error
 
+    def _seed_cache(self, lock: Path, interpreter: Path) -> Path:
+        """Return the cache entry for one case, its lock, and its interpreter.
+
+        Two cases can name the same lock and interpreter, so the approved
+        case hash is part of the key. A repeated attempt of one case keeps
+        the same key, so the entry is reused.
+        """
+        key = hashlib.sha256(
+            "\0".join(
+                (
+                    hashlib.sha256(lock.read_bytes()).hexdigest(),
+                    str(interpreter),
+                    self.attempt.case.sha256,
+                )
+            ).encode()
+        ).hexdigest()[:16]
+        return Path.home() / ".cache" / "satyrn-evals" / "venvs" / key
+
     def _seed_project_environment(self) -> dict[str, str]:
         """Copy a prepared Python environment into the trial, offline.
 
@@ -418,10 +436,7 @@ class AttemptSandbox:
             return {}
         host = self._require_host()
         interpreter = host.toolchain_paths["python"][0]
-        key = hashlib.sha256(lock.read_bytes() + str(interpreter).encode()).hexdigest()[
-            :16
-        ]
-        cache = Path.home() / ".cache" / "satyrn-evals" / "venvs" / key
+        cache = self._seed_cache(lock, interpreter)
         target = self.scratch / "agent-venv"
         if not cache.exists():
             build = self.scratch / "venv-build"

@@ -43,6 +43,7 @@ from tests.runtime.attempt_helpers import (
 )
 
 DOCTYPE_CHECK: str = "grader_tests/test_home.py::test_home_has_html5_doctype"
+SEED_LOCK: str = "version = 1\n"
 APP_CHECK: str = "grader_tests/test_app.py::test_app_is_importable"
 HOSTILE_MARKER: str = "hostile-pytest-ran"
 HOSTILE_PYTEST: str = f"""\
@@ -243,6 +244,46 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
             recorded,
             str(attempt.artifacts / "scratch" / "venv-build" / ".venv"),
         )
+
+    async def test_two_cases_do_not_share_one_seed_environment(self) -> None:
+        """The seed cache is per case, not per lock file.
+
+        Two approved cases can name the same lock file and the same
+        interpreter. A shared entry would give the second case the first
+        case's installed project, so each case gets its own entry.
+        """
+        (self.case.workspace / "uv.lock").write_text(SEED_LOCK)
+        other = self._load(write_case(self.root / "other-repo", case_id="beta"))
+        (other.workspace / "uv.lock").write_text(SEED_LOCK)
+        self.assertNotEqual(self.case.sha256, other.sha256)
+
+        with patch.dict(os.environ, {"HOME": str(self.root / "home")}):
+            await run_agent_async(self.make_attempt(self.case), self.provider)
+            await run_agent_async(self.make_attempt(other), self.provider)
+
+        self.assertEqual(len(self._seed_entries()), 2)
+
+    async def test_a_repeated_attempt_reuses_the_seed_environment(self) -> None:
+        """A repeated attempt of one case reuses its environment offline.
+
+        The second attempt must not run the seed step again, so a host tool
+        that no longer works cannot disturb it.
+        """
+        (self.case.workspace / "uv.lock").write_text(SEED_LOCK)
+
+        with patch.dict(os.environ, {"HOME": str(self.root / "home")}):
+            await run_agent_async(self.make_attempt(self.case), self.provider)
+            uv = self.root / "uv"
+            uv.write_text("#!/bin/sh\nexit 1\n")
+            uv.chmod(0o755)
+            await run_agent_async(self.make_attempt(self.case), self.provider)
+
+        self.assertEqual(len(self._seed_entries()), 1)
+
+    def _seed_entries(self) -> list[Path]:
+        """Return the seed environment cache entries below the test home."""
+        cache = self.root / "home" / ".cache" / "satyrn-evals" / "venvs"
+        return sorted(cache.iterdir())
 
     async def test_a_failed_uv_seed_reports_the_uv_diagnostic(self) -> None:
         """A failed seed step must carry what uv printed, not only the exit code.
