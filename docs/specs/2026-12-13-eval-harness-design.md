@@ -229,7 +229,9 @@ Rules:
    pattern, and the directory name replaces it.
 2. `expected_output.checks` holds pytest node ids. The grader reports node ids
    and `build_check_results` looks them up by node id, so a bare function name
-   does not match. The node ids come from `suite/expected.json`.
+   does not match. The case record is the loader and proof authority.
+   `grader/expected.json` is the copied review and reference input, and the
+   real-case test checks that it equals the case record.
    `expected_output.known_broken_check` names the one check that the
    known-broken baseline must fail. It must be a member of
    `expected_output.checks`.
@@ -309,6 +311,11 @@ a `passed` value. The proof passes when all three conditions hold:
 2. The check named by `expected_output.known_broken_check` fails on the
    known-broken copy.
 3. No other check fails on the known-broken copy.
+
+The case format has no field for the intended failing check. The proof requires
+exactly one known-broken failure. The real baseline-mutation test shows that the
+baselines differ only in the language attribute, and the proof test supplies
+the named-check evidence.
 
 The proof also makes the canary load-bearing. The grader holds a marker
 string, and the proof makes sure that the marker appears in no workspace
