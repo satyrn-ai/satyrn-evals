@@ -66,10 +66,6 @@ def _rel_tokens(element) -> set[str]:
     return set((element.attr("rel") or "").casefold().split())
 
 
-def _class_tokens(element) -> set[str]:
-    return set((element.attr("class") or "").split())
-
-
 def _bootstrap_asset_major(href) -> int | None:
     """Return the Bootstrap major version of one CDN asset URL, or None."""
     if not href or not href.startswith("https://"):
