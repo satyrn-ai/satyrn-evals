@@ -96,7 +96,7 @@ src/satyrn_evals/
     ├── process_groups.py  profile.py  worker.py
 cases/
 ├── manifest.json
-└── m3-home-page/
+└── agentclinic-01-home-page/
     ├── case.yaml  instruction.md  provenance.json
     ├── workspace/  grader/  baseline/known-good/  baseline/known-broken/
 tests/
@@ -198,7 +198,7 @@ the code that reads them, and it adds one field to the case record.
 `task.json` does not move. `case.yaml` replaces it.
 
 ```yaml
-id: m3-home-page
+id: agentclinic-01-home-page
 title: The home page renders with an HTML5 document
 inputs:
   instruction: instruction.md
@@ -227,7 +227,9 @@ Rules:
    pattern, and the directory name replaces it.
 2. `expected_output.checks` holds pytest node ids. The grader reports node ids
    and `build_check_results` looks them up by node id, so a bare function name
-   does not match. The node ids come from `suite/expected.json`.
+   does not match. The case record is the loader and proof authority.
+   `grader/expected.json` is the copied review and reference input, and the
+   real-case test checks that it equals the case record.
 3. `sandbox` holds the declaration that `task.json` held. The host profile
    says which toolchains the host has, and the trial compares the case list
    with it before the agent starts. A case that needs a toolchain that the host
@@ -303,6 +305,11 @@ a `passed` value. The proof passes when all three conditions hold:
 1. Every expected check passes on the known-good copy.
 2. The named check fails on the known-broken copy.
 3. No other check fails on the known-broken copy.
+
+The case format has no field for the intended failing check. The proof requires
+exactly one known-broken failure. The real baseline-mutation test shows that the
+baselines differ only in the language attribute, and the proof test supplies
+the named-check evidence.
 
 The proof also makes the canary load-bearing. The grader holds a marker
 string, and the proof makes sure that the marker appears in no workspace
@@ -382,8 +389,8 @@ One entry point, `satyrn-evals`, with two subcommands:
 
 | Command | Effect | Exit code |
 | --- | --- | --- |
-| `satyrn-evals qualify --case m3-home-page --host-profile <path>` | Does the fixture proof and the grader check in the sandbox | 0 on pass, 1 on a fault |
-| `satyrn-evals run --case m3-home-page --provider nono --host-profile <path>` | Builds the dataset and calls `Dataset.evaluate` | 0 on a valid trial, 1 on a mechanical fault |
+| `satyrn-evals qualify --case agentclinic-01-home-page --host-profile <path>` | Does the fixture proof and the grader check in the sandbox | 0 on pass, 1 on a fault |
+| `satyrn-evals run --case agentclinic-01-home-page --provider nono --host-profile <path>` | Builds the dataset and calls `Dataset.evaluate` | 0 on a valid trial, 1 on a mechanical fault |
 
 Both subcommands require `--host-profile`.
 
