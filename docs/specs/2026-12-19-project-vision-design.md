@@ -23,10 +23,11 @@ changes quickly.
 - Explain why Satyrn Evals exists and what it measures. Describe how retained
   evidence works as an idea, what the project does not yet do, and who it is
   for.
-- Add one short link from `docs/index.md`, and point the home page link for the
-  architecture decision records at `docs/adr/README.md`.
-- Add the page and an external Contributing link to the navigation in
-  `zensical.toml`, and update the public-pages comment.
+- Add one short link from `docs/index.md`. Keep the local architecture decision
+  records link at `docs/adr/README.md` from `main`.
+- Add the page to the navigation in `zensical.toml`, and add the spec and plan
+  to the record navigation groups. Keep the local Contributing page entry from
+  `main`.
 - Add the audience and vision terms from this cycle to `docs/glossary.md`.
 - Record the cycle in a spec and a plan. Archive the plan with a `## Result`
   section at cycle close.
@@ -44,7 +45,8 @@ changes quickly.
 - Do not change `README.md`. PR #32 changes it.
 - Do not change `CONTRIBUTING.md`, `docs/sdd.md`, `AGENTS.md`, or files under
   `docs/adr/`.
-- Do not publish ADR pages, plans, research notes, or specs.
+- Do not add a new ADR or change the publication policy in
+  [ADR 0004](../adr/0004-publish-project-records.md).
 - Do not add "Evaluators" role pages.
 - Do not implement the eval framework or the harness.
 - Do not add automated tests for static configuration, styles, or document
@@ -52,14 +54,15 @@ changes quickly.
 
 ## Current state
 
-The site publishes three pages: `docs/index.md`, `docs/sdd.md`, and
-`docs/glossary.md`. The `exclude_docs` list is `adr/`, `plans/`, `research/`,
-and `specs/`. The navigation has Home, Development process, Glossary, and
-Roadmap.
+`main` publishes every Markdown file under `docs/` as a public page, as
+[ADR 0004](../adr/0004-publish-project-records.md) records. There is no
+`exclude_docs` list. The navigation has Home, Development process, Glossary,
+Contributing, the Architecture decisions, Specifications, Plans, and Research
+groups, and Roadmap.
 
 `docs/index.md` holds the short project summary, the development status, and
 the project records list. Its architecture decision records link points to
-`https://github.com/satyrn-ai/satyrn-evals/tree/main/docs/adr`.
+`adr/README.md`, and its Contributing link points to `contributing.md`.
 
 `docs/sdd.md` is a public page and has the `#research-and-eval-evidence`
 anchor. The page can link to that anchor.
@@ -104,32 +107,21 @@ ignores case. The glossary page does not annotate its own terms.
 
 Add `docs/about.md`. The site build writes it to `site/about/index.html`.
 
-Replace the comment above `exclude_docs` and update `nav` in `zensical.toml`
-to this value:
+Keep the publication policy and navigation structure from `main`. In
+`zensical.toml`, add the vision page after Home:
 
 ```toml
-# Zensical publishes every Markdown file in docs_dir unless exclude_docs lists
-# its path. The public pages are the home page, the project vision, the SDD
-# process, and the glossary.
-exclude_docs = """
-adr/
-plans/
-research/
-specs/
-"""
-
-nav = [
   { "Home" = "index.md" },
   { "What is Satyrn Evals?" = "about.md" },
-  { "Development process" = "sdd.md" },
-  { "Glossary" = "glossary.md" },
-  { "Roadmap" = "https://github.com/satyrn-ai/satyrn-evals/milestones" },
-  { "Contributing" = "https://github.com/satyrn-ai/satyrn-evals/blob/main/CONTRIBUTING.md" },
-]
 ```
 
-The `exclude_docs` value does not change. The Contributing entry is an
-external navigation link to `CONTRIBUTING.md` on GitHub.
+Add `specs/2026-12-19-project-vision-design.md` as the first entry in the
+Specifications group. Add `plans/archive/2026-12-19-project-vision.md` as the
+first entry in the Plans group. Keep the record groups in newest-first order.
+
+Do not add an `exclude_docs` list. Keep the local Contributing page entry from
+`main`. The local Contributing page replaces the external Contributing entry
+that issue #7 named.
 
 ### Home page changes
 
@@ -140,9 +132,9 @@ paragraph:
 Read [What is Satyrn Evals?](about.md) for the project vision.
 ```
 
-Change the target of the **Architecture decision records** link to
-`https://github.com/satyrn-ai/satyrn-evals/blob/main/docs/adr/README.md`.
-Keep the link text and the other home page links unchanged.
+Keep the local `adr/README.md` architecture decision records link and the local
+`contributing.md` link from `main`. Keep the link text and the other home page
+links unchanged.
 
 ### Vision page content
 
@@ -201,7 +193,7 @@ Add these terms to `docs/glossary.md` in alphabetical order:
 | Term | Definition |
 | --- | --- |
 | Contributors | People in `satyrn-evals`, `satyrn-agent`, and `satyrn-models` who build the eval system and use its work to build their own project. |
-| Developers | Python users who do not do evals but want to see the results. They benefit from the work of [Evaluators](#evaluators). |
+| Developers | Python users who do not do evals but want to see the results. They benefit from the work of [Evaluators](../glossary.md#evaluators). |
 | Evaluators | Python developers who build agent work such as skills with Pi, Pax, or Satyrn Agent and who want to capture and measure their workflow reliably. |
 | Pathology | A failure shape in which the agent and the model get stuck, do the wrong thing, or take too long. |
 | Retained evidence | The records, notes, and artifacts kept with an eval run so that another person can inspect and trust the result. |
@@ -219,7 +211,7 @@ from this cycle.
 
 ## Testing
 
-The [Testing Value Gate](../../.agents/skills/testing-value-gate/SKILL.md)
+The [Testing Value Gate](https://github.com/satyrn-ai/satyrn-evals/blob/main/.agents/skills/testing-value-gate/SKILL.md)
 uses direct checks for static configuration and document text. This cycle
 adds no automated tests.
 
@@ -227,9 +219,8 @@ Use these direct checks:
 
 - `uv run --frozen zensical build --strict --clean` succeeds inside the devenv
   shell.
-- `find site -name '*.html' | sort` prints only `site/404.html`,
-  `site/about/index.html`, `site/glossary/index.html`, `site/index.html`, and
-  `site/sdd/index.html`.
+- The built site includes `site/about/index.html`, `site/index.html`, and every
+  page in the `nav` list. It also includes `site/404.html`.
 - Every relative link in the changed Markdown files resolves.
 - The built `docs/about.md` page has a link to
   `../sdd/#research-and-eval-evidence`.
@@ -237,12 +228,11 @@ Use these direct checks:
   `https://pydantic.dev/docs/ai/evals/evals/`.
 - The built page has glossary links for the five new terms with the
   `https://satyrn-ai.github.io/satyrn-evals/glossary/` base URL.
-- The built `docs/index.md` page has a link to `about/` and a link to the
-  architecture decision records at
-  `https://github.com/satyrn-ai/satyrn-evals/blob/main/docs/adr/README.md`.
+- The built `docs/index.md` page has a link to `about/`, the local
+  `contributing/` page, and the local ADR index.
 - A local browser check shows the new page, the navigation entries, the
-  glossary links and tooltips, and the external Contributing link. It also
-  shows the light and dark palettes.
+  glossary links and tooltips, the local Contributing page, and the Pydantic
+  Evals link. It also shows the light and dark palettes.
 - `uv run --frozen prek run --all-files --show-diff-on-failure` succeeds.
 
 ## Risks
@@ -257,16 +247,16 @@ Use these direct checks:
   Contributors, Evaluators, and Developers are plural on the page and in the
   glossary. The page must include the singular term `Pathology` in prose. Make
   sure that the page uses the glossary forms.
-- A wrong external navigation link can pass a local build and fail on GitHub
-  Pages. Open the Contributing link in the browser check.
-- A new Markdown file under `docs/` becomes public when `exclude_docs` does
-  not exclude its directory. `docs/about.md` is intentional. Examine the full
-  list of built pages.
+- A navigation entry can point to a missing page. The strict build reports it.
+  Open the vision page and the record group entries in the browser check.
+- Every Markdown file under `docs/` is a public page after ADR 0004. The spec
+  and plan from this cycle are public pages and must stay in the navigation
+  groups. Make sure that their links resolve.
 
 ## Out of scope
 
 - The eval framework, the harness, and the first case.
-- Publication of ADRs, plans, research notes, and specs.
+- A new ADR or a change to the publication policy in ADR 0004.
 - "Evaluators" role pages.
 - Prior-art content.
 - A change to `README.md`, `CONTRIBUTING.md`, `docs/sdd.md`, `AGENTS.md`, and
@@ -275,8 +265,9 @@ Use these direct checks:
 ## Consequences
 
 - The site has a maintained public statement of the project vision.
-- The home page points to the vision and the ADR index.
-- The navigation includes Contributing and the vision page.
+- The home page points to the vision, the ADR index, and the Contributing page.
+- The navigation includes the vision page, the spec, and the plan. The local
+  Contributing page from `main` stays.
 - The glossary defines the three audience terms, Pathology, and Retained
   evidence.
 - The project closes issue #7 with a spec and an archived plan.

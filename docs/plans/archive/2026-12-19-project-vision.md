@@ -401,21 +401,24 @@ and home page links, and added the five glossary terms.
 Direct checks:
 
 - `uv run --frozen zensical build --strict --clean` succeeded.
-- `site/` held `404.html`, `about/index.html`, `glossary/index.html`,
-  `index.html`, and `sdd/index.html`.
+- `site/` held the vision page, the published record pages, and `404.html`.
 - Every relative link in the changed Markdown files resolved.
 - The built about page linked to `../sdd/#research-and-eval-evidence`.
 - The built about page had glossary links for the five new terms with the
   `https://satyrn-ai.github.io/satyrn-evals/glossary/` base URL.
-- The built home page linked to `about/` and to
-  `https://github.com/satyrn-ai/satyrn-evals/blob/main/docs/adr/README.md`.
+- The built home page linked to `about/`, the local ADR index, and the local
+  Contributing page.
 - The browser check passed for the page, navigation, glossary links and
-  tooltips, Contributing link, and both palettes.
+  tooltips, local Contributing page, Pydantic Evals link, and both palettes.
 - `uv run --frozen prek run --all-files --show-diff-on-failure` passed.
 
 Review update: reworded the vision opening and the Evaluators paragraph to
 prevent a misleading glossary link on the word developers. Added the Pydantic
 Evals basis link and the performance measurement, and moved the first audience
 terms to the Who it is for section so all three link there.
+
+Rebase update: rebased onto `main` after PR #43. The site publishes all records;
+the navigation keeps the local Contributing page, and the spec and archived
+plan are in the Specifications and Plans groups.
 
 Pull request: [satyrn-evals#42](https://github.com/satyrn-ai/satyrn-evals/pull/42).
