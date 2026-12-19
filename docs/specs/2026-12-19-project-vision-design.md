@@ -147,13 +147,13 @@ Keep the link text and the other home page links unchanged.
 
 The page title is `# What is Satyrn Evals?`. The page has these sections:
 
-1. Why Satyrn Evals exists. Python developers use agents and try changes to
-   agent work, but they cannot tell if a change made a difference. The project
-   gives them evidence in place of opinion. It builds a culture of evidence and
-   a community that learns eval engineering. The community collects evidence
-   with engineering discipline, finds where evidence lives, and shares
-   findings, pathologies, and remedies. The work also feeds findings into
-   Satyrn model fine-tuning and the agent harness.
+1. Why Satyrn Evals exists. People use agents for their work and try changes
+   to the agents or their skills. They cannot tell if a change made a
+   difference. The project gives them evidence in place of opinion. It builds a
+   culture of evidence and a community that learns eval engineering. The
+   community collects evidence with engineering discipline, finds where
+   evidence lives, and shares findings, pathologies, and remedies. The work
+   also feeds findings into Satyrn model fine-tuning and the agent harness.
 2. What it measures. The measurements surface pathologies. A pathology is a
    failure shape in which the agent and the model get stuck, do the wrong
    thing, or take too long. The measurements must be easy for evaluators,
@@ -173,7 +173,9 @@ The page title is `# What is Satyrn Evals?`. The page has these sections:
 5. Who it is for. The page names Contributors, Evaluators, and Developers, and
    it states what the project does for each one. Contributors are the current
    audience. Evaluators are the audience for later role pages, and those role
-   pages are not in this cycle. Developers are the readers of the results.
+   pages are not in this cycle. Developers are the readers of the results. The
+   page must not use the word developers before this section, so the glossary
+   extension links the word at the Developers entry.
 
 The page can name the first-level concepts from the specs. It can name a case
 from real work, controlled and repeatable runs, approved cases, and a public

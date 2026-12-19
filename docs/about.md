@@ -1,8 +1,8 @@
 # What is Satyrn Evals?
 
-Python developers use agents and try changes to agent work, but they cannot
-tell if a change made a difference. Satyrn Evals exists to give them evidence
-in place of opinion.
+People use agents for their work and try changes to the agents or their skills.
+They cannot tell if a change made a difference. Satyrn Evals exists to give
+them evidence in place of opinion.
 
 The project builds a culture of evidence and a community that learns eval
 engineering. Members use the skill in their careers and share findings,
@@ -44,8 +44,8 @@ Contributors are the current audience. They build the eval system in
 `satyrn-evals`, `satyrn-agent`, and `satyrn-models`, and they use its work in
 their own projects.
 
-Evaluators are Python developers who build agent work such as skills with Pi,
-Pax, or Satyrn Agent. They want a reliable way to capture and measure their
+Evaluators are Python users who build agent work such as skills with Pi, Pax,
+or Satyrn Agent. They want a reliable way to capture and measure their
 workflow. The project will give them a lightweight way to collect that
 evidence. The site will add role pages for evaluators later.
 
