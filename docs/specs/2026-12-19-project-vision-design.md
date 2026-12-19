@@ -243,8 +243,8 @@ Use these direct checks:
   page.
 - The `zensical-glossary` extension matches the exact heading or an alias.
   Contributors, Evaluators, and Developers are plural on the page and in the
-  glossary. The page must use the singular term `Pathology` before it uses
-  the plural form. Make sure that the page uses the glossary forms.
+  glossary. The page must include the singular term `Pathology` in prose. Make
+  sure that the page uses the glossary forms.
 - A wrong external navigation link can pass a local build and fail on GitHub
   Pages. Open the Contributing link in the browser check.
 - A new Markdown file under `docs/` becomes public when `exclude_docs` does
