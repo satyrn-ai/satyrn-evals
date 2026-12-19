@@ -39,6 +39,10 @@ deploy. A push to `main` deploys through the `github-pages` environment.
 
 The design records the full comparison in
 [the docs site design](../specs/2026-12-18-zensical-docs-site-design.md).
+The archived plan records the delivery in
+[the docs-site plan](../plans/archive/2026-12-18-zensical-docs-site.md), and
+[PR #35](https://github.com/satyrn-ai/satyrn-evals/pull/35) contains the
+implementation and review.
 
 ## Impact & Next Steps
 
@@ -49,3 +53,8 @@ The design records the full comparison in
 - Every new public page needs an `exclude_docs` and `nav` change. A new
   internal record directory must be added to `exclude_docs`.
 - A custom domain, preview deployments, or analytics need a new decision.
+
+## Superseded by
+
+[ADR 0004](0004-publish-project-records.md) replaces the publication policy in
+this record and carries forward its platform decisions.

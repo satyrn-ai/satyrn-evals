@@ -58,11 +58,12 @@ Do not install a second hook runner or a second Python environment.
 The public site is built with Zensical from `docs/`. The configuration is
 `zensical.toml`. The copied theme is in `docs/stylesheets/`, `docs/assets/`,
 and `overrides/`. See
-[ADR 0003](docs/adr/0003-zensical-github-pages-docs.md).
+[ADR 0004](docs/adr/0004-publish-project-records.md).
 
-Zensical publishes every Markdown file in `docs/` unless `exclude_docs` lists
-it. Keep the internal records in `exclude_docs` until a cycle adds a public
-page.
+Zensical publishes every Markdown file in `docs/` as a public page. Internal-only
+material stays outside `docs/` or in `exclude_docs`. Add each public page to
+`nav` in `zensical.toml`. Review every new record for credentials, tokens, host
+paths, and personal data before merge.
 
 Build the site inside the devenv shell:
 

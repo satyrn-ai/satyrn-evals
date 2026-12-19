@@ -14,6 +14,7 @@ package, or supported user workflow.
 
 - [Development process](sdd.md)
 - [Glossary](glossary.md)
-- [Architecture decision records](https://github.com/satyrn-ai/satyrn-evals/tree/main/docs/adr)
+- [Contributing](contributing.md)
+- [Architecture decision records](adr/README.md)
 - [Roadmap (GitHub Milestones)](https://github.com/satyrn-ai/satyrn-evals/milestones)
 - [Repository](https://github.com/satyrn-ai/satyrn-evals)

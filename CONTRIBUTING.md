@@ -1,8 +1,8 @@
 # Contributing
 
-Read the [development process](docs/sdd.md) and all
-[architecture decision records](docs/adr/README.md) before you start work.
-Coding agents must also read the [agent instructions](AGENTS.md).
+Read the [development process](https://satyrn-ai.github.io/satyrn-evals/sdd/) and all
+[architecture decision records](https://satyrn-ai.github.io/satyrn-evals/adr/) before you start work.
+Coding agents must also read the [agent instructions](https://github.com/satyrn-ai/satyrn-evals/blob/main/AGENTS.md).
 
 ## Why devenv
 
@@ -32,11 +32,12 @@ uv sync --frozen
 uv run --frozen prek install
 ```
 
-Read [the development environment rules](AGENTS.md#development-environment) for
-the pinned interpreter and lock files. Read
-[the quality gate](AGENTS.md#quality-gate) for the gate commands. Read
-[the documentation site rules](AGENTS.md#documentation-site) for the site build
-commands.
+Read [the development environment rules](https://github.com/satyrn-ai/satyrn-evals/blob/main/AGENTS.md#development-environment)
+for the pinned interpreter and lock files. Read
+[the quality gate](https://github.com/satyrn-ai/satyrn-evals/blob/main/AGENTS.md#quality-gate)
+for the gate commands. Read
+[the documentation site rules](https://github.com/satyrn-ai/satyrn-evals/blob/main/AGENTS.md#documentation-site)
+for the site build commands.
 
 ## Coding-agent setup
 
@@ -52,7 +53,7 @@ npm installation of Pi needs Node.js 22.19 or newer. The `npx skills` commands
 need Node.js and npm.
 
 In Pi, run `/login` to select a model provider. Use only models permitted by the
-[open-weight model policy](docs/adr/0001-use-open-weight-models.md).
+[open-weight model policy](https://satyrn-ai.github.io/satyrn-evals/adr/0001-use-open-weight-models/).
 
 Install Superpowers and `pi-subagents`:
 
@@ -82,16 +83,16 @@ Pi discovers the skills in `~/.agents/skills/`. Do not add the skills to this
 repository.
 
 The project-local
-[Testing Value Gate](.agents/skills/testing-value-gate/SKILL.md) needs no
-install. Pi loads project skills after you accept the project trust prompt when
-Pi starts in the repository.
+[Testing Value Gate](https://github.com/satyrn-ai/satyrn-evals/blob/main/.agents/skills/testing-value-gate/SKILL.md)
+needs no install. Pi loads project skills after you accept the project trust
+prompt when Pi starts in the repository.
 
 ## Contributor workflow
 
-Follow the [feature-cycle workflow](docs/sdd.md#feature-cycle-workflow) for
-brainstorming, specs and plans, implementation, checks, and the PR review loop.
-Use one GitHub issue and one branch or Git worktree for each cycle. Link the
-pull request to the issue with `Closes #N`.
+Follow the [feature-cycle workflow](https://satyrn-ai.github.io/satyrn-evals/sdd/#feature-cycle-workflow)
+for brainstorming, specs and plans, implementation, checks, and the PR review
+loop. Use one GitHub issue and one branch or Git worktree for each cycle. Link
+the pull request to the issue with `Closes #N`.
 
 If you change the locked dependencies, run `devenv shell -- uv lock`.
 
@@ -105,11 +106,11 @@ that you cannot explain.
 
 This policy applies to code, documentation, tests, and review responses. Use
 only models permitted by the
-[open-weight model policy](docs/adr/0001-use-open-weight-models.md) for eval
-inference, development, and review.
+[open-weight model policy](https://satyrn-ai.github.io/satyrn-evals/adr/0001-use-open-weight-models/)
+for eval inference, development, and review.
 
 ### Documentation language
 
 Use ASD-STE100 Simplified Technical English, Issue 9, in Strict mode for
 repository documents, GitHub issues, and pull requests. See the
-[documentation language rules](AGENTS.md#documentation-language).
+[documentation language rules](https://github.com/satyrn-ai/satyrn-evals/blob/main/AGENTS.md#documentation-language).
