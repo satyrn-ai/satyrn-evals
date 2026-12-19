@@ -413,4 +413,7 @@ Direct checks:
   tooltips, Contributing link, and both palettes.
 - `uv run --frozen prek run --all-files --show-diff-on-failure` passed.
 
-Add the pull request link here when the pull request opens.
+Review update: reworded the vision opening and the Evaluators paragraph to
+prevent a misleading glossary link on the word developers.
+
+Pull request: [satyrn-evals#42](https://github.com/satyrn-ai/satyrn-evals/pull/42).
