@@ -4,7 +4,7 @@
 
 **Goal:** Publish the project vision as the "What is Satyrn Evals?" site page with navigation entries, home page links, and the new glossary terms.
 
-**Architecture:** Zensical publishes `docs/about.md` as the vision page and keeps the internal records excluded. The navigation adds the vision page and the external Contributing link. The `zensical-glossary` extension links the new glossary terms on the page.
+**Architecture:** Zensical publishes every record under `docs/`, including `docs/about.md`, the spec, and the archived plan. The navigation adds the vision page and adds the spec and plan to their record groups. The `zensical-glossary` extension links the new glossary terms on the page.
 
 **Tech Stack:** Python 3.14, uv, devenv, Zensical 0.1.7, `zensical-glossary` 1.2.1, GitHub Actions, GitHub Pages.
 
@@ -21,17 +21,16 @@
 - Python is 3.14. Do not add dependencies for this cycle.
 - `docs_dir = "docs"` and
   `site_url = "https://satyrn-ai.github.io/satyrn-evals/"`.
-- The public pages are `docs/index.md`, `docs/about.md`, `docs/sdd.md`, and
-  `docs/glossary.md`. Keep `adr/`, `plans/`, `research/`, and `specs/` in
-  `exclude_docs`.
-- Links to unpublished records use GitHub URLs. Links to published pages stay
-  relative.
-- The vision page nav label is "What is Satyrn Evals?" at `about.md`. The
-  Contributing nav entry uses
-  `https://github.com/satyrn-ai/satyrn-evals/blob/main/CONTRIBUTING.md`.
+- Every Markdown file under `docs/` is a public page after
+  [ADR 0004](../../adr/0004-publish-project-records.md). Do not add an
+  `exclude_docs` list.
+- Links to published pages stay relative.
+- The vision page nav label is "What is Satyrn Evals?" at `about.md`. Keep the
+  local Contributing nav entry at `contributing.md`. Add the spec and archived
+  plan to the Specifications and Plans groups.
 - Keep the vision page at the vision level. Do not include commands, workflow
   steps, exhaustive metric lists, package versions, dates, forecasts, or the
-  engine or sandbox names.
+  sandbox name. Name Pydantic Evals as the basis only.
 - Use ASD-STE100 Simplified Technical English, Issue 9, in Strict mode for all
   documents and site text.
 - Keep the PR #32 glossary terms separate from this cycle. On rebase, keep
@@ -41,15 +40,16 @@
 
 ## Review Focus
 
-- A page under an excluded directory must not appear in `site/`.
-- A link in the built vision page must not point to a local unpublished record
-  such as `../specs/` or `../plans/`.
+- Every page in `nav` must exist in `site/`. No `exclude_docs` list is
+  present.
+- The spec and archived plan are public pages and must stay in the
+  Specifications and Plans groups. Make sure that their links resolve.
 - The five new glossary terms must link on the vision page with the full
   `/satyrn-evals/glossary/` base URL, including the singular `Pathology`
   occurrence.
-- The home page must have one short link to the vision page and the ADR README
-  URL, and no copy of the vision text.
-- The external Contributing nav entry must open `CONTRIBUTING.md` on GitHub.
+- The home page must have one short link to the vision page, the local ADR
+  index, and the local Contributing page, and no copy of the vision text.
+- The local Contributing nav entry must open `contributing.md`.
 
 ---
 
@@ -73,9 +73,11 @@ Use this exact content:
 ````markdown
 # What is Satyrn Evals?
 
-Python developers use agents and try changes to agent work, but they cannot
-tell if a change made a difference. Satyrn Evals exists to give them evidence
-in place of opinion.
+People use agents for their work and try changes to the agents or their skills.
+They cannot tell if a change made a difference. Satyrn Evals exists to give
+them evidence in place of opinion.
+
+Satyrn Evals is based on [Pydantic Evals](https://pydantic.dev/docs/ai/evals/evals/).
 
 The project builds a culture of evidence and a community that learns eval
 engineering. Members use the skill in their careers and share findings,
@@ -89,8 +91,11 @@ evidence that another person can inspect.
 
 The measurements surface pathologies. A pathology is a failure shape in which
 the agent and the model get stuck, do the wrong thing, or take too long. The
-measurements must be easy for evaluators, repeatable, useful, and trustworthy.
+measurements must be easy to collect, repeatable, useful, and trustworthy.
 The evidence does not rank models or form a leaderboard.
+
+The second measurement is performance. Satyrn Evals can be a reliable
+"shootout" for model and hardware combinations.
 
 ## How retained evidence works
 
@@ -117,8 +122,8 @@ Contributors are the current audience. They build the eval system in
 `satyrn-evals`, `satyrn-agent`, and `satyrn-models`, and they use its work in
 their own projects.
 
-Evaluators are Python developers who build agent work such as skills with Pi,
-Pax, or Satyrn Agent. They want a reliable way to capture and measure their
+Evaluators are Python users who build agent work such as skills with Pi, Pax,
+or Satyrn Agent. They want a reliable way to capture and measure their
 workflow. The project will give them a lightweight way to collect that
 evidence. The site will add role pages for evaluators later.
 
@@ -134,37 +139,23 @@ Add this sentence after the development status paragraph:
 Read [What is Satyrn Evals?](about.md) for the project vision.
 ```
 
-Change the **Architecture decision records** link target from
-`https://github.com/satyrn-ai/satyrn-evals/tree/main/docs/adr` to
-`https://github.com/satyrn-ai/satyrn-evals/blob/main/docs/adr/README.md`.
-Keep the link text and the other home page links unchanged.
+Keep the local `adr/README.md` architecture decision records link and the local
+`contributing.md` link from `main`. Keep the link text and the other home page
+links unchanged.
 
 - [x] **Step 3: Update `zensical.toml`**
 
-Replace the comment above `exclude_docs` and the `nav` value with:
+Keep the publication policy and navigation structure from `main`. Add the
+vision page after Home and add the spec and archived plan as the first entries
+in their record groups:
 
 ```toml
-# Zensical publishes every Markdown file in docs_dir unless exclude_docs lists
-# its path. The public pages are the home page, the project vision, the SDD
-# process, and the glossary.
-exclude_docs = """
-adr/
-plans/
-research/
-specs/
-"""
-
-nav = [
   { "Home" = "index.md" },
   { "What is Satyrn Evals?" = "about.md" },
-  { "Development process" = "sdd.md" },
-  { "Glossary" = "glossary.md" },
-  { "Roadmap" = "https://github.com/satyrn-ai/satyrn-evals/milestones" },
-  { "Contributing" = "https://github.com/satyrn-ai/satyrn-evals/blob/main/CONTRIBUTING.md" },
-]
 ```
 
-Keep the rest of `zensical.toml` unchanged.
+Keep the local Contributing nav entry at `contributing.md`. Keep the record
+groups in newest-first order. Do not add an `exclude_docs` list.
 
 - [x] **Step 4: Build the site and check the page, navigation, and links**
 
@@ -175,10 +166,8 @@ devenv shell -- uv run --frozen zensical build --strict --clean
 find site -name '*.html' | sort
 grep -o 'href="../sdd/#research-and-eval-evidence"' site/about/index.html | wc -l
 grep -o 'href="about/"' site/index.html | wc -l
-grep -o 'https://github.com/satyrn-ai/satyrn-evals/blob/main/docs/adr/README.md' site/index.html | wc -l
-grep -o 'https://github.com/satyrn-ai/satyrn-evals/tree/main/docs/adr' site/index.html | wc -l
-grep -o 'https://github.com/satyrn-ai/satyrn-evals/blob/main/CONTRIBUTING.md' site/about/index.html | wc -l
-grep -Eo 'href="[^"]*(adr|plans|research|specs)/' site/about/index.html | wc -l
+grep -o 'href="adr/"' site/index.html | wc -l
+grep -o 'href="contributing/"' site/index.html | wc -l
 python3 - <<'EOF'
 import pathlib, re
 files = [
@@ -199,10 +188,9 @@ print("\n".join(bad) if bad else "all relative links ok")
 EOF
 ```
 
-Expected: the build succeeds. `find` prints only `site/404.html`,
-`site/about/index.html`, `site/glossary/index.html`, `site/index.html`, and
-`site/sdd/index.html`. The command outputs are `1`, `1`, `1`, `0`, a nonzero
-count, `0`, and `all relative links ok`.
+Expected: the build succeeds. `find` prints the vision page, the published
+record pages, and `site/404.html`. The command outputs are `1`, `1`, `1`, `1`,
+and `all relative links ok`.
 
 - [x] **Step 5: Commit**
 
@@ -293,10 +281,11 @@ devenv shell -- uv run --frozen zensical serve -a 127.0.0.1:8123
 ```
 
 Open `http://127.0.0.1:8123/satyrn-evals/about/`. Make sure that the page
-shows the vision, the five glossary links, and the tooltips. Make sure that the
-page has the navigation entries and the external Contributing link. Examine the
-light and dark palettes. Open the home page and make sure that the vision link
-and the ADR README link work. Stop the server.
+shows the vision, the five glossary links, the tooltips, and the Pydantic Evals
+link. Make sure that the page has the navigation entries and the local
+Contributing page. Examine the light and dark palettes. Open the home page and
+make sure that the vision link, the local ADR index link, and the local
+Contributing link work. Stop the server.
 
 - [x] **Step 4: Run the quality gate**
 
@@ -357,16 +346,15 @@ and home page links, and added the five glossary terms.
 Direct checks:
 
 - `uv run --frozen zensical build --strict --clean` succeeded.
-- `site/` held `404.html`, `about/index.html`, `glossary/index.html`,
-  `index.html`, and `sdd/index.html`.
+- `site/` held the vision page, the published record pages, and `404.html`.
 - Every relative link in the changed Markdown files resolved.
 - The built about page linked to `../sdd/#research-and-eval-evidence`.
 - The built about page had glossary links for the five new terms with the
   `https://satyrn-ai.github.io/satyrn-evals/glossary/` base URL.
-- The built home page linked to `about/` and to
-  `https://github.com/satyrn-ai/satyrn-evals/blob/main/docs/adr/README.md`.
+- The built home page linked to `about/`, the local ADR index, and the local
+  Contributing page.
 - The browser check passed for the page, navigation, glossary links and
-  tooltips, Contributing link, and both palettes.
+  tooltips, local Contributing page, Pydantic Evals link, and both palettes.
 - `uv run --frozen prek run --all-files --show-diff-on-failure` passed.
 
 Add the pull request link here when the pull request opens.
@@ -381,10 +369,9 @@ find site -name '*.html' | sort
 git status --short
 ```
 
-Expected: the build succeeds. All hooks pass. `find` prints only
-`site/404.html`, `site/about/index.html`, `site/glossary/index.html`,
-`site/index.html`, and `site/sdd/index.html`. `git status --short` shows only
-the intended changes.
+Expected: the build succeeds. All hooks pass. `find` prints the vision page,
+the published record pages, and `site/404.html`. `git status --short` shows
+only the intended changes.
 
 - [x] **Step 4: Commit**
 
