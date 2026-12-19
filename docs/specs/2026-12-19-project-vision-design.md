@@ -154,12 +154,12 @@ The page title is `# What is Satyrn Evals?`. The page has these sections:
    with engineering discipline, finds where evidence lives, and shares
    findings, pathologies, and remedies. The work also feeds findings into
    Satyrn model fine-tuning and the agent harness.
-2. What it measures. The measurements surface pathologies: failure shapes
-   where the agent and the model get stuck, do the wrong thing, or take too
-   long. The measurements must be easy for evaluators, repeatable, useful, and
-   trustworthy. The page names these concepts without an exhaustive metric
-   list. It states that the evidence does not rank models and is not a
-   leaderboard.
+2. What it measures. The measurements surface pathologies. A pathology is a
+   failure shape in which the agent and the model get stuck, do the wrong
+   thing, or take too long. The measurements must be easy for evaluators,
+   repeatable, useful, and trustworthy. The page names these concepts without
+   an exhaustive metric list. It states that the evidence does not rank models
+   and is not a leaderboard.
 3. How retained evidence works. The page introduces the idea. Evidence stays
    with the work so that another person can inspect it and trust it. The
    project aims to make evidence collection an engineering discipline and to
@@ -190,9 +190,9 @@ Add these terms to `docs/glossary.md` in alphabetical order:
 
 | Term | Definition |
 | --- | --- |
-| Contributors | People in `satyrn-evals`, `satyrn-agent`, and `satyrn-models` who build the eval system and use its work to build their own project. They use the devenv and Nix setup. |
+| Contributors | People in `satyrn-evals`, `satyrn-agent`, and `satyrn-models` who build the eval system and use its work to build their own project. |
 | Developers | Python users who do not do evals but want to see the results. They benefit from the work of [Evaluators](#evaluators). |
-| Evaluators | Python developers who build agent work such as skills with Pi, Pax, or Satyrn Agent and who want to capture and measure their workflow reliably. They use the devenv setup or the package entry point (`uvx satyrn-evals`). |
+| Evaluators | Python developers who build agent work such as skills with Pi, Pax, or Satyrn Agent and who want to capture and measure their workflow reliably. |
 | Pathology | A failure shape in which the agent and the model get stuck, do the wrong thing, or take too long. |
 | Retained evidence | The records, notes, and artifacts kept with an eval run so that another person can inspect and trust the result. |
 
@@ -242,8 +242,9 @@ Use these direct checks:
   changes. Keep commands, steps, metric lists, versions, and dates out of the
   page.
 - The `zensical-glossary` extension matches the exact heading or an alias.
-  Audience terms are plural on the page and in the glossary. Make sure that
-  the page uses the glossary forms.
+  Contributors, Evaluators, and Developers are plural on the page and in the
+  glossary. The page must use the singular term `Pathology` before it uses
+  the plural form. Make sure that the page uses the glossary forms.
 - A wrong external navigation link can pass a local build and fail on GitHub
   Pages. Open the Contributing link in the browser check.
 - A new Markdown file under `docs/` becomes public when `exclude_docs` does
