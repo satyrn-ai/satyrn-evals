@@ -16,6 +16,7 @@ strict = true
 
 nav = [
   { "Home" = "index.md" },
+  { "What is Satyrn Evals?" = "about.md" },
   { "Development process" = "sdd.md" },
   { "Glossary" = "glossary.md" },
   { "Contributing" = "contributing.md" },
@@ -28,6 +29,7 @@ nav = [
     "adr/template.md",
   ] },
   { "Specifications" = [
+    "specs/2026-12-19-project-vision-design.md",
     "specs/2026-12-19-publish-project-records-design.md",
     "specs/2026-12-18-zensical-docs-site-design.md",
     "specs/2026-12-18-sdd-process-glossary-pages-design.md",
@@ -35,6 +37,7 @@ nav = [
     "specs/2026-12-06-m1-sdd-process-design.md",
   ] },
   { "Plans" = [
+    "plans/archive/2026-12-19-project-vision.md",
     "plans/archive/2026-12-19-publish-project-records.md",
     "plans/archive/2026-12-18-zensical-docs-site.md",
     "plans/archive/2026-12-18-sdd-process-glossary-pages.md",
