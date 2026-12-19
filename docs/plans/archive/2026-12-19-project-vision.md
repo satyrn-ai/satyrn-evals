@@ -343,7 +343,7 @@ git mv docs/plans/2026-12-19-project-vision.md docs/plans/archive/2026-12-19-pro
 In the moved plan, change `- Status: active` to `- Status: closed`. Change the
 Spec link target from
 `../specs/2026-12-19-project-vision-design.md` to
-`../../specs/2026-12-19-project-vision-design.md`. Change each `- [x]` step box
+`../../specs/2026-12-19-project-vision-design.md`. Change each `- [ ]` step box
 to `- [x]`.
 
 Add this `## Result` section at the end of the moved plan:
