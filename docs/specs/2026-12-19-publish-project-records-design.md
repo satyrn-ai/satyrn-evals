@@ -159,7 +159,7 @@ Create `docs/contributing.md` with a front matter title and this include
 directive:
 
 ```markdown
-{% include-markdown "../CONTRIBUTING.md" %}
+{​% include-markdown "../CONTRIBUTING.md" %}
 ```
 
 Do not add a second `# Contributing` heading. Zensical uses the included

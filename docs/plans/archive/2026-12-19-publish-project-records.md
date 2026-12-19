@@ -8,9 +8,9 @@
 
 **Tech Stack:** Python 3.14, uv, devenv, Zensical 0.1.7, Zensical `include-markdown`, `zensical-glossary` 1.2.1, GitHub Actions, GitHub Pages.
 
-**Spec:** [docs/specs/2026-12-19-publish-project-records-design.md](../specs/2026-12-19-publish-project-records-design.md)
+**Spec:** [docs/specs/2026-12-19-publish-project-records-design.md](../../specs/2026-12-19-publish-project-records-design.md)
 
-- Status: active
+- Status: closed
 
 **Issue:** [satyrn-evals#41](https://github.com/satyrn-ai/satyrn-evals/issues/41)
 
@@ -106,7 +106,7 @@ Create `docs/adr/0004-publish-project-records.md` with the required ADR sections
 In `## Context & Rationale`, link ADR 0003 with the target
 `0003-zensical-github-pages-docs.md` and state that ADR 0004 supersedes ADR 0003 for the publication policy and
 carries forward the platform decisions. Link
-[this design](../specs/2026-12-19-publish-project-records-design.md) and
+[this design](../../specs/2026-12-19-publish-project-records-design.md) and
 [issue #41](https://github.com/satyrn-ai/satyrn-evals/issues/41).
 
 In `### Options Considered`, state the two rejected options from the design:
@@ -277,7 +277,7 @@ Create `docs/contributing.md` with:
 title: Contributing
 ---
 
-{% include-markdown "../CONTRIBUTING.md" %}
+{​% include-markdown "../CONTRIBUTING.md" %}
 ```
 
 Do not add a `# Contributing` heading in the wrapper.
@@ -493,3 +493,29 @@ Before human review, use the PR review loop skill. Use it again after each push
 to a reviewed pull request.
 
 Expected: the pull request links issue #41 and contains the evidence.
+
+## Result
+
+Closed on 2026-12-19. The site now publishes every Markdown record under
+`docs/`, including the ADR index, ADRs, ADR template, specs, plans, archived
+plans, research notes, the SDD process page, the glossary, and the contribution
+guide. The site renders `CONTRIBUTING.md` at `/contributing/` from its root
+source. ADR 0004 records the publication policy and supersedes ADR 0003. The
+navigation links every published page, and the ADR index lists ADR 0001 through
+ADR 0004.
+
+Direct checks:
+
+- `uv run --frozen zensical build --strict --clean` passed.
+- Markdown link checks passed for `docs/`, `README.md`, `AGENTS.md`, and
+  `CONTRIBUTING.md`.
+- Built HTML local link and anchor checks passed.
+- The navigation check passed.
+- `uv run --frozen prek run --all-files --show-diff-on-failure` passed.
+
+The publication review found no credentials or private personal data in the
+records. The stacked PR #30, #31, and #32 branches are not part of this cycle.
+A follow-up adds their new records to navigation and replaces the pinned
+case-format links with relative links after they merge.
+
+Pull request: opened after the final branch review.
