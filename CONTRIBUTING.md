@@ -4,22 +4,26 @@ Read the [development process](docs/sdd.md) and all
 [architecture decision records](docs/adr/README.md) before you start work.
 Coding agents must also read the [agent instructions](AGENTS.md).
 
-## Development setup
+## Why devenv
 
-Install these skills in your coding agent before development or contribution:
+Satyrn Evals needs several pinned tools, including Python 3.14, uv, prek, Ruff,
+ty, and Zensical. A manual install for these tools is complex and can differ
+between machines. [devenv](https://devenv.sh/) declares the whole development
+environment in versioned files, so every contributor gets the same reproducible
+setup.
 
-- [Superpowers](https://github.com/obra/superpowers) for the brainstorm, spec,
-  plan, and implement workflow.
-- [`simple-english`](https://github.com/AminBlg/SimpleEnglish/tree/main/skills/simple-english)
-  for ASD-STE100 documentation in Strict mode.
-- [`pr-review-loop`](https://github.com/rochecompaan/pi-config/tree/main/skills/pr-review-loop)
-  for fresh review before human review and after changes to a reviewed pull
-  request.
+## Human setup
 
-## Development environment
+Install [Nix](https://nixos.org/download/) and
+[devenv](https://devenv.sh/getting-started/). The devenv getting started guide
+gives the install steps for both tools. Windows users must use WSL2 and run the
+development commands in the WSL2 environment.
 
-Install [devenv](https://devenv.sh/getting-started/) before you install project
-tooling. Enter the shell, synchronize the locked dependencies, and install the
+Install [Git](https://git-scm.com/downloads/) and the
+[GitHub CLI](https://cli.github.com/). Run `gh auth login` to authenticate. The
+PR review loop uses the GitHub CLI.
+
+Enter the devenv shell, synchronize the locked dependencies, and install the
 Git hooks:
 
 ```bash
@@ -28,10 +32,72 @@ uv sync --frozen
 uv run --frozen prek install
 ```
 
-Read [the agent instructions](AGENTS.md#quality-gate) for the quality gate
+Read [the development environment rules](AGENTS.md#development-environment) for
+the pinned interpreter and lock files. Read
+[the quality gate](AGENTS.md#quality-gate) for the gate commands. Read
+[the documentation site rules](AGENTS.md#documentation-site) for the site build
 commands.
 
-## AI-assisted contributions
+## Coding-agent setup
+
+Install [Pi](https://github.com/earendil-works/pi) with the installer:
+
+```bash
+curl -fsSL https://pi.dev/install.sh | sh
+```
+
+Read the [Pi quickstart](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/quickstart.md)
+for the Windows installer, the npm installation, and the Nix installation. The
+npm installation of Pi needs Node.js 22.19 or newer. The `npx skills` commands
+need Node.js and npm.
+
+In Pi, run `/login` to select a model provider. Use only models permitted by the
+[open-weight model policy](docs/adr/0001-use-open-weight-models.md).
+
+Install Superpowers and `pi-subagents`:
+
+```bash
+pi install git:github.com/obra/superpowers
+pi install npm:pi-subagents
+```
+
+Superpowers supplies the brainstorm, spec, plan, and implement workflow.
+`pi-subagents` supplies the Pi `subagent` tool. The PR review loop needs the
+`subagent` tool.
+
+Install the upstream skills in your user skill directory:
+
+```bash
+npx skills add AminBlg/SimpleEnglish --global --agent pi --skill simple-english --yes
+npx skills add rochecompaan/patchmill --global --agent pi --skill pr-review-loop --yes
+```
+
+`simple-english` supplies the documentation language skill. `pr-review-loop`
+supplies fresh review before human review and after changes to a reviewed pull
+request. The skill is published in the
+[Patchmill repository](https://github.com/rochecompaan/patchmill/tree/main/skills/pr-review-loop).
+Patchmill is not required.
+
+Pi discovers the skills in `~/.agents/skills/`. Do not add the skills to this
+repository.
+
+The project-local
+[Testing Value Gate](.agents/skills/testing-value-gate/SKILL.md) needs no
+install. Pi loads project skills after you accept the project trust prompt when
+Pi starts in the repository.
+
+## Contributor workflow
+
+Follow the [feature-cycle workflow](docs/sdd.md#feature-cycle-workflow) for
+brainstorming, specs and plans, implementation, checks, and the PR review loop.
+Use one GitHub issue and one branch or Git worktree for each cycle. Link the
+pull request to the issue with `Closes #N`.
+
+If you change the locked dependencies, run `devenv shell -- uv lock`.
+
+## Policies
+
+### AI-assisted contributions
 
 AI use is permitted. Review all generated changes. You must understand them and
 take responsibility for their correctness and maintenance. Do not submit work
@@ -39,5 +105,11 @@ that you cannot explain.
 
 This policy applies to code, documentation, tests, and review responses. Use
 only models permitted by the
-[open-weight model ADR](docs/adr/0001-use-open-weight-models.md) for
-development and review.
+[open-weight model policy](docs/adr/0001-use-open-weight-models.md) for eval
+inference, development, and review.
+
+### Documentation language
+
+Use ASD-STE100 Simplified Technical English, Issue 9, in Strict mode for
+repository documents, GitHub issues, and pull requests. See the
+[documentation language rules](AGENTS.md#documentation-language).
