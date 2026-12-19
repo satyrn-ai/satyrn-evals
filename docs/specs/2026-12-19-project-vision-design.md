@@ -222,7 +222,7 @@ Use these direct checks:
   `site/sdd/index.html`.
 - Every relative link in the changed Markdown files resolves.
 - The built `docs/about.md` page has a link to
-  `https://satyrn-ai.github.io/satyrn-evals/sdd/#research-and-eval-evidence`.
+  `../sdd/#research-and-eval-evidence`.
 - The built page has glossary links for the five new terms with the
   `https://satyrn-ai.github.io/satyrn-evals/glossary/` base URL.
 - The built `docs/index.md` page has a link to `about/` and a link to the
