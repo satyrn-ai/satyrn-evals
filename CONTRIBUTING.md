@@ -1,8 +1,8 @@
 # Contributing
 
-Read the [development process](docs/sdd.md) and all
-[architecture decision records](docs/adr/README.md) before you start work.
-Coding agents must also read the [agent instructions](AGENTS.md).
+Read the [development process](https://satyrn-ai.github.io/satyrn-evals/sdd/) and all
+[architecture decision records](https://satyrn-ai.github.io/satyrn-evals/adr/) before you start work.
+Coding agents must also read the [agent instructions](https://github.com/satyrn-ai/satyrn-evals/blob/main/AGENTS.md).
 
 ## Development setup
 
@@ -28,7 +28,7 @@ uv sync --frozen
 uv run --frozen prek install
 ```
 
-Read [the agent instructions](AGENTS.md#quality-gate) for the quality gate
+Read [the agent instructions](https://github.com/satyrn-ai/satyrn-evals/blob/main/AGENTS.md#quality-gate) for the quality gate
 commands.
 
 ## AI-assisted contributions
@@ -39,5 +39,5 @@ that you cannot explain.
 
 This policy applies to code, documentation, tests, and review responses. Use
 only models permitted by the
-[open-weight model ADR](docs/adr/0001-use-open-weight-models.md) for
+[open-weight model ADR](https://satyrn-ai.github.io/satyrn-evals/adr/0001-use-open-weight-models/) for
 development and review.

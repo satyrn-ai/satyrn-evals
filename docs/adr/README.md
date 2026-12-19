@@ -6,6 +6,15 @@ the run-record schema, or the grading contract. Keep a feature-local decision
 in its research document or spec. Do not create an ADR for a correction to a
 proposal that is under review. Update the existing record instead.
 
+## Index
+
+| ADR | Date | Decision scope |
+| --- | --- | --- |
+| [0001 - Use open-weight models](0001-use-open-weight-models.md) | 2026-12-06 | Eval inference, model-assisted development, and review use open-weight models. |
+| [0002 - Use Pydantic Evals as the eval engine and Nono as the sandbox](0002-pydantic-evals-engine-nono-sandbox.md) | 2026-12-13 | The eval engine, the default sandbox, and the authority of the public trial record. |
+| [0003 - Use Zensical and GitHub Pages for the docs site](0003-zensical-github-pages-docs.md) | 2026-12-18 | The site generator, copied theme, and GitHub Pages deployment. Superseded by ADR 0004 for the publication policy. |
+| [0004 - Publish project records](0004-publish-project-records.md) | 2026-12-19 | Every Markdown record under `docs/` is a public page with a site navigation link. |
+
 ## File rules
 
 Store each ADR as `docs/adr/NNNN-short-title.md`. Use four sequential digits

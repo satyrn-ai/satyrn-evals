@@ -17,8 +17,10 @@ This record adapts the accepted decision in satyrn-agent
 [PR #4](https://github.com/satyrn-ai/satyrn-evals/pull/4) contains the
 Satyrn Evals proposal and review.
 
-Related records: [Issue #1](https://github.com/satyrn-ai/satyrn-evals/issues/1)
-and [research and eval evidence rules](../sdd.md#research-and-eval-evidence).
+Related records: [Issue #1](https://github.com/satyrn-ai/satyrn-evals/issues/1),
+[the M1 design](../specs/2026-12-06-m1-sdd-process-design.md),
+[the M1 plan](../plans/archive/2026-12-06-m1-sdd-process.md), and
+[research and eval evidence rules](../sdd.md#research-and-eval-evidence).
 
 ### Options Considered
 
