@@ -16,7 +16,9 @@
 
 ## Global Constraints
 
-- Start after [PR #32](https://github.com/satyrn-ai/satyrn-evals/pull/32) merges. Rebase the branch on `main`. Make sure that `docs/specs/2026-12-13-eval-case-format-design.md` exists and that the eval harness plan is in `docs/plans/archive/`.
+- Work on current `main` with the records that exist there. PR #30, #31, and
+  #32 are stacked on other branches and do not exist on `main`. Do not stack
+  this branch on them.
 - Operate every project command inside the devenv shell: `devenv shell -- <command>`.
 - Use ASD-STE100 Simplified Technical English, Issue 9, in Strict mode for every document change. Change only link targets, records required by the design, and the stated rule sections. Do not change the meaning or evidence in an existing record.
 - Add no automated tests. The Testing Value Gate requires direct checks for static configuration and document text.
@@ -24,7 +26,7 @@
 - Use the deployed site URL `https://satyrn-ai.github.io/satyrn-evals/` for links from `CONTRIBUTING.md` to public pages. Use `https://github.com/satyrn-ai/satyrn-evals/blob/main/` for links from published pages to files outside `docs/`.
 - List every public Markdown page in `nav`. A page outside the record directories gets its own top-level entry.
 - Keep the glossary extension configuration unchanged. Make sure that generated glossary links use `https://satyrn-ai.github.io/satyrn-evals/glossary/`.
-- If the publication review finds credentials, secrets, tokens, or private personal data in a record, add that path to `exclude_docs` and state the reason in the pull request. The repository and PR #32 are public. Host paths in PR #32 research records are permitted unless the review finds a credential or private personal data.
+- If the publication review finds credentials, secrets, tokens, or private personal data in a record, add that path to `exclude_docs` and state the reason in the pull request. The repository is public. A record in `docs/` is already in Git, but the review must catch content that must not get wider reach.
 - Commit messages on this branch use Conventional Commits.
 
 ## Review Focus
@@ -141,12 +143,11 @@ In `docs/adr/0001-use-open-weight-models.md`, add links to the M1 spec
 
 In `docs/adr/0002-pydantic-evals-engine-nono-sandbox.md`, add links to
 [Issue #8](https://github.com/satyrn-ai/satyrn-evals/issues/8),
-[PR #21](https://github.com/satyrn-ai/satyrn-evals/pull/21), the harness spec
-`../specs/2026-12-13-eval-harness-design.md`, and the archived harness plan
-`../plans/archive/2026-12-13-eval-harness.md`. Keep the existing Issue #20,
-verdict, PR #18, ADR 0001, and glossary links. Because PR #32 is merged, replace
-the pinned case-format link with the relative link
-`../specs/2026-12-13-eval-case-format-design.md` and keep the link text.
+[PR #21](https://github.com/satyrn-ai/satyrn-evals/pull/21), and the harness spec
+`../specs/2026-12-13-eval-harness-design.md`. Keep the existing Issue #20,
+verdict, PR #18, ADR 0001, and glossary links. Keep the pinned case-format
+link because its target does not exist on `main`. Do not add an archived
+harness plan link until PR #32 merges.
 
 In `docs/adr/0003-zensical-github-pages-docs.md`, add links to the archived
 docs-site plan `../plans/archive/2026-12-18-zensical-docs-site.md` and
@@ -180,10 +181,11 @@ Expected: the link script prints `OK: all local Markdown links and anchors resol
 **Files:**
 - Modify: `docs/specs/2026-12-06-m1-sdd-process-design.md`
 - Modify: `docs/specs/2026-12-13-eval-harness-design.md`
+- Modify: `docs/plans/2026-12-13-eval-harness.md`
 - Delete: `docs/plans/2026-12-18-sdd-process-glossary-pages.md`
 
 **Interfaces:**
-- Consumes: the merged PR #32 record set and the link rules in the design.
+- Consumes: the `main` record set and the link rules in the design.
 - Produces: a record set under `docs/` with only links that resolve on `main`, and one archived glossary-pages plan.
 
 - [ ] **Step 1: Point outside-docs links in the M1 spec to GitHub**
@@ -195,15 +197,24 @@ Replace the target of the link to `../../AGENTS.md#documentation-language` with
 `https://github.com/satyrn-ai/satyrn-evals/blob/main/AGENTS.md#documentation-language`.
 Keep the link text and the record text unchanged.
 
-- [ ] **Step 2: Point the harness spec skill link to GitHub**
+- [ ] **Step 2: Fix the harness spec links**
 
 In `docs/specs/2026-12-13-eval-harness-design.md`, replace the target of the
 link to `../../.agents/skills/testing-value-gate/SKILL.md` with
 `https://github.com/satyrn-ai/satyrn-evals/blob/main/.agents/skills/testing-value-gate/SKILL.md`.
-Keep the case-format link relative. Verify its target with
-`test -f docs/specs/2026-12-13-eval-case-format-design.md`. Expected: exit code 0.
+Change the case-format link target from
+`2026-12-13-eval-case-format-design.md` to
+`https://github.com/satyrn-ai/satyrn-evals/blob/83c0468/docs/specs/2026-12-13-eval-case-format-design.md`.
+Keep the link text unchanged.
 
-- [ ] **Step 3: Remove the stale active glossary-pages plan**
+- [ ] **Step 3: Fix the harness plan case-format link**
+
+In `docs/plans/2026-12-13-eval-harness.md`, change the case-format link target
+from `../specs/2026-12-13-eval-case-format-design.md` to
+`https://github.com/satyrn-ai/satyrn-evals/blob/83c0468/docs/specs/2026-12-13-eval-case-format-design.md`.
+Keep the link text unchanged.
+
+- [ ] **Step 4: Remove the stale active glossary-pages plan**
 
 Run:
 
@@ -214,14 +225,14 @@ git rm docs/plans/2026-12-18-sdd-process-glossary-pages.md
 Expected: Git stages the deletion of the active plan. The archived plan in
 `docs/plans/archive/2026-12-18-sdd-process-glossary-pages.md` stays.
 
-- [ ] **Step 4: Check the record links and commit**
+- [ ] **Step 5: Check the record links and commit**
 
 Run:
 
 ```bash
 python3 /tmp/check_md_links.py docs
-devenv shell -- uv run --frozen prek run --files docs/specs/2026-12-06-m1-sdd-process-design.md docs/specs/2026-12-13-eval-harness-design.md --show-diff-on-failure
-git add docs/specs/2026-12-06-m1-sdd-process-design.md docs/specs/2026-12-13-eval-harness-design.md
+devenv shell -- uv run --frozen prek run --files docs/specs/2026-12-06-m1-sdd-process-design.md docs/specs/2026-12-13-eval-harness-design.md docs/plans/2026-12-13-eval-harness.md --show-diff-on-failure
+git add docs/specs/2026-12-06-m1-sdd-process-design.md docs/specs/2026-12-13-eval-harness-design.md docs/plans/2026-12-13-eval-harness.md
 git commit -m "docs: fix record links for site publication"
 ```
 
@@ -240,7 +251,7 @@ Expected: the link script prints `OK: all local Markdown links and anchors resol
 - Modify: `AGENTS.md`
 
 **Interfaces:**
-- Consumes: the ADR 0004 policy, the fixed record links, and the pages from PR #32.
+- Consumes: the ADR 0004 policy, the fixed record links, and the current `main` pages.
 - Produces: strict site configuration, navigation entries for every page, a rendered `/contributing/` page, and updated site rules.
 
 - [ ] **Step 1: Review the publication content**
@@ -252,11 +263,10 @@ personal data. Run:
 grep -rnE "/Users/|/home/|BEGIN [A-Z ]*PRIVATE KEY|api[_-]?key|password|secret|Bearer " docs
 ```
 
-Inspect each match. PR #32 research records name `/home/roche/...` host paths.
-The repository and PR branch are public. Record the result in the pull request
-description. If the inspection finds a credential or private personal data,
-add the path to `exclude_docs` in Step 5 and state the reason in the pull
-request. Otherwise, continue with no exclusion.
+Inspect each match. Record the result in the pull request description. If the
+inspection finds a credential or private personal data, add the path to
+`exclude_docs` in Step 5 and state the reason in the pull request. Otherwise,
+continue with no exclusion.
 
 - [ ] **Step 2: Add the contribution guide wrapper page**
 
@@ -292,7 +302,6 @@ In `docs/index.md`, set the Project records list to:
 - [Development process](sdd.md)
 - [Glossary](glossary.md)
 - [Contributing](contributing.md)
-- [Run evals](run-evals.md)
 - [Architecture decision records](adr/README.md)
 - [Roadmap (GitHub Milestones)](https://github.com/satyrn-ai/satyrn-evals/milestones)
 - [Repository](https://github.com/satyrn-ai/satyrn-evals)
@@ -339,7 +348,6 @@ nav = [
   { "Development process" = "sdd.md" },
   { "Glossary" = "glossary.md" },
   { "Contributing" = "contributing.md" },
-  { "Run evals" = "run-evals.md" },
   { "Architecture decisions" = [
     "adr/README.md",
     "adr/0001-use-open-weight-models.md",
@@ -350,27 +358,20 @@ nav = [
   ] },
   { "Specifications" = [
     "specs/2026-12-06-m1-sdd-process-design.md",
-    "specs/2026-12-13-eval-case-format-design.md",
     "specs/2026-12-13-eval-harness-design.md",
-    "specs/2026-12-15-llama-cpp-b9190-nix-design.md",
     "specs/2026-12-18-sdd-process-glossary-pages-design.md",
     "specs/2026-12-18-zensical-docs-site-design.md",
     "specs/2026-12-19-publish-project-records-design.md",
   ] },
   { "Plans" = [
+    "plans/2026-12-13-eval-harness.md",
     "plans/2026-12-19-publish-project-records.md",
     "plans/archive/2026-12-06-m1-sdd-process.md",
-    "plans/archive/2026-12-13-eval-harness.md",
-    "plans/archive/2026-12-15-llama-cpp-b9190-nix.md",
-    "plans/archive/2026-12-15-split-eval-harness-pr.md",
     "plans/archive/2026-12-18-sdd-process-glossary-pages.md",
     "plans/archive/2026-12-18-zensical-docs-site.md",
   ] },
   { "Research" = [
-    "research/2026-12-11-nono-sandbox-qualification.md",
     "research/2026-12-13-eval-framework-verdict.md",
-    "research/2026-12-13-m3.3-harness-verification.md",
-    "research/2026-12-13-macos-metal-gate.md",
   ] },
   { "Roadmap" = "https://github.com/satyrn-ai/satyrn-evals/milestones" },
 ]
@@ -482,8 +483,10 @@ Update the issue #41 link to the archived plan and add the design and ADR 0004
 links. Open the pull request with `Closes #41` and a description that lists:
 
 - The direct checks from Step 2 with their results.
-- The publication-content review result for the PR #32 host paths.
+- The publication-content review result for the `docs/` records.
 - Links to the design, the archived plan, and ADR 0004.
+- The follow-up for the stacked PR #30, #31, and #32 pages in navigation and
+  the pinned case-format links after those pull requests merge.
 - Every review finding and its outcome after the PR review loop.
 
 Before human review, use the PR review loop skill. Use it again after each push

@@ -61,9 +61,12 @@ Zensical 0.1.7 follows these rules:
   guide.
 
 `docs/specs/2026-12-13-eval-case-format-design.md` does not exist on `main`.
-Open [PR #32](https://github.com/satyrn-ai/satyrn-evals/pull/32) adds that file,
-moves the eval harness plan to the archive, and adds more specs, plans,
-research notes, JSON records, and `docs/run-evals.md`.
+PR #32 adds that file and moves the eval harness plan to the archive. PR #32
+is stacked on PR #31, which is stacked on PR #30. This cycle does not wait for
+those stacked pull requests. It publishes the records that exist on `main` and
+keeps the pinned case-format links in place. A later cycle updates the new
+pages in navigation and replaces the pinned links when the stacked pull
+requests merge.
 
 `docs/plans/2026-12-18-sdd-process-glossary-pages.md` is a stale active copy of
 the closed plan in `docs/plans/archive/2026-12-18-sdd-process-glossary-pages.md`.
@@ -119,19 +122,16 @@ the closed plan in `docs/plans/archive/2026-12-18-sdd-process-glossary-pages.md`
 ### Publication review
 
 Before the implementation removes `exclude_docs`, review every record under
-`docs/` for credentials, tokens, host-specific paths, and personal data. Review
-also the files that PR #32 adds. The pull request author does the first review.
-The fresh reviewer and the human reviewer confirm it during pull request
-review.
+`docs/` for credentials, tokens, host-specific paths, and personal data. The
+pull request author does the first review. The fresh reviewer and the human
+reviewer confirm it during pull request review.
 
 If a record fails the review, keep it internal. Add its path to `exclude_docs`
 and state the reason in the pull request. ADR 0004 and the comment in
 `zensical.toml` permit a named exclusion for internal-only material.
 
-The repository is public. PR #32 adds research notes and JSON records that name
-host paths such as `/home/roche/...`. They are already public in Git. The
-publication review must decide whether to keep them on the site, redact them in
-PR #32, or exclude them from the site.
+The repository is public. A record that sits in `docs/` is already in Git. The
+site review still checks for content that must not get a wider reach.
 
 ### Site configuration
 
@@ -146,11 +146,12 @@ In `zensical.toml`:
 - Enable the include plugin with `[project.plugins.include-markdown]` and
   `enabled = true`.
 - Replace `nav` with sections for Home, Development process, Glossary,
-  Contributing, Architecture decisions, Specifications, Plans, Research, Run
-  evals, and Roadmap. Each published Markdown page appears in its section. A
-  Markdown page outside the record directories gets a top-level navigation
-  entry with its page title. The `docs/run-evals.md` page from PR #32 gets a
-  `Run evals` entry. The Roadmap entry stays an external GitHub Milestones URL.
+  Contributing, Architecture decisions, Specifications, Plans, Research, and
+  Roadmap. Each published Markdown page appears in its section. A Markdown page
+  outside the record directories gets a top-level navigation entry with its
+  page title. The Roadmap entry stays an external GitHub Milestones URL.
+- A later cycle adds the pages from the stacked PR #30, #31, and #32 branches
+  to the matching navigation section after they merge.
 
 ### Contribution guide page
 
@@ -213,8 +214,11 @@ use the glossary base URL and that they resolve.
   links to `../../AGENTS.md#documentation-language` and the two links to
   `../../.agents/skills/testing-value-gate/SKILL.md` with GitHub URLs.
 - In `docs/specs/2026-12-13-eval-harness-design.md`, replace the relative link
-  to the Testing Value Gate skill with a GitHub URL. Keep the case-format link
-  relative after PR #32 merges.
+  to the Testing Value Gate skill with a GitHub URL. Change the case-format
+  link target to the pinned URL
+  `https://github.com/satyrn-ai/satyrn-evals/blob/83c0468/docs/specs/2026-12-13-eval-case-format-design.md`.
+- In `docs/plans/2026-12-13-eval-harness.md`, change the case-format link target
+  to the same pinned URL.
 - Remove the stale active copy
   `docs/plans/2026-12-18-sdd-process-glossary-pages.md`. The archived plan holds
   the closed record and its result.
@@ -228,11 +232,10 @@ use the glossary base URL and that they resolve.
   proposing, approving, and replacing decisions.
 - ADR 0001 adds links to the M1 spec and the archived M1 plan. Keep its existing
   links.
-- ADR 0002 adds links to Issue #8, PR #21, the eval harness spec, and the
-  archived eval harness plan after PR #32 merges. Keep its existing links. If
-  the case-format design exists on `main`, replace the pinned link with the
-  relative link to `../specs/2026-12-13-eval-case-format-design.md`. If the
-  target does not exist, keep the pinned link.
+- ADR 0002 adds links to Issue #8, PR #21, and the eval harness spec. Keep its
+  existing links and keep the pinned case-format link because the target does
+  not exist on `main`. A later cycle adds the archived eval harness plan link
+  after PR #32 merges.
 - ADR 0003 adds links to the archived docs-site plan and PR #35. It also gets a
   `## Superseded by` section with a link to ADR 0004. Keep its existing links.
 - ADR 0004 records this durable policy: every Markdown file under `docs/` is a
@@ -275,18 +278,23 @@ shell:
 - No page appears for the stale active copy of the glossary-pages plan.
 - `uv run --frozen prek run --all-files --show-diff-on-failure` succeeds.
 
-## Dependencies
+## Stacked pull requests
 
-PR #32 adds the case-format design and moves the eval harness plan. It also
-adds more records that this site publishes. Merge PR #32 before implementation,
-or rebase this branch after it merges. The strict build cannot pass on the
-current `main` with all records published until that target exists.
+PR #30 is based on `main`. PR #31 is based on PR #30. PR #32 is based on PR #31.
+PR #32 adds the case-format design, moves the eval harness plan, and adds more
+records and `docs/run-evals.md`. Its branch does not have the site files from
+`main`.
+
+This cycle does not stack on those branches. It publishes the records that
+exist on `main`. It changes the two existing links to the case-format design to
+the pinned commit URL and keeps the ADR 0002 pinned link. A later cycle adds
+the stacked pull request pages to navigation and replaces the pinned links
+with relative links after those pull requests merge.
 
 ## Risks
 
 - Removing `exclude_docs` publishes every future file under `docs/`. Review new
-  records for sensitive content before merge. PR #32 adds JSON research files,
-  a host profile example, and host paths that need a review before publication.
+  records for sensitive content before merge.
 - The contribution guide uses the deployed site URL. If the site URL changes,
   update those links with the site configuration.
 - Explicit navigation needs a new entry for each new page. A new page without
@@ -315,3 +323,5 @@ current `main` with all records published until that target exists.
   `exclude_docs`.
 - The site navigation and the ADR index need an entry for each new record.
 - The contribution guide keeps one source and works on GitHub and the site.
+- When PR #30, #31, and #32 merge, a follow-up cycle adds their new records to
+  navigation and replaces the pinned case-format links with relative links.
