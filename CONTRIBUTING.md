@@ -94,7 +94,8 @@ for brainstorming, specs and plans, implementation, checks, and the PR review
 loop. Use one GitHub issue and one branch or Git worktree for each cycle. Link
 the pull request to the issue with `Closes #N`.
 
-If you change the locked dependencies, run `devenv shell -- uv lock`.
+If you change the Python dependencies in `pyproject.toml`, run
+`devenv shell -- uv lock`.
 
 ## Policies
 
