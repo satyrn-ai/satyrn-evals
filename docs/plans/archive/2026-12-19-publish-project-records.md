@@ -1,6 +1,6 @@
 # Publish project records on the documentation site implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Publish every Markdown record under `docs/` on the Zensical site, render `CONTRIBUTING.md` at `/contributing/`, link every page in navigation, add ADR 0004, and add the ADR index and record cross-links.
 
@@ -77,7 +77,7 @@ them.
 - Consumes: the approved design in `docs/specs/2026-12-19-publish-project-records-design.md` and the current ADR files.
 - Produces: ADR 0004, the ADR index table, related-record links in ADR 0001 to ADR 0004, and the expanded issue #41 scope.
 
-- [ ] **Step 1: Update issue #41 to the expanded scope**
+- [x] **Step 1: Update issue #41 to the expanded scope**
 
 Set the title to `M2.5: Publish project records and cross-links`.
 
@@ -90,7 +90,7 @@ Replace the body with the approved scope. State these sections:
 
 Verify with `gh issue view 41 --repo satyrn-ai/satyrn-evals`. Expected: the title and sections match this step.
 
-- [ ] **Step 2: Create ADR 0004**
+- [x] **Step 2: Create ADR 0004**
 
 Create `docs/adr/0004-publish-project-records.md` with the required ADR sections. Use this decision text:
 
@@ -118,7 +118,7 @@ and a publication review is required before merge. Do not include the Zensical
 version pin, the theme source commit, exclusion patterns, or navigation file
 lists in ADR 0004.
 
-- [ ] **Step 3: Add the ADR index table**
+- [x] **Step 3: Add the ADR index table**
 
 In `docs/adr/README.md`, add an `## Index` section after the opening paragraph
 and before `## File rules`. Use this table:
@@ -135,7 +135,7 @@ and before `## File rules`. Use this table:
 Keep the existing `## File rules`, `## Propose and approve`, and
 `## Replace a decision` sections unchanged.
 
-- [ ] **Step 4: Add the related record links**
+- [x] **Step 4: Add the related record links**
 
 In `docs/adr/0001-use-open-weight-models.md`, add links to the M1 spec
 `../specs/2026-12-06-m1-sdd-process-design.md` and the M1 plan
@@ -161,7 +161,7 @@ Issue #34, Issue #6, and design links. Add this section at the end:
 this record and carries forward its platform decisions.
 ```
 
-- [ ] **Step 5: Check the ADR links and commit**
+- [x] **Step 5: Check the ADR links and commit**
 
 Run:
 
@@ -188,7 +188,7 @@ Expected: the link script prints `OK: all local Markdown links and anchors resol
 - Consumes: the `main` record set and the link rules in the design.
 - Produces: a record set under `docs/` with only links that resolve on `main`, and one archived glossary-pages plan.
 
-- [ ] **Step 1: Point outside-docs links in the M1 spec to GitHub**
+- [x] **Step 1: Point outside-docs links in the M1 spec to GitHub**
 
 In `docs/specs/2026-12-06-m1-sdd-process-design.md`, replace the targets of the
 two links to `../../.agents/skills/testing-value-gate/SKILL.md` with
@@ -197,7 +197,7 @@ Replace the target of the link to `../../AGENTS.md#documentation-language` with
 `https://github.com/satyrn-ai/satyrn-evals/blob/main/AGENTS.md#documentation-language`.
 Keep the link text and the record text unchanged.
 
-- [ ] **Step 2: Fix the harness spec links**
+- [x] **Step 2: Fix the harness spec links**
 
 In `docs/specs/2026-12-13-eval-harness-design.md`, replace the target of the
 link to `../../.agents/skills/testing-value-gate/SKILL.md` with
@@ -207,14 +207,14 @@ Change the case-format link target from
 `https://github.com/satyrn-ai/satyrn-evals/blob/83c0468/docs/specs/2026-12-13-eval-case-format-design.md`.
 Keep the link text unchanged.
 
-- [ ] **Step 3: Fix the harness plan case-format link**
+- [x] **Step 3: Fix the harness plan case-format link**
 
 In `docs/plans/2026-12-13-eval-harness.md`, change the case-format link target
 from `../specs/2026-12-13-eval-case-format-design.md` to
 `https://github.com/satyrn-ai/satyrn-evals/blob/83c0468/docs/specs/2026-12-13-eval-case-format-design.md`.
 Keep the link text unchanged.
 
-- [ ] **Step 4: Remove the stale active glossary-pages plan**
+- [x] **Step 4: Remove the stale active glossary-pages plan**
 
 Run:
 
@@ -225,7 +225,7 @@ git rm docs/plans/2026-12-18-sdd-process-glossary-pages.md
 Expected: Git stages the deletion of the active plan. The archived plan in
 `docs/plans/archive/2026-12-18-sdd-process-glossary-pages.md` stays.
 
-- [ ] **Step 5: Check the record links and commit**
+- [x] **Step 5: Check the record links and commit**
 
 Run:
 
@@ -254,7 +254,7 @@ Expected: the link script prints `OK: all local Markdown links and anchors resol
 - Consumes: the ADR 0004 policy, the fixed record links, and the current `main` pages.
 - Produces: strict site configuration, navigation entries for every page, a rendered `/contributing/` page, and updated site rules.
 
-- [ ] **Step 1: Review the publication content**
+- [x] **Step 1: Review the publication content**
 
 Inspect every record under `docs/` for credentials, secrets, tokens, or private
 personal data. Run:
@@ -268,7 +268,7 @@ inspection finds a credential or private personal data, add the path to
 `exclude_docs` in Step 5 and state the reason in the pull request. Otherwise,
 continue with no exclusion.
 
-- [ ] **Step 2: Add the contribution guide wrapper page**
+- [x] **Step 2: Add the contribution guide wrapper page**
 
 Create `docs/contributing.md` with the front matter `title: Contributing` and
 this include directive:
@@ -277,7 +277,7 @@ this include directive:
 
 Do not add a `# Contributing` heading in the wrapper.
 
-- [ ] **Step 3: Update the contribution guide links**
+- [x] **Step 3: Update the contribution guide links**
 
 In `CONTRIBUTING.md`, keep the text and change these link targets:
 
@@ -289,7 +289,7 @@ In `CONTRIBUTING.md`, keep the text and change these link targets:
   `https://github.com/satyrn-ai/satyrn-evals/blob/main/AGENTS.md` and
   `https://github.com/satyrn-ai/satyrn-evals/blob/main/AGENTS.md#quality-gate`.
 
-- [ ] **Step 4: Update the home, SDD, and agent rules**
+- [x] **Step 4: Update the home, SDD, and agent rules**
 
 In `docs/index.md`, set the Project records list to:
 
@@ -323,7 +323,7 @@ paths, and personal data before merge.
 
 Keep the build and local server commands and the remaining section content.
 
-- [ ] **Step 5: Update the Zensical configuration and navigation**
+- [x] **Step 5: Update the Zensical configuration and navigation**
 
 In `zensical.toml`:
 
@@ -383,7 +383,7 @@ URL.
 enabled = true
 ```
 
-- [ ] **Step 6: Build and check the site**
+- [x] **Step 6: Build and check the site**
 
 Run:
 
@@ -404,7 +404,7 @@ links use the GitHub URL. Inspect a built historical record, such as
 `site/specs/2026-12-06-m1-sdd-process-design/index.html`, and confirm that
 glossary term links use the glossary base URL and resolve.
 
-- [ ] **Step 7: Run hooks and commit**
+- [x] **Step 7: Run hooks and commit**
 
 Run:
 
@@ -430,7 +430,7 @@ Expected: all hooks pass.
 - Consumes: all site, record, and navigation changes from Tasks 1 to 3.
 - Produces: a closed archived plan with a result, a final passing direct-check run, and the cycle pull request.
 
-- [ ] **Step 1: Archive the plan and update its navigation path**
+- [x] **Step 1: Archive the plan and update its navigation path**
 
 Run `git mv docs/plans/2026-12-19-publish-project-records.md docs/plans/archive/2026-12-19-publish-project-records.md`.
 In the moved plan, change the Spec link target to
@@ -443,7 +443,7 @@ In `zensical.toml`, replace the Plans entry
 `"plans/2026-12-19-publish-project-records.md"` with
 `"plans/archive/2026-12-19-publish-project-records.md"`.
 
-- [ ] **Step 2: Run the complete direct checks**
+- [x] **Step 2: Run the complete direct checks**
 
 Run:
 
@@ -461,7 +461,7 @@ devenv shell -- uv run --frozen prek run --all-files --show-diff-on-failure
 Expected: the strict build succeeds. Each check prints its `OK` line. The
 three `test` commands exit 0. Every hook passes.
 
-- [ ] **Step 3: Commit the closed plan**
+- [x] **Step 3: Commit the closed plan**
 
 Run:
 
@@ -472,7 +472,7 @@ git commit -m "docs(site): close the publish project records plan"
 
 Expected: Git records the rename and the configuration update.
 
-- [ ] **Step 4: Update issue #41 and open the pull request**
+- [x] **Step 4: Update issue #41 and open the pull request**
 
 Update the issue #41 link to the archived plan and add the design and ADR 0004
 links. Open the pull request with `Closes #41` and a description that lists:
@@ -513,4 +513,4 @@ records. The stacked PR #30, #31, and #32 branches are not part of this cycle.
 A follow-up adds their new records to navigation and replaces the pinned
 case-format links with relative links after they merge.
 
-Pull request: opened after the final branch review.
+Pull request: [satyrn-evals#43](https://github.com/satyrn-ai/satyrn-evals/pull/43).
