@@ -103,8 +103,8 @@ Create `docs/adr/0004-publish-project-records.md` with the required ADR sections
 > deploy `main` to `https://satyrn-ai.github.io/satyrn-evals/` with GitHub
 > Actions and GitHub Pages.
 
-In `## Context & Rationale`, link [ADR 0003](0003-zensical-github-pages-docs.md)
-and state that ADR 0004 supersedes ADR 0003 for the publication policy and
+In `## Context & Rationale`, link ADR 0003 with the target
+`0003-zensical-github-pages-docs.md` and state that ADR 0004 supersedes ADR 0003 for the publication policy and
 carries forward the platform decisions. Link
 [this design](../specs/2026-12-19-publish-project-records-design.md) and
 [issue #41](https://github.com/satyrn-ai/satyrn-evals/issues/41).

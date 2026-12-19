@@ -16,7 +16,7 @@ The slice is small on purpose. It proves one path end to end.
 
 - Status: active
 
-**Spec dependency:** The spec cites [ADR 0002](../adr/0002-pydantic-evals-engine-nono-sandbox.md), which is in pull request #21. Merge #21 before the harness pull request, or rebase the branch on it. The [case format design](../specs/2026-12-13-eval-case-format-design.md) lives only on the comparison branch. Task 11 copies it here.
+**Spec dependency:** The spec cites [ADR 0002](../adr/0002-pydantic-evals-engine-nono-sandbox.md), which is in pull request #21. Merge #21 before the harness pull request, or rebase the branch on it. The [case format design](https://github.com/satyrn-ai/satyrn-evals/blob/83c0468/docs/specs/2026-12-13-eval-case-format-design.md) lives only on the comparison branch. Task 11 copies it here.
 
 ## Global Constraints
 

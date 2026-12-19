@@ -11,7 +11,7 @@ AgentClinic home page), the public trial record, and the run capture metrics.
 
 The design implements [issue #20](https://github.com/satyrn-ai/satyrn-evals/issues/20).
 It follows [ADR 0002](../adr/0002-pydantic-evals-engine-nono-sandbox.md) and
-[the case format design](2026-12-13-eval-case-format-design.md).
+[the case format design](https://github.com/satyrn-ai/satyrn-evals/blob/83c0468/docs/specs/2026-12-13-eval-case-format-design.md).
 
 It closes the two gaps that the three-engine comparison did not close:
 
@@ -392,7 +392,7 @@ root. The record path is printed as one JSON line on standard output.
 
 ## Testing
 
-The [Testing Value Gate](../../.agents/skills/testing-value-gate/SKILL.md)
+The [Testing Value Gate](https://github.com/satyrn-ai/satyrn-evals/blob/main/.agents/skills/testing-value-gate/SKILL.md)
 decides each test. The kept tests prove behaviour that this work does not
 change. They move with the code, and four kinds of edit are allowed, and the
 plan lists every instance of each:
