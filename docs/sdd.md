@@ -18,7 +18,7 @@ Each record has one purpose:
 | `docs/specs/` | Designs for product behavior and public contracts |
 | `docs/plans/` | Implementation plans for work that needs them |
 | `docs/research/` | Investigations, eval screens, and verdicts |
-| [Architecture decision records](https://github.com/satyrn-ai/satyrn-evals/blob/main/docs/adr/README.md) | Durable cross-cycle decisions |
+| [Architecture decision records](adr/README.md) | Durable cross-cycle decisions |
 | [Glossary](glossary.md) | Project-specific or potentially ambiguous terms |
 
 Link each feature-cycle pull request to its GitHub issue with `Closes #N`.
