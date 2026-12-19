@@ -10,6 +10,8 @@ track better than bare Pi. It uses retained evidence for those comparisons.
 This project is under development. It does not yet provide an eval framework,
 package, or supported user workflow.
 
+Read [What is Satyrn Evals?](about.md) for the project vision.
+
 ## Project records
 
 - [Development process](sdd.md)
