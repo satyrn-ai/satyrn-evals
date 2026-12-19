@@ -382,8 +382,15 @@ git commit -m "docs(vision): close the project vision plan"
 
 ## Result
 
-Closed on 2026-12-19. Published `docs/about.md`, added the navigation entries
-and home page links, and added the five glossary terms.
+Closed on 2026-12-19. Published `docs/about.md`, added the vision page to the
+navigation, added the spec and archived plan to the Specifications and Plans
+groups, and added the five glossary terms. The page states the Pydantic Evals
+basis and link, the pathology and performance measurements, and the three
+audiences with glossary links in Who it is for. The opening and Evaluators
+wording prevent a misleading glossary link on the word developers.
+
+The cycle was rebased onto `main` after PR #43. The site publishes all records
+and keeps the local Contributing page and local ADR index link.
 
 Direct checks:
 
@@ -391,6 +398,7 @@ Direct checks:
 - `site/` held the vision page, the published record pages, and `404.html`.
 - Every relative link in the changed Markdown files resolved.
 - The built about page linked to `../sdd/#research-and-eval-evidence`.
+- The built about page linked to `https://pydantic.dev/docs/ai/evals/evals/`.
 - The built about page had glossary links for the five new terms with the
   `https://satyrn-ai.github.io/satyrn-evals/glossary/` base URL.
 - The built home page linked to `about/`, the local ADR index, and the local
@@ -398,14 +406,5 @@ Direct checks:
 - The browser check passed for the page, navigation, glossary links and
   tooltips, local Contributing page, Pydantic Evals link, and both palettes.
 - `uv run --frozen prek run --all-files --show-diff-on-failure` passed.
-
-Review update: reworded the vision opening and the Evaluators paragraph to
-prevent a misleading glossary link on the word developers. Added the Pydantic
-Evals basis link and the performance measurement, and moved the first audience
-terms to the Who it is for section so all three link there.
-
-Rebase update: rebased onto `main` after PR #43. The site publishes all records;
-the navigation keeps the local Contributing page, and the spec and archived
-plan are in the Specifications and Plans groups.
 
 Pull request: [satyrn-evals#42](https://github.com/satyrn-ai/satyrn-evals/pull/42).
