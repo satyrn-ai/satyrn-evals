@@ -1,6 +1,6 @@
 # Project vision page
 
-- Status: proposed design
+- Status: approved
 - Date: 2026-12-19
 - Issue: [satyrn-evals#7](https://github.com/satyrn-ai/satyrn-evals/issues/7)
 

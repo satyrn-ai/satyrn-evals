@@ -1,6 +1,6 @@
 # Project vision page implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Publish the project vision as the "What is Satyrn Evals?" site page with navigation entries, home page links, and the new glossary terms.
 
@@ -8,9 +8,9 @@
 
 **Tech Stack:** Python 3.14, uv, devenv, Zensical 0.1.7, `zensical-glossary` 1.2.1, GitHub Actions, GitHub Pages.
 
-**Spec:** [docs/specs/2026-12-19-project-vision-design.md](../specs/2026-12-19-project-vision-design.md)
+**Spec:** [docs/specs/2026-12-19-project-vision-design.md](../../specs/2026-12-19-project-vision-design.md)
 
-- Status: active
+- Status: closed
 
 **Issue:** [satyrn-evals#7](https://github.com/satyrn-ai/satyrn-evals/issues/7)
 
@@ -66,7 +66,7 @@
 - Produces: the public vision page at `docs/about.md`, the new navigation
   entries, and the home page links.
 
-- [ ] **Step 1: Write `docs/about.md`**
+- [x] **Step 1: Write `docs/about.md`**
 
 Use this exact content:
 
@@ -126,7 +126,7 @@ Developers are Python users who do not do evals but want to see the results.
 They benefit from the work of evaluators.
 ````
 
-- [ ] **Step 2: Update `docs/index.md`**
+- [x] **Step 2: Update `docs/index.md`**
 
 Add this sentence after the development status paragraph:
 
@@ -139,7 +139,7 @@ Change the **Architecture decision records** link target from
 `https://github.com/satyrn-ai/satyrn-evals/blob/main/docs/adr/README.md`.
 Keep the link text and the other home page links unchanged.
 
-- [ ] **Step 3: Update `zensical.toml`**
+- [x] **Step 3: Update `zensical.toml`**
 
 Replace the comment above `exclude_docs` and the `nav` value with:
 
@@ -166,7 +166,7 @@ nav = [
 
 Keep the rest of `zensical.toml` unchanged.
 
-- [ ] **Step 4: Build the site and check the page, navigation, and links**
+- [x] **Step 4: Build the site and check the page, navigation, and links**
 
 Run:
 
@@ -204,7 +204,7 @@ Expected: the build succeeds. `find` prints only `site/404.html`,
 `site/sdd/index.html`. The command outputs are `1`, `1`, `1`, `0`, a nonzero
 count, `0`, and `all relative links ok`.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add docs/about.md docs/index.md zensical.toml
@@ -223,7 +223,7 @@ git commit -m "feat(site): publish the project vision page"
   rules.
 - Produces: five glossary entries and automatic term links on the vision page.
 
-- [ ] **Step 1: Add the five terms to `docs/glossary.md`**
+- [x] **Step 1: Add the five terms to `docs/glossary.md`**
 
 Add `## Contributors` and `## Developers` before `## Engine adapter`. Add
 `## Evaluators` between `## Engine adapter` and `## Exploratory screen`. Add
@@ -262,7 +262,7 @@ can inspect and trust the result.
 Do not duplicate the terms from PR #32. Those terms are Case, Case id, Fixture
 proof, Manifest, Public record, Run capture metrics, and Trace state.
 
-- [ ] **Step 2: Build the site and check the glossary links**
+- [x] **Step 2: Build the site and check the glossary links**
 
 Run:
 
@@ -284,7 +284,7 @@ https://satyrn-ai.github.io/satyrn-evals/glossary/#retained-evidence
 
 The last command prints `0`.
 
-- [ ] **Step 3: Check the page and glossary in a browser**
+- [x] **Step 3: Check the page and glossary in a browser**
 
 Run:
 
@@ -298,7 +298,7 @@ page has the navigation entries and the external Contributing link. Examine the
 light and dark palettes. Open the home page and make sure that the vision link
 and the ADR README link work. Stop the server.
 
-- [ ] **Step 4: Run the quality gate**
+- [x] **Step 4: Run the quality gate**
 
 ```bash
 devenv shell -- uv run --frozen prek run --all-files --show-diff-on-failure
@@ -306,7 +306,7 @@ devenv shell -- uv run --frozen prek run --all-files --show-diff-on-failure
 
 Expected: all hooks pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add docs/glossary.md
@@ -327,12 +327,12 @@ git commit -m "docs(site): define the vision and audience terms"
 - Produces: the approved spec and the archived plan with a `## Result`
   section.
 
-- [ ] **Step 1: Mark the spec approved**
+- [x] **Step 1: Mark the spec approved**
 
 In `docs/specs/2026-12-19-project-vision-design.md`, change
 `- Status: proposed design` to `- Status: approved`.
 
-- [ ] **Step 2: Move the plan to the archive and add the result**
+- [x] **Step 2: Move the plan to the archive and add the result**
 
 Run:
 
@@ -343,7 +343,7 @@ git mv docs/plans/2026-12-19-project-vision.md docs/plans/archive/2026-12-19-pro
 In the moved plan, change `- Status: active` to `- Status: closed`. Change the
 Spec link target from
 `../specs/2026-12-19-project-vision-design.md` to
-`../../specs/2026-12-19-project-vision-design.md`. Change each `- [ ]` step box
+`../../specs/2026-12-19-project-vision-design.md`. Change each `- [x]` step box
 to `- [x]`.
 
 Add this `## Result` section at the end of the moved plan:
@@ -372,7 +372,7 @@ Direct checks:
 Add the pull request link here when the pull request opens.
 ```
 
-- [ ] **Step 3: Run the final checks**
+- [x] **Step 3: Run the final checks**
 
 ```bash
 devenv shell -- uv run --frozen zensical build --strict --clean
@@ -386,9 +386,31 @@ Expected: the build succeeds. All hooks pass. `find` prints only
 `site/index.html`, and `site/sdd/index.html`. `git status --short` shows only
 the intended changes.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add docs/specs/2026-12-19-project-vision-design.md docs/plans/archive/2026-12-19-project-vision.md
 git commit -m "docs(vision): close the project vision plan"
 ```
+
+## Result
+
+Closed on 2026-12-19. Published `docs/about.md`, added the navigation entries
+and home page links, and added the five glossary terms.
+
+Direct checks:
+
+- `uv run --frozen zensical build --strict --clean` succeeded.
+- `site/` held `404.html`, `about/index.html`, `glossary/index.html`,
+  `index.html`, and `sdd/index.html`.
+- Every relative link in the changed Markdown files resolved.
+- The built about page linked to `../sdd/#research-and-eval-evidence`.
+- The built about page had glossary links for the five new terms with the
+  `https://satyrn-ai.github.io/satyrn-evals/glossary/` base URL.
+- The built home page linked to `about/` and to
+  `https://github.com/satyrn-ai/satyrn-evals/blob/main/docs/adr/README.md`.
+- The browser check passed for the page, navigation, glossary links and
+  tooltips, Contributing link, and both palettes.
+- `uv run --frozen prek run --all-files --show-diff-on-failure` passed.
+
+Add the pull request link here when the pull request opens.
