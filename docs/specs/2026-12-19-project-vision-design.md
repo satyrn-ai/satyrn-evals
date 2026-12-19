@@ -14,16 +14,17 @@ current limits, and the audiences.
 
 The page is a vision statement, not workflow documentation. It gives a
 developer the first level of understanding and links to the records for
-current detail. This division prevents a fast-moving project from making the
-vision page out of date.
+current detail. This division keeps the vision page correct when the project
+changes quickly.
 
 ## Goals
 
 - Publish `docs/about.md` with the nav label "What is Satyrn Evals?".
-- Explain why Satyrn Evals exists, what it measures, how retained evidence
-  works at the level of an idea, what it does not yet do, and who it is for.
-- Add one short link from `docs/index.md`, and point the home architecture
-  decision records link at `docs/adr/README.md`.
+- Explain why Satyrn Evals exists and what it measures. Describe how retained
+  evidence works as an idea, what the project does not yet do, and who it is
+  for.
+- Add one short link from `docs/index.md`, and point the home page link for the
+  architecture decision records at `docs/adr/README.md`.
 - Add the page and an external Contributing link to the navigation in
   `zensical.toml`, and update the public-pages comment.
 - Add the audience and vision terms from this cycle to `docs/glossary.md`.
@@ -69,7 +70,7 @@ Public record, Run capture metrics, and Trace state, and it renames Public
 trial record to Public record. PR #32 also changes `README.md`.
 
 The first eval harness is not on `main` yet. The repository holds the design
-and the verification records under review.
+and the records of direct checks under review.
 
 `zensical-glossary` 1.2.1 links the first prose occurrence of each glossary
 term on each public page. The match uses the term or a declared alias and
@@ -79,22 +80,22 @@ ignores case. The glossary page does not annotate its own terms.
 
 ### Page location
 
-1. **Add `docs/about.md` with the nav label "What is Satyrn Evals?"
-   (chosen).** The home page stays short, the vision gets a dedicated page and
-   navigation target, and the home page adds one link. This option matches the
-   preference in issue #7.
-2. **Put the vision on `docs/index.md`.** This option adds no page, but the
-   home page must hold both the welcome and the full vision. It also has no
-   separate navigation target. Reject this option.
+1. Add `docs/about.md` with the nav label "What is Satyrn Evals?" (chosen). The
+   home page stays short, the vision gets a dedicated page and navigation
+   target, and the home page adds one link. This option matches the preference
+   in issue #7.
+2. Put the vision on `docs/index.md`. This option adds no page, but the home
+   page must hold both the welcome and the full vision. It also has no separate
+   navigation target. Reject this option.
 
 ### Level of detail
 
-1. **State the purpose and the first-level concepts, and link to the records
-   for current detail (chosen).** The page answers the first questions of the
-   three audiences and stays correct as workflow details change.
-2. **Document the workflow and the current measurements on the page.** This
-   option turns the vision into documentation and makes it go out of date
-   when the workflow changes. Reject this option.
+1. State the purpose and the first-level concepts, and link to the records for
+   current detail (chosen). The page answers the first questions of the three
+   audiences and stays correct as workflow details change.
+2. Document the workflow and the current measurements on the page. This option
+   turns the vision into documentation and becomes out of date when the
+   workflow changes. Reject this option.
 
 ## Decisions this design records
 
@@ -138,7 +139,7 @@ paragraph:
 Read [What is Satyrn Evals?](about.md) for the project vision.
 ```
 
-Change the **Architecture decision records** link target to
+Change the target of the **Architecture decision records** link to
 `https://github.com/satyrn-ai/satyrn-evals/blob/main/docs/adr/README.md`.
 Keep the link text and the other home page links unchanged.
 
@@ -146,40 +147,39 @@ Keep the link text and the other home page links unchanged.
 
 The page title is `# What is Satyrn Evals?`. The page has these sections:
 
-1. **Why Satyrn Evals exists.** Python developers use agents and try changes
-   to agent work, but they cannot tell if a change made a difference. The
-   project gives them evidence in place of opinion. It builds a culture of
-   evidence and a community that learns eval engineering. The community
-   collects evidence with engineering discipline, finds where evidence lives,
-   and shares findings, pathologies, and remedies. The work also feeds
-   findings into Satyrn model fine-tuning and the agent harness.
-2. **What it measures.** The measurements surface pathologies: failure shapes
-   where the agent and model combination gets stuck, does the wrong thing, or
-   takes too long. The measurements must be easy for evaluators, repeatable,
-   useful, and trustworthy. The page names these concepts without an
-   exhaustive metric list. It states that the evidence does not rank models
-   and is not a leaderboard.
-3. **How retained evidence works.** The page introduces the idea. Evidence
-   stays with the work so that another person can inspect it and trust it. The
+1. Why Satyrn Evals exists. Python developers use agents and try changes to
+   agent work, but they cannot tell if a change made a difference. The project
+   gives them evidence in place of opinion. It builds a culture of evidence and
+   a community that learns eval engineering. The community collects evidence
+   with engineering discipline, finds where evidence lives, and shares
+   findings, pathologies, and remedies. The work also feeds findings into
+   Satyrn model fine-tuning and the agent harness.
+2. What it measures. The measurements surface pathologies: failure shapes
+   where the agent and the model get stuck, do the wrong thing, or take too
+   long. The measurements must be easy for evaluators, repeatable, useful, and
+   trustworthy. The page names these concepts without an exhaustive metric
+   list. It states that the evidence does not rank models and is not a
+   leaderboard.
+3. How retained evidence works. The page introduces the idea. Evidence stays
+   with the work so that another person can inspect it and trust it. The
    project aims to make evidence collection an engineering discipline and to
    make evidence findable and shareable. The page links to
    `sdd.md#research-and-eval-evidence` for the evidence rules. It states that
    the first eval harness is not on `main` yet.
-4. **What it does not yet do.** Satyrn Evals is an early preview of the
-   smallest first step into the idea. It does not yet provide a published
-   package or a supported user workflow. A first case and much of the workflow
-   are in progress. The evidence is not a model leaderboard.
-5. **Who it is for.** The page names Contributors, Evaluators, and Developers,
-   and it states what the project does for each one. Contributors are the
-   current audience. Evaluators are the audience for later role pages, and
-   those role pages are not in this cycle. Developers are the readers of the
-   results.
+4. What it does not yet do. Satyrn Evals is an early preview of the smallest
+   first step into the idea. It does not yet provide a published package or a
+   supported user workflow. A first case and much of the workflow are in
+   progress. The evidence is not a model leaderboard.
+5. Who it is for. The page names Contributors, Evaluators, and Developers, and
+   it states what the project does for each one. Contributors are the current
+   audience. Evaluators are the audience for later role pages, and those role
+   pages are not in this cycle. Developers are the readers of the results.
 
-The page can name the first-level concepts from the specs: a case from real
-work, controlled and repeatable runs, a public record as the authority for a
-trial result, and approved cases. The page must not give the steps to collect
-evidence, the case directory format, the record fields, or the workflow
-stages. The records hold those details.
+The page can name the first-level concepts from the specs. It can name a case
+from real work, controlled and repeatable runs, approved cases, and a public
+record as the authority for a trial result. The page must not give the steps
+to collect evidence, the case directory format, the record fields, or the
+workflow stages. The records hold those details.
 
 The page must use ASD-STE100 Simplified Technical English, Issue 9, in Strict
 mode. The page must not name the eval engine or the sandbox.
@@ -191,9 +191,9 @@ Add these terms to `docs/glossary.md` in alphabetical order:
 | Term | Definition |
 | --- | --- |
 | Contributors | People in `satyrn-evals`, `satyrn-agent`, and `satyrn-models` who build the eval system and use its work to build their own project. They use the devenv and Nix setup. |
-| Developers | Python users who do not do evals but want to see the results. They benefit from the work of evaluators. |
+| Developers | Python users who do not do evals but want to see the results. They benefit from the work of [Evaluators](#evaluators). |
 | Evaluators | Python developers who build agent work such as skills with Pi, Pax, or Satyrn Agent and who want to capture and measure their workflow reliably. They use the devenv setup or the package entry point (`uvx satyrn-evals`). |
-| Pathology | A failure shape in which the agent and model combination gets stuck, does the wrong thing, or takes too long. |
+| Pathology | A failure shape in which the agent and the model get stuck, do the wrong thing, or take too long. |
 | Retained evidence | The records, notes, and artifacts kept with an eval run so that another person can inspect and trust the result. |
 
 The page uses these terms as prose. The `zensical-glossary` extension links
@@ -210,8 +210,8 @@ from this cycle.
 ## Testing
 
 The [Testing Value Gate](../../.agents/skills/testing-value-gate/SKILL.md)
-directs direct verification for static configuration and document text. This
-cycle adds no automated tests.
+uses direct checks for static configuration and document text. This cycle
+adds no automated tests.
 
 Use these direct checks:
 
@@ -225,12 +225,12 @@ Use these direct checks:
   `https://satyrn-ai.github.io/satyrn-evals/sdd/#research-and-eval-evidence`.
 - The built page has glossary links for the five new terms with the
   `https://satyrn-ai.github.io/satyrn-evals/glossary/` base URL.
-- The built `docs/index.md` page has a link to `about/` and an architecture
-  decision records link to
+- The built `docs/index.md` page has a link to `about/` and a link to the
+  architecture decision records at
   `https://github.com/satyrn-ai/satyrn-evals/blob/main/docs/adr/README.md`.
 - A local browser check shows the new page, the navigation entries, the
-  glossary links and tooltips, the external Contributing link, and the light
-  and dark palettes.
+  glossary links and tooltips, and the external Contributing link. It also
+  shows the light and dark palettes.
 - `uv run --frozen prek run --all-files --show-diff-on-failure` succeeds.
 
 ## Risks
