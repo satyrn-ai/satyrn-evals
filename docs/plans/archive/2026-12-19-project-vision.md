@@ -414,6 +414,8 @@ Direct checks:
 - `uv run --frozen prek run --all-files --show-diff-on-failure` passed.
 
 Review update: reworded the vision opening and the Evaluators paragraph to
-prevent a misleading glossary link on the word developers.
+prevent a misleading glossary link on the word developers. Added the Pydantic
+Evals basis link and the performance measurement, and moved the first audience
+terms to the Who it is for section so all three link there.
 
 Pull request: [satyrn-evals#42](https://github.com/satyrn-ai/satyrn-evals/pull/42).

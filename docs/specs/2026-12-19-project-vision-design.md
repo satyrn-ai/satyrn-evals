@@ -35,8 +35,9 @@ changes quickly.
 
 - Do not make the page a procedure. Do not include command lines, workflow
   steps, exhaustive metric lists, package versions, dates, or forecasts.
-- Do not restate the engine or sandbox decision from
-  [ADR 0002](../adr/0002-pydantic-evals-engine-nono-sandbox.md).
+- Do not restate the sandbox decision from
+  [ADR 0002](../adr/0002-pydantic-evals-engine-nono-sandbox.md). The page
+  names Pydantic Evals as the basis only.
 - Do not copy the evidence rules from `docs/sdd.md`. Link to
   `sdd.md#research-and-eval-evidence`.
 - Do not duplicate the text of `docs/about.md` in `docs/index.md`.
@@ -149,17 +150,21 @@ The page title is `# What is Satyrn Evals?`. The page has these sections:
 
 1. Why Satyrn Evals exists. People use agents for their work and try changes
    to the agents or their skills. They cannot tell if a change made a
-   difference. The project gives them evidence in place of opinion. It builds a
+   difference. The project gives them evidence in place of opinion. The page
+   states that Satyrn Evals is based on
+   [Pydantic Evals](https://pydantic.dev/docs/ai/evals/evals/). It builds a
    culture of evidence and a community that learns eval engineering. The
    community collects evidence with engineering discipline, finds where
    evidence lives, and shares findings, pathologies, and remedies. The work
    also feeds findings into Satyrn model fine-tuning and the agent harness.
 2. What it measures. The measurements surface pathologies. A pathology is a
    failure shape in which the agent and the model get stuck, do the wrong
-   thing, or take too long. The measurements must be easy for evaluators,
+   thing, or take too long. The measurements must be easy to collect,
    repeatable, useful, and trustworthy. The page names these concepts without
    an exhaustive metric list. It states that the evidence does not rank models
-   and is not a leaderboard.
+   and is not a leaderboard. The page states that performance is the second
+   measurement. Satyrn Evals can be a reliable "shootout" for model and
+   hardware combinations.
 3. How retained evidence works. The page introduces the idea. Evidence stays
    with the work so that another person can inspect it and trust it. The
    project aims to make evidence collection an engineering discipline and to
@@ -174,8 +179,9 @@ The page title is `# What is Satyrn Evals?`. The page has these sections:
    it states what the project does for each one. Contributors are the current
    audience. Evaluators are the audience for later role pages, and those role
    pages are not in this cycle. Developers are the readers of the results. The
-   page must not use the word developers before this section, so the glossary
-   extension links the word at the Developers entry.
+   page must set the first mention of Contributors, Evaluators, and Developers
+   in this section, so the glossary extension links all three terms here. It
+   must not use the word developers before this section.
 
 The page can name the first-level concepts from the specs. It can name a case
 from real work, controlled and repeatable runs, approved cases, and a public
@@ -184,7 +190,9 @@ to collect evidence, the case directory format, the record fields, or the
 workflow stages. The records hold those details.
 
 The page must use ASD-STE100 Simplified Technical English, Issue 9, in Strict
-mode. The page must not name the eval engine or the sandbox.
+mode. The page must name Pydantic Evals as the basis and link to
+`https://pydantic.dev/docs/ai/evals/evals/`. It must not name the sandbox or
+restate the ADR 0002 decision.
 
 ### Glossary terms
 
@@ -225,6 +233,8 @@ Use these direct checks:
 - Every relative link in the changed Markdown files resolves.
 - The built `docs/about.md` page has a link to
   `../sdd/#research-and-eval-evidence`.
+- The built `docs/about.md` page has a link to
+  `https://pydantic.dev/docs/ai/evals/evals/`.
 - The built page has glossary links for the five new terms with the
   `https://satyrn-ai.github.io/satyrn-evals/glossary/` base URL.
 - The built `docs/index.md` page has a link to `about/` and a link to the

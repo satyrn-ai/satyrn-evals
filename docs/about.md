@@ -4,6 +4,8 @@ People use agents for their work and try changes to the agents or their skills.
 They cannot tell if a change made a difference. Satyrn Evals exists to give
 them evidence in place of opinion.
 
+Satyrn Evals is based on [Pydantic Evals](https://pydantic.dev/docs/ai/evals/evals/).
+
 The project builds a culture of evidence and a community that learns eval
 engineering. Members use the skill in their careers and share findings,
 pathologies, and remedies. The work feeds findings into Satyrn model
@@ -16,8 +18,11 @@ evidence that another person can inspect.
 
 The measurements surface pathologies. A pathology is a failure shape in which
 the agent and the model get stuck, do the wrong thing, or take too long. The
-measurements must be easy for evaluators, repeatable, useful, and trustworthy.
+measurements must be easy to collect, repeatable, useful, and trustworthy.
 The evidence does not rank models or form a leaderboard.
+
+The second measurement is performance. Satyrn Evals can be a reliable
+"shootout" for model and hardware combinations.
 
 ## How retained evidence works
 
