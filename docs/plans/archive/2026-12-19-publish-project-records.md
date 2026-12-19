@@ -270,15 +270,10 @@ continue with no exclusion.
 
 - [ ] **Step 2: Add the contribution guide wrapper page**
 
-Create `docs/contributing.md` with:
+Create `docs/contributing.md` with the front matter `title: Contributing` and
+this include directive:
 
-```markdown
----
-title: Contributing
----
-
-{​% include-markdown "../CONTRIBUTING.md" %}
-```
+<pre><code>&#123;% include-markdown "../CONTRIBUTING.md" %}</code></pre>
 
 Do not add a `# Contributing` heading in the wrapper.
 

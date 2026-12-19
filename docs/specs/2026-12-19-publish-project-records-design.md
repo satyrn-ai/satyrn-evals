@@ -158,9 +158,7 @@ In `zensical.toml`:
 Create `docs/contributing.md` with a front matter title and this include
 directive:
 
-```markdown
-{​% include-markdown "../CONTRIBUTING.md" %}
-```
+<pre><code>&#123;% include-markdown "../CONTRIBUTING.md" %}</code></pre>
 
 Do not add a second `# Contributing` heading. Zensical uses the included
 heading for the page.
