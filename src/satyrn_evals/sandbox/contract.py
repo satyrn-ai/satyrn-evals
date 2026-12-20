@@ -60,7 +60,8 @@ def _absolute_path(value: JsonValue, field: str) -> Path:
     return path
 
 
-def _file_sha256(path: Path) -> str:
+def file_sha256(path: Path) -> str:
+    """Return the SHA-256 digest of one file's bytes."""
     digest = hashlib.sha256()
     with path.open("rb") as source:
         for chunk in iter(lambda: source.read(8 * 1024 * 1024), b""):
@@ -99,7 +100,7 @@ def load_host_profile(profile_path: Path) -> HostProfile:
     expected_digest = require_string(profile.get("model_sha256"), "model_sha256")
     if not re.fullmatch(r"[0-9a-f]{64}", expected_digest):
         raise ValueError("model_sha256 must contain 64 lowercase hexadecimal digits")
-    actual_digest = _file_sha256(model)
+    actual_digest = file_sha256(model)
     if actual_digest != expected_digest:
         raise ValueError(
             f"model_sha256 mismatch: expected {expected_digest}, got {actual_digest}"

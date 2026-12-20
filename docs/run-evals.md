@@ -3,18 +3,30 @@
 This guide shows a developer how to run the harness on a host. Satyrn Evals is
 still under development: there is no published package and no supported product
 workflow yet. The [harness design](specs/2026-12-13-eval-harness-design.md)
-defines the runtime contract, and the
-[case format](specs/2026-12-13-eval-case-format-design.md) defines the case
-directory.
+defines the runtime contract. The case format design lives in pull request #31.
+
+## Stack prerequisites
+
+This branch is the middle layer of a three-pull-request stack. Pull request #31
+supplies the case layer: `cases/agentclinic-01-home-page/`,
+`tests/cases/test_agentclinic_case.py`, the case format design, and the case
+workspace `uv.lock`. Pull request #32 supplies the host-profile research files
+and the host profile example. Without the pull request #31 case layer, the
+shell skips the grader sync. A minimal fake grader environment is not
+functional grader evidence.
 
 ## Prerequisites
 
 1. Install [devenv](https://devenv.sh/getting-started/) and enter the shell. The
    devenv shell provides Python 3.14, `uv`, the pinned `llama-server`, and Pi
    `1.10.0`. It exports `SATYRN_DEVENV_TOOLCHAIN` as the absolute path of the
-   read-only toolchain fragment. It prepares the grader environment from
-   `cases/agentclinic-01-home-page/workspace/uv.lock` with `uv sync --frozen`
-   and exports `SATYRN_GRADER_VENV` as the absolute path of that environment.
+   read-only toolchain fragment, and it exports `SATYRN_GRADER_VENV` as the
+   absolute path of the grader environment. When the case workspace
+   `cases/agentclinic-01-home-page/workspace/uv.lock` exists, the shell
+   prepares that environment from the lock with `uv sync --frozen`. When the
+   case workspace is absent, the shell prints
+   `satyrn-evals: skipped grader sync: the PR #31 case workspace is absent`
+   and continues without a raw `cd` failure.
 
    ```bash
    devenv shell
@@ -41,7 +53,8 @@ directory.
 
    The command reads `SATYRN_DEVENV_TOOLCHAIN` and `SATYRN_GRADER_VENV`. It
    makes sure that Pi reports `1.10.0`, that the grader environment is
-   complete, and that the weights digest matches `SOURCE.json`. It writes no
+   complete, and that the weights digest matches `SOURCE.json`. The output
+   path must not name any input file or a symlink alias of one. It writes no
    profile on a fault, prints the error to standard error, and returns exit
    code 1. On success, it prints `{"host_profile": "<absolute-output-path>"}`
    and returns exit code 0.
@@ -61,10 +74,8 @@ dependencies into Nix.
 
 ## macOS
 
-On an Apple Silicon Mac, use the same setup steps. On `aarch64-darwin`, the
-devenv shell selects the Apple Silicon Metal `llama-server`. On Linux, the
-devenv shell selects the CUDA `llama-server`. An Intel Mac is not a supported
-target of this cycle.
+Darwin support is deferred to issue #38. On Linux, the devenv shell selects the
+CUDA `llama-server`. This branch makes no Darwin build, shell, or Metal claim.
 
 ## Warning
 
@@ -110,9 +121,9 @@ uv run --frozen satyrn-evals run \
 defaults to 1. `--runs` gives the number of independent trials for the case.
 Each trial has its own run id, workspace, and record. The command line refuses
 0 and negative values. The command prints the absolute path of each record as
-a JSON string on one line. Exit code 0 means each trial is mechanically valid.
-A failed check is a result, not a mechanical fault, so such a trial also
-returns 0. Exit code 1 reports a mechanical fault.
+a JSON string on one line. Exit code 0 means every trial is mechanically
+valid. A failed check is a result, not a mechanical fault, so such a trial
+also returns 0. Exit code 1 reports a mechanical fault.
 
 ## Outputs
 
@@ -135,7 +146,9 @@ trial writes these files with its own run id:
 Start with `result.json`. It holds `status`, `mechanical_status`,
 `check_status`, the outcome of each check, the error block, the run capture
 metrics, the sandbox profile hashes, and the timing. The `metrics.trace` value
-is `measured`, `missing`, or `corrupt`. The
+is `measured`, `missing`, or `corrupt`. A malformed terminated final line, a
+blank non-final line, invalid UTF-8, or a trace read error reports `corrupt`
+and missing trace-derived metrics. The record still writes. The
 [harness design](specs/2026-12-13-eval-harness-design.md#the-public-record)
 describes each field.
 
@@ -143,7 +156,8 @@ Git ignores the default run root, because `.gitignore` lists `/runs/`.
 
 ## Model-free and sandbox tests
 
-Set `SATYRN_HOST_PROFILE` to run the fixture proof:
+The fixture proof requires the pull request #31 case layer. On PR30, the case
+test is absent. On the stacked case layer, set `SATYRN_HOST_PROFILE` to run it:
 
 ```bash
 SATYRN_HOST_PROFILE=<host-profile.json> uv run --frozen pytest \
@@ -171,10 +185,12 @@ profile is not set.
    `/proc` isolation for processes that share a user id.
 3. Issue [#36](https://github.com/satyrn-ai/satyrn-evals/issues/36) tracks a
    fresh real trial of the fourteen-check case.
+4. Issue [#38](https://github.com/satyrn-ai/satyrn-evals/issues/38) tracks
+   Darwin build and Metal host support.
 
-The [harness verification note](research/2026-12-13-m3.3-harness-verification.md)
-holds the evidence and the security limitation. Read it before you treat a check
-outcome as a claim about a model.
+The harness verification note lives in pull request #32 and holds the current
+evidence and the security limitation. Read it before you treat a check outcome
+as a claim about a model.
 
 ## Troubleshooting
 
@@ -193,6 +209,8 @@ outcome as a claim about a model.
 | `The host profile runs pi 1.6.1, and the record names pi 1.10.0` | Pi reports another version | Use the Pi executable from the devenv fragment |
 | `model_path must be absolute: ...` | The weights path is relative | Supply an absolute path |
 | `model_path must be a regular file: ...` | The weights path is absent or not a file | Supply the absolute path of the pinned weights |
+| `output must not replace the <input> file: ...` | The output path names an input file or a symlink alias of one | Choose a separate output path. All input files and any existing output stay unchanged |
+| `satyrn-evals: skipped grader sync: the PR #31 case workspace is absent` | The PR #31 case workspace is not in this worktree | Use the PR #31 case layer for the real grader environment. Do not use a minimal fake grader environment as evidence |
 | `Model digest ... does not match the pinned model digest ... for qwen3.8-27b` | The weights differ from the pin | Use the pinned weights. Do not change the pin in this cycle |
 | `model_sha256 names weights other than the pinned model ...` | The profile digest disagrees with the weights or the pin | Use the pinned weights and generate the profile again |
 | `The case names the model ..., and Pi runs the pinned model ...` | `metadata.model` differs from the prefixed pinned id | Change the case in a reviewed change |

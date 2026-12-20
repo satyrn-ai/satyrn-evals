@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from unittest.mock import patch
 
 from satyrn_evals.cases.loader import LoadedCase
 from satyrn_evals.runtime.attempt import (
@@ -242,6 +243,52 @@ def test_a_corrupt_trace_is_distinguishable_from_an_absent_trace(
     assert stored_corrupt["trace"] == "corrupt"
     assert corrupt_record.mechanical_status == "valid"
     assert corrupt_record.metrics.turns == "missing"
+
+
+def test_invalid_utf8_trace_still_writes_the_public_record(
+    loaded_case: LoadedCase, tmp_path: Path
+) -> None:
+    attempt = make_attempt(
+        loaded_case,
+        tmp_path,
+        grade=grade_with(CASE_CHECK),
+        sandbox_metadata=sandbox_block(),
+    )
+    (attempt.artifacts / "agent.trace.jsonl").write_bytes(b"\xff\n")
+
+    record = _recorded(attempt)
+
+    assert (attempt.artifacts / "result.json").is_file()
+    assert record.metrics.trace == "corrupt"
+    assert record.metrics.turns == "missing"
+    assert record.metrics.tool_calls == "missing"
+    assert record.metrics.tokens == "missing"
+
+
+def test_a_trace_read_error_still_writes_the_public_record(
+    loaded_case: LoadedCase, tmp_path: Path
+) -> None:
+    attempt = make_attempt(
+        loaded_case,
+        tmp_path,
+        grade=grade_with(CASE_CHECK),
+        sandbox_metadata=sandbox_block(),
+    )
+    (attempt.artifacts / "agent.trace.jsonl").write_text('{"type": "turn_end"}\n')
+    original = Path.read_bytes
+
+    def fail_trace_read(path: Path) -> bytes:
+        if path.name == "agent.trace.jsonl":
+            raise PermissionError("trace read denied")
+        return original(path)
+
+    with patch.object(Path, "read_bytes", fail_trace_read):
+        record = _recorded(attempt)
+
+    assert (attempt.artifacts / "result.json").is_file()
+    assert record.metrics.trace == "corrupt"
+    assert record.metrics.turns == "missing"
+    assert record.metrics.tool_calls == "missing"
 
 
 def test_a_partial_final_trace_line_does_not_stop_the_public_record(

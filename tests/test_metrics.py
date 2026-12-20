@@ -14,6 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import override
+from unittest.mock import patch
 
 from satyrn_evals.runtime.metrics import (
     BudgetPeak,
@@ -158,6 +159,78 @@ class EngineLayoutTests(unittest.TestCase):
         self.assertEqual(metrics.trace, "corrupt")
         self.assertEqual(rate(metrics).requests, 2)
         self.assertEqual(budget(metrics).peak_prompt_tokens, 915)
+
+    def test_a_malformed_terminated_final_line_is_corrupt(self) -> None:
+        for ending in ("\n", "\r\n"):
+            with self.subTest(ending=repr(ending)):
+                (self.trial / "agent.trace.jsonl").write_text(
+                    event("turn_end") + "{not json}" + ending
+                )
+
+                metrics = run_metrics(self.trial)
+
+                self.assertEqual(metrics.trace, "corrupt")
+                self.assertEqual(metrics.turns, "missing")
+                self.assertEqual(metrics.tool_calls, "missing")
+                self.assertEqual(metrics.tokens, "missing")
+
+    def test_blank_lines_are_allowed_only_at_the_end(self) -> None:
+        path = self.trial / "agent.trace.jsonl"
+        path.write_text(event("turn_end") + "\n")
+        self.assertEqual(run_metrics(self.trial).trace, "measured")
+        path.write_text(event("turn_end") + "\n" + event("turn_end"))
+        metrics = run_metrics(self.trial)
+        self.assertEqual(metrics.trace, "corrupt")
+        self.assertEqual(metrics.turns, "missing")
+
+    def test_invalid_trace_utf8_is_corrupt_and_keeps_inference_metrics(self) -> None:
+        (self.trial / "agent.trace.jsonl").write_bytes(b'{"type":"turn_end"}\n\xff\n')
+        (self.trial / "inference.stderr.log").write_text(INFERENCE)
+
+        metrics = run_metrics(self.trial)
+
+        self.assertEqual(metrics.trace, "corrupt")
+        self.assertEqual(metrics.turns, "missing")
+        self.assertEqual(rate(metrics).requests, 2)
+        self.assertEqual(budget(metrics).peak_prompt_tokens, 915)
+
+    def test_a_trace_read_error_is_corrupt_and_keeps_inference_metrics(self) -> None:
+        (self.trial / "agent.trace.jsonl").write_text(event("turn_end"))
+        (self.trial / "inference.stderr.log").write_text(INFERENCE)
+        original = Path.read_bytes
+
+        def fail_trace_read(path: Path) -> bytes:
+            if path.name == "agent.trace.jsonl":
+                raise PermissionError("trace read denied")
+            return original(path)
+
+        with patch.object(Path, "read_bytes", fail_trace_read):
+            metrics = run_metrics(self.trial)
+
+        self.assertEqual(metrics.trace, "corrupt")
+        self.assertEqual(metrics.turns, "missing")
+        self.assertEqual(rate(metrics).requests, 2)
+
+    def test_an_inference_log_read_error_is_not_hidden(self) -> None:
+        (self.trial / "agent.trace.jsonl").write_text(event("turn_end"))
+        (self.trial / "inference.stderr.log").write_text(INFERENCE)
+        original = Path.read_text
+
+        def fail_log_read(
+            path: Path,
+            encoding: str | None = None,
+            errors: str | None = None,
+            newline: str | None = None,
+        ) -> str:
+            if path.name == "inference.stderr.log":
+                raise PermissionError("log read denied")
+            return original(path, encoding=encoding, errors=errors, newline=newline)
+
+        with (
+            patch.object(Path, "read_text", fail_log_read),
+            self.assertRaises(PermissionError),
+        ):
+            run_metrics(self.trial)
 
     def test_reads_the_rate_and_the_prompt_size_from_the_inference_log(self) -> None:
         (self.trial / "agent.trace.jsonl").write_text(trace_text())

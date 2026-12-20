@@ -15,7 +15,10 @@ from pathlib import Path
 from typing import cast, override
 from unittest.mock import patch
 
-from satyrn_evals.nono.process_groups import kill_process_groups, read_process_group
+from satyrn_evals.nono.process_groups import (
+    kill_process_groups,
+    kill_session_processes,
+)
 from satyrn_evals.runtime.json import JsonValue
 from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
 from satyrn_evals.sandbox.inference import (
@@ -31,9 +34,8 @@ from tests.support import as_array, parse_json
 class LauncherCommand:
     """One command that the Nono launcher started in its own session."""
 
-    def __init__(self, process: asyncio.subprocess.Process, control: Path) -> None:
+    def __init__(self, process: asyncio.subprocess.Process) -> None:
         self._process = process
-        self._control = control
         self._started_at = datetime.now(UTC).isoformat()
 
     async def wait(self) -> CommandResult:
@@ -46,25 +48,14 @@ class LauncherCommand:
         )
 
     async def stop(self) -> None:
-        group = read_process_group(self._control / "process-group")
-        if group is not None:
-            kill_process_groups({group})
-        if self._process.returncode is None:
-            kill_process_groups({self._process.pid})
-        await self._process.wait()
-        if group is not None:
-            await _wait_for_group_exit(group)
-
-
-async def _wait_for_group_exit(group: int, timeout_seconds: float = 2) -> None:
-    """Wait until the kernel reports that the process group is gone."""
-    deadline = time.monotonic() + timeout_seconds
-    while time.monotonic() < deadline:
+        kill_session_processes(
+            self._process.pid, exclude_pids=frozenset({self._process.pid})
+        )
         try:
-            os.killpg(group, 0)
-        except ProcessLookupError:
-            return
-        await asyncio.sleep(0.01)
+            await asyncio.wait_for(self._process.wait(), 2)
+        except TimeoutError:
+            kill_process_groups({self._process.pid})
+            await self._process.wait()
 
 
 class LauncherRunner:
@@ -83,7 +74,6 @@ class LauncherRunner:
             "env": dict(request.env),
             "stdout_path": str(request.stdout_path),
             "stderr_path": str(request.stderr_path),
-            "process_group_path": str(control / "process-group"),
         }
         request_path = control / "request.json"
         request_path.write_text(json.dumps(document))
@@ -98,7 +88,7 @@ class LauncherRunner:
             stdin=asyncio.subprocess.DEVNULL,
             start_new_session=True,
         )
-        return LauncherCommand(process, control)
+        return LauncherCommand(process)
 
     async def run(self, request: CommandRequest) -> CommandResult:
         running = await self.start(request)

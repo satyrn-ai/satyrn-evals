@@ -17,8 +17,8 @@ from typing import cast, override
 from unittest.mock import Mock, patch
 
 from satyrn_evals.nono import worker
-from satyrn_evals.nono.process import NonoProcessRunner
-from satyrn_evals.nono.process_groups import kill_process_groups
+from satyrn_evals.nono.process import NonoProcessRunner, RunningNonoCommand
+from satyrn_evals.nono.process_groups import kill_session_processes
 from satyrn_evals.nono.profile import build_profile
 from satyrn_evals.runtime.json import JsonValue
 from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
@@ -52,7 +52,6 @@ class LauncherTests(unittest.IsolatedAsyncioTestCase):
         paths = {
             "stdout_path": str(self.root / "stdout.log"),
             "stderr_path": str(self.root / "stderr.log"),
-            "process_group_path": str(self.root / "process-group"),
         }
         arguments: list[JsonValue] = []
         arguments.extend(argv)
@@ -62,7 +61,6 @@ class LauncherTests(unittest.IsolatedAsyncioTestCase):
             "env": {"PATH": os.environ.get("PATH", "")},
             "stdout_path": paths["stdout_path"],
             "stderr_path": paths["stderr_path"],
-            "process_group_path": paths["process_group_path"],
         }
         request_path = self.root / "launcher-request.json"
         request_path.write_text(json.dumps(request))
@@ -136,7 +134,7 @@ class LauncherTests(unittest.IsolatedAsyncioTestCase):
         process, request = await self.start_launcher([str(missing)])
         self.assertEqual(await asyncio.wait_for(process.wait(), 3), 127)
         self.assertIn("missing-executable", Path(request["stderr_path"]).read_text())
-        for key in ("stdout_path", "stderr_path", "process_group_path"):
+        for key in ("stdout_path", "stderr_path"):
             path = Path(request[key])
             path.unlink()
             self.assertFalse(path.exists())
@@ -229,7 +227,8 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         self.fake = FakeWorkerProcess()
         self.cleanup_error: str | None = None
         self.killed_groups: set[int] = set()
-        self.on_descendant_kill: Callable[[], None] | None = None
+        self.session_cleaned: list[tuple[int, frozenset[int]]] = []
+        self.on_session_cleanup: Callable[[], None] | None = None
         patch(
             "satyrn_evals.nono.process.asyncio.create_subprocess_exec",
             side_effect=self.create_worker,
@@ -237,6 +236,10 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         patch(
             "satyrn_evals.nono.process.kill_process_groups",
             side_effect=self.kill_groups,
+        ).start()
+        patch(
+            "satyrn_evals.nono.process.kill_session_processes",
+            side_effect=self.kill_session,
         ).start()
         patch("satyrn_evals.nono.process.WORKER_EXIT_TIMEOUT_SECONDS", 0.05).start()
 
@@ -257,8 +260,15 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
             raise OSError(self.cleanup_error)
         if self.fake.pid in groups and self.fake.returncode is None:
             self.fake.finish(-9)
-        elif set(groups) - {self.fake.pid} and self.on_descendant_kill is not None:
-            self.on_descendant_kill()
+
+    def kill_session(
+        self, session_id: int, *, exclude_pids: frozenset[int] = frozenset()
+    ) -> None:
+        self.session_cleaned.append((session_id, exclude_pids))
+        if self.cleanup_error is not None:
+            raise OSError(self.cleanup_error)
+        if self.on_session_cleanup is not None:
+            self.on_session_cleanup()
 
     def request(self, timeout_seconds: float = 1) -> CommandRequest:
         return CommandRequest(
@@ -289,13 +299,12 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_stop_leaves_a_live_worker_to_finish_its_own_result(self) -> None:
         fake = FakeWorkerProcess({"exit_code": 137})
-        self.on_descendant_kill = lambda: fake.finish(137)
+        self.on_session_cleanup = lambda: fake.finish(137)
         self.fake = fake
         running = await NonoProcessRunner().start(self.request(30))
-        (self.control(fake) / "process-group").write_text("742002\n")
         await running.stop()
         result = await running.wait()
-        self.assertIn(742002, self.killed_groups)
+        self.assertIn((fake.pid, frozenset({fake.pid})), self.session_cleaned)
         self.assertNotIn(fake.pid, self.killed_groups)
         self.assertEqual(result.exit_code, 137)
         self.assertIsNone(result.cleanup_error)
@@ -304,9 +313,8 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         fake = FakeWorkerProcess(hang=True)
         self.fake = fake
         running = await NonoProcessRunner().start(self.request(30))
-        (self.control(fake) / "process-group").write_text("742003\n")
         await running.stop()
-        self.assertIn(742003, self.killed_groups)
+        self.assertIn((fake.pid, frozenset({fake.pid})), self.session_cleaned)
         self.assertIn(fake.pid, self.killed_groups)
         self.assertIsNotNone(fake.returncode)
 
@@ -347,7 +355,22 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
             )
         )
         self.assertEqual(result.exit_code, 125)
+        self.assertEqual(result.error_stage, "proxy")
         self.assertIn("proxy", result.cleanup_error or "")
+
+    async def test_sandbox_startup_failure_keeps_its_stage(self) -> None:
+        result = await self.run_command(
+            FakeWorkerProcess(
+                {
+                    "exit_code": 125,
+                    "error_stage": "sandbox",
+                    "error": "apply failed",
+                }
+            )
+        )
+        self.assertEqual(result.exit_code, 125)
+        self.assertEqual(result.error_stage, "sandbox")
+        self.assertIn("sandbox", result.cleanup_error or "")
 
     async def test_cleanup_failure_returns_125(self) -> None:
         self.cleanup_error = "injected cleanup failure"
@@ -382,7 +405,7 @@ def write_worker_request(
             }
         )
     )
-    for name in ("stdout.log", "stderr.log", "process-group", "result.json"):
+    for name in ("stdout.log", "stderr.log", "result.json"):
         (root / name).touch()
     environment: dict[str, JsonValue] = {}
     if env is not None:
@@ -394,7 +417,6 @@ def write_worker_request(
         "profile_path": str(profile),
         "stdout_path": str(root / "stdout.log"),
         "stderr_path": str(root / "stderr.log"),
-        "process_group_path": str(root / "process-group"),
         "result_path": str(root / "result.json"),
     }
     path = root / "worker-request.json"
@@ -590,46 +612,104 @@ class ProcessStateTests(unittest.TestCase):
 
 
 class ProcessGroupTests(unittest.IsolatedAsyncioTestCase):
-    async def test_recorded_group_includes_child_and_grandchild(self) -> None:
+    async def test_session_cleanup_stops_child_and_grandchild(self) -> None:
         launcher = LauncherTests()
         launcher.setUp()
         try:
             grandchild_code = "import time;time.sleep(30)"
             child_code = (
-                "import subprocess,sys,time;"
+                "import os,subprocess,sys,time;"
                 f"p=subprocess.Popen([sys.executable,'-c',{grandchild_code!r}]);"
-                "print(p.pid,flush=True);time.sleep(30)"
+                "print(os.getpid(),p.pid,flush=True);time.sleep(30)"
             )
             process, request = await launcher.start_launcher(
                 [sys.executable, "-c", child_code]
             )
-            group_path = Path(request["process_group_path"])
             deadline = time.monotonic() + 2
+            child = grandchild = 0
             while time.monotonic() < deadline:
                 try:
-                    group_ready = group_path.read_text().strip()
-                    output_ready = Path(request["stdout_path"]).read_text().strip()
+                    output = Path(request["stdout_path"]).read_text().strip()
                 except FileNotFoundError:
-                    await asyncio.sleep(0.02)
-                    continue
-                if group_ready and output_ready:
+                    output = ""
+                if output:
+                    child, grandchild = map(int, output.split())
                     break
                 await asyncio.sleep(0.02)
-            group = int(group_path.read_text())
-            grandchild = int(Path(request["stdout_path"]).read_text())
-            self.assertTrue(process_running(group))
+            self.assertTrue(process_running(child))
             self.assertTrue(process_running(grandchild))
-            kill_process_groups({process.pid, group})
+            kill_session_processes(process.pid, exclude_pids=frozenset({process.pid}))
             await asyncio.wait_for(process.wait(), 2)
-            deadline = time.monotonic() + 2
-            while time.monotonic() < deadline and (
-                process_running(group) or process_running(grandchild)
-            ):
-                await asyncio.sleep(0.02)
-            self.assertFalse(process_running(group))
+            self.assertFalse(process_running(child))
             self.assertFalse(process_running(grandchild))
         finally:
             launcher.tearDown()
+
+    async def test_session_cleanup_refuses_the_runner_session(self) -> None:
+        with self.assertRaisesRegex(ValueError, "own session"):
+            kill_session_processes(os.getsid(0))
+
+
+class SessionCleanupTests(unittest.IsolatedAsyncioTestCase):
+    async def test_a_tampered_group_file_cannot_kill_an_unrelated_group(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            unrelated = await asyncio.create_subprocess_exec(
+                sys.executable,
+                "-c",
+                "import time; time.sleep(30)",
+                stdout=asyncio.subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            try:
+                tampered = root / "process-group"
+                child_code = (
+                    "import time\n"
+                    f"from pathlib import Path\n"
+                    f"Path({str(tampered)!r}).write_text('{unrelated.pid}\\n')\n"
+                    "time.sleep(30)\n"
+                )
+                worker_code = (
+                    "import subprocess, sys\n"
+                    f"child = subprocess.Popen([sys.executable, '-c', {child_code!r}])\n"
+                    "print(child.pid, flush=True)\n"
+                    "raise SystemExit(child.wait())\n"
+                )
+                worker = await asyncio.create_subprocess_exec(
+                    sys.executable,
+                    "-c",
+                    worker_code,
+                    stdout=asyncio.subprocess.PIPE,
+                    start_new_session=True,
+                )
+                assert worker.stdout is not None
+                line = await asyncio.wait_for(worker.stdout.readline(), 3)
+                child = int(line)
+                deadline = time.monotonic() + 2
+                while time.monotonic() < deadline and not tampered.exists():
+                    await asyncio.sleep(0.02)
+                self.assertTrue(tampered.exists())
+                request = CommandRequest(
+                    argv=(sys.executable, "-c", "pass"),
+                    cwd=root,
+                    env={},
+                    profile_path=root / "profile.json",
+                    stdout_path=root / "stdout.log",
+                    stderr_path=root / "stderr.log",
+                    timeout_seconds=5,
+                )
+                running = RunningNonoCommand(worker, request, root)
+
+                await running.stop()
+
+                await asyncio.wait_for(worker.wait(), 2)
+                self.assertFalse(process_running(child))
+                self.assertTrue(process_running(unrelated.pid))
+            finally:
+                if unrelated.returncode is None:
+                    with contextlib.suppress(ProcessLookupError):
+                        os.killpg(unrelated.pid, signal.SIGKILL)
+                    await unrelated.wait()
 
 
 if __name__ == "__main__":

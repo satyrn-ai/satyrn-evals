@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+type CommandErrorStage = Literal["proxy", "sandbox", "worker"]
+"""The internal stage that a command provider reports, including its fallback."""
 
 
 @dataclass(frozen=True)
@@ -27,6 +30,7 @@ class CommandResult:
     started_at: str
     finished_at: str
     cleanup_error: str | None
+    error_stage: CommandErrorStage | None = None
 
 
 class RunningCommand(Protocol):

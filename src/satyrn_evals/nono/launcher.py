@@ -40,10 +40,7 @@ def main(request_path: Path) -> int:
     argv = _argv(request.get("argv"))
     stdout_path = Path(_string(request.get("stdout_path"), "stdout_path"))
     stderr_path = Path(_string(request.get("stderr_path"), "stderr_path"))
-    process_group_path = Path(
-        _string(request.get("process_group_path"), "process_group_path")
-    )
-    for path in (stdout_path, stderr_path, process_group_path):
+    for path in (stdout_path, stderr_path):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.touch(exist_ok=True)
 
@@ -57,7 +54,6 @@ def main(request_path: Path) -> int:
                 stdin=subprocess.DEVNULL,
                 stdout=stdout,
                 stderr=stderr,
-                start_new_session=True,
             )
         except FileNotFoundError as error:
             stderr.write(f"command not found: {error}\n".encode())
@@ -67,7 +63,6 @@ def main(request_path: Path) -> int:
             stderr.write(f"command could not start: {error}\n".encode())
             stderr.flush()
             return 126
-        process_group_path.write_text(str(os.getpgid(process.pid)) + "\n")
         return process.wait()
 
 

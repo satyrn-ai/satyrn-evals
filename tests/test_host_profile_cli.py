@@ -808,6 +808,86 @@ def test_host_profile_command_refuses_a_missing_or_non_regular_model_path(
 
 
 @pytest.mark.parametrize(
+    ("input_name", "expected_label"),
+    [
+        ("model", "model_path"),
+        ("fragment", "fragment"),
+        ("grader_python", "grader python"),
+        ("grader_pyvenv_cfg", "grader pyvenv.cfg"),
+        ("inference_executable", "inference_executable"),
+        ("toolchain_shell", "toolchain_paths.shell"),
+    ],
+)
+def test_host_profile_command_refuses_an_output_that_is_an_input(
+    input_name: str,
+    expected_label: str,
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    setup = _prepare_host_profile_command(tmp_path, host_profile, monkeypatch)
+    target = {
+        "model": setup.model,
+        "fragment": setup.fragment,
+        "grader_python": setup.grader_python,
+        "grader_pyvenv_cfg": setup.grader_pyvenv_cfg,
+        "inference_executable": setup.inference_executable,
+        "toolchain_shell": setup.toolchain_paths["shell"][0],
+    }[input_name]
+    original = target.read_bytes()
+
+    exit_code = main(
+        [
+            "host-profile",
+            "--model-path",
+            str(setup.model),
+            "--output",
+            str(target),
+        ]
+    )
+
+    assert exit_code == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        f"satyrn-evals: output must not replace the {expected_label} file: {target}\n"
+    )
+    assert target.read_bytes() == original
+
+
+def test_host_profile_command_refuses_a_symlink_output_that_aliases_the_model(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    setup = _prepare_host_profile_command(tmp_path, host_profile, monkeypatch)
+    alias = tmp_path / "profile-alias.json"
+    alias.symlink_to(setup.model)
+    original = setup.model.read_bytes()
+
+    exit_code = main(
+        [
+            "host-profile",
+            "--model-path",
+            str(setup.model),
+            "--output",
+            str(alias),
+        ]
+    )
+
+    assert exit_code == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        f"satyrn-evals: output must not replace the model_path file: {setup.model}\n"
+    )
+    assert alias.is_symlink()
+    assert setup.model.read_bytes() == original
+
+
+@pytest.mark.parametrize(
     "existing_output",
     [True, False],
     ids=["existing-output", "new-output"],

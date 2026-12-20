@@ -10,9 +10,16 @@ import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from satyrn_evals.nono.process_groups import kill_process_groups, read_process_group
+from satyrn_evals.nono.process_groups import (
+    kill_process_groups,
+    kill_session_processes,
+)
 from satyrn_evals.runtime.json import JsonValue, read_json
-from satyrn_evals.sandbox.process import CommandRequest, CommandResult
+from satyrn_evals.sandbox.process import (
+    CommandErrorStage,
+    CommandRequest,
+    CommandResult,
+)
 
 WORKER_EXIT_TIMEOUT_SECONDS: float = 5.0
 
@@ -38,8 +45,18 @@ def _worker_exit_code(result: dict[str, JsonValue]) -> int:
     return exit_code
 
 
+def _worker_error_stage(result: dict[str, JsonValue]) -> CommandErrorStage:
+    """Return the worker stage as a typed value, and name an absent one."""
+    stage = result.get("error_stage")
+    if stage == "proxy":
+        return "proxy"
+    if stage == "sandbox":
+        return "sandbox"
+    return "worker"
+
+
 class RunningNonoCommand:
-    """One worker and its recorded descendant command group."""
+    """One worker and the host-owned session that holds its descendants."""
 
     def __init__(
         self,
@@ -53,12 +70,9 @@ class RunningNonoCommand:
         self._started_at = _utc_now()
         self._result: CommandResult | None = None
         self._cleanup_error: str | None = None
+        self._error_stage: CommandErrorStage | None = None
         self._wait_lock = asyncio.Lock()
         self._stop_lock = asyncio.Lock()
-
-    def _descendant_groups(self) -> set[int]:
-        recorded = read_process_group(self._control / "process-group")
-        return {recorded} if recorded is not None else set()
 
     def _record_cleanup_error(self, error: BaseException | str) -> None:
         message = str(error)
@@ -72,7 +86,10 @@ class RunningNonoCommand:
         """
         async with self._stop_lock:
             try:
-                kill_process_groups(self._descendant_groups())
+                kill_session_processes(
+                    self._process.pid,
+                    exclude_pids=frozenset({self._process.pid}),
+                )
             except Exception as error:  # noqa: BLE001 - cleanup records every fault
                 self._record_cleanup_error(error)
             if self._process.returncode is not None:
@@ -119,6 +136,7 @@ class RunningNonoCommand:
                 started_at=self._started_at,
                 finished_at=_utc_now(),
                 cleanup_error=self._cleanup_error,
+                error_stage=self._error_stage,
             )
         return self._result
 
@@ -157,10 +175,9 @@ class RunningNonoCommand:
                 exit_code = _worker_exit_code(result)
                 error = result.get("error")
                 if bool(error):
-                    stage = result.get("error_stage")
-                    self._record_cleanup_error(
-                        f"{stage if isinstance(stage, str) else 'worker'}: {error}"
-                    )
+                    stage = _worker_error_stage(result)
+                    self._error_stage = stage
+                    self._record_cleanup_error(f"{stage}: {error}")
                     exit_code = 125
             await self.stop()
             if self._cleanup_error is not None:
@@ -183,12 +200,10 @@ def _prepare_control(request: CommandRequest) -> tuple[Path, Path]:
         "profile_path": str(request.profile_path),
         "stdout_path": str(request.stdout_path),
         "stderr_path": str(request.stderr_path),
-        "process_group_path": str(control / "process-group"),
         "result_path": str(control / "result.json"),
     }
     request_path = control / "request.json"
     request_path.write_text(json.dumps(worker_request, sort_keys=True) + "\n")
-    (control / "process-group").touch()
     (control / "result.json").touch()
     return control, request_path
 

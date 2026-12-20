@@ -82,7 +82,7 @@ def _execute(request_path: Path) -> dict[str, JsonValue]:
         stage = "sandbox"
         capabilities = capabilities_from_profile(profile_path, proxy)
         capabilities.allow_file(str(request_path), AccessMode.READ)
-        for key in ("stdout_path", "stderr_path", "process_group_path"):
+        for key in ("stdout_path", "stderr_path"):
             capabilities.allow_file(
                 require_string(request.get(key), key), AccessMode.READ_WRITE
             )

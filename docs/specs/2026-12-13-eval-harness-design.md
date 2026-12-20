@@ -11,7 +11,7 @@ AgentClinic home page), the public trial record, and the run capture metrics.
 
 The design implements [issue #20](https://github.com/satyrn-ai/satyrn-evals/issues/20).
 It follows [ADR 0002](../adr/0002-pydantic-evals-engine-nono-sandbox.md) and
-[the case format design](2026-12-13-eval-case-format-design.md).
+the case format design. The case format design is in pull request #31.
 
 It closes the two gaps that the three-engine comparison did not close:
 
@@ -96,12 +96,12 @@ src/satyrn_evals/
     ├── process_groups.py  profile.py  worker.py
 cases/
 ├── manifest.json
-└── m3-home-page/
+└── agentclinic-01-home-page/
     ├── case.yaml  instruction.md  provenance.json
     ├── workspace/  grader/  baseline/known-good/  baseline/known-broken/
 tests/
 ├── conftest.py  test_cli.py
-├── sandbox/  nono/  runtime/  cases/
+└── cases/
 ```
 
 Fence, Harbor, the custom runner, and the comparison harness do not move. They
@@ -198,7 +198,7 @@ the code that reads them, and it adds one field to the case record.
 `task.json` does not move. `case.yaml` replaces it.
 
 ```yaml
-id: m3-home-page
+id: agentclinic-01-home-page
 title: The home page renders with an HTML5 document
 inputs:
   instruction: instruction.md
@@ -341,6 +341,12 @@ The metrics block holds the values in acceptance criterion 4 of the issue:
 A source that does not hold a value reports `missing`. No field reports `0`
 for a value that no source holds.
 
+The record holds `metrics.trace` as `measured`, `missing`, or `corrupt`. A
+blank or partial final trace line is allowed. A malformed terminated final
+line, a blank non-final line, an undecodable trace, and a read fault make the
+trace `corrupt` and every trace-derived metric `missing`. The record still
+writes, and an independent inference-log reader is not hidden.
+
 The version note above and these five items are the full list of public
 changes:
 
@@ -383,17 +389,18 @@ One entry point, `satyrn-evals`, with three subcommands:
 | Command | Effect | Exit code |
 | --- | --- | --- |
 | `satyrn-evals host-profile --model-path <path> --output <path>` | Writes a schema version 2 host profile from the devenv toolchain fragment and the pinned model | 0 on success, 1 on a fault |
-| `satyrn-evals qualify --case m3-home-page --host-profile <path>` | Does the fixture proof and the grader check in the sandbox | 0 on pass, 1 on a fault |
-| `satyrn-evals run --case m3-home-page --provider nono --host-profile <path> [--runs N]` | Builds the dataset and calls `Dataset.evaluate` | 0 on a valid trial, 1 on a mechanical fault |
+| `satyrn-evals qualify --case agentclinic-01-home-page --host-profile <path>` | Does the fixture proof and the grader check in the sandbox | 0 on pass, 1 on a fault |
+| `satyrn-evals run --case agentclinic-01-home-page --provider nono --host-profile <path> [--runs N]` | Builds the dataset and calls `Dataset.evaluate` for each trial | 0 only when every trial is mechanically valid, 1 on a mechanical fault |
 
 `qualify` and `run` require `--host-profile`.
 
-The `run` subcommand writes one public record for each trial, below the run
-root. The record path is printed as one JSON line on standard output.
-`--runs` gives the number of independent trials for the case. The default is
-1. The command line refuses 0 and negative values. The engine passes the run
-count to `Dataset.evaluate` through `repeat`, with `max_concurrency=1` and
-`progress=False`.
+The `run` subcommand writes one or more public records, one for each trial,
+below the run root. It prints the path of each record as one JSON line on
+standard output. `--runs` gives the number of independent trials for the case.
+The default is 1. The command line refuses 0 and negative values. The engine
+passes the run count to `Dataset.evaluate` through `repeat`, with
+`max_concurrency=1` and `progress=False`. The exit code is 0 only when every
+trial is mechanically valid.
 
 ## Testing
 

@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import hashlib
 import json
+import tempfile
+import unittest
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Literal, override
+from unittest.mock import AsyncMock, patch
 
 from satyrn_evals.cases.loader import LoadedCase, load_case
 from satyrn_evals.cases.model import CheckId, content_hash
 from satyrn_evals.cases.registry import Registry
-from satyrn_evals.runtime.attempt import Attempt, GradeBlock
+from satyrn_evals.runtime.attempt import Attempt, GradeBlock, prepare_attempt
 from satyrn_evals.runtime.config import EngineConfig
 from satyrn_evals.runtime.json import JsonValue, read_json
 from satyrn_evals.runtime.record import (
@@ -22,12 +26,15 @@ from satyrn_evals.runtime.record import (
     PreflightBlock,
     SandboxMetadata,
 )
+from satyrn_evals.runtime.sandbox import AttemptSandbox
 from satyrn_evals.sandbox.agent import PI_AGENT, AgentSpec
+from satyrn_evals.sandbox.pinned import model_pin
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult
 from satyrn_evals.sandbox.profile import PreflightResult, ProfileRequest
-from tests.cases.conftest import TemporaryCase
+from tests.cases.conftest import TemporaryCase, write_case
 
 CASE_CHECK: CheckId = "grader_tests/test_home.py::test_home_has_html5_doctype"
+DOCTYPE_CHECK: str = CASE_CHECK
 EMPTY_GRADE: GradeBlock = GradeBlock(checks={}, all_passed=False)
 
 
@@ -157,6 +164,127 @@ def _pi_stub(version: str) -> str:
     )
 
 
+def write_sandbox_host(
+    root: Path,
+    *,
+    with_uv: bool = True,
+    pi_version: str = PI_AGENT.version,
+    uv_failure: str | None = None,
+) -> Path:
+    """Write one host profile and its executable stubs for a sandbox test."""
+    executables: dict[str, Path] = {}
+    for name in ("pi", "python", "llama-server", "sh"):
+        executable = root / name
+        if name == "pi":
+            executable.write_text(_pi_stub(pi_version))
+        else:
+            executable.write_text("#!/bin/sh\nexit 0\n")
+        executable.chmod(0o755)
+        executables[name] = executable
+    recorded_environment = root / "uv-environment.txt"
+    recorded_arguments = root / "uv-arguments.txt"
+    uv = root / "uv"
+    if with_uv:
+        if uv_failure is None:
+            uv.write_text(
+                "#!/bin/sh\n"
+                f"printf '%s\\n' \"$UV_PROJECT_ENVIRONMENT\" > '{recorded_environment}'\n"
+                f"printf '%s\\n' \"$@\" > '{recorded_arguments}'\n"
+                "mkdir -p .venv\n"
+            )
+        else:
+            uv.write_text(f'#!/bin/sh\nprintf "%s\\n" "{uv_failure}" >&2\nexit 1\n')
+        uv.chmod(0o755)
+    else:
+        uv = root / "absent" / "uv"
+    executables["uv"] = uv
+    model = root / "model.gguf"
+    model.write_bytes(b"model")
+    host_path = root / "host.json"
+    host_path.write_text(
+        json.dumps(
+            {
+                "schema_version": 2,
+                "providers": {"nono": {"package_revision": "0.16.0"}},
+                "inference_executable": str(executables["llama-server"]),
+                "inference_package_revision": (
+                    "b9190+b64739ea393b3c9d07cc9907e0a611f707838051"
+                ),
+                "model_path": str(model),
+                "model_sha256": hashlib.sha256(b"model").hexdigest(),
+                "toolchain_paths": {
+                    "pi": [str(executables["pi"])],
+                    "python": [
+                        str(executables["python"]),
+                        str(executables["uv"]),
+                    ],
+                    "llama.cpp": [str(executables["llama-server"])],
+                    "shell": [str(executables["sh"])],
+                },
+            }
+        )
+    )
+    return host_path
+
+
+class SandboxTestCase(unittest.IsolatedAsyncioTestCase):
+    """Share the temporary case, host, and sandbox builders of the tests."""
+
+    @override
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.host_path = self._write_host()
+        self.temporary_case = write_case(self.root / "repo")
+        self.case = self._load(self.temporary_case)
+        self.runner = FakeRunner()
+        self.provider = FakeProvider(self.runner)
+        self.server = FakeServer()
+        self.inference_start = patch(
+            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            new=AsyncMock(return_value=self.server),
+        ).start()
+        patch(
+            "satyrn_evals.sandbox.contract.model_pin",
+            return_value=replace(
+                model_pin(), sha256=hashlib.sha256(b"model").hexdigest()
+            ),
+        ).start()
+        self.attempt = self.make_attempt(self.case)
+        self.sandbox = AttemptSandbox(self.attempt, self.provider)
+
+    @override
+    def tearDown(self) -> None:
+        patch.stopall()
+        self.temporary.cleanup()
+
+    def _write_host(
+        self,
+        *,
+        with_uv: bool = True,
+        pi_version: str = PI_AGENT.version,
+        uv_failure: str | None = None,
+    ) -> Path:
+        return write_sandbox_host(
+            self.root,
+            with_uv=with_uv,
+            pi_version=pi_version,
+            uv_failure=uv_failure,
+        )
+
+    def _load(self, temporary_case: TemporaryCase) -> LoadedCase:
+        registry = Registry.load(temporary_case.root)
+        return load_case(registry.entry(temporary_case.entry.id), temporary_case.root)
+
+    def make_attempt(self, case: LoadedCase) -> Attempt:
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=self.host_path,
+            run_root=self.root / "run",
+        )
+        return prepare_attempt("pydantic-evals", config, case)
+
+
 def make_host_executables(
     profile_path: Path, *, pi_version: str = PI_AGENT.version
 ) -> None:
@@ -199,6 +327,7 @@ class FakeRunner:
         self.requests: list[CommandRequest] = []
         self.fail_phase: Literal["agent", "verifier"] | None = None
         self.proxy_error: bool = False
+        self.agent_cleanup_error: str | None = None
         self.exit_code: int = 0
 
     async def start(self, request: CommandRequest) -> FakeRunner:
@@ -218,7 +347,13 @@ class FakeRunner:
         if self.fail_phase == phase:
             raise RuntimeError(f"{phase} failed")
         if self.proxy_error and phase == "agent":
-            return CommandResult(125, "start", "stop", "proxy: startup failed")
+            return CommandResult(
+                125, "start", "stop", "proxy: startup failed", error_stage="proxy"
+            )
+        if self.agent_cleanup_error is not None and phase == "agent":
+            return CommandResult(
+                self.exit_code, "start", "stop", self.agent_cleanup_error
+            )
         return CommandResult(self.exit_code, "start", "stop", None)
 
 

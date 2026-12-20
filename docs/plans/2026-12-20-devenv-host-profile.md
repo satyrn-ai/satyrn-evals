@@ -790,22 +790,28 @@ permission and writer-fault tests.
 
 In `docs/run-evals.md`, state that the devenv shell prepares the grader
 environment from `cases/agentclinic-01-home-page/workspace/uv.lock` with
-`uv sync --frozen` and exports `SATYRN_GRADER_VENV`. State that the host-profile
-command reads `SATYRN_DEVENV_TOOLCHAIN` and `SATYRN_GRADER_VENV`. Remove the
-incorrect claim that the existing proof builds the case environment from the
-lock. Replace it with the rule that case grader dependencies stay owned by the
-case lock, the devenv shell supplies the environment, and the operator supplies
-no dependency path. Add troubleshooting rows for the grader environment errors
-from the spec, including `The grader environment lacks the pyvenv.cfg file`.
-Keep the wording natural and short.
+`uv sync --frozen` when the PR #31 case workspace exists. State that the shell
+skips the sync with a clear message when that workspace is absent, and that the
+real case environment and proof require the PR #31 case layer. State that the
+host-profile command reads `SATYRN_DEVENV_TOOLCHAIN` and `SATYRN_GRADER_VENV`,
+and that its output must not alias any input file. Remove the incorrect claim
+that the existing proof builds the case environment from the lock. Replace it
+with the rule that case grader dependencies stay owned by the case lock, the
+devenv shell supplies the environment, and the operator supplies no dependency
+path. Add troubleshooting rows for the grader environment errors from the spec,
+including `The grader environment lacks the pyvenv.cfg file`. State that a
+minimal fake grader environment is not functional grader evidence. Keep the
+wording natural and short.
 
 Operate the local Markdown link and anchor check from Task 6 Step 2. Require
 `OK: all local Markdown links and anchors resolve`.
 
 - [ ] **Step 5: Verify the real shell environment**
 
-Operate this CPU-only check twice. The second entry proves that the shell setup
-is idempotent:
+On the PR #31 case layer, operate this CPU-only check twice. The second entry
+proves that the shell setup is idempotent. On PR30 without the case workspace,
+operate both entries and require exit code 0 and the skip message. Do not
+create a minimal fake grader environment as evidence:
 
 ```bash
 devenv shell -- sh -c 'test "$SATYRN_GRADER_VENV" = "$DEVENV_ROOT/.devenv/state/grader-venv"; test -f "$SATYRN_GRADER_VENV/pyvenv.cfg"; printf "%s\n" "$SATYRN_GRADER_VENV"; "$SATYRN_GRADER_VENV/bin/python" -c "import pytest, fastapi, turbohtml, httpx"'
@@ -865,20 +871,21 @@ Expected: all unit tests pass. The real Nono rows skip because
 
 - [ ] **Step 2: Operate the CPU-only fixture proof with a generated profile**
 
-On the Linux controller, in `devenv shell`, read the pinned model path from
-`docs/research/2026-12-15-nono-host-profile.json` and generate a temporary
-profile with the new command:
+On the Linux controller, in `devenv shell` and on the PR #31 case layer,
+generate a temporary profile with the new command and the absolute path of the
+pinned model weights:
 
 ```bash
-model_path=$(python3 -c 'import json; print(json.load(open("docs/research/2026-12-15-nono-host-profile.json"))["model_path"])')
-uv run --frozen satyrn-evals host-profile --model-path "$model_path" --output /tmp/satyrn-host-profile.json
+uv run --frozen satyrn-evals host-profile --model-path <model-path> --output /tmp/satyrn-host-profile.json
 SATYRN_HOST_PROFILE=/tmp/satyrn-host-profile.json uv run --frozen pytest tests/cases/test_agentclinic_case.py -q
 ```
 
 Expected: the command prints one JSON line with the absolute output path. The
 devenv shell supplies `SATYRN_GRADER_VENV`, so the temporary profile names the
 grader interpreter, `pyvenv.cfg`, and site-packages before the fragment Python
-paths. This is the real fixture proof rerun after the Task 7 config fix. The
+paths. This proof requires the PR #31 case layer. Do not run it on PR30 alone,
+and do not treat a minimal fake grader environment as functional grader
+evidence. This is the real fixture proof rerun after the Task 7 config fix. The
 pytest run passes. The real proof passes the 14-check known-good proof and the
 language-only known-broken proof. This proof starts no inference server and no
 agent, and it uses no GPU. If the proof fails, fix the fault and operate the
@@ -894,9 +901,11 @@ Expected: all hooks pass.
 
 - [ ] **Step 4: Keep the real GPU runs blocked**
 
-Do not operate `satyrn-evals qualify`, `satyrn-evals run`, or a row with
-`SATYRN_REAL_NONO=1`. Real GPU runs and the real Nono qualification rows wait
-until `ds4-py` finishes and the controller approves. Issue #36 will exercise
+Do not operate `satyrn-evals qualify`, `satyrn-evals run`, or a GPU row with
+`SATYRN_REAL_NONO=1`. A targeted CPU-only real Nono tamper regression for the
+process-cleanup trust boundary is permitted. Real GPU runs and the real Nono
+qualification rows wait until `ds4-py` finishes and the controller approves.
+Issue #36 will exercise
 the new stack after the GPU clearance. Record this block in the pull request.
 Do not claim a qualification or trial result.
 

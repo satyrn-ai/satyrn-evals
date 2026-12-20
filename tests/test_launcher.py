@@ -34,23 +34,21 @@ class LauncherTests(unittest.TestCase):
                     "cwd": str(self.root),
                     "stdout_path": str(self.stdout),
                     "stderr_path": str(self.stderr),
-                    "process_group_path": str(self.group),
                 }
             )
         )
         return main(request)
 
     def request_paths(self, name: str) -> None:
-        """Name the three output files of one launcher request."""
+        """Name the two output files of one launcher request."""
         self.stdout = self.root / f"{name}.stdout.log"
         self.stderr = self.root / f"{name}.stderr.log"
-        self.group = self.root / "process-groups" / f"{name}.group"
 
     def test_the_launcher_runs_one_command_and_records_its_output(self) -> None:
-        """The launcher owns the exit code, both logs, and the process group.
+        """The launcher owns the exit code, both logs, and the child group.
 
-        The command runs in its own session, so the launcher can signal the
-        group without touching the process group of whoever started it.
+        The command inherits the launcher process group and session, so the
+        host cleanup owns the group without a writable group file.
         """
         code = "import sys; print('launcher out'); print('launcher err', file=sys.stderr); raise SystemExit(3)"
 
@@ -59,9 +57,19 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(exit_code, 3)
         self.assertEqual(self.stdout.read_text(), "launcher out\n")
         self.assertEqual(self.stderr.read_text(), "launcher err\n")
-        group = int(self.group.read_text().strip())
-        self.assertGreater(group, 0)
-        self.assertNotEqual(group, os.getpgrp())
+
+    def test_the_child_stays_in_the_launcher_process_group(self) -> None:
+        code = (
+            "import os, sys; print(os.getpid(), os.getpgrp());"
+            "sys.stdout.flush(); raise SystemExit(0)"
+        )
+
+        exit_code = self._run([sys.executable, "-c", code])
+
+        self.assertEqual(exit_code, 0)
+        pid, group = map(int, self.stdout.read_text().split())
+        self.assertEqual(group, os.getpgrp())
+        self.assertNotEqual(group, pid)
 
     def test_a_missing_command_reports_127_and_the_reason(self) -> None:
         """A command that cannot be found must report the start-failure code."""
@@ -92,7 +100,6 @@ class LauncherTests(unittest.TestCase):
                     "cwd": str(self.root),
                     "stdout_path": str(self.stdout),
                     "stderr_path": str(self.stderr),
-                    "process_group_path": str(self.group),
                 }
             )
         )

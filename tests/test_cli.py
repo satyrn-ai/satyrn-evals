@@ -172,6 +172,7 @@ class GraderFaultRunner(FakeRunner):
             result.started_at,
             result.finished_at,
             result.cleanup_error,
+            result.error_stage,
         )
 
 

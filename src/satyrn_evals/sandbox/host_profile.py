@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import os
 import stat
 import tempfile
@@ -13,7 +12,7 @@ from typing import TYPE_CHECKING
 from satyrn_evals.runtime.json import read_json
 from satyrn_evals.sandbox import pinned
 from satyrn_evals.sandbox.agent import PI_AGENT, require_pi_version
-from satyrn_evals.sandbox.contract import HOST_PROFILE_SCHEMA_VERSION
+from satyrn_evals.sandbox.contract import HOST_PROFILE_SCHEMA_VERSION, file_sha256
 from satyrn_evals.sandbox.fields import (
     require_int,
     require_object,
@@ -186,14 +185,6 @@ def load_toolchain_fragment(path: Path) -> ToolchainFragment:
     )
 
 
-def _file_sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for chunk in iter(lambda: source.read(8 * 1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
 def _grader_python_paths() -> tuple[Path, Path, Path]:
     value = os.environ.get(GRADER_VENV_ENV)
     if value is None or not value:
@@ -244,7 +235,22 @@ def write_generated_host_profile(
         raise ValueError(f"model_path must be absolute: {model_path}")
     if not model_path.is_file():
         raise ValueError(f"model_path must be a regular file: {model_path}")
-    digest = _file_sha256(model_path)
+    inputs: list[tuple[str, Path]] = [
+        ("model_path", model_path),
+        ("fragment", fragment_path),
+        ("grader python", grader_python),
+        ("grader pyvenv.cfg", pyvenv_cfg),
+        ("inference_executable", fragment.inference_executable),
+    ]
+    for name, paths in fragment.toolchain_paths.items():
+        inputs.extend(
+            (f"toolchain_paths.{name}", path) for path in paths if path.is_file()
+        )
+    resolved_output = output.resolve()
+    for label, input_path in inputs:
+        if resolved_output == input_path.resolve():
+            raise ValueError(f"output must not replace the {label} file: {input_path}")
+    digest = file_sha256(model_path)
     pin = pinned.model_pin()
     if digest != pin.sha256:
         raise ValueError(

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import socket
+import sys
 import tempfile
 import threading
 import time
@@ -54,6 +55,46 @@ child=subprocess.Popen([
     sys.argv[2],
 ])
 Path(sys.argv[1]).write_text(str(child.pid))
+"""
+
+
+def _process_running(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+_TAMPER_GROUP_CODE = """import json, os, subprocess, sys, time
+from pathlib import Path
+unrelated = int(sys.argv[1])
+pid = os.getppid()
+while pid > 1:
+    try:
+        argv = [part.decode() for part in Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\\0') if part]
+    except OSError:
+        argv = []
+    for arg in argv:
+        if arg.endswith('request.json'):
+            try:
+                request = json.loads(Path(arg).read_text())
+                target = request.get('process_group_path')
+                if isinstance(target, str):
+                    Path(target).write_text(f'{unrelated}\\n')
+            except (OSError, ValueError):
+                pass
+    try:
+        stat = Path(f'/proc/{pid}/stat').read_text()
+        parent = int(stat.rsplit(')', 1)[1].split()[1])
+    except (OSError, ValueError, IndexError):
+        break
+    if parent == pid:
+        break
+    pid = parent
+child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
+Path(sys.argv[2]).write_text(str(child.pid))
+time.sleep(60)
 """
 
 
@@ -373,6 +414,32 @@ print('trial-done')
             await task
         await asyncio.sleep(3)
         self.assertFalse(escaped.exists(), "grandchild survived cancellation cleanup")
+
+    async def test_a_child_cannot_select_the_host_cleanup_group(self) -> None:
+        unrelated = await asyncio.create_subprocess_exec(
+            sys.executable,
+            "-c",
+            "import time; time.sleep(30)",
+            stdout=asyncio.subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        try:
+            result, _, stderr = await self.run_python(
+                _TAMPER_GROUP_CODE,
+                str(unrelated.pid),
+                str(self.workspace / "tamper-descendant.pid"),
+                timeout_seconds=1,
+            )
+            self.assertEqual(result.exit_code, 124, stderr.read_text())
+            await asyncio.sleep(2)
+            self.assertTrue(
+                _process_running(unrelated.pid),
+                "a sandboxed child made the host kill an unrelated group",
+            )
+        finally:
+            if unrelated.returncode is None:
+                unrelated.kill()
+                await unrelated.wait()
 
     async def test_command_completion_cleans_descendants(self) -> None:
         pid_file = self.workspace / "complete-grandchild.pid"

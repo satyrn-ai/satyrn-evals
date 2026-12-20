@@ -72,10 +72,14 @@ in
   env.SATYRN_GRADER_VENV = graderVenv;
 
   enterShell = ''
-    (
-      cd ${lib.escapeShellArg caseWorkspace} || exit 1
-      UV_PROJECT_ENVIRONMENT=${lib.escapeShellArg graderVenv} \
-        ${config.languages.python.uv.package}/bin/uv sync --frozen
-    )
+    if [ -f ${lib.escapeShellArg "${caseWorkspace}/uv.lock"} ]; then
+      (
+        cd ${lib.escapeShellArg caseWorkspace} || exit 1
+        UV_PROJECT_ENVIRONMENT=${lib.escapeShellArg graderVenv} \
+          ${config.languages.python.uv.package}/bin/uv sync --frozen
+      )
+    else
+      echo ${lib.escapeShellArg "satyrn-evals: skipped grader sync: the PR #31 case workspace is absent: ${caseWorkspace}"} >&2
+    fi
   '';
 }

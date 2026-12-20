@@ -4,11 +4,11 @@
 - Date: 2026-12-20
 - Issue: [satyrn-evals#46](https://github.com/satyrn-ai/satyrn-evals/issues/46)
 - Related: [eval harness design](2026-12-13-eval-harness-design.md),
-  [case format design](2026-12-13-eval-case-format-design.md),
-  [pinned llama.cpp Nix design](2026-12-15-llama-cpp-b9190-nix-design.md),
+  the case format design (pull request #31),
+  the pinned llama.cpp Nix design (pull request #32),
   [llm-agents.nix](https://github.com/numtide/llm-agents.nix),
   [ADR 0002](../adr/0002-pydantic-evals-engine-nono-sandbox.md),
-  [host profile example](../host-profile.example.json),
+  the host profile example (pull request #32),
   [operator guide](../run-evals.md), and
   [Darwin Metal path issue #38](https://github.com/satyrn-ai/satyrn-evals/issues/38).
 
@@ -53,9 +53,8 @@ evaluation fails before the shell supplies `llama-server`.
 the Pi version `1.6.1` in `PI_AGENT.version`. Historical public records use Pi
 `1.6.1`. The trial preflight operates `pi --version` and compares the result
 with `PI_AGENT.version` before it starts inference. The operator still writes
-the host profile by hand from
-[`docs/host-profile.example.json`](../host-profile.example.json). The
-[operator guide](../run-evals.md) lists each field and each manual path.
+the host profile by hand from the host profile example in pull request #32.
+The [operator guide](../run-evals.md) lists each field and each manual path.
 
 The verifier starts `python -m pytest` with the interpreter and `PYTHONPATH`
 from the host profile `python` paths. It does not read the case `uv.lock`.
@@ -249,19 +248,26 @@ environment that it names.
 working directory:
 
 ```bash
-(
-  cd <devenv root>/cases/agentclinic-01-home-page/workspace || exit 1
-  UV_PROJECT_ENVIRONMENT=<devenv state>/grader-venv \
-    <pinned uv>/bin/uv sync --frozen
-)
+if [ -f <devenv root>/cases/agentclinic-01-home-page/workspace/uv.lock ]; then
+  (
+    cd <devenv root>/cases/agentclinic-01-home-page/workspace || exit 1
+    UV_PROJECT_ENVIRONMENT=<devenv state>/grader-venv \
+      <pinned uv>/bin/uv sync --frozen
+  )
+else
+  echo "satyrn-evals: skipped grader sync: the PR #31 case workspace is absent: <workspace>" >&2
+fi
 ```
 
 The implementation uses `config.devenv.root`, `config.devenv.state`, and
-`config.languages.python.uv.package` with `lib.escapeShellArg`. It keeps
-`env.UV_PYTHON` as the pinned Python 3.14 interpreter. It keeps
-`env.UV_PYTHON_DOWNLOADS = "never"`. It sets `UV_PROJECT_ENVIRONMENT` only for
-the `uv sync` command, so `uv run` for this project keeps the project
-environment.
+`config.languages.python.uv.package` with `lib.escapeShellArg`. It checks for
+the case workspace `uv.lock` first. When the case layer is absent, it prints
+the skip message and exits 0, so a PR30 shell entry does not fail on `cd`.
+Pull request #31 supplies the case layer. A minimal fake grader environment is
+not functional grader evidence. The shell keeps `env.UV_PYTHON` as the pinned
+Python 3.14 interpreter and `env.UV_PYTHON_DOWNLOADS = "never"`. It sets
+`UV_PROJECT_ENVIRONMENT` only for the `uv sync` command, so `uv run` for this
+project keeps the project environment.
 
 `uv sync --frozen` uses the case workspace `uv.lock`. It installs the case
 dependencies and the dev group that holds `pytest`. It is idempotent on each
@@ -315,23 +321,29 @@ The command must:
    `The grader environment lacks the pyvenv.cfg file: <path>`.
 7. Refuse a `model_path` that is not absolute. Refuse a path that is not a
    regular file.
-8. Compute the SHA-256 digest of the model file in chunks. Refuse a file that
+8. Refuse an output that resolves to an input file. Compare the resolved
+   output path with the model path, the fragment, the grader Python executable,
+   the grader `pyvenv.cfg` file, `inference_executable`, and each file entry in
+   `toolchain_paths`. Use `output must not replace the <input> file: <path>`.
+   The check runs before hashing and writing. It preserves every input file and
+   an existing output file.
+9. Compute the SHA-256 digest of the model file in chunks. Refuse a file that
    does not match the `model.sha256` pin in `SOURCE.json`.
-9. Build `toolchain_paths.python` in this exact order:
-   1. `<venv>/bin/python`
-   2. `<venv>/pyvenv.cfg`
-   3. `<venv>/lib/python3.14/site-packages`
-   4. The fragment `toolchain_paths.python` entries in their existing order:
-      the pinned base interpreter, then `uv`.
-10. Write one canonical schema version 2 profile. The profile holds
+10. Build `toolchain_paths.python` in this exact order:
+    1. `<venv>/bin/python`
+    2. `<venv>/pyvenv.cfg`
+    3. `<venv>/lib/python3.14/site-packages`
+    4. The fragment `toolchain_paths.python` entries in their existing order:
+       the pinned base interpreter, then `uv`.
+11. Write one canonical schema version 2 profile. The profile holds
     `schema_version`: `2`, `providers.nono.package_revision` from
     `revisions.nono`, `inference_executable`, `inference_package_revision`
     from `revisions.inference`, the absolute `model_path`, the computed
     `model_sha256`, and `toolchain_paths` from the fragment with the ordered
-    `python` paths from step 9. The profile omits `model_id`.
-11. Print one JSON line `{"host_profile": "<absolute-output-path>"}` and return
+    `python` paths from step 10. The profile omits `model_id`.
+12. Print one JSON line `{"host_profile": "<absolute-output-path>"}` and return
     exit code 0.
-12. On a fault, write the error to standard error, create or change no output
+13. On a fault, write the error to standard error, create or change no output
     file, and return exit code 1.
 
 The generated `toolchain_paths.python` makes `toolchain_executable(host,
@@ -440,7 +452,9 @@ and the Pi package.
    harness disables extensions, skills, templates, themes, context files, and
    MCP.
 9. A fault writes no output file. A failed generation cannot leave a profile
-   that names partial or stale values.
+   that names partial or stale values. An output that aliases an input file is
+   a fault before hashing or writing, so the weights and other inputs stay
+   whole.
 10. The `llm-agents` input uses an exact commit in `devenv.yaml`, and
     `devenv.lock` records its locked revision and hash. No moving branch is
     used.
@@ -463,6 +477,7 @@ and the Pi package.
 | `model_sha256 names weights other than the pinned model ...` | The weights file differs from the pin | Use the pinned weights. Do not change the pin in this cycle |
 | `model_path must be absolute: ...` | The operator supplied a relative path | Supply an absolute path |
 | `model_path must be a regular file: ...` | The weights path is absent or not a file | Supply the absolute path of the pinned weights |
+| `output must not replace the <input> file: ...` | The output path names an input file or a symlink alias of one | Choose a separate output path. All input files and any existing output stay unchanged |
 | The Pi Nix build fails | The pinned `llm-agents` package cannot build with the locked inputs | Stop and report the blocker. Do not change `1.10.0` or the pinned `llm-agents` revision |
 | The `llm-agents` input has no locked revision or uses a branch | The input is not pinned to a commit | Pin the exact commit in `devenv.yaml` and operate `devenv update llm-agents` |
 | The Darwin shell evaluation touches `cudaPackages` | The platform branch is wrong | Fix the branch. Do not add CUDA packages to Darwin |
@@ -484,6 +499,7 @@ decides each test. The new Python behavior needs CPU tests:
 | The command refuses a grader environment without executable `bin/python`, regular `pyvenv.cfg`, or `site-packages` | An incomplete environment writes no output |
 | The command refuses a fragment revision that differs from the pin | A stale or edited fragment cannot write a profile |
 | The command refuses a relative or missing model path | The operator supplies a real absolute path |
+| The command refuses an output that aliases an input | An identical path or a symlink alias cannot overwrite the weights, fragment, grader files, or toolchain files |
 
 Existing tests continue to prove the schema version 2 contract, the model pin,
 the Pi `1.10.0` metadata expectation, the Pi version report rules, the
@@ -517,14 +533,15 @@ automated test:
    `uv run --frozen prek run --all-files --show-diff-on-failure`.
 9. Operate the unit suite with `uv run --frozen pytest`. The real Nono rows
    skip without `SATYRN_REAL_NONO=1`.
-10. Generate a temporary profile from the fragment and grader environment with
-    the new command and the pinned model path from
-    [`docs/research/2026-12-15-nono-host-profile.json`](../research/2026-12-15-nono-host-profile.json).
-    Operate
-   `SATYRN_HOST_PROFILE=<temporary-profile> uv run --frozen pytest tests/cases/test_agentclinic_case.py -q`.
-   This end-to-end CPU proof starts no inference server, no agent, and no GPU.
-   It must pass the known-good 14-check proof and the language-only
-   known-broken proof.
+10. On the pull request #31 case layer, generate a temporary profile from the
+    fragment and grader environment with the new command and the pinned model
+    weights path. Operate
+    `SATYRN_HOST_PROFILE=<temporary-profile> uv run --frozen pytest tests/cases/test_agentclinic_case.py -q`.
+    This end-to-end CPU proof needs pull request #31 and its case workspace
+    `uv.lock`. Do not run it on PR30 alone, and do not treat a minimal fake
+    grader environment as functional grader evidence. It starts no inference
+    server, no agent, and no GPU. It must pass the known-good 14-check proof
+    and the language-only known-broken proof.
 
 A qualification, a trial, and the real Nono rows do not operate in this cycle.
 They wait until `ds4-py` finishes and the controller approves. Issue #36 will

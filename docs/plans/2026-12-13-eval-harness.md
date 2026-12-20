@@ -16,7 +16,7 @@ The slice is small on purpose. It proves one path end to end.
 
 - Status: active
 
-**Spec dependency:** The spec cites [ADR 0002](../adr/0002-pydantic-evals-engine-nono-sandbox.md), which is in pull request #21. Merge #21 before the harness pull request, or rebase the branch on it. The [case format design](../specs/2026-12-13-eval-case-format-design.md) lives only on the comparison branch. Task 11 copies it here.
+**Spec dependency:** The spec cites [ADR 0002](../adr/0002-pydantic-evals-engine-nono-sandbox.md), which is in pull request #21. Merge #21 before the harness pull request, or rebase the branch on it. The pull request #31 case layer supplies the case format design. On PR30, that design is absent.
 
 ## Global Constraints
 
@@ -43,7 +43,7 @@ The slice is small on purpose. It proves one path end to end.
 ### Task 1: Scaffold the distribution and the check suite
 
 **Files:**
-- Create: `pyproject.toml`, `src/satyrn_evals/__init__.py`, `src/satyrn_evals/runtime/__init__.py`, `src/satyrn_evals/cases/__init__.py`, `src/satyrn_evals/sandbox/__init__.py`, `src/satyrn_evals/nono/__init__.py`, `src/satyrn_evals/runtime/json.py`, `tests/__init__.py`, `tests/conftest.py`, `tests/sandbox/__init__.py`, `tests/nono/__init__.py`
+- Create: `pyproject.toml`, `src/satyrn_evals/__init__.py`, `src/satyrn_evals/runtime/__init__.py`, `src/satyrn_evals/cases/__init__.py`, `src/satyrn_evals/sandbox/__init__.py`, `src/satyrn_evals/nono/__init__.py`, `src/satyrn_evals/runtime/json.py`, `tests/__init__.py`, `tests/conftest.py`
 - Create: `uv.lock` (generated)
 
 **Interfaces:**
@@ -147,7 +147,7 @@ git commit -m "build: scaffold the satyrn_evals distribution"
 
 **Files:**
 - Create: `src/satyrn_evals/sandbox/{contract,provider,process,profile,agent,pi_config,inference,hardware,evidence,transfer}.py`, `src/satyrn_evals/nono/{provider,launcher,process,process_groups,profile,worker}.py`
-- Create: `tests/sandbox/{behavior_matrix,test_contract,test_provider,test_process,test_agent,test_inference,test_transfer,test_pi_config}.py`, `tests/nono/{test_nono_process,test_nono_profile,test_nono_integration}.py`
+- Create: `tests/{behavior_matrix,test_contract,test_provider,test_process,test_agent,test_inference,test_transfer,test_pi_config,test_nono_process,test_nono_profile,test_nono_integration}.py`
 - Modify: every import of `satyrn_sandbox` and `satyrn_nono`
 - Do not copy: `harbor_agent.py`, `harbor_environment.py`, `harbor_paths.py`, `nono/harbor_environment.py`, `test_fence_provider.py`, `test_fence_integration.py`, `test_harbor_agent.py`, `test_harbor_environment.py`
 
@@ -210,7 +210,7 @@ cases.
 proof cover what it did, so the package keeps one entry point.
 
 Annotate `SandboxIntegrationMixin.provider_name` as `ProviderName` in
-`tests/sandbox/behavior_matrix.py`, because `create_provider` takes that type.
+`tests/behavior_matrix.py`, because `create_provider` takes that type.
 
 - [ ] **Step 2: Narrow the provider set**
 
@@ -224,25 +224,26 @@ The message names one provider.
 
 - [ ] **Step 3: Copy the tests, including the behaviour matrix**
 
-Copy the seven `tests/sandbox` test modules and the three `tests/nono` test
-modules. Change `from satyrn_sandbox` to `from satyrn_evals.sandbox`, and
+Copy the seven sandbox test modules and the three Nono test modules to the
+top-level `tests/` directory. Change `from satyrn_sandbox` to
+`from satyrn_evals.sandbox`, and
 `from satyrn_nono` to `from satyrn_evals.nono`. The Nono tests also patch
 module paths by string: `test_nono_process.py` asserts `"satyrn_nono.launcher"`
 and patches `satyrn_nono.worker.*`, and `test_nono_profile.py` patches
 `satyrn_nono.profile.*`. Change each of those strings too, or the patch
 silently misses.
 
-Copy `sandbox_integration.py` to `tests/sandbox/behavior_matrix.py`. It is
+Copy `sandbox_integration.py` to `tests/behavior_matrix.py`. It is
 provider neutral: it imports `satyrn_sandbox` only, and its one Fence mention
-is a comment. It holds the 12 behaviour rows in `SandboxIntegrationMixin`, and
-`tests/nono/test_nono_integration.py` subclasses it.
+is a comment. It holds the behaviour rows in `SandboxIntegrationMixin`, and
+`tests/test_nono_integration.py` subclasses it.
 
-The spike has three `tests/nono` test modules, not four, and no module named
-`test_nono_behavior.py`. The new path is the mixin, not a new test module.
+The comparison branch has three Nono test modules, not four, and no module
+named `test_nono_behavior.py`. The new path is the mixin, not a new test
+module.
 
-Rewrite the subclass import from `from tests.sandbox_integration import`
-to `from tests.sandbox.behavior_matrix import`, so the twelve rows import after
-the move.
+Rewrite the subclass import to `from tests.behavior_matrix import`, so the
+rows import after the move.
 
 Six of the copied test modules import the excluded `satyrn_fence` package, so
 the move is not a copy alone. Work this table one row at a time:
@@ -482,7 +483,7 @@ git commit -m "feat(cases): load a case directory into a Pydantic Evals case"
 
 **Files:**
 - Create: `src/satyrn_evals/runtime/{metrics,trajectory,grade}.py`
-- Test: `tests/runtime/{test_metrics,test_grade}.py`
+- Test: `tests/{test_metrics,test_grade}.py`
 
 **Interfaces:**
 - Consumes: `JsonValue`.
@@ -510,7 +511,7 @@ layout, and the Fence and Harbor search has to come out empty.
 Copy `test_metrics.py`. The spike has no `test_grade.py`. Take the two grading cases from `tests/test_task.py`
 (`test_missing_expected_id_is_a_failed_check` and
 `test_layout_report_separates_path_violations_from_test_results`) into
-`tests/runtime/test_grade.py`.
+`tests/test_grade.py`.
 
 Run: `uv run pytest tests -v`
 Expected: FAIL, because the modules do not exist yet
@@ -622,7 +623,7 @@ git commit -m "refactor(runtime): type the metrics, the trajectory, and the grad
 
 **Files:**
 - Create: `src/satyrn_evals/runtime/record.py`, `src/satyrn_evals/runtime/record.schema.json`
-- Test: `tests/runtime/test_record.py`
+- Test: `tests/test_record.py`
 
 **Interfaces:**
 - Consumes: `RunMetrics`, `CheckResult`, `LayoutReport`, `CaseId`, `Sha256Hex`.
@@ -648,10 +649,10 @@ Keep the v3 shape of `checks`. It is an object keyed by check node id, and each 
 
 - [ ] **Step 4: Move the surviving schema test and delete the second schema**
 
-Move `tests/test_public_schema.py` to `tests/runtime/test_public_schema.py`,
-and move `tests/schema_helpers.py` to `tests/runtime/schema_helpers.py`. Point
-`schema_helpers.py` at `runtime/record.schema.json`, because that file is the
-single owner now, and set the helper's `sandbox.provider` to `nono`.
+Move `tests/test_public_schema.py` and `tests/schema_helpers.py` to the
+top-level `tests/` directory. Point `schema_helpers.py` at
+`runtime/record.schema.json`, because that file is the single owner now, and
+set the helper's `sandbox.provider` to `nono`.
 
 Rewrite the provider case for one provider, so no case names `fence` or a
 `fence_package_revision`. Delete the case that reads the three v3 records from
@@ -681,7 +682,7 @@ git commit -m "feat(record): define schema version 4 from one Pydantic model"
 
 **Files:**
 - Create: `src/satyrn_evals/runtime/{attempt,sandbox,config,recorded_session}.py`
-- Test: `tests/runtime/{test_attempt,test_config,test_sandbox,test_recorded_session}.py`
+- Test: `tests/{test_attempt,test_config,test_sandbox,test_recorded_session}.py`
 
 **Interfaces:**
 - Consumes: `LoadedCase`, `RunMetrics`, `PublicRecord`, `SandboxProvider`.
@@ -702,9 +703,9 @@ Run: `uv run pytest tests/test_attempt.py -v`
 
 Delete `parse_engine_args` and `DEFAULT_HOST_PROFILE` in `config.py`. Task 9's
 command line replaces the first, and the host profile arrives as an argument
-now. Every case in `tests/runtime/test_config.py` calls the parser, or it tests the
+now. Every case in `tests/test_config.py` calls the parser, or it tests the
 default path that this task deletes. Delete the whole module. Remove
-`tests/runtime/test_config.py` from the file list.
+`tests/test_config.py` from the file list.
 
 Five sites name Fence in the two moved test modules, and each needs its own
 edit:
@@ -834,7 +835,7 @@ git commit -m "feat(cases): prove a case without a model"
 
 **Files:**
 - Create: `src/satyrn_evals/runtime/engine.py`, `src/satyrn_evals/cli.py`
-- Test: `tests/runtime/test_engine.py`, `tests/test_cli.py`
+- Test: `tests/test_engine.py`, `tests/test_cli.py`
 
 **Interfaces:**
 - Consumes: `build_dataset`, `Attempt` functions, `Registry`, `prove`.
@@ -1028,8 +1029,8 @@ the sandbox revision, and the retention path of the raw artifacts.
 SATYRN_HOST_PROFILE=<path> SATYRN_REAL_NONO=1 uv run pytest tests/test_nono_integration.py -v
 ```
 
-Expected: all 12 rows pass. The module id is
-`tests/nono/test_nono_integration.py`. No test id contains `behavior`, so a
+Expected: all 13 rows pass. The module id is
+`tests/test_nono_integration.py`. No test id contains `behavior`, so a
 `-k behavior` filter selects nothing and pytest exits 5. Record the command and
 the result in the research note.
 

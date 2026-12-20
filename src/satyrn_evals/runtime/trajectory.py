@@ -147,7 +147,16 @@ def _event(line: str) -> TraceEvent:
 
 
 class TraceFormatError(ValueError):
-    """A trace line before the end is not JSON, so the trace is unreadable."""
+    """A trace cannot be read, decoded, or parsed into complete lines."""
+
+
+def _line_body(line: str) -> tuple[str, bool]:
+    """Return one line without its terminator and whether it was terminated."""
+    if line.endswith("\r\n"):
+        return line[:-2], True
+    if line.endswith(("\n", "\r")):
+        return line[:-1], True
+    return line, False
 
 
 def parse_trace(path: Path) -> tuple[TraceEvent, ...]:
@@ -155,19 +164,30 @@ def parse_trace(path: Path) -> tuple[TraceEvent, ...]:
 
     A timeout can leave a blank or partial final line. Such a line is
     skipped, so the measured events before it still reach the public record.
-    A malformed line before the end is not a partial write: it raises
+    Every other line is complete. A malformed terminated final line, a blank
+    non-final line, and a trace that cannot be read or decoded raise
     `TraceFormatError`, so the caller reports the trace as unreadable instead
     of reporting the events that happened to parse.
     """
-    lines = path.read_text().splitlines()
+    try:
+        text = path.read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise TraceFormatError(f"Cannot read the trace {path}: {error}") from error
+    lines = text.splitlines(keepends=True)
     events: list[TraceEvent] = []
-    for index, line in enumerate(lines):
-        if not line.strip():
+    for index, raw in enumerate(lines):
+        body, terminated = _line_body(raw)
+        last = index == len(lines) - 1
+        if not body.strip():
+            if not last:
+                raise TraceFormatError(
+                    f"Trace line {index + 1} of {len(lines)} is blank"
+                )
             continue
         try:
-            events.append(_event(line))
+            events.append(_event(body))
         except json.JSONDecodeError as error:
-            if index == len(lines) - 1:
+            if last and not terminated:
                 continue
             raise TraceFormatError(
                 f"Trace line {index + 1} of {len(lines)} is not JSON: {error}"

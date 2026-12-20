@@ -1,4 +1,8 @@
-"""The one command line: qualify a case without a model, or run one trial."""
+"""The one command line: qualify a case without a model, or run its trials.
+
+The run command writes one public record for each trial. It exits 0 only when
+every trial is mechanically valid.
+"""
 
 from __future__ import annotations
 
@@ -39,7 +43,7 @@ RECORD_FILE: str = "result.json"
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="satyrn-evals",
-        description="Qualify a case, or run its trial.",
+        description="Qualify a case, or run one or more trials.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
     qualify = commands.add_parser(
@@ -65,7 +69,13 @@ def _parser() -> argparse.ArgumentParser:
     )
     run = commands.add_parser(
         "run",
-        help="Run one trial and write one public record.",
+        help="Run one or more trials and write one public record for each trial.",
+        description=(
+            "Run one or more independent trials. Write one public record for "
+            "each trial and print each record path as one JSON line. Exit 0 "
+            "only when every trial is mechanically valid; exit 1 reports a "
+            "mechanical fault."
+        ),
     )
     run.add_argument("--case", required=True, help="The approved case id.")
     run.add_argument(

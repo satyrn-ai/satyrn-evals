@@ -317,10 +317,10 @@ class AttemptSandbox:
 
     async def run_agent(self, instruction: str) -> CommandResult:
         result = await self._run_agent_command(instruction)
-        if result.cleanup_error is not None and result.cleanup_error.startswith(
-            "proxy:"
-        ):
-            raise AttemptStageError("proxy", result.cleanup_error)
+        if result.error_stage == "proxy":
+            raise AttemptStageError(
+                "proxy", result.cleanup_error or "proxy fault without a message"
+            )
         return result
 
     async def _run_agent_command(self, instruction: str) -> CommandResult:
