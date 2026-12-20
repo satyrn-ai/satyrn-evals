@@ -293,9 +293,9 @@ fragment contract with the Python command.
 **Files:**
 - Modify: `src/satyrn_evals/sandbox/agent.py`
 - Modify: `src/satyrn_evals/runtime/sandbox.py`
-- Modify: `tests/sandbox/test_agent.py`
-- Modify: `tests/runtime/test_attempt_record.py`
-- Modify: `tests/runtime/test_sandbox.py`
+- Modify: `tests/test_agent.py`
+- Modify: `tests/test_attempt_record.py`
+- Modify: `tests/test_sandbox.py`
 
 **Interfaces:**
 - Produces in `satyrn_evals.sandbox.agent`:
@@ -327,10 +327,10 @@ Pi toolchain.
 
 Update the existing test expectations for the new pinned Pi version:
 
-- `tests/sandbox/test_agent.py`: expect metadata version `1.10.0`, and use
+- `tests/test_agent.py`: expect metadata version `1.10.0`, and use
   `1.10.0` in the digest fixture.
-- `tests/runtime/test_attempt_record.py`: expect agent version `1.10.0`.
-- `tests/runtime/test_sandbox.py`: use `1.10.0-beta`, `1.10.0.1`, and
+- `tests/test_attempt_record.py`: expect agent version `1.10.0`.
+- `tests/test_sandbox.py`: use `1.10.0-beta`, `1.10.0.1`, and
   `1.10.0 extra` for the refused reports. Split the stream fixture as `1.10`
   and `.0`, and expect `.0` in the error. Keep the mismatch fixture for Task 4
   at `1.6.1`.
@@ -338,7 +338,7 @@ Update the existing test expectations for the new pinned Pi version:
 - [ ] **Step 2: Operate the focused tests**
 
 ```bash
-uv run --frozen pytest tests/sandbox/test_agent.py tests/runtime/test_sandbox.py tests/runtime/test_attempt_run.py tests/runtime/test_attempt_record.py -q
+uv run --frozen pytest tests/test_agent.py tests/test_sandbox.py tests/test_attempt_run.py tests/test_attempt_record.py -q
 ```
 
 Expected: all tests pass. These existing tests prove the probe formats, the
@@ -349,7 +349,7 @@ refactor and adds no new test.
 - [ ] **Step 3: Commit**
 
 ```bash
-git add -- src/satyrn_evals/sandbox/agent.py src/satyrn_evals/runtime/sandbox.py tests/sandbox/test_agent.py tests/runtime/test_attempt_record.py tests/runtime/test_sandbox.py
+git add -- src/satyrn_evals/sandbox/agent.py src/satyrn_evals/runtime/sandbox.py tests/test_agent.py tests/test_attempt_record.py tests/test_sandbox.py
 git commit -m "refactor(agent): share the Pi version probe"
 ```
 
@@ -360,7 +360,7 @@ git commit -m "refactor(agent): share the Pi version probe"
 **Files:**
 - Create: `src/satyrn_evals/sandbox/host_profile.py`
 - Modify: `src/satyrn_evals/cli.py`
-- Modify: `tests/test_cli.py`
+- Modify: `tests/test_host_profile_cli.py`
 
 **Interfaces:**
 - `src/satyrn_evals/sandbox/host_profile.py` provides:
@@ -377,7 +377,7 @@ git commit -m "refactor(agent): share the Pi version probe"
 
 - [ ] **Step 1: Write the failing command tests**
 
-Add tests to `tests/test_cli.py`. Use a temporary fragment file, a stub Pi
+Add tests to `tests/test_host_profile_cli.py`. Use a temporary fragment file, a stub Pi
 executable that reports `1.10.0`, temporary toolchain path files and
 directories, and the existing fixture model pin patch. Make sure that the
 fixture patch applies to the pin function that the generator calls. Write
@@ -406,7 +406,7 @@ these tests first:
 Operate:
 
 ```bash
-uv run --frozen pytest tests/test_cli.py -k host_profile -v
+uv run --frozen pytest tests/test_host_profile_cli.py -k host_profile -v
 ```
 
 Expected: RED, because the `host-profile` subcommand does not exist. Record the
@@ -458,7 +458,7 @@ write one error line to standard error with exit code 1. Keep the existing
 - [ ] **Step 4: Operate the focused tests**
 
 ```bash
-uv run --frozen pytest tests/test_cli.py -k host_profile -v
+uv run --frozen pytest tests/test_host_profile_cli.py -k host_profile -v
 ```
 
 Expected: GREEN.
@@ -466,7 +466,7 @@ Expected: GREEN.
 Operate the related suites:
 
 ```bash
-uv run --frozen pytest tests/test_cli.py tests/sandbox/test_contract.py tests/runtime/test_sandbox.py tests/runtime/test_attempt_run.py -q
+uv run --frozen pytest tests/test_host_profile_cli.py tests/test_cli.py tests/test_contract.py tests/test_sandbox.py tests/test_attempt_run.py -q
 ```
 
 Expected: all tests pass.
@@ -474,7 +474,7 @@ Expected: all tests pass.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add -- src/satyrn_evals/sandbox/host_profile.py src/satyrn_evals/cli.py tests/test_cli.py
+git add -- src/satyrn_evals/sandbox/host_profile.py src/satyrn_evals/cli.py tests/test_host_profile_cli.py
 git commit -m "feat(cli): generate a host profile from the devenv fragment"
 ```
 
@@ -645,7 +645,7 @@ git commit -m "docs(harness): use the generated host profile"
 **Files:**
 - Modify: `devenv.nix`
 - Modify: `src/satyrn_evals/sandbox/host_profile.py`
-- Modify: `tests/test_cli.py`
+- Modify: `tests/test_host_profile_cli.py`
 - Modify: `docs/run-evals.md`
 
 **Interfaces:**
@@ -674,7 +674,7 @@ git commit -m "docs(harness): use the generated host profile"
     `The grader environment lacks the pyvenv.cfg file: <path>`
   - Missing site-packages directory:
     `The grader environment lacks the Python site-packages directory: <path>`
-- `tests/test_cli.py` creates a fake grader venv and sets `SATYRN_GRADER_VENV`
+- `tests/test_host_profile_cli.py` creates a fake grader venv and sets `SATYRN_GRADER_VENV`
   in `_prepare_host_profile_command`. The tests prove generated profile
   acceptance, path ordering and selection, refusal of missing or invalid
   environments with no output, and preservation of atomicity and permissions.
@@ -684,7 +684,7 @@ git commit -m "docs(harness): use the generated host profile"
 
 - [ ] **Step 1: Write the failing generator tests**
 
-In `tests/test_cli.py`, extend `HostProfileCommand` and
+In `tests/test_host_profile_cli.py`, extend `HostProfileCommand` and
 `_prepare_host_profile_command` with a fake grader venv:
 
 1. Create `<work>/grader-venv/bin/python` as an executable stub.
@@ -698,7 +698,7 @@ In `tests/test_cli.py`, extend `HostProfileCommand` and
 
 Import `toolchain_executable` from `satyrn_evals.sandbox.toolchain` and
 `verifier_environment` from `satyrn_evals.runtime.verifier` in
-`tests/test_cli.py`.
+`tests/test_host_profile_cli.py`.
 
 Add these tests before the implementation:
 
@@ -722,7 +722,7 @@ Add these tests before the implementation:
    output, the matching error text, and no output file.
 
 ```bash
-uv run --frozen pytest tests/test_cli.py -k host_profile -v
+uv run --frozen pytest tests/test_host_profile_cli.py -k host_profile -v
 ```
 
 Expected: RED. The ordering test sees the fragment Python paths without the
@@ -780,7 +780,7 @@ In `src/satyrn_evals/sandbox/host_profile.py`:
    atomic writer, and permission handling unchanged.
 
 ```bash
-uv run --frozen pytest tests/test_cli.py -k host_profile -v
+uv run --frozen pytest tests/test_host_profile_cli.py -k host_profile -v
 ```
 
 Expected: GREEN. All host-profile command tests pass, including the existing
@@ -828,7 +828,7 @@ server, agent, or GPU work.
 - [ ] **Step 6: Run focused tests and the quality gate**
 
 ```bash
-uv run --frozen pytest tests/test_cli.py tests/sandbox/test_toolchain.py -q
+uv run --frozen pytest tests/test_host_profile_cli.py tests/test_cli.py tests/test_toolchain.py -q
 uv run --frozen prek run --all-files --show-diff-on-failure
 ```
 
@@ -838,7 +838,7 @@ continue.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add -- devenv.nix src/satyrn_evals/sandbox/host_profile.py tests/test_cli.py docs/run-evals.md
+git add -- devenv.nix src/satyrn_evals/sandbox/host_profile.py tests/test_host_profile_cli.py docs/run-evals.md
 git commit -m "fix(devenv): supply the grader environment"
 ```
 

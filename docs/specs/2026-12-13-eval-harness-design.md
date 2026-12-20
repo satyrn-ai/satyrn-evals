@@ -352,7 +352,7 @@ changes:
 3. `engine` narrows from the three comparison engines to
    `Literal["pydantic-evals"]`, because one engine ships.
 4. `sandbox.provider` narrows from `fence` and `nono` to `Literal["nono"]`.
-5. The kept `test_public_schema.py` moves to `tests/runtime/`, and it changes
+5. The kept `test_public_schema.py` moves to the top-level `tests/`, and it changes
    for the version, the case identity, and the one provider that it accepts.
 
 ## Runtime changes
@@ -378,17 +378,22 @@ so a second provider is an addition and not a change.
 
 ## Command line
 
-One entry point, `satyrn-evals`, with two subcommands:
+One entry point, `satyrn-evals`, with three subcommands:
 
 | Command | Effect | Exit code |
 | --- | --- | --- |
+| `satyrn-evals host-profile --model-path <path> --output <path>` | Writes a schema version 2 host profile from the devenv toolchain fragment and the pinned model | 0 on success, 1 on a fault |
 | `satyrn-evals qualify --case m3-home-page --host-profile <path>` | Does the fixture proof and the grader check in the sandbox | 0 on pass, 1 on a fault |
-| `satyrn-evals run --case m3-home-page --provider nono --host-profile <path>` | Builds the dataset and calls `Dataset.evaluate` | 0 on a valid trial, 1 on a mechanical fault |
+| `satyrn-evals run --case m3-home-page --provider nono --host-profile <path> [--runs N]` | Builds the dataset and calls `Dataset.evaluate` | 0 on a valid trial, 1 on a mechanical fault |
 
-Both subcommands require `--host-profile`.
+`qualify` and `run` require `--host-profile`.
 
 The `run` subcommand writes one public record for each trial, below the run
 root. The record path is printed as one JSON line on standard output.
+`--runs` gives the number of independent trials for the case. The default is
+1. The command line refuses 0 and negative values. The engine passes the run
+count to `Dataset.evaluate` through `repeat`, with `max_concurrency=1` and
+`progress=False`.
 
 ## Testing
 

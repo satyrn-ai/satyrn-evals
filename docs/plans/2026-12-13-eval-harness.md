@@ -305,14 +305,14 @@ for that function and state the reason in the comment, as rule 9 allows.
 
 - [ ] **Step 5: Run the tests and the type check**
 
-Run: `uv run pytest tests/sandbox tests/nono -v`. Expected PASS, except the behaviour rows, which skip with a stated reason: they need `SATYRN_HOST_PROFILE` and `SATYRN_REAL_NONO=1`
+Run: `uv run pytest tests -v`. Expected PASS, except the behaviour rows, which skip with a stated reason: they need `SATYRN_HOST_PROFILE` and `SATYRN_REAL_NONO=1`
 Run: `uv run basedpyright`. Expected `0 errors`
 Run: `uv run ruff check .`. Expected pass
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add src/satyrn_evals/sandbox src/satyrn_evals/nono tests/sandbox tests/nono
+git add src/satyrn_evals/sandbox src/satyrn_evals/nono tests
 git commit -m "refactor: move the sandbox core and the Nono provider into satyrn_evals"
 ```
 
@@ -512,7 +512,7 @@ Copy `test_metrics.py`. The spike has no `test_grade.py`. Take the two grading c
 `test_layout_report_separates_path_violations_from_test_results`) into
 `tests/runtime/test_grade.py`.
 
-Run: `uv run pytest tests/runtime -v`
+Run: `uv run pytest tests -v`
 Expected: FAIL, because the modules do not exist yet
 
 - [ ] **Step 2: Move `metrics.py` and give the return a model**
@@ -612,7 +612,7 @@ assert metrics.compactions.exercised == "missing"
 - [ ] **Step 6: Run the tests, the type check, and the lint, then commit**
 
 ```bash
-git add src/satyrn_evals/runtime tests/runtime
+git add src/satyrn_evals/runtime tests
 git commit -m "refactor(runtime): type the metrics, the trajectory, and the grading rules"
 ```
 
@@ -638,7 +638,7 @@ def test_public_schema_accepts_a_version_four_record(): ...
 
 - [ ] **Step 2: Run the tests to make sure that they fail**
 
-Run: `uv run pytest tests/runtime/test_record.py -v`
+Run: `uv run pytest tests/test_record.py -v`
 
 - [ ] **Step 3: Write `PublicRecord`**
 
@@ -666,12 +666,12 @@ Do not copy `agentclinic/public-record.schema.json`. No task creates
 uv run python -c "import json,pathlib; from satyrn_evals.runtime.record import record_json_schema; pathlib.Path('src/satyrn_evals/runtime/record.schema.json').write_text(json.dumps(record_json_schema(), indent=2, sort_keys=True) + '\n')"
 ```
 
-Run: `uv run pytest tests/runtime -v`. Expected PASS
+Run: `uv run pytest tests -v`. Expected PASS
 
 - [ ] **Step 6: Type check, lint, and commit**
 
 ```bash
-git add src/satyrn_evals/runtime/record.py src/satyrn_evals/runtime/record.schema.json tests/runtime/test_record.py tests/runtime/test_public_schema.py tests/runtime/schema_helpers.py
+git add src/satyrn_evals/runtime/record.py src/satyrn_evals/runtime/record.schema.json tests/test_record.py tests/test_public_schema.py tests/schema_helpers.py
 git commit -m "feat(record): define schema version 4 from one Pydantic model"
 ```
 
@@ -696,7 +696,7 @@ def test_attempt_writes_artifacts_below_the_run_root(): ...
 
 - [ ] **Step 2: Run the tests to make sure that they fail**
 
-Run: `uv run pytest tests/runtime/test_attempt.py -v`
+Run: `uv run pytest tests/test_attempt.py -v`
 
 - [ ] **Step 3: Move the three modules and remove the constants**
 
@@ -773,7 +773,7 @@ Use the fixture in `tests/cases/conftest.py` from Task 4.
 - [ ] **Step 8: Run the tests, the type check, and the lint, then commit**
 
 ```bash
-git add src/satyrn_evals/runtime tests/runtime
+git add src/satyrn_evals/runtime tests
 git commit -m "refactor(runtime): make the attempt a case consumer"
 ```
 
@@ -867,7 +867,7 @@ absolute paths. Add that fixture to `tests/conftest.py` in Task 1.
 
 - [ ] **Step 2: Run the tests to make sure that they fail**
 
-Run: `uv run pytest tests/runtime/test_engine.py tests/test_cli.py -v`
+Run: `uv run pytest tests/test_engine.py tests/test_cli.py -v`
 
 - [ ] **Step 3: Rewrite the Pydantic entry point**
 
@@ -884,7 +884,7 @@ works in a temporary directory, so `qualify` takes no run root. Both take
 - [ ] **Step 5: Run the tests, the type check, and the lint, then commit**
 
 ```bash
-git add src/satyrn_evals/runtime/engine.py src/satyrn_evals/cli.py tests/runtime/test_engine.py tests/test_cli.py
+git add src/satyrn_evals/runtime/engine.py src/satyrn_evals/cli.py tests/test_engine.py tests/test_cli.py
 git commit -m "feat: add the Pydantic Evals entry point and the command line"
 ```
 
@@ -1025,7 +1025,7 @@ the sandbox revision, and the retention path of the raw artifacts.
 - [ ] **Step 3: Operate the Nono behaviour rows**
 
 ```bash
-SATYRN_HOST_PROFILE=<path> SATYRN_REAL_NONO=1 uv run pytest tests/nono/test_nono_integration.py -v
+SATYRN_HOST_PROFILE=<path> SATYRN_REAL_NONO=1 uv run pytest tests/test_nono_integration.py -v
 ```
 
 Expected: all 12 rows pass. The module id is

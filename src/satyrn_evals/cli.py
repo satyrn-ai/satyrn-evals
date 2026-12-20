@@ -83,6 +83,12 @@ def _parser() -> argparse.ArgumentParser:
         default=DEFAULT_RUN_ROOT,
         help="The directory that holds workspaces and records (default: runs/).",
     )
+    run.add_argument(
+        "--runs",
+        type=_positive_int,
+        default=1,
+        help="The number of independent trials (default: 1).",
+    )
     return parser
 
 
@@ -107,6 +113,23 @@ def _path(values: dict[str, object], key: str) -> Path:
     if isinstance(value, str) and value:
         return Path(value)
     raise TypeError(f"{key} must be a path")
+
+
+def _positive_int(value: str) -> int:
+    try:
+        parsed = int(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("must be a positive integer") from error
+    if parsed < 1:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return parsed
+
+
+def _int(values: dict[str, object], key: str) -> int:
+    value = values.get(key)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{key} must be an integer")
+    return value
 
 
 def _case_id(values: dict[str, object]) -> CaseId:
@@ -164,7 +187,8 @@ def _run(values: dict[str, object]) -> int:
     provider = _provider(values)
     host = load_host_profile(_path(values, "host_profile"))
     run_root = _path(values, "run_root").resolve()
-    records = evaluate([case_id], run_root, host, provider)
+    runs = _int(values, "runs")
+    records = evaluate([case_id], run_root, host, provider, runs=runs)
     for record in records:
         record_path = run_root / record.artifacts.root / RECORD_FILE
         print(json.dumps(str(record_path)))

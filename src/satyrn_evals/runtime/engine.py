@@ -118,8 +118,9 @@ def evaluate(
     run_root: Path,
     host: HostProfile,
     provider: ProviderName,
+    runs: int = 1,
 ) -> tuple[PublicRecord, ...]:
-    """Run the approved cases serially and return one public record for each."""
+    """Run the approved cases serially and return one record for each trial."""
     root = Path.cwd()
     registry = Registry.load(root)
     entries = tuple(registry.entry(case_id) for case_id in case_ids)
@@ -138,7 +139,9 @@ def evaluate(
     )
     dataset = build_dataset(cases)
     dataset.evaluators.append(evaluator)
-    report = asyncio.run(dataset.evaluate(evaluator, max_concurrency=1, progress=False))
+    report = asyncio.run(
+        dataset.evaluate(evaluator, max_concurrency=1, progress=False, repeat=runs)
+    )
     if report.failures:
         names = ", ".join(failure.name for failure in report.failures)
         raise RuntimeError(f"The evaluation did not complete for: {names}")
@@ -151,8 +154,9 @@ def evaluate(
                 f"The trial evaluator failed for {report_case.name}: {names}"
             )
     records = tuple(report_case.output for report_case in report.cases)
-    if len(records) != len(cases):
+    expected = len(cases) * runs
+    if len(records) != expected:
         raise RuntimeError(
-            f"The evaluation returned {len(records)} records for {len(cases)} cases"
+            f"The evaluation returned {len(records)} records for {expected} trials"
         )
     return records

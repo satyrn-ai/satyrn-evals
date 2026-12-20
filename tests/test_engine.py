@@ -163,6 +163,47 @@ def test_engine_builds_one_trial_per_case(
         assert stored["case_sha256"] == record.case_sha256
 
 
+def test_engine_repeats_each_case_as_independent_trials(
+    tmp_path: Path, host_profile: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "repo"
+    _write_cases(root, CASE_IDS)
+    monkeypatch.chdir(root)
+    host = _host(host_profile)
+    run_root = tmp_path / "runs"
+    runner = FakeRunner()
+    provider = FakeProvider(runner)
+    server = FakeServer()
+    runs = 2
+
+    with (
+        patch(
+            "satyrn_evals.runtime.engine.create_provider",
+            return_value=provider,
+        ),
+        patch(
+            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            new=AsyncMock(return_value=server),
+        ),
+    ):
+        records = evaluate(list(CASE_IDS), run_root, host, "nono", runs=runs)
+
+    assert len(records) == len(CASE_IDS) * runs
+    assert [record.case for record in records] == [
+        case_id for case_id in CASE_IDS for _ in range(runs)
+    ]
+    assert provider.preflight_calls == len(CASE_IDS) * runs
+    assert len(runner.requests) == 2 * len(CASE_IDS) * runs
+    assert len({record.run_id for record in records}) == len(records)
+    assert len({record.artifacts.root for record in records}) == len(records)
+    for record in records:
+        assert record.mechanical_status == "valid"
+        assert record.status == "passed"
+        path = run_root / record.artifacts.root / "result.json"
+        assert path.is_file()
+        assert (run_root / "workspaces" / record.run_id).is_dir()
+
+
 def test_engine_refuses_an_unapproved_case_before_provider_work(
     tmp_path: Path, host_profile: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

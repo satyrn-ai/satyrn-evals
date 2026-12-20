@@ -270,6 +270,153 @@ def test_cli_run_exits_zero_on_a_valid_trial(
     assert stored["mechanical_status"] == "valid"
 
 
+def test_cli_runs_defaults_to_one_trial(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = tmp_path / "repo"
+    write_case(root)
+    monkeypatch.chdir(root)
+    make_host_executables(host_profile)
+    runner = FakeRunner()
+    provider = FakeProvider(runner)
+    server = FakeServer()
+    run_root = tmp_path / "out"
+
+    with (
+        patch(
+            "satyrn_evals.runtime.engine.create_provider",
+            return_value=provider,
+        ),
+        patch(
+            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            new=AsyncMock(return_value=server),
+        ),
+    ):
+        exit_code = main(
+            [
+                "run",
+                "--case",
+                CASE_ID,
+                "--provider",
+                "nono",
+                "--host-profile",
+                str(host_profile),
+                "--run-root",
+                str(run_root),
+            ]
+        )
+
+    assert exit_code == 0
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert len(lines) == 1
+    assert provider.preflight_calls == 1
+    assert len(runner.requests) == 2
+
+
+def test_cli_runs_repeats_the_case_and_prints_every_record(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = tmp_path / "repo"
+    write_case(root)
+    monkeypatch.chdir(root)
+    make_host_executables(host_profile)
+    runner = FakeRunner()
+    provider = FakeProvider(runner)
+    server = FakeServer()
+    run_root = tmp_path / "out"
+    runs = 3
+
+    with (
+        patch(
+            "satyrn_evals.runtime.engine.create_provider",
+            return_value=provider,
+        ),
+        patch(
+            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            new=AsyncMock(return_value=server),
+        ),
+    ):
+        exit_code = main(
+            [
+                "run",
+                "--case",
+                CASE_ID,
+                "--provider",
+                "nono",
+                "--host-profile",
+                str(host_profile),
+                "--run-root",
+                str(run_root),
+                "--runs",
+                str(runs),
+            ]
+        )
+
+    assert exit_code == 0
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert len(lines) == runs
+    paths = [Path(cast("str", json.loads(line))) for line in lines]
+    assert len(set(paths)) == runs
+    assert all(path.is_file() for path in paths)
+    assert all(path.is_relative_to(run_root) for path in paths)
+    stored = [cast("dict[str, object]", json.loads(path.read_text())) for path in paths]
+    assert len({cast("str", record["run_id"]) for record in stored}) == runs
+    for record in stored:
+        assert record["case"] == CASE_ID
+        assert record["status"] == "passed"
+        assert record["mechanical_status"] == "valid"
+    assert provider.preflight_calls == runs
+    assert len(runner.requests) == 2 * runs
+
+
+@pytest.mark.parametrize("runs", ["0", "-1"])
+def test_cli_runs_rejects_a_non_positive_value(
+    runs: str,
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = tmp_path / "repo"
+    write_case(root)
+    monkeypatch.chdir(root)
+    make_host_executables(host_profile)
+    run_root = tmp_path / "out"
+
+    with (
+        patch("satyrn_evals.cli.create_provider") as factory,
+        pytest.raises(SystemExit) as exited,
+    ):
+        main(
+            [
+                "run",
+                "--case",
+                CASE_ID,
+                "--provider",
+                "nono",
+                "--host-profile",
+                str(host_profile),
+                "--run-root",
+                str(run_root),
+                "--runs",
+                runs,
+            ]
+        )
+
+    assert exited.value.code != 0
+    error = capsys.readouterr().err
+    assert "--runs" in error
+    assert "positive integer" in error
+    factory.assert_not_called()
+    assert not run_root.exists()
+
+
 def test_cli_qualify_does_the_fixture_proof(
     tmp_path: Path,
     host_profile: Path,

@@ -102,19 +102,22 @@ uv run --frozen satyrn-evals run \
   --case agentclinic-01-home-page \
   --provider nono \
   --host-profile <host-profile.json> \
-  --run-root <run-root>
+  --run-root <run-root> \
+  --runs <run-count>
 ```
 
-`--provider` accepts only `nono`, and `--run-root` defaults to `runs/`. The
-command prints the absolute path of the record as a JSON string on one line.
-Exit code 0 means the trial is mechanically valid. A failed check is a result,
-not a mechanical fault, so such a trial also returns 0. Exit code 1 reports a
-mechanical fault.
+`--provider` accepts only `nono`, `--run-root` defaults to `runs/`, and `--runs`
+defaults to 1. `--runs` gives the number of independent trials for the case.
+Each trial has its own run id, workspace, and record. The command line refuses
+0 and negative values. The command prints the absolute path of each record as
+a JSON string on one line. Exit code 0 means each trial is mechanically valid.
+A failed check is a result, not a mechanical fault, so such a trial also
+returns 0. Exit code 1 reports a mechanical fault.
 
 ## Outputs
 
-The run id has the form `pydantic-evals-<UTC stamp>-<six hex digits>`. One trial
-writes these files:
+The run id has the form `pydantic-evals-<UTC stamp>-<six hex digits>`. Each
+trial writes these files with its own run id:
 
 | Path | Content |
 | --- | --- |
