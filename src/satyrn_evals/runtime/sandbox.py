@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import os
 import platform
-import re
 import shutil
 import subprocess
 import uuid
@@ -24,7 +23,11 @@ from satyrn_evals.runtime.verifier import (
     verifier_paths,
     verifier_request,
 )
-from satyrn_evals.sandbox.agent import PI_AGENT
+from satyrn_evals.sandbox.agent import (
+    PI_AGENT,
+    AgentVersionError,
+    require_pi_version,
+)
 from satyrn_evals.sandbox.contract import HostProfile, load_host_profile
 from satyrn_evals.sandbox.inference import LocalQwenServer
 from satyrn_evals.sandbox.loopback import loopback_port
@@ -54,63 +57,6 @@ type InternalStage = Literal[
 
 AGENT_NETWORK_POLICY: Literal["loopback-only"] = "loopback-only"
 """The network policy that the Nono agent phase builds and serves."""
-
-PI_VERSION_ARGUMENT: str = "--version"
-"""The one argument that asks the host Pi executable for its version."""
-
-AGENT_VERSION_TIMEOUT_SECONDS: int = 60
-"""The time limit for the one version probe of the host agent executable."""
-
-_SEMANTIC_VERSION: re.Pattern[str] = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
-"""The complete semantic version that one agent version report must hold.
-
-The whole report must be one `major.minor.patch` version. Pre-release
-suffixes, a fourth part, and extra text name something other than the frozen
-release, so the probe does not match a prefix of them.
-"""
-
-
-def _reported_version(executable: Path, argument: str) -> str:
-    """Return the one semantic version that a host executable reports.
-
-    The supported `pi --version` output is one line on stdout with the version
-    only. The probe reads stdout alone and refuses a non-empty stderr, because
-    the two streams must not combine into one version. A suffix, a fourth part,
-    or extra text is a fault and not a prefix match.
-    """
-    try:
-        completed = subprocess.run(  # noqa: S603 - the host profile names the executable
-            [str(executable), argument],
-            capture_output=True,
-            text=True,
-            timeout=AGENT_VERSION_TIMEOUT_SECONDS,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError) as error:
-        raise AttemptStageError(
-            "preflight", f"The host profile agent executable does not run: {error}"
-        ) from error
-    if completed.returncode != 0:
-        raise AttemptStageError(
-            "preflight",
-            "The host profile agent executable exited "
-            f"{completed.returncode} for {argument}",
-        )
-    reported = completed.stdout.strip()
-    diagnostic = completed.stderr.strip()
-    if diagnostic:
-        raise AttemptStageError(
-            "preflight",
-            "The host profile agent executable writes text on stderr for "
-            f"{argument}, so the version report is ambiguous: {diagnostic!r}",
-        )
-    if _SEMANTIC_VERSION.fullmatch(reported) is None:
-        raise AttemptStageError(
-            "preflight",
-            "The host profile agent executable reports no semantic version "
-            f"for {argument}: {reported!r}",
-        )
-    return reported
 
 
 class AttemptStageError(RuntimeError):
@@ -226,15 +172,10 @@ class AttemptSandbox:
         agent = self.attempt.agent
         if agent.toolchain != PI_AGENT.toolchain:
             return
-        reported = _reported_version(
-            self._executable(agent.toolchain), PI_VERSION_ARGUMENT
-        )
-        if reported != agent.version:
-            raise AttemptStageError(
-                "preflight",
-                f"The host profile runs {agent.name} {reported}, "
-                f"and the record names {agent.name} {agent.version}",
-            )
+        try:
+            require_pi_version(self._executable(agent.toolchain))
+        except AgentVersionError as error:
+            raise AttemptStageError("preflight", str(error)) from error
 
     async def start_verifier(self) -> None:
         """Prepare all profiles without starting inference or an agent."""

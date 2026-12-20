@@ -74,7 +74,7 @@ def test_public_record_has_shared_json_fields(
     hardware = object_value(sandbox["hardware"])
     artifacts = object_value(stored["artifacts"])
     assert agent["name"] == "pi"
-    assert agent["version"] == "1.6.1"
+    assert agent["version"] == "1.10.0"
     assert agent["model"] == "satyrn-local/qwen3.8-27b"
     assert stored["model"] == loaded_case.spec.metadata.model
     assert stored["checks"] == {CASE_CHECK: {"status": "passed", "exit_code": 0}}

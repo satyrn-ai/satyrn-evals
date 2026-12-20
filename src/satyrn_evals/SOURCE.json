@@ -3,6 +3,13 @@
   "nono-py": {
     "version": "0.16.0"
   },
+  "pi": {
+    "version": "1.10.0",
+    "package": "@earendil-works/pi-coding-agent",
+    "llm_agents_package": "pi",
+    "llm_agents_repository": "https://github.com/numtide/llm-agents.nix",
+    "llm_agents_commit": "413e23fe4d8be2d4316dfb80a2049beefc77c26a"
+  },
   "llama_cpp": {
     "version": "b9190",
     "source_repository": "https://github.com/ggml-org/llama.cpp",

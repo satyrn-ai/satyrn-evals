@@ -214,7 +214,7 @@ def test_a_pi_binary_that_reports_another_version_stops_at_preflight(
     the trial before inference starts and no agent command runs, so the
     authoritative record cannot name a Pi version that did not run.
     """
-    make_host_executables(host_profile, pi_version="1.10.0")
+    make_host_executables(host_profile, pi_version="1.6.1")
     config = EngineConfig(
         sandbox_provider="nono",
         host_profile_path=host_profile,
@@ -231,7 +231,7 @@ def test_a_pi_binary_that_reports_another_version_stops_at_preflight(
             asyncio.run(run_agent_async(attempt, provider))
 
     assert caught.value.stage == "preflight"
-    assert "1.10.0" in str(caught.value)
+    assert "1.6.1" in str(caught.value)
     assert PI_AGENT.version in str(caught.value)
     assert runner.requests == []
     inference.assert_not_awaited()
@@ -243,4 +243,5 @@ def test_a_pi_binary_that_reports_another_version_stops_at_preflight(
 
     assert record.status == "sandbox_failed"
     assert stored_error["stage"] == "preflight"
-    assert "1.10.0" in str(stored_error["message"])
+    assert "1.6.1" in str(stored_error["message"])
+    assert PI_AGENT.version in str(stored_error["message"])

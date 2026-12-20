@@ -635,7 +635,8 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_substitute_agent_does_not_probe_the_pi_version(self) -> None:
         """The Pi version check applies to a Pi agent, not to every agent."""
-        host_path = self._write_host(pi_version="1.10.0")
+        # The stub reports another version, so an unconditional Pi probe fails.
+        host_path = self._write_host(pi_version="1.6.1")
         config = EngineConfig(
             sandbox_provider="nono",
             host_profile_path=host_path,
@@ -674,18 +675,18 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.runner.requests, [])
 
     async def test_a_pi_pre_release_version_is_a_preflight_fault(self) -> None:
-        """`1.6.1-beta` names a pre-release, not the frozen release."""
-        await self._refuse_pi_version("1.6.1-beta")
+        """`1.10.0-beta` names a pre-release, not the frozen release."""
+        await self._refuse_pi_version("1.10.0-beta")
 
     async def test_a_pi_four_part_version_is_a_preflight_fault(self) -> None:
-        """`1.6.1.2` is not one semantic version, so it cannot match."""
-        await self._refuse_pi_version("1.6.1.2")
+        """`1.10.0.1` is not one semantic version, so it cannot match."""
+        await self._refuse_pi_version("1.10.0.1")
 
     async def test_a_pi_version_with_an_extra_token_is_a_preflight_fault(
         self,
     ) -> None:
         """A report with extra text must not match on its prefix."""
-        await self._refuse_pi_version("1.6.1 extra")
+        await self._refuse_pi_version("1.10.0 extra")
 
     async def test_a_pi_version_split_across_streams_is_a_preflight_fault(
         self,
@@ -693,16 +694,16 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
         """Require one stdout report.
 
         The two streams must not combine into the frozen version. The stub
-        prints `1.6` with no line end on stdout and `.1` on stderr, so the old
-        probe read the concatenation `1.6.1`.
+        prints `1.10` with no line end on stdout and `.0` on stderr, so the old
+        probe read the concatenation `1.10.0`.
         """
         host_path = self._write_host()
         pi = self.root / "pi"
         pi.write_text(
             "#!/bin/sh\n"
             'if [ "$1" = "--version" ]; then\n'
-            '  printf "1.6"\n'
-            '  printf ".1" >&2\n'
+            '  printf "1.10"\n'
+            '  printf ".0" >&2\n'
             "  exit 0\n"
             "fi\n"
             "exit 0\n"
@@ -721,7 +722,7 @@ class AttemptSandboxTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(caught.exception.stage, "preflight")
         self.assertIn("stderr", str(caught.exception))
-        self.assertIn(".1", str(caught.exception))
+        self.assertIn(".0", str(caught.exception))
         self.inference_start.assert_not_awaited()
         self.assertEqual(self.runner.requests, [])
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -13,6 +14,10 @@ from satyrn_evals.cases.loader import load_case
 from satyrn_evals.cases.registry import Registry
 from satyrn_evals.runtime.engine import evaluate
 from satyrn_evals.sandbox.contract import load_host_profile
+from satyrn_evals.sandbox.host_profile import (
+    FRAGMENT_ENV,
+    write_generated_host_profile,
+)
 from satyrn_evals.sandbox.provider import create_provider
 
 if TYPE_CHECKING:
@@ -44,6 +49,19 @@ def _parser() -> argparse.ArgumentParser:
     qualify.add_argument("--case", required=True, help="The approved case id.")
     qualify.add_argument(
         "--host-profile", required=True, type=Path, help="The host profile path."
+    )
+    host_profile = commands.add_parser(
+        "host-profile",
+        help="Write a schema version 2 host profile from the devenv fragment.",
+    )
+    host_profile.add_argument(
+        "--model-path",
+        required=True,
+        type=Path,
+        help="The absolute path of the pinned model weights.",
+    )
+    host_profile.add_argument(
+        "--output", required=True, type=Path, help="The host profile output path."
     )
     run = commands.add_parser(
         "run",
@@ -127,6 +145,20 @@ def _qualify(values: dict[str, object]) -> int:
     return 0 if result.passed else 1
 
 
+def _host_profile(values: dict[str, object]) -> int:
+    fragment_value = os.environ.get(FRAGMENT_ENV)
+    if fragment_value is None or not fragment_value:
+        raise ValueError(f"{FRAGMENT_ENV} must name the devenv toolchain fragment")
+    fragment_path = Path(fragment_value)
+    if not fragment_path.is_absolute():
+        raise ValueError(f"{FRAGMENT_ENV} must be an absolute path: {fragment_path}")
+    model_path = _path(values, "model_path")
+    output = _path(values, "output").resolve()
+    written = write_generated_host_profile(fragment_path, model_path, output)
+    _print_json({"host_profile": str(written)})
+    return 0
+
+
 def _run(values: dict[str, object]) -> int:
     case_id = _case_id(values)
     provider = _provider(values)
@@ -143,8 +175,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     """Run one subcommand and return its process exit code."""
     values = _values(_parser(), argv)
     try:
-        if _text(values, "command") == "qualify":
+        command = _text(values, "command")
+        if command == "qualify":
             return _qualify(values)
+        if command == "host-profile":
+            return _host_profile(values)
         return _run(values)
     except Exception as error:  # noqa: BLE001 - the process boundary reports any fault
         print(f"satyrn-evals: {error}", file=sys.stderr)

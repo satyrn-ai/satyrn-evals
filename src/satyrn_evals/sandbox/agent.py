@@ -4,17 +4,96 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from satyrn_evals.sandbox.pi_config import pi_model_id
+from satyrn_evals.sandbox.pinned import pinned_block, pinned_string
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 LOCAL_MODEL: str = pi_model_id()
 """The provider-prefixed model id that the local provider serves."""
+
+PI_VERSION_ARGUMENT: str = "--version"
+"""The one argument that asks the host Pi executable for its version."""
+
+AGENT_VERSION_TIMEOUT_SECONDS: int = 60
+"""The time limit for the one version probe of the host agent executable."""
+
+_SEMANTIC_VERSION: re.Pattern[str] = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
+"""The complete semantic version that one agent version report must hold.
+
+The whole report must be one `major.minor.patch` version. Pre-release
+suffixes, a fourth part, and extra text name something other than the frozen
+release, so the probe does not match a prefix of them.
+"""
+
+
+class AgentVersionError(ValueError):
+    """The host agent executable did not report the pinned semantic version."""
+
+
+def reported_pi_version(executable: Path) -> str:
+    """Return the one semantic version that the host Pi executable reports.
+
+    The supported `pi --version` output is one line on stdout with the version
+    only. The probe reads stdout alone and refuses a non-empty stderr, because
+    the two streams must not combine into one version. A suffix, a fourth part,
+    or extra text is a fault and not a prefix match.
+    """
+    try:
+        completed = subprocess.run(  # noqa: S603 - the host profile names the executable
+            [str(executable), PI_VERSION_ARGUMENT],
+            capture_output=True,
+            text=True,
+            timeout=AGENT_VERSION_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise AgentVersionError(
+            f"The host profile agent executable does not run: {error}"
+        ) from error
+    if completed.returncode != 0:
+        raise AgentVersionError(
+            "The host profile agent executable exited "
+            f"{completed.returncode} for {PI_VERSION_ARGUMENT}"
+        )
+    reported = completed.stdout.strip()
+    diagnostic = completed.stderr.strip()
+    if diagnostic:
+        raise AgentVersionError(
+            "The host profile agent executable writes text on stderr for "
+            f"{PI_VERSION_ARGUMENT}, so the version report is ambiguous: "
+            f"{diagnostic!r}"
+        )
+    if _SEMANTIC_VERSION.fullmatch(reported) is None:
+        raise AgentVersionError(
+            "The host profile agent executable reports no semantic version "
+            f"for {PI_VERSION_ARGUMENT}: {reported!r}"
+        )
+    return reported
+
+
+def require_pi_version(executable: Path) -> str:
+    """Require the host Pi executable to report the pinned version.
+
+    The public record names the frozen agent version. A Pi executable that
+    reports another version would make that record false, so the caller stops
+    before it writes a profile or starts a trial.
+    """
+    reported = reported_pi_version(executable)
+    if reported != PI_AGENT.version:
+        raise AgentVersionError(
+            f"The host profile runs {PI_AGENT.name} {reported}, "
+            f"and the record names {PI_AGENT.name} {PI_AGENT.version}"
+        )
+    return reported
+
 
 _SUBSTITUTE_SCRIPT: str = """import hashlib, json, sys
 instruction = sys.argv[1]
@@ -111,7 +190,7 @@ def _substitute_command(executable: Path, instruction: str) -> tuple[str, ...]:
 
 PI_AGENT: AgentSpec = AgentSpec(
     name="pi",
-    version="1.6.1",
+    version=pinned_string(pinned_block("pi"), "version"),
     model=LOCAL_MODEL,
     reasoning="off",
     toolchain="pi",

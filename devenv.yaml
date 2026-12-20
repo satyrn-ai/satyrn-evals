@@ -2,6 +2,8 @@
 inputs:
   nixpkgs:
     url: github:cachix/devenv-nixpkgs/rolling
+  llm-agents:
+    url: github:numtide/llm-agents.nix/413e23fe4d8be2d4316dfb80a2049beefc77c26a
 
 # The pinned llama.cpp build uses the CUDA packages, which are unfree.
 allow_unfree: true

@@ -27,7 +27,7 @@ class PiAgentTests(unittest.TestCase):
             PI_AGENT.metadata(),
             {
                 "name": "pi",
-                "version": "1.6.1",
+                "version": "1.10.0",
                 "model": "satyrn-local/qwen3.8-27b",
                 "reasoning": "off",
             },
@@ -41,7 +41,7 @@ class PiAgentTests(unittest.TestCase):
         self.assertEqual(first, PI_AGENT.digest())
         other = AgentSpec(
             name="pi",
-            version="1.6.1",
+            version="1.10.0",
             model="satyrn-local/qwen3.8-27b",
             reasoning="off",
             toolchain="pi",

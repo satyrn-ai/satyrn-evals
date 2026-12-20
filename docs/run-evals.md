@@ -1,0 +1,198 @@
+# Run the eval harness
+
+This guide shows a developer how to run the harness on a host. Satyrn Evals is
+still under development: there is no published package and no supported product
+workflow yet. The [harness design](specs/2026-12-13-eval-harness-design.md)
+defines the runtime contract, and the
+[case format](specs/2026-12-13-eval-case-format-design.md) defines the case
+directory.
+
+## Prerequisites
+
+1. Install [devenv](https://devenv.sh/getting-started/) and enter the shell. The
+   devenv shell provides Python 3.14, `uv`, the pinned `llama-server`, and Pi
+   `1.10.0`. It exports `SATYRN_DEVENV_TOOLCHAIN` as the absolute path of the
+   read-only toolchain fragment. It prepares the grader environment from
+   `cases/agentclinic-01-home-page/workspace/uv.lock` with `uv sync --frozen`
+   and exports `SATYRN_GRADER_VENV` as the absolute path of that environment.
+
+   ```bash
+   devenv shell
+   ```
+
+2. Install the locked project dependencies and the Git hooks.
+
+   ```bash
+   uv sync --frozen
+   uv run --frozen prek install
+   ```
+
+3. Supply the absolute path of the pinned model weights. The pinned model id is
+   `qwen3.8-27b`, and its digest in `SOURCE.json` is
+   `f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d`.
+
+4. Generate the host profile from the devenv fragment.
+
+   ```bash
+   uv run --frozen satyrn-evals host-profile \
+     --model-path <absolute-path> \
+     --output <host-profile.json>
+   ```
+
+   The command reads `SATYRN_DEVENV_TOOLCHAIN` and `SATYRN_GRADER_VENV`. It
+   makes sure that Pi reports `1.10.0`, that the grader environment is
+   complete, and that the weights digest matches `SOURCE.json`. It writes no
+   profile on a fault, prints the error to standard error, and returns exit
+   code 1. On success, it prints `{"host_profile": "<absolute-output-path>"}`
+   and returns exit code 0.
+
+5. Use the generated profile with `qualify` and `run`.
+
+New runs use Pi `1.10.0`. Historical public records remain Pi `1.6.1`, so do
+not compare new agent results directly with them. The harness hashes the model
+file, and Pi runs `qwen3.8-27b` as `satyrn-local/qwen3.8-27b`. The case
+`metadata.model` must be that prefixed id.
+
+Case grader dependencies stay owned by the case workspace `uv.lock`. The devenv
+shell supplies the grader environment from that lock. The operator supplies no
+dependency path. The project environment does not need the grader dependencies.
+The fragment does not package them, and this cycle does not move case
+dependencies into Nix.
+
+## macOS
+
+On an Apple Silicon Mac, use the same setup steps. On `aarch64-darwin`, the
+devenv shell selects the Apple Silicon Metal `llama-server`. On Linux, the
+devenv shell selects the CUDA `llama-server`. An Intel Mac is not a supported
+target of this cycle.
+
+## Warning
+
+The host-profile command reads the model weights. Both commands below use the
+host and the sandbox. A trial also starts the inference server and an agent, so
+it uses the GPU and can take most of its memory. A trial writes its data under
+the run root. Do not run a qualification or a trial for a documentation task.
+
+## Qualify the case
+
+The fixture proof runs the grader against the known-good and known-broken
+baselines in the sandbox. It starts no inference server and no agent, and it
+does not use the GPU. The host profile must name the model file because the
+contract hashes it.
+
+```bash
+uv run --frozen satyrn-evals qualify \
+  --case agentclinic-01-home-page \
+  --host-profile <host-profile.json>
+```
+
+The command prints one JSON line. Its exit code reports the result.
+
+| Result | Output | Exit code |
+| --- | --- | --- |
+| The proof passed | `{"case": "agentclinic-01-home-page", "passed": true}` | 0 |
+| A stage failed | `{"case": "...", "passed": false, "fault": {"stage": "...", "message": "..."}}` | 1 |
+
+The `fault.stage` value tells a case fault apart from a provider fault.
+
+## Run a trial
+
+```bash
+uv run --frozen satyrn-evals run \
+  --case agentclinic-01-home-page \
+  --provider nono \
+  --host-profile <host-profile.json> \
+  --run-root <run-root>
+```
+
+`--provider` accepts only `nono`, and `--run-root` defaults to `runs/`. The
+command prints the absolute path of the record as a JSON string on one line.
+Exit code 0 means the trial is mechanically valid. A failed check is a result,
+not a mechanical fault, so such a trial also returns 0. Exit code 1 reports a
+mechanical fault.
+
+## Outputs
+
+The run id has the form `pydantic-evals-<UTC stamp>-<six hex digits>`. One trial
+writes these files:
+
+| Path | Content |
+| --- | --- |
+| `<run-root>/runs/<run-id>/result.json` | The public record and the result authority |
+| `<run-root>/workspaces/<run-id>/` | The workspace copy for the agent |
+| `<run-root>/runs/<run-id>/instruction.md` | The instruction to the agent |
+| `<run-root>/runs/<run-id>/pristine.json` | The hash of each workspace file before the run |
+| `<run-root>/runs/<run-id>/agent-config.json` | The frozen agent, command, and command hash |
+| `<run-root>/runs/<run-id>/agent.trace.jsonl` | The agent trace |
+| `<run-root>/runs/<run-id>/agent.stderr.log` | The agent standard error |
+| `<run-root>/runs/<run-id>/grader.json` | The grader result |
+| `<run-root>/runs/<run-id>/grader-<n>.stdout.log` | The standard output of check `n` |
+| `<run-root>/runs/<run-id>/grader-<n>.stderr.log` | The standard error of check `n` |
+
+Start with `result.json`. It holds `status`, `mechanical_status`,
+`check_status`, the outcome of each check, the error block, the run capture
+metrics, the sandbox profile hashes, and the timing. The `metrics.trace` value
+is `measured`, `missing`, or `corrupt`. The
+[harness design](specs/2026-12-13-eval-harness-design.md#the-public-record)
+describes each field.
+
+Git ignores the default run root, because `.gitignore` lists `/runs/`.
+
+## Model-free and sandbox tests
+
+Set `SATYRN_HOST_PROFILE` to run the fixture proof:
+
+```bash
+SATYRN_HOST_PROFILE=<host-profile.json> uv run --frozen pytest \
+  tests/cases/test_agentclinic_case.py -v
+```
+
+The real Nono rows are opt-in. They need the sandbox and take a few minutes:
+
+```bash
+SATYRN_HOST_PROFILE=<host-profile.json> SATYRN_REAL_NONO=1 uv run --frozen pytest \
+  tests/test_nono_integration.py -v
+```
+
+Without `SATYRN_REAL_NONO=1`, the rows are skipped, and a skip is not a pass.
+Plain `uv run --frozen pytest` skips the rows and the fixture proof when the
+profile is not set.
+
+## Current limits
+
+1. Issue [#29](https://github.com/satyrn-ai/satyrn-evals/issues/29): the
+   verifier runs agent code in its own process. An agent can read the hidden
+   grader and can stop the verifier. As a result, a check outcome cannot judge
+   model quality yet.
+2. Issue [#33](https://github.com/satyrn-ai/satyrn-evals/issues/33) tracks
+   `/proc` isolation for processes that share a user id.
+3. Issue [#36](https://github.com/satyrn-ai/satyrn-evals/issues/36) tracks a
+   fresh real trial of the fourteen-check case.
+
+The [harness verification note](research/2026-12-13-m3.3-harness-verification.md)
+holds the evidence and the security limitation. Read it before you treat a check
+outcome as a claim about a model.
+
+## Troubleshooting
+
+| Symptom | Cause | Action |
+| --- | --- | --- |
+| `SATYRN_DEVENV_TOOLCHAIN must name the devenv toolchain fragment` | Not in a devenv shell | Enter `devenv shell` |
+| `SATYRN_DEVENV_TOOLCHAIN must be an absolute path: ...` | The variable names a relative path | Enter `devenv shell` again |
+| `Cannot read the toolchain fragment ...` | The fragment is absent, unreadable, or malformed | Enter `devenv shell` again |
+| `Toolchain fragment revisions.pi must be 1.10.0, not ...` | The fragment revision disagrees with the pin | Enter `devenv shell` again, or change the pin in a reviewed change |
+| `SATYRN_GRADER_VENV must name the devenv grader environment` | `SATYRN_GRADER_VENV` is absent or empty | Enter `devenv shell` and generate the profile in that shell |
+| `SATYRN_GRADER_VENV must be an absolute path: ...` | The variable names a relative path | Enter `devenv shell` again |
+| `The grader environment lacks an executable bin/python: ...` | The grader environment is missing or incomplete | Enter `devenv shell` again and prepare it from the case workspace `uv.lock` |
+| `The grader environment lacks the pyvenv.cfg file: ...` | The grader environment is missing its config file, or `pyvenv.cfg` is not a regular file | Enter `devenv shell` again and prepare it from the case workspace `uv.lock` |
+| `PermissionError: ... pyvenv.cfg` or `Failed to import the site module` in the verifier | The generated profile lacks the `pyvenv.cfg` file entry, or an old profile predates the fix | Generate the profile again and do not grant the `<venv>` directory |
+| `The grader environment lacks the Python site-packages directory: ...` | The grader environment is incomplete or names another Python version | Enter `devenv shell` again and check the pinned Python 3.14 interpreter |
+| `The host profile runs pi 1.6.1, and the record names pi 1.10.0` | Pi reports another version | Use the Pi executable from the devenv fragment |
+| `model_path must be absolute: ...` | The weights path is relative | Supply an absolute path |
+| `model_path must be a regular file: ...` | The weights path is absent or not a file | Supply the absolute path of the pinned weights |
+| `Model digest ... does not match the pinned model digest ... for qwen3.8-27b` | The weights differ from the pin | Use the pinned weights. Do not change the pin in this cycle |
+| `model_sha256 names weights other than the pinned model ...` | The profile digest disagrees with the weights or the pin | Use the pinned weights and generate the profile again |
+| `The case names the model ..., and Pi runs the pinned model ...` | `metadata.model` differs from the prefixed pinned id | Change the case in a reviewed change |
+| `The host profile names no uv executable` | No `toolchain_paths.python` entry names `uv` | Enter `devenv shell` and generate the profile again |
+| A check failed and the cause is unclear | The grader logs the cause | Read `grader-<n>.stderr.log` and the error block of `result.json` |
+| The agent stopped | The agent logs the cause | Read `agent.stderr.log` and `metrics.trace` in `result.json` |
