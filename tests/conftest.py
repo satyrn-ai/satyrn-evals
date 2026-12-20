@@ -1,4 +1,4 @@
-"""Shared fixtures for the command-line and sandbox tests."""
+"""Shared fixtures for the test suite."""
 
 from __future__ import annotations
 
@@ -10,6 +10,9 @@ from pathlib import Path
 import pytest
 
 from satyrn_evals.sandbox.pinned import model_pin
+from tests.cases.conftest import loaded_case, temporary_case
+
+__all__ = ["host_profile", "loaded_case", "temporary_case"]
 
 FIXTURE_MODEL_BYTES = b"satyrn evals fixture model\n"
 

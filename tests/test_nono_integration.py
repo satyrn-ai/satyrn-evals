@@ -3,7 +3,7 @@
 import os
 import unittest
 
-from tests.sandbox.behavior_matrix import SandboxIntegrationMixin
+from tests.behavior_matrix import SandboxIntegrationMixin
 
 
 @unittest.skipUnless(

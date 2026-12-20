@@ -15,7 +15,7 @@ from satyrn_evals.runtime.metrics import BudgetPeak
 from satyrn_evals.runtime.record import PublicRecord
 from satyrn_evals.runtime.sandbox import AttemptStageError
 from satyrn_evals.sandbox.agent import SUBSTITUTE_AGENT
-from tests.runtime.attempt_helpers import (
+from tests.attempt_helpers import (
     CASE_CHECK,
     grade_with,
     make_attempt,
@@ -23,7 +23,7 @@ from tests.runtime.attempt_helpers import (
     sandbox_block,
     stored_record,
 )
-from tests.runtime.schema_helpers import validate_record
+from tests.schema_helpers import validate_record
 
 METRICS_INFERENCE: str = (
     "prompt eval time =     345.17 ms /   354 tokens "

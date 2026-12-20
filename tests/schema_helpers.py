@@ -9,7 +9,7 @@ from jsonschema import Draft202012Validator
 from satyrn_evals.runtime.json import JsonValue, read_json
 
 SCHEMA_PATH: Path = (
-    Path(__file__).parents[2] / "src/satyrn_evals/runtime/record.schema.json"
+    Path(__file__).parents[1] / "src/satyrn_evals/runtime/record.schema.json"
 )
 
 

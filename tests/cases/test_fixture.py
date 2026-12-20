@@ -22,7 +22,7 @@ from satyrn_evals.sandbox.process import (
     ProcessRunner,
 )
 from satyrn_evals.sandbox.profile import PreflightResult, ProfileRequest
-from tests.runtime.attempt_helpers import grade_with
+from tests.attempt_helpers import grade_with
 
 DOCTYPE_CHECK: CheckId = "grader_tests/test_home.py::test_home_has_html5_doctype"
 LANGUAGE_CHECK: CheckId = (

@@ -22,8 +22,7 @@ from satyrn_evals.runtime.engine import TrialEvaluator, evaluate
 from satyrn_evals.runtime.record import PublicRecord
 from satyrn_evals.sandbox.agent import PI_AGENT, SUBSTITUTE_AGENT
 from satyrn_evals.sandbox.contract import HostProfile, load_host_profile
-from tests.cases.conftest import write_case
-from tests.runtime.attempt_helpers import (
+from tests.attempt_helpers import (
     CASE_CHECK,
     FakeProvider,
     FakeRunner,
@@ -33,6 +32,7 @@ from tests.runtime.attempt_helpers import (
     make_host_executables,
     sandbox_block,
 )
+from tests.cases.conftest import write_case
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -12,7 +12,7 @@ from satyrn_evals.runtime.attempt import (
 )
 from satyrn_evals.runtime.record import ErrorBlock, ErrorStage, Status
 from satyrn_evals.runtime.sandbox import AttemptStageError
-from tests.runtime.attempt_helpers import (
+from tests.attempt_helpers import (
     CASE_CHECK,
     EMPTY_GRADE,
     grade_with,

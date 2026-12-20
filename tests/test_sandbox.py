@@ -36,8 +36,7 @@ from satyrn_evals.sandbox.agent import PI_AGENT, SUBSTITUTE_AGENT
 from satyrn_evals.sandbox.contract import load_host_profile
 from satyrn_evals.sandbox.pinned import model_pin
 from satyrn_evals.sandbox.process import CommandRequest
-from tests.cases.conftest import TemporaryCase, write_case
-from tests.runtime.attempt_helpers import (
+from tests.attempt_helpers import (
     FakeProvider,
     FakeRunner,
     FakeServer,
@@ -47,6 +46,7 @@ from tests.runtime.attempt_helpers import (
     object_value,
     stored_record,
 )
+from tests.cases.conftest import TemporaryCase, write_case
 from tests.support import parse_json
 
 DOCTYPE_CHECK: str = "grader_tests/test_home.py::test_home_has_html5_doctype"

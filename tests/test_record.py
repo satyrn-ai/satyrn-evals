@@ -25,12 +25,12 @@ from satyrn_evals.runtime.record import (
     record_json_schema,
     write_record,
 )
-from tests.runtime.schema_helpers import validate_record
+from tests.schema_helpers import validate_record
 
 CASE_CHECK: str = "tests/test_home.py::test_home_renders"
 CASE_SHA256: str = "0" * 64
 SCHEMA_PATH: Path = (
-    Path(__file__).parents[2] / "src/satyrn_evals/runtime/record.schema.json"
+    Path(__file__).parents[1] / "src/satyrn_evals/runtime/record.schema.json"
 )
 TRACE: str = "".join(
     json.dumps(event) + "\n"

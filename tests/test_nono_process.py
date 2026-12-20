@@ -74,7 +74,7 @@ class LauncherTests(unittest.IsolatedAsyncioTestCase):
             cwd=self.root,
             env={
                 **os.environ,
-                "PYTHONPATH": str(Path(__file__).resolve().parents[1]),
+                "PYTHONPATH": str(Path(__file__).resolve().parents[0]),
                 **(extra_env or {}),
             },
             start_new_session=True,

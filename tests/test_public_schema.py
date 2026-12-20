@@ -8,7 +8,7 @@ import unittest
 from jsonschema import ValidationError
 
 from satyrn_evals.runtime.json import JsonValue
-from tests.runtime.schema_helpers import sandbox_metadata, validate_record
+from tests.schema_helpers import sandbox_metadata, validate_record
 
 
 def _object(value: JsonValue) -> dict[str, JsonValue]:
