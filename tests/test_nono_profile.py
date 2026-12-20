@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Literal, override
 from unittest.mock import patch
 
+from satyrn_evals.nono.cgroup import CgroupUnavailableError
 from satyrn_evals.nono.profile import build_profile, preflight
 from satyrn_evals.runtime.json import JsonValue
 from satyrn_evals.runtime.verifier import verifier_environment
@@ -277,14 +278,30 @@ class NonoPreflightTests(unittest.TestCase):
         with (
             patch("satyrn_evals.nono.profile.metadata.version", return_value="0.16.0"),
             patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
+            patch("satyrn_evals.nono.profile.probe_command_cgroup") as probe,
             patch("nono_py.limited.run") as limited_run,
             patch("subprocess.run") as subprocess_run,
         ):
             result = preflight(self.host)
         self.assertEqual(result.version, "0.16.0")
         self.assertEqual(result.package_revision, "0.16.0")
+        probe.assert_called_once_with()
         limited_run.assert_not_called()
         subprocess_run.assert_not_called()
+
+    def test_rejects_unavailable_command_cgroup_delegation(self) -> None:
+        with (
+            patch("satyrn_evals.nono.profile.metadata.version", return_value="0.16.0"),
+            patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
+            patch(
+                "satyrn_evals.nono.profile.probe_command_cgroup",
+                side_effect=CgroupUnavailableError(
+                    "Safe command cleanup requires cgroup v2 delegation"
+                ),
+            ),
+            self.assertRaisesRegex(RuntimeError, "cgroup v2 delegation"),
+        ):
+            preflight(self.host)
 
     def test_rejects_installed_revision_drift(self) -> None:
         with (

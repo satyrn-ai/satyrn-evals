@@ -3,17 +3,16 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
+import signal
 import sys
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from satyrn_evals.nono.process_groups import (
-    kill_process_groups,
-    kill_session_processes,
-)
+from satyrn_evals.nono.cgroup import COMMAND_CGROUP_ENV, CommandCgroup
 from satyrn_evals.runtime.json import JsonValue, read_json
 from satyrn_evals.sandbox.process import (
     CommandErrorStage,
@@ -22,6 +21,7 @@ from satyrn_evals.sandbox.process import (
 )
 
 WORKER_EXIT_TIMEOUT_SECONDS: float = 5.0
+_CGROUP_CLEANUP_TIMEOUT_SECONDS: float = 2.0
 
 PACKAGE_ROOT: Path = Path(__file__).resolve().parents[2]
 
@@ -45,32 +45,47 @@ def _worker_exit_code(result: dict[str, JsonValue]) -> int:
     return exit_code
 
 
-def _worker_error_stage(result: dict[str, JsonValue]) -> CommandErrorStage:
-    """Return the worker stage as a typed value, and name an absent one."""
+def _worker_error_stage(result: dict[str, JsonValue]) -> CommandErrorStage | None:
+    """Return the worker stage when it is a valid structured value."""
     stage = result.get("error_stage")
     if stage == "proxy":
         return "proxy"
     if stage == "sandbox":
         return "sandbox"
-    return "worker"
+    if stage == "worker":
+        return "worker"
+    return None
+
+
+def _open_worker_pidfd(pid: int) -> int | None:
+    """Open the kernel process handle for one freshly spawned worker."""
+    try:
+        return os.pidfd_open(pid)
+    except ProcessLookupError:
+        return None
 
 
 class RunningNonoCommand:
-    """One worker and the host-owned session that holds its descendants."""
+    """One worker in its host-owned command cgroup."""
 
     def __init__(
         self,
         process: asyncio.subprocess.Process,
         request: CommandRequest,
         control: Path,
+        cgroup: CommandCgroup,
+        pidfd: int | None = None,
     ) -> None:
         self._process = process
         self._request = request
         self._control = control
+        self._cgroup = cgroup
+        self._pidfd = pidfd
         self._started_at = _utc_now()
         self._result: CommandResult | None = None
         self._cleanup_error: str | None = None
         self._error_stage: CommandErrorStage | None = None
+        self._stopped = False
         self._wait_lock = asyncio.Lock()
         self._stop_lock = asyncio.Lock()
 
@@ -78,44 +93,67 @@ class RunningNonoCommand:
         message = str(error)
         self._cleanup_error = "; ".join(filter(None, (self._cleanup_error, message)))
 
-    async def stop(self) -> None:
-        """Stop the child command and let the worker write its own result.
+    def _kill_worker(self) -> None:
+        pidfd, self._pidfd = self._pidfd, None
+        if pidfd is None:
+            return
+        try:
+            signal.pidfd_send_signal(pidfd, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except OSError as error:
+            self._record_cleanup_error(f"worker kill failed: {error}")
+        finally:
+            os.close(pidfd)
 
-        The worker runs in its own session, so killing the worker group here
-        would discard the result it reports for the stopped command.
-        """
+    def _kill_cgroup(self) -> None:
+        try:
+            self._cgroup.kill()
+        except Exception as error:  # noqa: BLE001 - cleanup records every fault
+            self._record_cleanup_error(error)
+
+    def _finish_cgroup(self) -> None:
+        self._kill_cgroup()
+        try:
+            self._cgroup.wait_empty(_CGROUP_CLEANUP_TIMEOUT_SECONDS)
+        except Exception as error:  # noqa: BLE001 - cleanup records every fault
+            self._record_cleanup_error(error)
+            return
+        try:
+            self._cgroup.remove()
+        except Exception as error:  # noqa: BLE001 - cleanup records every fault
+            self._record_cleanup_error(error)
+
+    async def stop(self) -> None:
+        """Stop the worker and every process in its host-owned cgroup."""
         async with self._stop_lock:
-            try:
-                kill_session_processes(
-                    self._process.pid,
-                    exclude_pids=frozenset({self._process.pid}),
-                )
-            except Exception as error:  # noqa: BLE001 - cleanup records every fault
-                self._record_cleanup_error(error)
-            if self._process.returncode is not None:
-                await self._process.wait()
+            if self._stopped:
                 return
-            try:
-                await asyncio.wait_for(
-                    self._process.wait(), timeout=WORKER_EXIT_TIMEOUT_SECONDS
-                )
-            except TimeoutError:
-                pass
-            except Exception as error:  # noqa: BLE001 - cleanup records every fault
-                self._record_cleanup_error(f"worker cleanup did not finish: {error}")
-                return
+            self._stopped = True
+            self._kill_worker()
+            self._kill_cgroup()
+            if self._process.returncode is None:
+                try:
+                    await asyncio.wait_for(
+                        self._process.wait(), timeout=WORKER_EXIT_TIMEOUT_SECONDS
+                    )
+                except TimeoutError:
+                    self._record_cleanup_error(
+                        "worker did not exit within "
+                        f"{WORKER_EXIT_TIMEOUT_SECONDS:g} seconds"
+                    )
+                except Exception as error:  # noqa: BLE001 - cleanup records every fault
+                    self._record_cleanup_error(
+                        f"worker cleanup did not finish: {error}"
+                    )
             else:
-                return
-            try:
-                kill_process_groups({self._process.pid})
-            except Exception as error:  # noqa: BLE001 - cleanup records every fault
-                self._record_cleanup_error(error)
-            try:
-                await asyncio.wait_for(
-                    self._process.wait(), timeout=WORKER_EXIT_TIMEOUT_SECONDS
-                )
-            except Exception as error:  # noqa: BLE001 - cleanup records every fault
-                self._record_cleanup_error(f"worker cleanup did not finish: {error}")
+                try:
+                    await self._process.wait()
+                except Exception as error:  # noqa: BLE001 - cleanup records every fault
+                    self._record_cleanup_error(
+                        f"worker cleanup did not finish: {error}"
+                    )
+            self._finish_cgroup()
 
     def _worker_result(self) -> dict[str, JsonValue] | None:
         path = self._control / "result.json"
@@ -167,17 +205,22 @@ class RunningNonoCommand:
 
             result = self._worker_result()
             if result is None:
-                self._record_cleanup_error(
-                    f"worker exited {worker_exit} without a result"
-                )
-                exit_code = 125
+                if self._stopped:
+                    exit_code = 137
+                else:
+                    self._record_cleanup_error(
+                        f"worker exited {worker_exit} without a result"
+                    )
+                    exit_code = 125
             else:
                 exit_code = _worker_exit_code(result)
                 error = result.get("error")
-                if bool(error):
-                    stage = _worker_error_stage(result)
-                    self._error_stage = stage
-                    self._record_cleanup_error(f"{stage}: {error}")
+                stage = _worker_error_stage(result)
+                if bool(error) or stage is not None:
+                    resolved_stage: CommandErrorStage = stage or "worker"
+                    self._error_stage = resolved_stage
+                    message = str(error) if bool(error) else "empty diagnostic"
+                    self._record_cleanup_error(f"{resolved_stage}: {message}")
                     exit_code = 125
             await self.stop()
             if self._cleanup_error is not None:
@@ -214,30 +257,40 @@ class NonoProcessRunner:
             raise ValueError("A command argv is required")
         if request.timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
-        control, request_path = _prepare_control(request)
-        environment = {
-            "PATH": os.environ.get("PATH", ""),
-            "PYTHONPATH": str(PACKAGE_ROOT),
-            "PYTHONDONTWRITEBYTECODE": "1",
-        }
-        # The worker logs open before the subprocess starts, which is a short
-        # blocking step inside the sandbox boundary.
-        with (
-            (control / "worker.stdout").open("wb") as stdout,
-            (control / "worker.stderr").open("wb") as stderr,
-        ):
-            process = await asyncio.create_subprocess_exec(
-                sys.executable,
-                "-m",
-                "satyrn_evals.nono.worker",
-                str(request_path),
-                env=environment,
-                stdin=asyncio.subprocess.DEVNULL,
-                stdout=stdout,
-                stderr=stderr,
-                start_new_session=True,
-            )
-        return RunningNonoCommand(process, request, control)
+        cgroup = CommandCgroup.create()
+        try:
+            control, request_path = _prepare_control(request)
+            environment = {
+                "PATH": os.environ.get("PATH", ""),
+                "PYTHONPATH": str(PACKAGE_ROOT),
+                "PYTHONDONTWRITEBYTECODE": "1",
+                COMMAND_CGROUP_ENV: str(cgroup.path),
+            }
+            # The worker logs open before the subprocess starts, which is a short
+            # blocking step inside the sandbox boundary.
+            with (
+                (control / "worker.stdout").open("wb") as stdout,
+                (control / "worker.stderr").open("wb") as stderr,
+            ):
+                process = await asyncio.create_subprocess_exec(
+                    sys.executable,
+                    "-m",
+                    "satyrn_evals.nono.worker",
+                    str(request_path),
+                    env=environment,
+                    stdin=asyncio.subprocess.DEVNULL,
+                    stdout=stdout,
+                    stderr=stderr,
+                    start_new_session=True,
+                )
+            pidfd = _open_worker_pidfd(process.pid)
+        except Exception:
+            with contextlib.suppress(OSError):
+                cgroup.kill()
+            with contextlib.suppress(OSError):
+                cgroup.remove()
+            raise
+        return RunningNonoCommand(process, request, control, cgroup, pidfd)
 
     async def run(self, request: CommandRequest) -> CommandResult:
         running = await self.start(request)

@@ -327,6 +327,8 @@ class FakeRunner:
         self.requests: list[CommandRequest] = []
         self.fail_phase: Literal["agent", "verifier"] | None = None
         self.proxy_error: bool = False
+        self.proxy_empty_error: bool = False
+        self.sandbox_empty_error: bool = False
         self.agent_cleanup_error: str | None = None
         self.exit_code: int = 0
 
@@ -350,6 +352,10 @@ class FakeRunner:
             return CommandResult(
                 125, "start", "stop", "proxy: startup failed", error_stage="proxy"
             )
+        if self.proxy_empty_error and phase == "agent":
+            return CommandResult(125, "start", "stop", None, error_stage="proxy")
+        if self.sandbox_empty_error and phase == "agent":
+            return CommandResult(125, "start", "stop", None, error_stage="sandbox")
         if self.agent_cleanup_error is not None and phase == "agent":
             return CommandResult(
                 self.exit_code, "start", "stop", self.agent_cleanup_error

@@ -285,6 +285,28 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
         self.assertEqual(caught.exception.stage, "proxy")
         await self.sandbox.close()
 
+    async def test_proxy_failure_without_a_message_keeps_its_stage(self) -> None:
+        await self.sandbox.start()
+        self.runner.proxy_empty_error = True
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await self.sandbox.run_agent("instruction")
+
+        self.assertEqual(caught.exception.stage, "proxy")
+        self.assertEqual(str(caught.exception), "proxy fault without a message")
+        await self.sandbox.close()
+
+    async def test_sandbox_failure_without_a_message_keeps_exit_125(self) -> None:
+        await self.sandbox.start()
+        self.runner.sandbox_empty_error = True
+
+        result = await self.sandbox.run_agent("instruction")
+
+        self.assertEqual(result.exit_code, 125)
+        self.assertEqual(result.error_stage, "sandbox")
+        self.assertIsNone(result.cleanup_error)
+        await self.sandbox.close()
+
     async def test_proxy_text_in_cleanup_does_not_route_a_fault(self) -> None:
         await self.sandbox.start()
         self.runner.agent_cleanup_error = "proxy: diagnostic text only"

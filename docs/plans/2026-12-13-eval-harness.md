@@ -146,8 +146,8 @@ git commit -m "build: scaffold the satyrn_evals distribution"
 ### Task 2: Move the sandbox core and the Nono provider
 
 **Files:**
-- Create: `src/satyrn_evals/sandbox/{contract,provider,process,profile,agent,pi_config,inference,hardware,evidence,transfer}.py`, `src/satyrn_evals/nono/{provider,launcher,process,process_groups,profile,worker}.py`
-- Create: `tests/{behavior_matrix,test_contract,test_provider,test_process,test_agent,test_inference,test_transfer,test_pi_config,test_nono_process,test_nono_profile,test_nono_integration}.py`
+- Create: `src/satyrn_evals/sandbox/{contract,provider,process,profile,agent,pi_config,inference,hardware,evidence,transfer}.py`, `src/satyrn_evals/nono/{provider,launcher,process,cgroup,profile,worker}.py`
+- Create: `tests/{behavior_matrix,test_contract,test_provider,test_process,test_agent,test_inference,test_transfer,test_pi_config,test_nono_cgroup,test_nono_process,test_nono_profile,test_nono_integration}.py`
 - Modify: every import of `satyrn_sandbox` and `satyrn_nono`
 - Do not copy: `harbor_agent.py`, `harbor_environment.py`, `harbor_paths.py`, `nono/harbor_environment.py`, `test_fence_provider.py`, `test_fence_integration.py`, `test_harbor_agent.py`, `test_harbor_environment.py`
 
@@ -161,10 +161,14 @@ git commit -m "build: scaffold the satyrn_evals distribution"
 for name in contract provider process profile agent pi_config inference hardware evidence transfer; do
   git show "origin/m3-eval-framework:spikes/shared/satyrn_sandbox/$name.py" > "src/satyrn_evals/sandbox/$name.py"
 done
-for name in provider launcher process process_groups profile worker; do
+for name in provider launcher process profile worker; do
   git show "origin/m3-eval-framework:spikes/shared/satyrn_nono/$name.py" > "src/satyrn_evals/nono/$name.py"
 done
 ```
+
+The review fix replaces the spike process-group helper with `nono/cgroup.py`.
+The runner creates one host-owned cgroup v2 directory for each command and does
+not read a process-group file.
 
 Replace `satyrn_sandbox` with `satyrn_evals.sandbox` and `satyrn_nono` with
 `satyrn_evals.nono` in each import.

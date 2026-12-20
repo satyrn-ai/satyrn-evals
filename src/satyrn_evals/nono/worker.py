@@ -11,6 +11,7 @@ from pathlib import Path
 
 from nono_py import AccessMode, ProxyConfig, sandboxed_exec, start_proxy
 
+from satyrn_evals.nono.cgroup import COMMAND_CGROUP_ENV, join_command_cgroup
 from satyrn_evals.nono.profile import capabilities_from_profile
 from satyrn_evals.runtime.json import JsonValue, read_json
 from satyrn_evals.sandbox.fields import require_object, require_string
@@ -138,15 +139,38 @@ def _execute(request_path: Path) -> dict[str, JsonValue]:
     return result
 
 
-def execute(request_path: Path) -> dict[str, JsonValue]:
-    """Run the request and write the structured result that the runner reads."""
-    result = _execute(request_path)
+def _write_result(request_path: Path, result: dict[str, JsonValue]) -> None:
     request = require_object(read_json(request_path), "worker request")
     result_path = Path(require_string(request.get("result_path"), "result_path"))
     result_path.parent.mkdir(parents=True, exist_ok=True)
     result_path.write_text(json.dumps(result, sort_keys=True) + "\n")
+
+
+def execute(request_path: Path) -> dict[str, JsonValue]:
+    """Run the request and write the structured result that the runner reads."""
+    result = _execute(request_path)
+    _write_result(request_path, result)
     return result
 
 
+def main(request_path: Path) -> None:
+    """Join the host-owned cgroup before the worker can start any child."""
+    cgroup = os.environ.get(COMMAND_CGROUP_ENV)
+    if cgroup is not None and bool(cgroup):
+        try:
+            join_command_cgroup(Path(cgroup))
+        except OSError as error:
+            _write_result(
+                request_path,
+                {
+                    "exit_code": 125,
+                    "error_stage": "worker",
+                    "error": f"cannot join the command cgroup: {error}",
+                },
+            )
+            return
+    execute(request_path)
+
+
 if __name__ == "__main__":
-    execute(Path(sys.argv[1]))
+    main(Path(sys.argv[1]))

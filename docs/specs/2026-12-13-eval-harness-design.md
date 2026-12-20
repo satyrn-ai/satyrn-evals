@@ -93,7 +93,7 @@ src/satyrn_evals/
 │   ├── evidence.py  transfer.py  pinned.py
 └── nono/
     ├── provider.py  launcher.py  process.py
-    ├── process_groups.py  profile.py  worker.py
+    ├── cgroup.py  profile.py  worker.py
 cases/
 ├── manifest.json
 └── agentclinic-01-home-page/
@@ -381,6 +381,20 @@ gone.
 The provider set narrows. `ProviderName` becomes `Literal["nono"]`, and
 `create_provider` loses the Fence branch. The `SandboxProvider` protocol stays,
 so a second provider is an addition and not a change.
+
+Each Nono command has one host-owned cgroup v2 directory below the runner's
+current cgroup directory. The worker joins that cgroup before it starts a
+child. On normal completion, timeout, and cancellation, the runner stops the
+command tree with the kernel cgroup `cgroup.kill` file, waits until the cgroup
+is empty, and removes the directory. A descendant that calls `setsid` stays in
+the cgroup and receives the kill. The runner signals the worker only through a
+pidfd that it opened for that worker. It does not scan `/proc` and it does not
+signal a recorded numeric process group or session.
+
+The Linux preflight requires cgroup v2 with `cgroup.kill`, a writable delegated
+cgroup directory, and pidfd support. If one is absent, the preflight fails with
+`Safe command cleanup requires ...` before it starts a command. The runner also
+fails with the same error when it cannot create the command cgroup.
 
 ## Command line
 

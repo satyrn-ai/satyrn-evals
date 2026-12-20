@@ -807,6 +807,75 @@ def test_host_profile_command_refuses_a_missing_or_non_regular_model_path(
     assert not setup.output.exists()
 
 
+def _copy_pinned_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Point the package pin reader at one temporary SOURCE.json copy."""
+    source = tmp_path / "SOURCE.json"
+    source.write_bytes(Path("src/satyrn_evals/SOURCE.json").read_bytes())
+    monkeypatch.setattr("satyrn_evals.sandbox.pinned.SOURCE_PATH", source)
+    return source
+
+
+def test_host_profile_command_refuses_the_pinned_source_as_output(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    setup = _prepare_host_profile_command(tmp_path, host_profile, monkeypatch)
+    source = _copy_pinned_source(tmp_path, monkeypatch)
+    original = source.read_bytes()
+
+    exit_code = main(
+        [
+            "host-profile",
+            "--model-path",
+            str(setup.model),
+            "--output",
+            str(source),
+        ]
+    )
+
+    assert exit_code == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        f"satyrn-evals: output must not replace the SOURCE.json file: {source}\n"
+    )
+    assert source.read_bytes() == original
+
+
+def test_host_profile_command_refuses_a_symlink_output_that_aliases_the_source(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    setup = _prepare_host_profile_command(tmp_path, host_profile, monkeypatch)
+    source = _copy_pinned_source(tmp_path, monkeypatch)
+    alias = tmp_path / "source-alias.json"
+    alias.symlink_to(source)
+    original = source.read_bytes()
+
+    exit_code = main(
+        [
+            "host-profile",
+            "--model-path",
+            str(setup.model),
+            "--output",
+            str(alias),
+        ]
+    )
+
+    assert exit_code == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        f"satyrn-evals: output must not replace the SOURCE.json file: {source}\n"
+    )
+    assert alias.is_symlink()
+    assert source.read_bytes() == original
+
+
 @pytest.mark.parametrize(
     ("input_name", "expected_label"),
     [

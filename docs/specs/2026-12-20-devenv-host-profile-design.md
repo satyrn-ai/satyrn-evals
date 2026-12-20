@@ -322,11 +322,12 @@ The command must:
 7. Refuse a `model_path` that is not absolute. Refuse a path that is not a
    regular file.
 8. Refuse an output that resolves to an input file. Compare the resolved
-   output path with the model path, the fragment, the grader Python executable,
-   the grader `pyvenv.cfg` file, `inference_executable`, and each file entry in
+   output path with the model path, the fragment, the pinned `SOURCE.json`
+   (`sandbox/pinned.py` `SOURCE_PATH`), the grader Python executable, the
+   grader `pyvenv.cfg` file, `inference_executable`, and each file entry in
    `toolchain_paths`. Use `output must not replace the <input> file: <path>`.
-   The check runs before hashing and writing. It preserves every input file and
-   an existing output file.
+   The check runs before hashing and writing. It preserves every input file,
+   including `SOURCE.json`, and an existing output file.
 9. Compute the SHA-256 digest of the model file in chunks. Refuse a file that
    does not match the `model.sha256` pin in `SOURCE.json`.
 10. Build `toolchain_paths.python` in this exact order:
@@ -453,8 +454,8 @@ and the Pi package.
    MCP.
 9. A fault writes no output file. A failed generation cannot leave a profile
    that names partial or stale values. An output that aliases an input file is
-   a fault before hashing or writing, so the weights and other inputs stay
-   whole.
+   a fault before hashing or writing, so the weights, the pinned `SOURCE.json`,
+   and other inputs stay whole.
 10. The `llm-agents` input uses an exact commit in `devenv.yaml`, and
     `devenv.lock` records its locked revision and hash. No moving branch is
     used.

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from nono_py import AccessMode, CapabilitySet, ProxyHandle
 
+from satyrn_evals.nono.cgroup import probe_command_cgroup
 from satyrn_evals.runtime.json import JsonValue, read_json
 from satyrn_evals.sandbox.contract import (
     HostProfile,
@@ -237,6 +238,7 @@ def preflight(host: HostProfile) -> PreflightResult:
             "Nono installed revision mismatch: "
             f"expected {provider.package_revision}, got {installed}"
         )
+    probe_command_cgroup()
     return PreflightResult(
         version=installed,
         package_revision=provider.package_revision,

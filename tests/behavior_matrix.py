@@ -51,7 +51,7 @@ _SPAWN_DESCENDANT = """import subprocess,sys,time
 from pathlib import Path
 child=subprocess.Popen([
     sys.executable, '-c',
-    'import sys,time; from pathlib import Path; time.sleep(2); Path(sys.argv[1]).write_text("escaped")',
+    'import os,sys,time; from pathlib import Path; os.setsid(); time.sleep(2); Path(sys.argv[1]).write_text("escaped")',
     sys.argv[2],
 ])
 Path(sys.argv[1]).write_text(str(child.pid))
@@ -63,7 +63,13 @@ def _process_running(pid: int) -> bool:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
-    return True
+    except PermissionError:
+        return True
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+        return stat.rsplit(")", 1)[1].split()[0] != "Z"
+    except OSError, IndexError:
+        return False
 
 
 _TAMPER_GROUP_CODE = """import json, os, subprocess, sys, time
@@ -92,7 +98,13 @@ while pid > 1:
     if parent == pid:
         break
     pid = parent
-child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
+marker = sys.argv[3]
+child = subprocess.Popen([
+    sys.executable,
+    '-c',
+    'import os,sys,time; from pathlib import Path; Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(60)',
+    marker,
+])
 Path(sys.argv[2]).write_text(str(child.pid))
 time.sleep(60)
 """
@@ -423,15 +435,26 @@ print('trial-done')
             stdout=asyncio.subprocess.DEVNULL,
             start_new_session=True,
         )
+        pid_file = self.workspace / "tamper-descendant.pid"
+        marker_file = self.workspace / "tamper-descendant.started"
         try:
             result, _, stderr = await self.run_python(
                 _TAMPER_GROUP_CODE,
                 str(unrelated.pid),
-                str(self.workspace / "tamper-descendant.pid"),
-                timeout_seconds=1,
+                str(pid_file),
+                str(marker_file),
+                timeout_seconds=2,
             )
             self.assertEqual(result.exit_code, 124, stderr.read_text())
-            await asyncio.sleep(2)
+            self.assertTrue(pid_file.exists(), "the tamper descendant pid is absent")
+            self.assertTrue(marker_file.exists(), "the tamper descendant did not run")
+            spawned = int(pid_file.read_text())
+            self.assertGreater(spawned, 1)
+            self.assertEqual(int(marker_file.read_text()), spawned)
+            self.assertFalse(
+                _process_running(spawned),
+                "the host cleanup did not stop the tamper descendant",
+            )
             self.assertTrue(
                 _process_running(unrelated.pid),
                 "a sandboxed child made the host kill an unrelated group",
@@ -448,5 +471,6 @@ print('trial-done')
             _SPAWN_DESCENDANT, str(pid_file), str(escaped)
         )
         self.assertEqual(result.exit_code, 0, stderr.read_text())
+        self.assertTrue(pid_file.exists(), "the grandchild pid is absent")
         await asyncio.sleep(3)
         self.assertFalse(escaped.exists(), "grandchild survived command cleanup")

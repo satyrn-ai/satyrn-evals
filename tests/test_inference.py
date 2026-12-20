@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import os
+import signal
 import socket
 import sys
 import tempfile
@@ -15,10 +17,6 @@ from pathlib import Path
 from typing import cast, override
 from unittest.mock import patch
 
-from satyrn_evals.nono.process_groups import (
-    kill_process_groups,
-    kill_session_processes,
-)
 from satyrn_evals.runtime.json import JsonValue
 from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
 from satyrn_evals.sandbox.inference import (
@@ -48,14 +46,16 @@ class LauncherCommand:
         )
 
     async def stop(self) -> None:
-        kill_session_processes(
-            self._process.pid, exclude_pids=frozenset({self._process.pid})
-        )
-        try:
-            await asyncio.wait_for(self._process.wait(), 2)
-        except TimeoutError:
-            kill_process_groups({self._process.pid})
-            await self._process.wait()
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(self._process.pid, signal.SIGKILL)
+        await self._process.wait()
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            try:
+                os.killpg(self._process.pid, 0)
+            except ProcessLookupError:
+                return
+            await asyncio.sleep(0.02)
 
 
 class LauncherRunner:

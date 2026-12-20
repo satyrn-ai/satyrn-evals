@@ -238,6 +238,7 @@ def write_generated_host_profile(
     inputs: list[tuple[str, Path]] = [
         ("model_path", model_path),
         ("fragment", fragment_path),
+        ("SOURCE.json", pinned.SOURCE_PATH),
         ("grader python", grader_python),
         ("grader pyvenv.cfg", pyvenv_cfg),
         ("inference_executable", fragment.inference_executable),

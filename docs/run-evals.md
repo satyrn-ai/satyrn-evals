@@ -54,12 +54,21 @@ functional grader evidence.
    The command reads `SATYRN_DEVENV_TOOLCHAIN` and `SATYRN_GRADER_VENV`. It
    makes sure that Pi reports `1.10.0`, that the grader environment is
    complete, and that the weights digest matches `SOURCE.json`. The output
-   path must not name any input file or a symlink alias of one. It writes no
-   profile on a fault, prints the error to standard error, and returns exit
-   code 1. On success, it prints `{"host_profile": "<absolute-output-path>"}`
-   and returns exit code 0.
+   path must not name an input file or a symlink alias of one. The inputs are
+   the model, the fragment, the pinned `SOURCE.json`, the grader files, the
+   inference executable, and the toolchain files. It writes no profile on a
+   fault, prints the error to standard error, and returns exit code 1. On
+   success, it prints `{"host_profile": "<absolute-output-path>"}` and returns
+   exit code 0.
 
 5. Use the generated profile with `qualify` and `run`.
+
+Use a Linux host with cgroup v2 and a writable delegated cgroup directory. The
+Nono provider puts each command in its own cgroup, moves the worker into that
+cgroup before it starts a child, and stops the command tree through the kernel
+cgroup and a pidfd. The preflight fails with
+`Safe command cleanup requires ...` when the host lacks that support. It starts
+no command after that fault. Darwin support is deferred to issue #38.
 
 New runs use Pi `1.10.0`. Historical public records remain Pi `1.6.1`, so do
 not compare new agent results directly with them. The harness hashes the model
@@ -209,7 +218,9 @@ as a claim about a model.
 | `The host profile runs pi 1.6.1, and the record names pi 1.10.0` | Pi reports another version | Use the Pi executable from the devenv fragment |
 | `model_path must be absolute: ...` | The weights path is relative | Supply an absolute path |
 | `model_path must be a regular file: ...` | The weights path is absent or not a file | Supply the absolute path of the pinned weights |
-| `output must not replace the <input> file: ...` | The output path names an input file or a symlink alias of one | Choose a separate output path. All input files and any existing output stay unchanged |
+| `output must not replace the <input> file: ...` | The output path names an input file or a symlink alias of one | Choose a separate output path. All input files, including the pinned `SOURCE.json`, and any existing output stay unchanged |
+| `Safe command cleanup requires a writable cgroup v2 delegation: ...` | The host cannot create a cgroup in its current cgroup directory | Enable cgroup v2 delegation for the user session, or use a host with writable delegation. The preflight fails before it starts a command |
+| `Safe command cleanup requires cgroup v2 and /proc/self/cgroup: ...` | The host does not expose cgroup v2 | Use a Linux host with cgroup v2 |
 | `satyrn-evals: skipped grader sync: the PR #31 case workspace is absent` | The PR #31 case workspace is not in this worktree | Use the PR #31 case layer for the real grader environment. Do not use a minimal fake grader environment as evidence |
 | `Model digest ... does not match the pinned model digest ... for qwen3.8-27b` | The weights differ from the pin | Use the pinned weights. Do not change the pin in this cycle |
 | `model_sha256 names weights other than the pinned model ...` | The profile digest disagrees with the weights or the pin | Use the pinned weights and generate the profile again |
