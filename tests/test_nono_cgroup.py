@@ -50,15 +50,23 @@ async def _wait_for_file(path: Path, timeout_seconds: float = 5) -> None:
 class FakeProbeCgroup(CommandCgroup):
     """Record the probe calls without writing host cgroup files."""
 
-    def __init__(self, path: Path, fail_remove: str | None = None) -> None:
+    def __init__(
+        self,
+        path: Path,
+        fail_kill: str | None = None,
+        fail_remove: str | None = None,
+    ) -> None:
         super().__init__(path)
         self.killed = False
         self.removed = False
+        self.fail_kill = fail_kill
         self.fail_remove = fail_remove
 
     @override
     def kill(self) -> None:
         self.killed = True
+        if self.fail_kill is not None:
+            raise OSError(self.fail_kill)
 
     @override
     def remove(self) -> None:
@@ -67,7 +75,7 @@ class FakeProbeCgroup(CommandCgroup):
         self.removed = True
 
 
-class CommandCgroupProtocolTests(unittest.TestCase):
+class CommandCgroupProtocolTests(unittest.IsolatedAsyncioTestCase):
     @override
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
@@ -85,10 +93,22 @@ class CommandCgroupProtocolTests(unittest.TestCase):
         CommandCgroup(self.root).kill()
         self.assertEqual((self.root / "cgroup.kill").read_text(), "1\n")
 
-    def test_wait_empty_reports_remaining_processes(self) -> None:
+    async def test_wait_empty_reports_remaining_processes(self) -> None:
         (self.root / "cgroup.procs").write_text("123\n456\n")
         with self.assertRaisesRegex(OSError, "123"):
-            CommandCgroup(self.root).wait_empty(0.05)
+            await CommandCgroup(self.root).wait_empty(0.05)
+
+    async def test_wait_empty_polls_without_blocking_the_event_loop(self) -> None:
+        procs = self.root / "cgroup.procs"
+        procs.write_text("123\n")
+
+        async def clear() -> None:
+            await asyncio.sleep(0.02)
+            procs.write_text("")
+
+        clearer = asyncio.create_task(clear())
+        await CommandCgroup(self.root).wait_empty(2)
+        await clearer
 
     def test_remove_removes_the_cgroup_directory(self) -> None:
         CommandCgroup(self.root).remove()
@@ -107,20 +127,119 @@ class CommandCgroupProtocolTests(unittest.TestCase):
 
     def test_probe_kills_and_removes_its_cgroup(self) -> None:
         cgroup = FakeProbeCgroup(self.root / "probe")
-        with patch.object(CommandCgroup, "create", return_value=cgroup):
+        with (
+            patch("satyrn_evals.nono.cgroup.platform.system", return_value="Linux"),
+            patch(
+                "satyrn_evals.nono.cgroup.os.pidfd_open",
+                return_value=77,
+                create=True,
+            ) as open_pidfd,
+            patch("satyrn_evals.nono.cgroup.os.close") as close,
+            patch.object(CommandCgroup, "create", return_value=cgroup),
+        ):
+            probe_command_cgroup()
+        open_pidfd.assert_called_once_with(os.getpid())
+        close.assert_called_once_with(77)
+        self.assertTrue(cgroup.killed)
+        self.assertTrue(cgroup.removed)
+
+    def test_probe_reports_a_pidfd_fault(self) -> None:
+        with (
+            patch("satyrn_evals.nono.cgroup.platform.system", return_value="Linux"),
+            patch(
+                "satyrn_evals.nono.cgroup.os.pidfd_open",
+                side_effect=OSError("pidfd denied"),
+                create=True,
+            ),
+            patch.object(CommandCgroup, "create") as create,
+            self.assertRaisesRegex(CgroupUnavailableError, "pidfd"),
+        ):
+            probe_command_cgroup()
+        create.assert_not_called()
+
+    def test_probe_reports_a_pidfd_close_fault(self) -> None:
+        with (
+            patch("satyrn_evals.nono.cgroup.platform.system", return_value="Linux"),
+            patch(
+                "satyrn_evals.nono.cgroup.os.pidfd_open",
+                return_value=77,
+                create=True,
+            ),
+            patch(
+                "satyrn_evals.nono.cgroup.os.close",
+                side_effect=OSError("close denied"),
+            ),
+            patch.object(CommandCgroup, "create") as create,
+            self.assertRaisesRegex(CgroupUnavailableError, "pidfd"),
+        ):
+            probe_command_cgroup()
+        create.assert_not_called()
+
+    def test_probe_removes_its_cgroup_when_kill_fails(self) -> None:
+        cgroup = FakeProbeCgroup(self.root / "probe", fail_kill="kill denied")
+        with (
+            patch("satyrn_evals.nono.cgroup.platform.system", return_value="Linux"),
+            patch(
+                "satyrn_evals.nono.cgroup.os.pidfd_open",
+                return_value=77,
+                create=True,
+            ),
+            patch("satyrn_evals.nono.cgroup.os.close"),
+            patch.object(CommandCgroup, "create", return_value=cgroup),
+            self.assertRaisesRegex(CgroupUnavailableError, "kill denied"),
+        ):
             probe_command_cgroup()
         self.assertTrue(cgroup.killed)
         self.assertTrue(cgroup.removed)
 
+    def test_probe_preserves_kill_fault_when_remove_also_fails(self) -> None:
+        cgroup = FakeProbeCgroup(
+            self.root / "probe",
+            fail_kill="kill denied",
+            fail_remove="busy",
+        )
+        with (
+            patch("satyrn_evals.nono.cgroup.platform.system", return_value="Linux"),
+            patch(
+                "satyrn_evals.nono.cgroup.os.pidfd_open",
+                return_value=77,
+                create=True,
+            ),
+            patch("satyrn_evals.nono.cgroup.os.close"),
+            patch.object(CommandCgroup, "create", return_value=cgroup),
+            self.assertRaisesRegex(CgroupUnavailableError, "kill denied"),
+        ):
+            probe_command_cgroup()
+
     def test_probe_reports_a_remove_fault(self) -> None:
         cgroup = FakeProbeCgroup(self.root / "probe", fail_remove="busy")
         with (
+            patch("satyrn_evals.nono.cgroup.platform.system", return_value="Linux"),
+            patch(
+                "satyrn_evals.nono.cgroup.os.pidfd_open",
+                return_value=77,
+                create=True,
+            ),
+            patch("satyrn_evals.nono.cgroup.os.close"),
             patch.object(CommandCgroup, "create", return_value=cgroup),
             self.assertRaisesRegex(CgroupUnavailableError, "cannot own its cgroup"),
         ):
             probe_command_cgroup()
 
+    def test_probe_refuses_non_linux_hosts_before_opening_a_pidfd(self) -> None:
+        with (
+            patch("satyrn_evals.nono.cgroup.platform.system", return_value="Darwin"),
+            patch(
+                "satyrn_evals.nono.cgroup.os.pidfd_open",
+                create=True,
+            ) as open_pidfd,
+            self.assertRaisesRegex(CgroupUnavailableError, "Darwin"),
+        ):
+            probe_command_cgroup()
+        open_pidfd.assert_not_called()
 
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux pidfds")
 class CommandCgroupKernelTests(unittest.IsolatedAsyncioTestCase):
     @override
     def setUp(self) -> None:
@@ -254,6 +373,23 @@ time.sleep(0.2)
         await running.stop()
 
         self.assertFalse(_process_running(spawned))
+        self.assertFalse(cgroup.path.exists())
+
+    async def test_stop_before_join_kills_the_worker_through_its_pidfd(self) -> None:
+        cgroup = self.new_cgroup()
+        unrelated = await self.spawn_sleeper()
+        worker = await self.spawn_sleeper()
+        pidfd = os.pidfd_open(worker.pid)
+        running = RunningNonoCommand(worker, self.request(), self.root, cgroup, pidfd)
+
+        with (
+            patch("os.kill", side_effect=AssertionError("numeric process kill")),
+            patch("os.killpg", side_effect=AssertionError("numeric group kill")),
+        ):
+            await running.stop()
+
+        self.assertFalse(_process_running(worker.pid))
+        self.assertTrue(_process_running(unrelated.pid))
         self.assertFalse(cgroup.path.exists())
 
 

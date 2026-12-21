@@ -15,9 +15,18 @@ from types import SimpleNamespace
 from typing import cast, override
 from unittest.mock import Mock, patch
 
+from satyrn_evals.nono import process as nono_process
 from satyrn_evals.nono import worker
-from satyrn_evals.nono.cgroup import COMMAND_CGROUP_ENV, CgroupUnavailableError
-from satyrn_evals.nono.process import NonoProcessRunner
+from satyrn_evals.nono.cgroup import (
+    COMMAND_CGROUP_ENV,
+    CgroupUnavailableError,
+    CommandCgroup,
+)
+from satyrn_evals.nono.process import (
+    NonoProcessRunner,
+    RunningNonoCommand,
+    _open_worker_pidfd,  # pyright: ignore[reportPrivateUsage]
+)
 from satyrn_evals.nono.profile import build_profile
 from satyrn_evals.runtime.json import JsonValue
 from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
@@ -178,9 +187,7 @@ class NonoRuntimeDeclarationTests(unittest.TestCase):
 
 
 class FakeWorkerProcess:
-    def __init__(
-        self, result: dict[str, JsonValue] | None = None, hang: bool = False
-    ) -> None:
+    def __init__(self, result: JsonValue | None = None, hang: bool = False) -> None:
         self.result = result
         self.hang = hang
         self.returncode: int | None = None
@@ -188,6 +195,11 @@ class FakeWorkerProcess:
         self.request_path: Path | None = None
         self.environment: dict[str, str] = {}
         self.finished = asyncio.Event()
+        self.killed = False
+
+    def kill(self) -> None:
+        self.killed = True
+        self.finish(-9)
 
     def finish(self, exit_code: int) -> None:
         if self.returncode is not None:
@@ -206,31 +218,44 @@ class FakeWorkerProcess:
         return self.returncode
 
 
-class FakeCgroup:
+class FakeCgroup(CommandCgroup):
     """Record command cgroup cleanup without a real delegated cgroup."""
 
     def __init__(
-        self, fake_process: FakeWorkerProcess, error: str | None = None
+        self,
+        fake_process: FakeWorkerProcess,
+        error: str | None = None,
+        *,
+        finish_on_kill: bool = True,
     ) -> None:
+        super().__init__(Path("/sys/fs/cgroup/fake-command"))
         self.fake_process = fake_process
         self.error = error
-        self.path = Path("/sys/fs/cgroup/fake-command")
+        self.finish_on_kill = finish_on_kill
         self.kills = 0
         self.waits: list[float] = []
         self.removed = False
+        self.entered = asyncio.Event()
+        self.gate: asyncio.Event | None = None
 
+    @override
     def kill(self) -> None:
         self.kills += 1
         if self.error is not None:
             raise OSError(self.error)
-        if self.fake_process.returncode is None:
+        if self.finish_on_kill and self.fake_process.returncode is None:
             self.fake_process.finish(-9)
 
-    def wait_empty(self, timeout_seconds: float) -> None:
+    @override
+    async def wait_empty(self, timeout_seconds: float) -> None:
         self.waits.append(timeout_seconds)
+        self.entered.set()
+        if self.gate is not None:
+            await self.gate.wait()
         if self.error is not None:
             raise OSError(self.error)
 
+    @override
     def remove(self) -> None:
         self.removed = True
         if self.error is not None:
@@ -256,8 +281,17 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
             )
         )
         self.fake = FakeWorkerProcess()
-        self.cgroup = FakeCgroup(self.fake)
+        self.fake_pidfd = 424200
+        self.pidfd_signals: list[tuple[int, int]] = []
+        self.closed_fds: list[int] = []
+        self.pidfd_error: OSError | None = None
+        self.pidfd_signal_error: OSError | None = None
+        self.close_error: OSError | None = None
+        self.finish_on_kill = True
+        self.gate: asyncio.Event | None = None
         self.cleanup_error: str | None = None
+        self.cgroup = FakeCgroup(self.fake)
+        self.real_close = os.close
         patch(
             "satyrn_evals.nono.process.asyncio.create_subprocess_exec",
             side_effect=self.create_worker,
@@ -265,6 +299,19 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         patch(
             "satyrn_evals.nono.process.CommandCgroup.create",
             side_effect=self.create_cgroup,
+        ).start()
+        patch(
+            "satyrn_evals.nono.process._open_worker_pidfd",
+            side_effect=self.open_worker_pidfd,
+        ).start()
+        patch(
+            "satyrn_evals.nono.process.signal.pidfd_send_signal",
+            side_effect=self.send_pidfd_signal,
+            create=True,
+        ).start()
+        patch(
+            "satyrn_evals.nono.process.os.close",
+            side_effect=self.close_fd,
         ).start()
         patch("satyrn_evals.nono.process.WORKER_EXIT_TIMEOUT_SECONDS", 0.05).start()
 
@@ -274,8 +321,31 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         self.temporary.cleanup()
 
     def create_cgroup(self, *_arguments: object, **_kwargs: object) -> FakeCgroup:
-        self.cgroup = FakeCgroup(self.fake, self.cleanup_error)
+        self.cgroup = FakeCgroup(
+            self.fake,
+            self.cleanup_error,
+            finish_on_kill=self.finish_on_kill,
+        )
+        self.cgroup.gate = self.gate
         return self.cgroup
+
+    def open_worker_pidfd(self, _process: asyncio.subprocess.Process) -> int | None:
+        if self.pidfd_error is not None:
+            raise self.pidfd_error
+        return self.fake_pidfd
+
+    def send_pidfd_signal(self, pidfd: int, sig: int) -> None:
+        self.pidfd_signals.append((pidfd, sig))
+        if self.pidfd_signal_error is not None:
+            raise self.pidfd_signal_error
+
+    def close_fd(self, fd: int) -> None:
+        if fd == self.fake_pidfd:
+            if self.close_error is not None:
+                raise self.close_error
+            self.closed_fds.append(fd)
+            return
+        self.real_close(fd)
 
     async def create_worker(
         self, *arguments: object, **kwargs: object
@@ -383,16 +453,154 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("os.kill", side_effect=AssertionError("numeric process kill")),
             patch("os.killpg", side_effect=AssertionError("numeric group kill")),
-            patch(
-                "signal.pidfd_send_signal",
-                side_effect=AssertionError("unexpected pidfd kill"),
-            ),
         ):
             result = await self.run_command(
                 FakeWorkerProcess(hang=True), timeout_seconds=0.05
             )
         self.assertEqual(result.exit_code, 124)
+        self.assertIn((self.fake_pidfd, signal.SIGKILL), self.pidfd_signals)
+        self.assertIn(self.fake_pidfd, self.closed_fds)
         self.assertTrue(self.cgroup.removed)
+
+    async def test_start_cancellation_during_spawn_removes_the_cgroup(self) -> None:
+        with (
+            patch(
+                "satyrn_evals.nono.process.asyncio.create_subprocess_exec",
+                side_effect=asyncio.CancelledError,
+            ),
+            self.assertRaises(asyncio.CancelledError),
+        ):
+            await NonoProcessRunner().start(self.request(30))
+        self.assertGreaterEqual(self.cgroup.kills, 1)
+        self.assertTrue(self.cgroup.removed)
+
+    async def test_start_failure_cleanup_resists_a_second_cancellation(self) -> None:
+        self.gate = asyncio.Event()
+        with patch(
+            "satyrn_evals.nono.process.asyncio.create_subprocess_exec",
+            side_effect=asyncio.CancelledError,
+        ):
+            start_task = asyncio.create_task(
+                NonoProcessRunner().start(self.request(30))
+            )
+            for _ in range(100):
+                if self.cgroup.entered.is_set():
+                    break
+                await asyncio.sleep(0.01)
+            self.assertTrue(self.cgroup.entered.is_set())
+            start_task.cancel()
+            await asyncio.sleep(0)
+            self.assertFalse(self.cgroup.removed)
+            self.gate.set()
+            with self.assertRaises(asyncio.CancelledError):
+                await start_task
+        self.assertTrue(self.cgroup.removed)
+
+    async def test_start_pidfd_failure_stops_the_worker_and_removes_the_cgroup(
+        self,
+    ) -> None:
+        self.finish_on_kill = False
+        self.pidfd_error = OSError("pidfd unavailable")
+        with self.assertRaisesRegex(OSError, "pidfd unavailable"):
+            await NonoProcessRunner().start(self.request(30))
+        self.assertTrue(self.fake.killed)
+        self.assertEqual(self.fake.returncode, -9)
+        self.assertTrue(self.cgroup.waits)
+        self.assertTrue(self.cgroup.removed)
+
+    async def test_cancelling_stop_finishes_cleanup_before_cancellation(self) -> None:
+        self.finish_on_kill = False
+        fake = FakeWorkerProcess(hang=True)
+        self.fake = fake
+        with patch("satyrn_evals.nono.process.WORKER_EXIT_TIMEOUT_SECONDS", 5):
+            running = await NonoProcessRunner().start(self.request(30))
+            stop_task = asyncio.create_task(running.stop())
+            for _ in range(100):
+                if self.cgroup.kills >= 1:
+                    break
+                await asyncio.sleep(0.01)
+            self.assertGreaterEqual(self.cgroup.kills, 1)
+            self.assertFalse(self.cgroup.removed)
+            stop_task.cancel()
+            await asyncio.sleep(0)
+            self.assertFalse(self.cgroup.removed)
+            fake.finish(-9)
+            with self.assertRaises(asyncio.CancelledError):
+                await stop_task
+        self.assertTrue(self.cgroup.removed)
+        await running.stop()
+        self.assertTrue(self.cgroup.removed)
+
+    async def test_cancelling_timeout_cleanup_completes_the_finalizer(self) -> None:
+        self.finish_on_kill = False
+        fake = FakeWorkerProcess(hang=True)
+        self.fake = fake
+        with patch("satyrn_evals.nono.process.WORKER_EXIT_TIMEOUT_SECONDS", 5):
+            running = await NonoProcessRunner().start(self.request(0.05))
+            task = asyncio.create_task(running.wait())
+            for _ in range(100):
+                if self.cgroup.kills >= 1:
+                    break
+                await asyncio.sleep(0.01)
+            self.assertGreaterEqual(self.cgroup.kills, 1)
+            task.cancel()
+            await asyncio.sleep(0)
+            self.assertFalse(self.cgroup.removed)
+            fake.finish(-9)
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+        self.assertTrue(self.cgroup.removed)
+
+    async def test_direct_cancellation_waits_for_shielded_cleanup(self) -> None:
+        self.finish_on_kill = False
+        fake = FakeWorkerProcess(hang=True)
+        self.fake = fake
+        with patch("satyrn_evals.nono.process.WORKER_EXIT_TIMEOUT_SECONDS", 5):
+            running = await NonoProcessRunner().start(self.request(30))
+            task = asyncio.create_task(running.wait())
+            await asyncio.sleep(0)
+            task.cancel()
+            for _ in range(100):
+                if self.cgroup.kills >= 1:
+                    break
+                await asyncio.sleep(0.01)
+            self.assertGreaterEqual(self.cgroup.kills, 1)
+            self.assertFalse(self.cgroup.removed)
+            fake.finish(-9)
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+        self.assertTrue(self.cgroup.removed)
+
+    async def test_malformed_worker_result_cleans_up_before_raising(self) -> None:
+        with self.assertRaises(ValueError):
+            await self.run_command(FakeWorkerProcess([1]))
+        self.assertTrue(self.cgroup.removed)
+
+    async def test_unreadable_worker_result_cleans_up_before_raising(self) -> None:
+        with (
+            patch(
+                "satyrn_evals.nono.process.read_json",
+                side_effect=OSError("denied"),
+            ),
+            self.assertRaisesRegex(OSError, "denied"),
+        ):
+            await self.run_command(FakeWorkerProcess({"exit_code": 0}))
+        self.assertTrue(self.cgroup.removed)
+
+    async def test_result_fault_preserves_its_error_when_cleanup_also_fails(
+        self,
+    ) -> None:
+        self.cleanup_error = "injected cleanup failure"
+        with (
+            patch(
+                "satyrn_evals.nono.process.read_json",
+                side_effect=OSError("denied"),
+            ),
+            self.assertRaisesRegex(OSError, "denied"),
+        ):
+            await self.run_command(FakeWorkerProcess({"exit_code": 0}))
+        self.assertGreaterEqual(self.cgroup.kills, 1)
+        self.assertTrue(self.cgroup.waits)
 
     async def test_proxy_startup_failure_is_structured(self) -> None:
         result = await self.run_command(
@@ -457,6 +665,152 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         result = await self.run_command(FakeWorkerProcess({"exit_code": 0}))
         self.assertEqual(result.exit_code, 125)
         self.assertIn("injected", result.cleanup_error or "")
+
+
+class PidfdTests(unittest.IsolatedAsyncioTestCase):
+    @override
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.process = FakeWorkerProcess(hang=True)
+        self.cgroup = FakeCgroup(self.process)
+
+    @override
+    def tearDown(self) -> None:
+        self.temporary.cleanup()
+
+    def request(self) -> CommandRequest:
+        return CommandRequest(
+            argv=(sys.executable, "-c", "sleep"),
+            cwd=self.root,
+            env={},
+            profile_path=self.root / "profile.json",
+            stdout_path=self.root / "stdout.log",
+            stderr_path=self.root / "stderr.log",
+            timeout_seconds=5,
+        )
+
+    def running(self, pidfd: int | None) -> RunningNonoCommand:
+        return RunningNonoCommand(
+            cast("asyncio.subprocess.Process", self.process),
+            self.request(),
+            self.root,
+            self.cgroup,
+            pidfd,
+        )
+
+    async def stop_running(self, pidfd: int | None) -> CommandResult:
+        running = self.running(pidfd)
+        await running.stop()
+        return await running.wait()
+
+    async def test_open_skips_reaped_process_without_a_pidfd(self) -> None:
+        process = FakeWorkerProcess()
+        process.returncode = 0
+        with patch.object(nono_process.os, "pidfd_open", create=True) as open_pidfd:
+            self.assertIsNone(
+                _open_worker_pidfd(cast("asyncio.subprocess.Process", process))
+            )
+        open_pidfd.assert_not_called()
+
+    async def test_open_returns_the_pidfd_for_a_live_process(self) -> None:
+        process = FakeWorkerProcess()
+        with patch.object(
+            nono_process.os, "pidfd_open", return_value=91, create=True
+        ) as open_fd:
+            self.assertEqual(
+                _open_worker_pidfd(cast("asyncio.subprocess.Process", process)),
+                91,
+            )
+        open_fd.assert_called_once_with(process.pid)
+
+    async def test_open_returns_none_when_the_process_is_gone(self) -> None:
+        process = FakeWorkerProcess()
+        with patch.object(
+            nono_process.os,
+            "pidfd_open",
+            side_effect=ProcessLookupError,
+            create=True,
+        ):
+            self.assertIsNone(
+                _open_worker_pidfd(cast("asyncio.subprocess.Process", process))
+            )
+
+    async def test_open_propagates_other_pidfd_faults(self) -> None:
+        process = FakeWorkerProcess()
+        with (
+            patch.object(
+                nono_process.os,
+                "pidfd_open",
+                side_effect=OSError("denied"),
+                create=True,
+            ),
+            self.assertRaisesRegex(OSError, "denied"),
+        ):
+            _open_worker_pidfd(cast("asyncio.subprocess.Process", process))
+
+    async def test_stop_signals_and_closes_the_pidfd(self) -> None:
+        with (
+            patch(
+                "satyrn_evals.nono.process.signal.pidfd_send_signal",
+                create=True,
+            ) as send,
+            patch("satyrn_evals.nono.process.os.close") as close,
+        ):
+            result = await self.stop_running(77)
+        send.assert_called_once_with(77, signal.SIGKILL)
+        close.assert_called_once_with(77)
+        self.assertIsNone(result.cleanup_error)
+
+    async def test_stop_ignores_a_gone_process_and_closes(self) -> None:
+        with (
+            patch(
+                "satyrn_evals.nono.process.signal.pidfd_send_signal",
+                side_effect=ProcessLookupError,
+                create=True,
+            ),
+            patch("satyrn_evals.nono.process.os.close") as close,
+        ):
+            result = await self.stop_running(77)
+        close.assert_called_once_with(77)
+        self.assertIsNone(result.cleanup_error)
+
+    async def test_stop_records_a_signal_fault_and_closes(self) -> None:
+        with (
+            patch(
+                "satyrn_evals.nono.process.signal.pidfd_send_signal",
+                side_effect=OSError("denied"),
+                create=True,
+            ),
+            patch("satyrn_evals.nono.process.os.close") as close,
+        ):
+            result = await self.stop_running(77)
+        close.assert_called_once_with(77)
+        self.assertIn("worker kill failed", result.cleanup_error or "")
+
+    async def test_stop_records_a_close_fault(self) -> None:
+        with (
+            patch(
+                "satyrn_evals.nono.process.signal.pidfd_send_signal",
+                create=True,
+            ),
+            patch(
+                "satyrn_evals.nono.process.os.close",
+                side_effect=OSError("close denied"),
+            ),
+        ):
+            result = await self.stop_running(77)
+        self.assertIn("close denied", result.cleanup_error or "")
+
+    async def test_stop_uses_a_live_process_handle_without_a_pidfd(self) -> None:
+        with patch(
+            "satyrn_evals.nono.process.signal.pidfd_send_signal", create=True
+        ) as send:
+            result = await self.stop_running(None)
+        send.assert_not_called()
+        self.assertTrue(self.process.killed)
+        self.assertEqual(self.process.returncode, -9)
+        self.assertIsNone(result.cleanup_error)
 
 
 def write_worker_request(

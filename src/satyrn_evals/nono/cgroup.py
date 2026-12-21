@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import platform
 import signal
@@ -100,7 +101,7 @@ class CommandCgroup:
                 f"Cannot kill the command cgroup {self.path}: {error}"
             ) from error
 
-    def wait_empty(self, timeout_seconds: float) -> None:
+    async def wait_empty(self, timeout_seconds: float) -> None:
         """Wait until the kernel reports no process in the cgroup."""
         deadline = time.monotonic() + timeout_seconds
         while True:
@@ -112,7 +113,7 @@ class CommandCgroup:
                     f"The command cgroup {self.path} still has processes: "
                     f"{sorted(remaining)}"
                 )
-            time.sleep(_POLL_SECONDS)
+            await asyncio.sleep(_POLL_SECONDS)
 
     def remove(self) -> None:
         """Remove the empty command cgroup directory."""
@@ -124,22 +125,50 @@ class CommandCgroup:
             ) from error
 
 
+def _probe_pidfd() -> None:
+    """Prove that the host can open and close a pidfd."""
+    try:
+        pidfd = os.pidfd_open(os.getpid())
+    except (AttributeError, OSError) as error:
+        raise CgroupUnavailableError(
+            "Safe command cleanup requires Linux pidfd support for the worker: "
+            f"cannot open a pidfd: {error}"
+        ) from error
+    try:
+        os.close(pidfd)
+    except OSError as error:
+        raise CgroupUnavailableError(
+            "Safe command cleanup requires Linux pidfd support for the worker: "
+            f"cannot close a pidfd: {error}"
+        ) from error
+
+
 def probe_command_cgroup() -> None:
-    """Prove that the host can create, kill, and remove a command cgroup."""
+    """Prove that the host can create, kill, remove, and signal safely."""
     if platform.system() != "Linux":
         raise CgroupUnavailableError(
             "Safe command cleanup requires Linux cgroup v2; "
             "Darwin support is deferred to issue #38"
         )
-    if not hasattr(os, "pidfd_open") or not hasattr(signal, "pidfd_send_signal"):
+    if not hasattr(signal, "pidfd_send_signal"):
         raise CgroupUnavailableError(
             "Safe command cleanup requires Linux pidfd support for the worker"
         )
+    _probe_pidfd()
     cgroup = CommandCgroup.create()
+    failure: CgroupUnavailableError | None = None
     try:
         cgroup.kill()
+    except OSError as error:
+        failure = CgroupUnavailableError(
+            f"Safe command cleanup cannot own its cgroup {cgroup.path}: {error}"
+        )
+    try:
         cgroup.remove()
     except OSError as error:
-        raise CgroupUnavailableError(
-            f"Safe command cleanup cannot own its cgroup {cgroup.path}: {error}"
-        ) from error
+        if failure is None:
+            failure = CgroupUnavailableError(
+                f"Safe command cleanup cannot own its cgroup {cgroup.path}: {error}"
+            )
+    if failure is not None:
+        raise failure

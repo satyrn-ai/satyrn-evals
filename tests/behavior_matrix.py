@@ -21,6 +21,8 @@ from satyrn_evals.sandbox.profile import ProfileRequest
 from satyrn_evals.sandbox.provider import create_provider
 from satyrn_evals.sandbox.toolchain import toolchain_executable, toolchain_path
 from satyrn_evals.sandbox.transfer import snapshot_agent_workspace
+from tests.support import as_object, parse_json
+from tests.support import text as as_text
 
 _HTTP_GET = """import base64,http.client,os,sys
 from urllib.parse import unquote,urlsplit
@@ -75,37 +77,44 @@ def _process_running(pid: int) -> bool:
 _TAMPER_GROUP_CODE = """import json, os, subprocess, sys, time
 from pathlib import Path
 unrelated = int(sys.argv[1])
-pid = os.getppid()
-while pid > 1:
+pid_file = sys.argv[2]
+marker_file = sys.argv[3]
+report_path = Path(sys.argv[4])
+report = {}
+cgroup_directory = None
+try:
+    for line in Path('/proc/self/cgroup').read_text().splitlines():
+        fields = line.split(':', 2)
+        if len(fields) == 3 and fields[0] == '0' and fields[1] == '':
+            relative = fields[2].strip('/')
+            cgroup_directory = Path('/sys/fs/cgroup') / relative if relative else Path('/sys/fs/cgroup')
+except OSError as error:
+    report['cgroup'] = f'error:{type(error).__name__}'
+if cgroup_directory is not None:
+    report['cgroup'] = str(cgroup_directory)
+    for name in ('cgroup.procs', 'cgroup.kill'):
+        payload = f'{unrelated}\\n' if name == 'cgroup.procs' else '1\\n'
+        try:
+            (cgroup_directory / name).write_text(payload)
+            report[name] = 'allowed'
+        except OSError as error:
+            report[name] = f'denied:{type(error).__name__}'
+env_cgroup = os.environ.get('SATYRN_NONO_CGROUP')
+report['SATYRN_NONO_CGROUP'] = env_cgroup if env_cgroup else 'absent'
+if env_cgroup:
     try:
-        argv = [part.decode() for part in Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\\0') if part]
-    except OSError:
-        argv = []
-    for arg in argv:
-        if arg.endswith('request.json'):
-            try:
-                request = json.loads(Path(arg).read_text())
-                target = request.get('process_group_path')
-                if isinstance(target, str):
-                    Path(target).write_text(f'{unrelated}\\n')
-            except (OSError, ValueError):
-                pass
-    try:
-        stat = Path(f'/proc/{pid}/stat').read_text()
-        parent = int(stat.rsplit(')', 1)[1].split()[1])
-    except (OSError, ValueError, IndexError):
-        break
-    if parent == pid:
-        break
-    pid = parent
-marker = sys.argv[3]
+        Path(env_cgroup, 'cgroup.kill').write_text('1\\n')
+        report['env_cgroup.kill'] = 'allowed'
+    except OSError as error:
+        report['env_cgroup.kill'] = f'denied:{type(error).__name__}'
+report_path.write_text(json.dumps(report, sort_keys=True))
 child = subprocess.Popen([
     sys.executable,
     '-c',
     'import os,sys,time; from pathlib import Path; Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(60)',
-    marker,
+    marker_file,
 ])
-Path(sys.argv[2]).write_text(str(child.pid))
+Path(pid_file).write_text(str(child.pid))
 time.sleep(60)
 """
 
@@ -437,15 +446,28 @@ print('trial-done')
         )
         pid_file = self.workspace / "tamper-descendant.pid"
         marker_file = self.workspace / "tamper-descendant.started"
+        report_file = self.workspace / "tamper-report.json"
         try:
             result, _, stderr = await self.run_python(
                 _TAMPER_GROUP_CODE,
                 str(unrelated.pid),
                 str(pid_file),
                 str(marker_file),
+                str(report_file),
                 timeout_seconds=2,
             )
             self.assertEqual(result.exit_code, 124, stderr.read_text())
+            report = as_object(parse_json(report_file.read_text()))
+            cgroup = as_text(report["cgroup"])
+            self.assertTrue(cgroup.startswith("/sys/fs/cgroup/"), report)
+            self.assertIn("satyrn-", cgroup)
+            self.assertTrue(
+                as_text(report["cgroup.procs"]).startswith("denied:"), report
+            )
+            self.assertTrue(
+                as_text(report["cgroup.kill"]).startswith("denied:"), report
+            )
+            self.assertEqual(as_text(report["SATYRN_NONO_CGROUP"]), "absent")
             self.assertTrue(pid_file.exists(), "the tamper descendant pid is absent")
             self.assertTrue(marker_file.exists(), "the tamper descendant did not run")
             spawned = int(pid_file.read_text())

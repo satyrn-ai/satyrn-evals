@@ -387,14 +387,22 @@ current cgroup directory. The worker joins that cgroup before it starts a
 child. On normal completion, timeout, and cancellation, the runner stops the
 command tree with the kernel cgroup `cgroup.kill` file, waits until the cgroup
 is empty, and removes the directory. A descendant that calls `setsid` stays in
-the cgroup and receives the kill. The runner signals the worker only through a
-pidfd that it opened for that worker. It does not scan `/proc` and it does not
-signal a recorded numeric process group or session.
+the cgroup and receives the kill. The runner signals the worker through a
+pidfd that it opened for that worker. If a start fails before the pidfd is
+open, cleanup signals the live subprocess handle before the kernel can reuse
+its numeric process ID. It does not scan `/proc` and it does not signal a
+recorded numeric process group or session. Cleanup runs through one shielded
+finalizer, so a cancellation during cleanup does not skip the kill, wait, or
+removal. A failed start removes the partial cgroup and stops any worker that
+started.
 
 The Linux preflight requires cgroup v2 with `cgroup.kill`, a writable delegated
-cgroup directory, and pidfd support. If one is absent, the preflight fails with
-`Safe command cleanup requires ...` before it starts a command. The runner also
-fails with the same error when it cannot create the command cgroup.
+cgroup directory, and pidfd support. The preflight opens and closes a pidfd for
+its own process. It creates a probe cgroup, kills it, and removes it. It
+removes the probe cgroup even when the kill fails. If a requirement is absent,
+the preflight fails with `Safe command cleanup requires ...` before it starts a
+command. The runner also fails with the same error when it cannot create or own
+the command cgroup.
 
 ## Command line
 

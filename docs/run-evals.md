@@ -66,7 +66,8 @@ functional grader evidence.
 Use a Linux host with cgroup v2 and a writable delegated cgroup directory. The
 Nono provider puts each command in its own cgroup, moves the worker into that
 cgroup before it starts a child, and stops the command tree through the kernel
-cgroup and a pidfd. The preflight fails with
+cgroup and a pidfd. The preflight opens and closes a pidfd for its own process.
+It also creates, kills, and removes a probe cgroup. The preflight fails with
 `Safe command cleanup requires ...` when the host lacks that support. It starts
 no command after that fault. Darwin support is deferred to issue #38.
 
@@ -221,6 +222,7 @@ as a claim about a model.
 | `output must not replace the <input> file: ...` | The output path names an input file or a symlink alias of one | Choose a separate output path. All input files, including the pinned `SOURCE.json`, and any existing output stay unchanged |
 | `Safe command cleanup requires a writable cgroup v2 delegation: ...` | The host cannot create a cgroup in its current cgroup directory | Enable cgroup v2 delegation for the user session, or use a host with writable delegation. The preflight fails before it starts a command |
 | `Safe command cleanup requires cgroup v2 and /proc/self/cgroup: ...` | The host does not expose cgroup v2 | Use a Linux host with cgroup v2 |
+| `Safe command cleanup requires Linux pidfd support for the worker: ...` | The host cannot open or close a pidfd | Use a Linux host with pidfd support. The preflight fails before it starts a command |
 | `satyrn-evals: skipped grader sync: the PR #31 case workspace is absent` | The PR #31 case workspace is not in this worktree | Use the PR #31 case layer for the real grader environment. Do not use a minimal fake grader environment as evidence |
 | `Model digest ... does not match the pinned model digest ... for qwen3.8-27b` | The weights differ from the pin | Use the pinned weights. Do not change the pin in this cycle |
 | `model_sha256 names weights other than the pinned model ...` | The profile digest disagrees with the weights or the pin | Use the pinned weights and generate the profile again |

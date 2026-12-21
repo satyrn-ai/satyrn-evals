@@ -57,12 +57,33 @@ def _worker_error_stage(result: dict[str, JsonValue]) -> CommandErrorStage | Non
     return None
 
 
-def _open_worker_pidfd(pid: int) -> int | None:
+def _open_worker_pidfd(process: asyncio.subprocess.Process) -> int | None:
     """Open the kernel process handle for one freshly spawned worker."""
+    if process.returncode is not None:
+        return None
     try:
-        return os.pidfd_open(pid)
+        return os.pidfd_open(process.pid)
     except ProcessLookupError:
         return None
+
+
+async def _await_cleanup(task: asyncio.Task[None]) -> None:
+    """Wait for a cleanup task to finish before one caller cancellation."""
+    cancellation: asyncio.CancelledError | None = None
+    while not task.done():
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError as error:
+            cancellation = error
+        except Exception:  # noqa: BLE001 - cleanup task errors surface below
+            break
+    if task.cancelled():
+        raise asyncio.CancelledError
+    exception = task.exception()
+    if exception is not None:
+        raise exception
+    if cancellation is not None:
+        raise cancellation
 
 
 class RunningNonoCommand:
@@ -86,6 +107,7 @@ class RunningNonoCommand:
         self._cleanup_error: str | None = None
         self._error_stage: CommandErrorStage | None = None
         self._stopped = False
+        self._cleanup_task: asyncio.Task[None] | None = None
         self._wait_lock = asyncio.Lock()
         self._stop_lock = asyncio.Lock()
 
@@ -95,16 +117,26 @@ class RunningNonoCommand:
 
     def _kill_worker(self) -> None:
         pidfd, self._pidfd = self._pidfd, None
-        if pidfd is None:
+        if pidfd is not None:
+            try:
+                signal.pidfd_send_signal(pidfd, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            except OSError as error:
+                self._record_cleanup_error(f"worker kill failed: {error}")
+            finally:
+                try:
+                    os.close(pidfd)
+                except OSError as error:
+                    self._record_cleanup_error(f"worker pidfd close failed: {error}")
             return
-        try:
-            signal.pidfd_send_signal(pidfd, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        except OSError as error:
-            self._record_cleanup_error(f"worker kill failed: {error}")
-        finally:
-            os.close(pidfd)
+        if self._process.returncode is None:
+            try:
+                self._process.kill()
+            except ProcessLookupError:
+                pass
+            except OSError as error:
+                self._record_cleanup_error(f"worker kill failed: {error}")
 
     def _kill_cgroup(self) -> None:
         try:
@@ -112,10 +144,10 @@ class RunningNonoCommand:
         except Exception as error:  # noqa: BLE001 - cleanup records every fault
             self._record_cleanup_error(error)
 
-    def _finish_cgroup(self) -> None:
+    async def _finish_cgroup(self) -> None:
         self._kill_cgroup()
         try:
-            self._cgroup.wait_empty(_CGROUP_CLEANUP_TIMEOUT_SECONDS)
+            await self._cgroup.wait_empty(_CGROUP_CLEANUP_TIMEOUT_SECONDS)
         except Exception as error:  # noqa: BLE001 - cleanup records every fault
             self._record_cleanup_error(error)
             return
@@ -124,36 +156,46 @@ class RunningNonoCommand:
         except Exception as error:  # noqa: BLE001 - cleanup records every fault
             self._record_cleanup_error(error)
 
+    async def _reap_worker(self) -> None:
+        if self._process.returncode is None:
+            try:
+                await asyncio.wait_for(
+                    self._process.wait(), timeout=WORKER_EXIT_TIMEOUT_SECONDS
+                )
+            except TimeoutError:
+                self._record_cleanup_error(
+                    "worker did not exit within "
+                    f"{WORKER_EXIT_TIMEOUT_SECONDS:g} seconds"
+                )
+            except Exception as error:  # noqa: BLE001 - cleanup records every fault
+                self._record_cleanup_error(f"worker cleanup did not finish: {error}")
+            return
+        try:
+            await self._process.wait()
+        except Exception as error:  # noqa: BLE001 - cleanup records every fault
+            self._record_cleanup_error(f"worker cleanup did not finish: {error}")
+
+    async def _cleanup(self) -> None:
+        self._kill_worker()
+        self._kill_cgroup()
+        await self._reap_worker()
+        await self._finish_cgroup()
+        self._stopped = True
+
     async def stop(self) -> None:
         """Stop the worker and every process in its host-owned cgroup."""
         async with self._stop_lock:
             if self._stopped:
                 return
-            self._stopped = True
-            self._kill_worker()
-            self._kill_cgroup()
-            if self._process.returncode is None:
-                try:
-                    await asyncio.wait_for(
-                        self._process.wait(), timeout=WORKER_EXIT_TIMEOUT_SECONDS
-                    )
-                except TimeoutError:
-                    self._record_cleanup_error(
-                        "worker did not exit within "
-                        f"{WORKER_EXIT_TIMEOUT_SECONDS:g} seconds"
-                    )
-                except Exception as error:  # noqa: BLE001 - cleanup records every fault
-                    self._record_cleanup_error(
-                        f"worker cleanup did not finish: {error}"
-                    )
-            else:
-                try:
-                    await self._process.wait()
-                except Exception as error:  # noqa: BLE001 - cleanup records every fault
-                    self._record_cleanup_error(
-                        f"worker cleanup did not finish: {error}"
-                    )
-            self._finish_cgroup()
+            if self._cleanup_task is None:
+                self._cleanup_task = asyncio.create_task(self._cleanup())
+            task = self._cleanup_task
+            try:
+                await _await_cleanup(task)
+            except BaseException:
+                if task.cancelled() or task.exception() is not None:
+                    self._cleanup_task = None
+                raise
 
     def _worker_result(self) -> dict[str, JsonValue] | None:
         path = self._control / "result.json"
@@ -178,14 +220,32 @@ class RunningNonoCommand:
             )
         return self._result
 
-    async def _stop_after_cancellation(self) -> None:
-        cleanup = asyncio.create_task(self.stop())
-        while not cleanup.done():
-            try:
-                await asyncio.shield(cleanup)
-            except asyncio.CancelledError:
-                continue
-        await cleanup
+    async def _finalize_after_failure(self) -> None:
+        """Complete cleanup without replacing the primary failure."""
+        try:
+            await self.stop()
+        except asyncio.CancelledError:
+            pass
+        except Exception as error:  # noqa: BLE001 - keep the primary failure
+            self._record_cleanup_error(error)
+
+    def _result_exit_code(self, worker_exit: int) -> int:
+        result = self._worker_result()
+        if result is None:
+            if self._stopped:
+                return 137
+            self._record_cleanup_error(f"worker exited {worker_exit} without a result")
+            return 125
+        exit_code = _worker_exit_code(result)
+        error = result.get("error")
+        stage = _worker_error_stage(result)
+        if bool(error) or stage is not None:
+            resolved_stage: CommandErrorStage = stage or "worker"
+            self._error_stage = resolved_stage
+            message = str(error) if bool(error) else "empty diagnostic"
+            self._record_cleanup_error(f"{resolved_stage}: {message}")
+            return 125
+        return exit_code
 
     async def wait(self) -> CommandResult:
         async with self._wait_lock:
@@ -200,28 +260,14 @@ class RunningNonoCommand:
                 await self.stop()
                 return self._finish(125 if self._cleanup_error is not None else 124)
             except asyncio.CancelledError:
-                await self._stop_after_cancellation()
+                await self._finalize_after_failure()
                 raise
 
-            result = self._worker_result()
-            if result is None:
-                if self._stopped:
-                    exit_code = 137
-                else:
-                    self._record_cleanup_error(
-                        f"worker exited {worker_exit} without a result"
-                    )
-                    exit_code = 125
-            else:
-                exit_code = _worker_exit_code(result)
-                error = result.get("error")
-                stage = _worker_error_stage(result)
-                if bool(error) or stage is not None:
-                    resolved_stage: CommandErrorStage = stage or "worker"
-                    self._error_stage = resolved_stage
-                    message = str(error) if bool(error) else "empty diagnostic"
-                    self._record_cleanup_error(f"{resolved_stage}: {message}")
-                    exit_code = 125
+            try:
+                exit_code = self._result_exit_code(worker_exit)
+            except BaseException:
+                await self._finalize_after_failure()
+                raise
             await self.stop()
             if self._cleanup_error is not None:
                 exit_code = 125
@@ -251,6 +297,31 @@ def _prepare_control(request: CommandRequest) -> tuple[Path, Path]:
     return control, request_path
 
 
+async def _drain_cgroup(cgroup: CommandCgroup) -> None:
+    """Kill, wait for, and remove one command cgroup without a new fault."""
+    with contextlib.suppress(Exception):
+        cgroup.kill()
+    with contextlib.suppress(Exception):
+        await cgroup.wait_empty(_CGROUP_CLEANUP_TIMEOUT_SECONDS)
+    with contextlib.suppress(Exception):
+        cgroup.remove()
+
+
+async def _cleanup_failed_start(
+    process: asyncio.subprocess.Process | None,
+    request: CommandRequest,
+    control: Path,
+    cgroup: CommandCgroup,
+    pidfd: int | None,
+) -> None:
+    """Remove every resource from a failed start without a new fault."""
+    if process is not None:
+        running = RunningNonoCommand(process, request, control, cgroup, pidfd)
+        await running.stop()
+        return
+    await _await_cleanup(asyncio.create_task(_drain_cgroup(cgroup)))
+
+
 class NonoProcessRunner:
     async def start(self, request: CommandRequest) -> RunningNonoCommand:
         if not request.argv:
@@ -258,6 +329,9 @@ class NonoProcessRunner:
         if request.timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
         cgroup = CommandCgroup.create()
+        process: asyncio.subprocess.Process | None = None
+        pidfd: int | None = None
+        control = request.stdout_path.parent
         try:
             control, request_path = _prepare_control(request)
             environment = {
@@ -283,12 +357,10 @@ class NonoProcessRunner:
                     stderr=stderr,
                     start_new_session=True,
                 )
-            pidfd = _open_worker_pidfd(process.pid)
-        except Exception:
-            with contextlib.suppress(OSError):
-                cgroup.kill()
-            with contextlib.suppress(OSError):
-                cgroup.remove()
+            pidfd = _open_worker_pidfd(process)
+        except BaseException:
+            with contextlib.suppress(BaseException):
+                await _cleanup_failed_start(process, request, control, cgroup, pidfd)
             raise
         return RunningNonoCommand(process, request, control, cgroup, pidfd)
 
