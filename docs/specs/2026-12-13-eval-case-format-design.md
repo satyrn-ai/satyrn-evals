@@ -204,6 +204,7 @@ expected_output:
     - grader_tests/test_phase1_home.py::test_home_still_has_navigation_links
     - grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline
     - grader_tests/test_phase1_home.py::test_home_titles_the_page_agentclinic
+  known_broken_check: grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language
 metadata:
   tags: [web, templating]
   source: provenance.json
@@ -222,6 +223,9 @@ Rules:
    does not match. The count is not fixed. The case record is the loader and
    proof authority. `grader/expected.json` is the copied review and reference
    input, and the real-case test checks that it equals the case record.
+   `expected_output.known_broken_check` names the one check that the
+   known-broken baseline must fail. It must be a member of
+   `expected_output.checks`.
 4. `sandbox` declares what the case needs: the hardware class, the network
    policy, the artifact paths, and the toolchains. The preflight compares the
    network policy with the agent phase policy. It also compares each toolchain
@@ -256,8 +260,10 @@ The check that proves the case needs no model, no network, and no GPU. It
 applies each patch to a copy of the workspace, runs the grader in the selected
 sandbox, and compares the result with the check list in the case record.
 
-The format has no field for the intended failing check. The proof requires
-exactly one known-broken failure. The real baseline-mutation test,
+`expected_output.known_broken_check` names the one check that the known-broken
+copy must fail. It must be a member of `expected_output.checks`. The proof
+requires exactly one known-broken failure, and it must be the named check. The
+real baseline-mutation test,
 `test_known_broken_differs_only_by_missing_language`, shows that the two
 baselines differ only in the language attribute.
 `test_known_broken_fails_only_the_named_check` supplies the named-check
