@@ -11,7 +11,7 @@ AgentClinic home page), the public trial record, and the run capture metrics.
 
 The design implements [issue #20](https://github.com/satyrn-ai/satyrn-evals/issues/20).
 It follows [ADR 0002](../adr/0002-pydantic-evals-engine-nono-sandbox.md) and
-the case format design. The case format design is in pull request #31.
+[the case format design](2026-12-13-eval-case-format-design.md).
 
 It closes the two gaps that the three-engine comparison did not close:
 

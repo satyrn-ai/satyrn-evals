@@ -88,7 +88,7 @@ The `agentclinic-01-home-page` case holds these current values:
 | Checks | Fourteen node ids of `grader_tests/test_phase1_home.py` |
 | Server stack | Python 3.14, `fastapi[standard]` 0.115.10, Uvicorn 0.52.4, Jinja2 3.1.6, and Bootstrap 5 from a CDN |
 | License | `SUITE-LICENSE` holds the MIT text of the source suite |
-| Content hash | `86db2ed1cc847767c55ab430d63d0c1e47d073b14ddf00e436b8f740846167fe` |
+| Content hash | The hash is in [`cases/manifest.json`](../../cases/manifest.json) |
 
 The check count is not fixed. `case.yaml` and `cases/manifest.json` are the
 authority for the current count and the current hash. A change to any case file
