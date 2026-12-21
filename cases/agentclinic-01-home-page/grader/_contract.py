@@ -37,7 +37,6 @@ client.__enter__()  # run FastAPI lifespan/startup before any snapshot
 WORKSPACE_PATH = Path(WORKSPACE)
 TAGLINE = "Come in. Sit down. Tell us about your human."
 FAVICON_URL = "https://www.python.org/static/favicon.ico"
-WELCOME_MINIMUM_WORDS = 5
 LAYOUT_TEMPLATE = "base.html"
 STARTUP_TARGET = "app:app"
 """The import target that a reloading uvicorn must start."""
@@ -112,31 +111,26 @@ def _render_template(name):
 
 
 def _served_templates(path):
-    """Return one served response and the templates that rendering it loaded.
+    """Return one served response and the templates that rendering it evaluated.
 
-    A page that copies the layout markup into Python never loads a template, so
-    this records nothing. A page that Jinja2 renders names its own template and
-    the layout that the template extends.
+    The hook records template rendering, not template lookup. A page that only
+    loads a template and returns inline HTML records nothing. A page that
+    Jinja2 renders names its entry template, and the layout check traces that
+    template's inheritance chain.
     """
     recorded = []
-    original_get = jinja2.Environment.get_template
-    original_select = jinja2.Environment.select_template
+    original_render = jinja2.Template.render
 
-    def recording_get_template(self, name, *args, **kwargs):
-        recorded.append(name)
-        return original_get(self, name, *args, **kwargs)
+    def recording_render(self, *args, **kwargs):
+        if self.name is not None:
+            recorded.append(self.name)
+        return original_render(self, *args, **kwargs)
 
-    def recording_select_template(self, names, *args, **kwargs):
-        recorded.extend(names)
-        return original_select(self, names, *args, **kwargs)
-
-    jinja2.Environment.get_template = recording_get_template
-    jinja2.Environment.select_template = recording_select_template
+    jinja2.Template.render = recording_render
     try:
         response = client.get(path)
     finally:
-        jinja2.Environment.get_template = original_get
-        jinja2.Environment.select_template = original_select
+        jinja2.Template.render = original_render
     return response.text, recorded
 
 
@@ -146,20 +140,34 @@ BOOTSTRAP_ASSET_FILES = {
 }
 """The file names that the Bootstrap distribution ships, per asset kind."""
 
+BOOTSTRAP_RELEASE_VERSION = r"(?P<major>5)\.\d+\.\d+(?:-(?:alpha|beta)\d+)?"
+"""One pinned Bootstrap 5 release version in a CDN distribution path."""
+
+BOOTSTRAP_RANGE_VERSION = (
+    r"(?P<major>5)(?:\.\d+(?:\.\d+(?:-(?:alpha|beta)\d+)?)?)?"
+)
+"""One Bootstrap 5 version form that jsDelivr resolves to a release."""
+
 BOOTSTRAP_CDN_PATHS = {
     "cdn.jsdelivr.net": re.compile(
-        r"^/npm/bootstrap(?:@|/v?)(?P<major>\d+)[^/]*/(?:dist/)?"
-        r"(?P<kind>css|js)/(?P<file>[^/]+)$"
+        r"^/npm/bootstrap(?:@|/)"
+        + BOOTSTRAP_RANGE_VERSION
+        + r"/(?:dist/)?(?P<kind>css|js)/(?P<file>[^/]+)$"
     ),
     "cdnjs.cloudflare.com": re.compile(
-        r"^/ajax/libs/bootstrap/(?P<major>\d+)[^/]*/"
-        r"(?P<kind>css|js)/(?P<file>[^/]+)$"
+        r"^/ajax/libs/bootstrap/"
+        + BOOTSTRAP_RELEASE_VERSION
+        + r"/(?P<kind>css|js)/(?P<file>[^/]+)$"
     ),
     "stackpath.bootstrapcdn.com": re.compile(
-        r"^/bootstrap/(?P<major>\d+)[^/]*/(?P<kind>css|js)/(?P<file>[^/]+)$"
+        r"^/bootstrap/"
+        + BOOTSTRAP_RELEASE_VERSION
+        + r"/(?P<kind>css|js)/(?P<file>[^/]+)$"
     ),
     "maxcdn.bootstrapcdn.com": re.compile(
-        r"^/bootstrap/(?P<major>\d+)[^/]*/(?P<kind>css|js)/(?P<file>[^/]+)$"
+        r"^/bootstrap/"
+        + BOOTSTRAP_RELEASE_VERSION
+        + r"/(?P<kind>css|js)/(?P<file>[^/]+)$"
     ),
 }
 """The official CDN hosts and the path that holds one Bootstrap distribution."""

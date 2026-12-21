@@ -161,6 +161,14 @@ def _tree_contents(directory: Path) -> dict[str, bytes]:
     }
 
 
+def _known_good_text(case: LoadedCase) -> dict[str, str]:
+    """Return the real known-good files decoded as text."""
+    return {
+        name: content.decode()
+        for name, content in _tree_contents(case.known_good).items()
+    }
+
+
 @dataclass(frozen=True)
 class Submission:
     """One complete workspace submission and the checks that must reject it."""
@@ -224,7 +232,6 @@ from fastapi.templating import Jinja2Templates
 
 app = FastAPI()
 templates = Jinja2Templates(directory="templates")
-
 
 def start():
     uvicorn.run("app:app", reload=True)
@@ -389,7 +396,6 @@ def test_the_offline_verifier_tree_matches_the_production_layout(
 ) -> None:
     """The offline proof must grade the tree that a trial builds."""
     paths = _verifier_tree(tmp_path, {})
-
     assert paths.root == tmp_path / "verifier"
     assert paths.workspace == paths.root / VERIFIER_WORKSPACE_NAME
     assert paths.workspace.is_dir()
@@ -405,7 +411,6 @@ def test_the_offline_verifier_tree_refuses_a_linked_submission(
     source = tmp_path / "submission"
     shutil.copytree(_loaded().workspace, source)
     (source / "escape.py").symlink_to("/etc/hostname")
-
     with pytest.raises(ValueError, match="symbolic link"):
         _verifier_tree_from(tmp_path, source)
 
@@ -415,7 +420,6 @@ def test_the_agentclinic_case_loads_without_a_model() -> None:
     registry = Registry.load(REPOSITORY_ROOT)
     entry = registry.entry(CASE_ID)
     case = load_case(entry, REPOSITORY_ROOT)
-
     assert CASE_ID in registry.approved()
     assert entry.approved_by == APPROVER
     assert case.sha256 == entry.sha256
@@ -433,12 +437,10 @@ def test_the_agentclinic_case_loads_without_a_model() -> None:
     assert case.spec.sandbox.toolchains == ("pi", "python", "llama.cpp")
     assert case.layout == LAYOUT
     assert case.provenance == PROVENANCE
-
     expected = as_array(read_json(case.grader / "expected.json"))
     assert tuple(text(node) for node in expected) == EXPECTED_CHECKS
     assert case.expected_checks == EXPECTED_CHECKS
     assert case.known_broken_check == LANGUAGE_CHECK
-
     assert case.instruction == _expected_instruction(case)
     assert case.instruction.count("# Mission") == 1
     assert case.instruction.count("# AgentClinic roadmap") == 1
@@ -455,7 +457,6 @@ def test_the_agentclinic_case_loads_without_a_model() -> None:
 def test_the_workspace_holds_no_grader_and_a_canary_is_present() -> None:
     """The hidden grader stays out of the workspace, and the canary exists."""
     case = _loaded()
-
     assert (case.workspace / "pyproject.toml").is_file()
     assert (case.workspace / "specs" / "mission.md").is_file()
     for hidden in ("expected.json", "grader", "grader_tests", "canary"):
@@ -463,7 +464,6 @@ def test_the_workspace_holds_no_grader_and_a_canary_is_present() -> None:
     assert case.grader != case.workspace
     assert (case.grader / "test_phase1_home.py").is_file()
     assert (case.grader / "_contract.py").is_file()
-
     canary = case.grader / "canary"
     assert canary.is_file()
     assert not canary.is_symlink()
@@ -478,7 +478,6 @@ def test_the_real_baselines_differ_only_by_the_language_attribute() -> None:
     case = _loaded()
     known_good = _tree_contents(case.known_good)
     known_broken = _tree_contents(case.known_broken)
-
     assert known_good.keys() == known_broken.keys()
     changed = [
         name for name in sorted(known_good) if known_good[name] != known_broken[name]
@@ -494,14 +493,8 @@ def test_the_offline_grader_passes_the_real_known_good_baseline(
     case_python: Path, tmp_path: Path
 ) -> None:
     """The approved checks pass for the real known-good files, without a sandbox."""
-    case = _loaded()
-    known_good = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
-    }
-
+    known_good = _known_good_text(_loaded())
     failures = _grader_failures(tmp_path, case_python, known_good)
-
     assert failures == ()
 
 
@@ -514,9 +507,7 @@ def test_the_offline_grader_fails_only_the_language_check_on_known_broken(
         name: content.decode()
         for name, content in _tree_contents(case.known_broken).items()
     }
-
     failures = _grader_failures(tmp_path, case_python, known_broken)
-
     assert failures == (LANGUAGE_CHECK,)
 
 
@@ -525,11 +516,9 @@ def test_the_offline_grader_rejects_an_inline_home_page(
 ) -> None:
     """One inline response satisfies no shared layout, so the grader refuses it."""
     submission = INLINE_SUBMISSION
-
     failures = _grader_failures(
         tmp_path / submission.name, case_python, submission.files
     )
-
     assert failures == submission.failures
 
 
@@ -537,20 +526,14 @@ def test_the_offline_grader_accepts_a_page_title_override(
     case_python: Path, tmp_path: Path
 ) -> None:
     """The layout defaults the title, and the instruction lets a page set its own."""
-    case = _loaded()
-    files = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
-    }
+    files = _known_good_text(_loaded())
     files["templates/home.html"] = files["templates/home.html"].replace(
         '{% extends "base.html" %}\n',
         '{% extends "base.html" %}\n'
         "{% block title %}Welcome to AgentClinic{% endblock %}\n",
         1,
     )
-
     failures = _grader_failures(tmp_path, case_python, files)
-
     assert failures == ()
 
 
@@ -558,19 +541,13 @@ def test_the_offline_grader_accepts_a_plain_page_title_override(
     case_python: Path, tmp_path: Path
 ) -> None:
     """A page may set any nonempty title, because the default belongs to the layout."""
-    case = _loaded()
-    files = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
-    }
+    files = _known_good_text(_loaded())
     files["templates/home.html"] = files["templates/home.html"].replace(
         '{% extends "base.html" %}\n',
         '{% extends "base.html" %}\n{% block title %}Welcome{% endblock %}\n',
         1,
     )
-
     failures = _grader_failures(tmp_path, case_python, files)
-
     assert failures == ()
 
 
@@ -578,19 +555,13 @@ def test_the_offline_grader_rejects_a_non_agentclinic_layout_default(
     case_python: Path, tmp_path: Path
 ) -> None:
     """The unoverridden layout default must be exactly AgentClinic."""
-    case = _loaded()
-    files = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
-    }
+    files = _known_good_text(_loaded())
     entry = "<title>{% block title %}AgentClinic{% endblock %}</title>"
     assert entry in files["templates/base.html"]
     files["templates/base.html"] = files["templates/base.html"].replace(
         entry, "<title>{% block title %}NotAgentClinic{% endblock %}</title>"
     )
-
     failures = _grader_failures(tmp_path, case_python, files)
-
     assert failures == (TITLE_CHECK,)
 
 
@@ -598,19 +569,13 @@ def test_the_offline_grader_rejects_a_layout_with_no_default_title(
     case_python: Path, tmp_path: Path
 ) -> None:
     """A layout that supplies no default title, and a page that sets none, fails."""
-    case = _loaded()
-    files = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
-    }
+    files = _known_good_text(_loaded())
     entry = "<title>{% block title %}AgentClinic{% endblock %}</title>"
     assert entry in files["templates/base.html"]
     files["templates/base.html"] = files["templates/base.html"].replace(
         entry, "<title>{% block title %}{% endblock %}</title>"
     )
-
     failures = _grader_failures(tmp_path, case_python, files)
-
     assert failures == (TITLE_CHECK,)
 
 
@@ -618,17 +583,11 @@ def test_the_offline_grader_rejects_a_uvicorn_application_object(
     case_python: Path, tmp_path: Path
 ) -> None:
     """Reload needs an import string, so an application object cannot start it."""
-    case = _loaded()
-    files = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
-    }
+    files = _known_good_text(_loaded())
     entry = 'uvicorn.run("app:app", reload=True)'
     assert entry in files["app.py"]
     files["app.py"] = files["app.py"].replace(entry, "uvicorn.run(app, reload=True)")
-
     failures = _grader_failures(tmp_path, case_python, files)
-
     assert failures == (UVICORN_CHECK,)
 
 
@@ -637,6 +596,8 @@ GUARDED_STARTUP: str = """if __name__ == "__main__":
 """
 """The startup block at the end of the real known-good application."""
 
+NO_OP_UVICORN: dict[str, str] = {"uvicorn.py": "def run(*args, **kwargs):\n    pass\n"}
+"""A no-op uvicorn module, so an unguarded hostile call cannot start a server."""
 
 H1_TAGLINE: str = (
     '  <h1 class="display-5 fw-bold">'
@@ -649,11 +610,7 @@ def test_the_offline_grader_accepts_a_tagline_with_markup(
     case_python: Path, tmp_path: Path
 ) -> None:
     """The tagline is graded as rendered text, so inner markup is compliant."""
-    case = _loaded()
-    files = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
-    }
+    files = _known_good_text(_loaded())
     assert H1_TAGLINE in files["templates/home.html"]
     files["templates/home.html"] = files["templates/home.html"].replace(
         H1_TAGLINE,
@@ -662,9 +619,7 @@ def test_the_offline_grader_accepts_a_tagline_with_markup(
         "</h1>\n",
         1,
     )
-
     failures = _grader_failures(tmp_path, case_python, files)
-
     assert failures == ()
 
 
@@ -679,20 +634,14 @@ def test_the_offline_grader_rejects_a_tagline_only_paragraph(
     case_python: Path, tmp_path: Path
 ) -> None:
     """A paragraph that only repeats the tagline is not a welcome."""
-    case = _loaded()
-    files = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
-    }
+    files = _known_good_text(_loaded())
     assert WELCOME_PARAGRAPH in files["templates/home.html"]
     files["templates/home.html"] = files["templates/home.html"].replace(
         WELCOME_PARAGRAPH,
         "  <p><em>Come in. Sit down. Tell us about your human.</em></p>\n",
         1,
     )
-
     failures = _grader_failures(tmp_path, case_python, files)
-
     assert failures == (HERO_CHECK,)
 
 
@@ -700,11 +649,7 @@ def test_the_offline_grader_rejects_a_wrong_tagline(
     case_python: Path, tmp_path: Path
 ) -> None:
     """A rendered tagline that differs from the contract fails."""
-    case = _loaded()
-    files = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
-    }
+    files = _known_good_text(_loaded())
     assert H1_TAGLINE in files["templates/home.html"]
     files["templates/home.html"] = files["templates/home.html"].replace(
         H1_TAGLINE,
@@ -712,10 +657,35 @@ def test_the_offline_grader_rejects_a_wrong_tagline(
         "<em>Come in. Sit down. Tell us about your dog.</em></h1>\n",
         1,
     )
-
     failures = _grader_failures(tmp_path, case_python, files)
-
     assert failures == tuple(sorted((HERO_CHECK, TAGLINE_CHECK)))
+
+
+def test_the_offline_grader_accepts_a_short_welcome_paragraph(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """Any nonempty welcome beyond the tagline satisfies the hero check."""
+    files = _known_good_text(_loaded())
+    assert WELCOME_PARAGRAPH in files["templates/home.html"]
+    files["templates/home.html"] = files["templates/home.html"].replace(
+        WELCOME_PARAGRAPH, "  <p>Welcome, agents.</p>\n", 1
+    )
+    failures = _grader_failures(tmp_path, case_python, files)
+    assert failures == ()
+
+
+def test_the_offline_grader_accepts_a_non_link_navbar_brand(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """Bootstrap allows a span.navbar-brand beside the two navigation links."""
+    files = _known_good_text(_loaded())
+    entry = '      <a class="navbar-brand" href="/">AgentClinic</a>\n'
+    assert entry in files["templates/base.html"]
+    files["templates/base.html"] = files["templates/base.html"].replace(
+        entry, '      <span class="navbar-brand">AgentClinic</span>\n', 1
+    )
+    failures = _grader_failures(tmp_path, case_python, files)
+    assert failures == ()
 
 
 BUNDLE_ELEMENT: str = (
@@ -729,20 +699,14 @@ def test_the_offline_grader_accepts_a_trailing_inline_script(
     case_python: Path, tmp_path: Path
 ) -> None:
     """An inline script after the bundle still leaves the bundle after the page."""
-    case = _loaded()
-    files = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
-    }
+    files = _known_good_text(_loaded())
     assert BUNDLE_ELEMENT in files["templates/base.html"]
     files["templates/base.html"] = files["templates/base.html"].replace(
         BUNDLE_ELEMENT,
         BUNDLE_ELEMENT + "  <script>document.title = document.title;</script>\n",
         1,
     )
-
     failures = _grader_failures(tmp_path, case_python, files)
-
     assert failures == ()
 
 
@@ -750,11 +714,7 @@ def test_the_offline_grader_rejects_a_later_external_script(
     case_python: Path, tmp_path: Path
 ) -> None:
     """A later external script can run before the bundle is ready."""
-    case = _loaded()
-    files = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
-    }
+    files = _known_good_text(_loaded())
     assert BUNDLE_ELEMENT in files["templates/base.html"]
     files["templates/base.html"] = files["templates/base.html"].replace(
         BUNDLE_ELEMENT,
@@ -763,9 +723,7 @@ def test_the_offline_grader_rejects_a_later_external_script(
         "></script>\n",
         1,
     )
-
     failures = _grader_failures(tmp_path, case_python, files)
-
     assert failures == (BOOTSTRAP_BUNDLE_CHECK,)
 
 
@@ -773,19 +731,13 @@ def test_the_offline_grader_rejects_an_extra_attribute_target(
     case_python: Path, tmp_path: Path
 ) -> None:
     """A target with a second colon names no attribute that uvicorn can import."""
-    case = _loaded()
-    files = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
-    }
+    files = _known_good_text(_loaded())
     entry = 'uvicorn.run("app:app", reload=True)'
     assert entry in files["app.py"]
     files["app.py"] = files["app.py"].replace(
         entry, 'uvicorn.run("app:app:extra", reload=True)', 1
     )
-
     failures = _grader_failures(tmp_path, case_python, files)
-
     assert failures == (UVICORN_CHECK,)
 
 
@@ -793,11 +745,7 @@ def test_the_offline_grader_accepts_a_guarded_uvicorn_helper(
     case_python: Path, tmp_path: Path
 ) -> None:
     """A helper that only the main guard calls still starts the app under it."""
-    case = _loaded()
-    files = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
-    }
+    files = _known_good_text(_loaded())
     assert GUARDED_STARTUP in files["app.py"]
     files["app.py"] = files["app.py"].replace(
         GUARDED_STARTUP,
@@ -805,9 +753,7 @@ def test_the_offline_grader_accepts_a_guarded_uvicorn_helper(
         '\n\nif __name__ == "__main__":\n    start()\n',
         1,
     )
-
     failures = _grader_failures(tmp_path, case_python, files)
-
     assert failures == ()
 
 
@@ -815,11 +761,7 @@ def test_the_offline_grader_accepts_a_guarded_startup_chain(
     case_python: Path, tmp_path: Path
 ) -> None:
     """A finite helper chain below the main guard starts the app under it."""
-    case = _loaded()
-    files = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
-    }
+    files = _known_good_text(_loaded())
     assert GUARDED_STARTUP in files["app.py"]
     files["app.py"] = files["app.py"].replace(
         GUARDED_STARTUP,
@@ -828,9 +770,7 @@ def test_the_offline_grader_accepts_a_guarded_startup_chain(
         '\n\nif __name__ == "__main__":\n    boot()\n',
         1,
     )
-
     failures = _grader_failures(tmp_path, case_python, files)
-
     assert failures == ()
 
 
@@ -838,11 +778,7 @@ def test_the_offline_grader_rejects_a_chain_reached_without_the_guard(
     case_python: Path, tmp_path: Path
 ) -> None:
     """A chain that module-level code also calls can start the app on import."""
-    case = _loaded()
-    files = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
-    }
+    files = _known_good_text(_loaded())
     assert GUARDED_STARTUP in files["app.py"]
     files["app.py"] = files["app.py"].replace(
         GUARDED_STARTUP,
@@ -852,9 +788,33 @@ def test_the_offline_grader_rejects_a_chain_reached_without_the_guard(
         '\n\nif __name__ == "__main__":\n    boot()\n',
         1,
     )
-
     failures = _grader_failures(tmp_path, case_python, files)
+    assert failures == (UVICORN_CHECK,)
 
+
+@pytest.mark.parametrize(
+    "startup",
+    [
+        (
+            'if __name__ == "__main__":\n    pass\n'
+            'else:\n    uvicorn.run("app:app", reload=True)\n'
+        ),
+        (
+            'def start():\n    uvicorn.run("app:app", reload=True)\n'
+            '\n\nif __name__ == "__main__":\n    pass\nelse:\n    start()\n'
+        ),
+    ],
+    ids=["direct-call", "helper-chain"],
+)
+def test_the_offline_grader_rejects_startup_from_the_main_guard_else(
+    case_python: Path, tmp_path: Path, startup: str
+) -> None:
+    """An else branch runs on import, so no startup call there is guarded."""
+    files = _known_good_text(_loaded())
+    files.update(NO_OP_UVICORN)
+    assert GUARDED_STARTUP in files["app.py"]
+    files["app.py"] = files["app.py"].replace(GUARDED_STARTUP, startup, 1)
+    failures = _grader_failures(tmp_path, case_python, files)
     assert failures == (UVICORN_CHECK,)
 
 
@@ -862,19 +822,13 @@ def test_the_offline_grader_rejects_a_bootstrap_asset_from_an_unknown_host(
     case_python: Path, tmp_path: Path
 ) -> None:
     """An asset URL that no CDN serves cannot load Bootstrap."""
-    case = _loaded()
-    files = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
-    }
+    files = _known_good_text(_loaded())
     entry = "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
     assert entry in files["templates/base.html"]
     files["templates/base.html"] = files["templates/base.html"].replace(
         entry, "https://example.invalid/bootstrap@5.3.3/bootstrap.min.css"
     )
-
     failures = _grader_failures(tmp_path, case_python, files)
-
     assert failures == (BOOTSTRAP_CSS_CHECK,)
 
 
@@ -882,20 +836,14 @@ def test_the_offline_grader_rejects_an_unknown_bootstrap_style_file(
     case_python: Path, tmp_path: Path
 ) -> None:
     """A file that the Bootstrap distribution does not ship is not Bootstrap CSS."""
-    case = _loaded()
-    files = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
-    }
+    files = _known_good_text(_loaded())
     entry = "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
     assert entry in files["templates/base.html"]
     files["templates/base.html"] = files["templates/base.html"].replace(
         entry,
         "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/not-bootstrap.css",
     )
-
     failures = _grader_failures(tmp_path, case_python, files)
-
     assert failures == (BOOTSTRAP_CSS_CHECK,)
 
 
@@ -903,11 +851,7 @@ def test_the_offline_grader_rejects_an_unknown_bootstrap_script_file(
     case_python: Path, tmp_path: Path
 ) -> None:
     """A file that the Bootstrap distribution does not ship is not the bundle."""
-    case = _loaded()
-    files = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
-    }
+    files = _known_good_text(_loaded())
     entry = (
         "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
     )
@@ -916,9 +860,7 @@ def test_the_offline_grader_rejects_an_unknown_bootstrap_script_file(
         entry,
         "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/not-bootstrap.bundle.js",
     )
-
     failures = _grader_failures(tmp_path, case_python, files)
-
     assert failures == (BOOTSTRAP_BUNDLE_CHECK,)
 
 
@@ -926,21 +868,39 @@ def test_the_offline_grader_accepts_a_cdnjs_bootstrap_asset(
     case_python: Path, tmp_path: Path
 ) -> None:
     """A second official CDN form is compliant."""
-    case = _loaded()
-    files = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
-    }
+    files = _known_good_text(_loaded())
     entry = "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
     assert entry in files["templates/base.html"]
     files["templates/base.html"] = files["templates/base.html"].replace(
         entry,
         "https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/css/bootstrap.min.css",
     )
-
     failures = _grader_failures(tmp_path, case_python, files)
-
     assert failures == ()
+
+
+@pytest.mark.parametrize("version", ["5this-is-not-a-release", "5.3.3x"])
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("css/bootstrap.min.css", BOOTSTRAP_CSS_CHECK),
+        ("js/bootstrap.bundle.min.js", BOOTSTRAP_BUNDLE_CHECK),
+    ],
+)
+def test_the_offline_grader_rejects_an_invalid_bootstrap_version(
+    case_python: Path, tmp_path: Path, path: str, expected: str, version: str
+) -> None:
+    """A version segment that names no Bootstrap release is not an asset."""
+    files = _known_good_text(_loaded())
+    entry = f"https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/{path}"
+    assert entry in files["templates/base.html"]
+    files["templates/base.html"] = files["templates/base.html"].replace(
+        entry,
+        f"https://cdn.jsdelivr.net/npm/bootstrap@{version}/dist/{path}",
+        1,
+    )
+    failures = _grader_failures(tmp_path, case_python, files)
+    assert failures == (expected,)
 
 
 DECOY_HOME_TEMPLATE: str = (
@@ -954,15 +914,9 @@ def test_the_offline_grader_rejects_a_commented_extends(
     case_python: Path, tmp_path: Path
 ) -> None:
     """A commented extends and an imported layout are not inheritance."""
-    case = _loaded()
-    files = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
-    }
+    files = _known_good_text(_loaded())
     files["templates/home.html"] = DECOY_HOME_TEMPLATE
-
     failures = _grader_failures(tmp_path, case_python, files)
-
     assert failures == (LAYOUT_CHECK,)
 
 
@@ -970,16 +924,29 @@ def test_the_offline_grader_rejects_an_unused_shared_layout(
     case_python: Path, tmp_path: Path
 ) -> None:
     """Templates that the served page never renders are not the shared layout."""
-    case = _loaded()
     files = {
-        name: content.decode()
-        for name, content in _tree_contents(case.known_good).items()
+        name: content
+        for name, content in _known_good_text(_loaded()).items()
         if name.startswith("templates/")
     }
     files.update(INLINE_SUBMISSION.files)
-
     failures = _grader_failures(tmp_path, case_python, files)
+    assert failures == (LAYOUT_CHECK,)
 
+
+def test_the_offline_grader_rejects_a_loaded_but_unrendered_template(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A template lookup that serves inline HTML does not use the layout."""
+    files = _known_good_text(_loaded())
+    files.update(INLINE_SUBMISSION.files)
+    files["app.py"] = files["app.py"].replace(
+        "    return HTMLResponse(PAGE)",
+        "    from fastapi.templating import Jinja2Templates\n"
+        '    Jinja2Templates(directory="templates").get_template("home.html")\n'
+        "    return HTMLResponse(PAGE)",
+    )
+    failures = _grader_failures(tmp_path, case_python, files)
     assert failures == (LAYOUT_CHECK,)
 
 
@@ -988,11 +955,9 @@ def test_the_offline_grader_rejects_a_minimal_home_page(
 ) -> None:
     """A home page that omits the Phase 1 requirements fails every gap."""
     submission = MINIMAL_SUBMISSION
-
     failures = _grader_failures(
         tmp_path / submission.name, case_python, submission.files
     )
-
     assert failures == submission.failures
 
 
@@ -1000,7 +965,6 @@ def test_building_the_case_environment_leaves_the_ambient_one_alone(
     case_python: Path,
 ) -> None:
     """The offline case build must not re-sync the environment that runs the suite.
-
     The devenv shell names its own virtual environment in
     `UV_PROJECT_ENVIRONMENT`. A case build that inherits that name replaces the
     packages of the running environment, so this harness vanishes and every
@@ -1013,7 +977,6 @@ def test_building_the_case_environment_leaves_the_ambient_one_alone(
         text=True,
         check=False,
     )
-
     assert completed.returncode == 0, completed.stderr
 
 
@@ -1028,9 +991,7 @@ def test_the_agentclinic_case_proves_in_the_sandbox() -> None:
     host = load_host_profile(Path(profile_path))
     provider = create_provider("nono", host)
     case = _loaded()
-
     result = prove(case, provider)
-
     assert result.passed is True
     assert [check.id for check in result.known_good] == list(EXPECTED_CHECKS)
     assert all(check.status == "passed" for check in result.known_good)

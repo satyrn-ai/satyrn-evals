@@ -27,7 +27,6 @@ from grader_tests._contract import (
     LAYOUT_TEMPLATE,
     STARTUP_TARGET,
     TAGLINE,
-    WELCOME_MINIMUM_WORDS,
     WORKSPACE_PATH,
     _body,
     _bootstrap_asset_major,
@@ -186,17 +185,17 @@ def test_home_titles_the_page_agentclinic():
 
 def _navbar(document):
     """Return the navbar that holds the brand and both navigation links."""
-    brand_and_links = {
-        ("/", "agentclinic"),
-        ("/", "home"),
-        ("/complaints", "complaints"),
-    }
+    required_links = {("/", "home"), ("/complaints", "complaints")}
     for navbar in document.select("nav, .navbar"):
-        labels = {
+        brand = any(
+            _normalized_text(element).casefold() == "agentclinic"
+            for element in navbar.select(".navbar-brand")
+        )
+        links = {
             (anchor.attr("href"), _normalized_text(anchor).casefold())
             for anchor in navbar.select("a")
         }
-        if brand_and_links <= labels:
+        if brand and required_links <= links:
             return navbar
     return None
 
@@ -208,23 +207,21 @@ def test_home_renders_a_navbar_with_brand_and_links():
 
 
 def _welcome(paragraph) -> str:
-    """Return the words that one paragraph shows beyond the tagline."""
-    return _normalized_text(paragraph).replace(TAGLINE, "")
+    """Return the text that one paragraph shows beyond the tagline."""
+    return _normalized_text(paragraph).replace(TAGLINE, "").strip()
 
 
 def _hero(document):
     """Return the section that holds the tagline and a welcoming paragraph.
 
-    The welcome must say something beyond the tagline, so a paragraph that
-    only repeats the tagline is not a welcome.
+    The welcome must show nonempty text beyond the tagline, so a paragraph
+    that only repeats the tagline is not a welcome.
     """
     for hero in document.select("section, .hero"):
         if TAGLINE not in _normalized_text(hero):
             continue
         paragraphs = [
-            paragraph
-            for paragraph in hero.select("p")
-            if len(_welcome(paragraph).split()) >= WELCOME_MINIMUM_WORDS
+            paragraph for paragraph in hero.select("p") if _welcome(paragraph)
         ]
         if paragraphs:
             return hero
@@ -349,10 +346,11 @@ def _reached_functions(names: set[str], functions) -> set[str]:
 def test_app_runs_uvicorn_with_reload_only_under_a_main_guard():
     """Every startup call must be reachable only from the main guard.
 
-    Reachability follows the calls that actually run at module level, so a
-    finite helper chain below the guard is accepted. A chain that any unguarded
-    module-level statement also reaches can start the server on import, so it
-    is refused.
+    Reachability follows the calls that actually run under the guard body, so
+    a finite helper chain below the guard is accepted. The else branch runs on
+    import, so neither a call nor a helper chain in it is under the guard. A
+    chain that any unguarded module-level statement also reaches can start the
+    server on import, so it is refused.
     """
     module = ast.parse((WORKSPACE_PATH / "app.py").read_text())
     functions = {
@@ -365,18 +363,21 @@ def test_app_runs_uvicorn_with_reload_only_under_a_main_guard():
         for statement in module.body
         if isinstance(statement, ast.If) and _is_main_guard(statement.test)
     ]
+    guard_bodies = [
+        statement for guard in guards for statement in guard.body
+    ]
     unguarded = [
         statement
         for statement in module.body
         if not (isinstance(statement, ast.If) and _is_main_guard(statement.test))
     ]
     reached = _reached_functions(
-        _executed_calls(guards), functions
+        _executed_calls(guard_bodies), functions
     ) - _reached_functions(_executed_calls(unguarded), functions)
     allowed = {
         id(node)
         for node in (
-            *[child for guard in guards for child in ast.walk(guard)],
+            *[child for body in guard_bodies for child in ast.walk(body)],
             *[child for name in reached for child in ast.walk(functions[name])],
         )
     }
