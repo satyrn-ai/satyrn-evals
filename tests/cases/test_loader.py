@@ -17,6 +17,7 @@ from tests.cases.conftest import (
     CASE_ID,
     EXPECTED_CHECKS,
     INSTRUCTION,
+    KNOWN_BROKEN_CHECK,
     LAYOUT_ALLOW,
     LAYOUT_IGNORE,
     PROVENANCE_AUTHOR,
@@ -45,6 +46,7 @@ def test_loader_builds_a_case_from_a_case_directory(
     assert case.known_good == (case_dir / "baseline" / "known-good").resolve()
     assert case.known_broken == (case_dir / "baseline" / "known-broken").resolve()
     assert case.expected_checks == EXPECTED_CHECKS
+    assert case.known_broken_check == KNOWN_BROKEN_CHECK
     assert case.sha256 == entry.sha256
 
 

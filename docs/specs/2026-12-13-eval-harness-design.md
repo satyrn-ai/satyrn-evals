@@ -191,7 +191,8 @@ carries its own `Measured` union.
 ## The case layer
 
 The case format design states the directory and the files. This design adds
-the code that reads them, and it adds one field to the case record.
+the code that reads them, and it adds the `known_broken_check` field to
+`expected_output`.
 
 ### The case record
 
@@ -214,6 +215,7 @@ expected_output:
     - grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language
     - grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline
     - grader_tests/test_phase1_home.py::test_home_still_has_navigation_links
+  known_broken_check: grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language
 metadata:
   tags: [web, templating]
   source: provenance.json
@@ -228,6 +230,9 @@ Rules:
 2. `expected_output.checks` holds pytest node ids. The grader reports node ids
    and `build_check_results` looks them up by node id, so a bare function name
    does not match. The node ids come from `suite/expected.json`.
+   `expected_output.known_broken_check` names the one check that the
+   known-broken baseline must fail. It must be a member of
+   `expected_output.checks`.
 3. `sandbox` holds the declaration that `task.json` held. The host profile
    says which toolchains the host has, and the trial compares the case list
    with it before the agent starts. A case that needs a toolchain that the host
@@ -301,7 +306,8 @@ def prove(case: LoadedCase, provider: SandboxProvider) -> ProofResult: ...
 a `passed` value. The proof passes when all three conditions hold:
 
 1. Every expected check passes on the known-good copy.
-2. The named check fails on the known-broken copy.
+2. The check named by `expected_output.known_broken_check` fails on the
+   known-broken copy.
 3. No other check fails on the known-broken copy.
 
 The proof also makes the canary load-bearing. The grader holds a marker

@@ -8,7 +8,7 @@ from typing import cast
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from satyrn_evals.cases.model import CaseSpec, RelativePosixPath
+from satyrn_evals.cases.model import CaseSpec, ExpectedOutput, RelativePosixPath
 from satyrn_evals.runtime.json import JsonValue, read_json
 from tests.support import as_object
 
@@ -51,6 +51,14 @@ def test_generated_schema_matches_the_committed_case_schema() -> None:
     generated = cast("dict[str, JsonValue]", CaseSpec.model_json_schema())
     committed = as_object(read_json(SCHEMA_PATH))
     assert generated == committed
+
+
+def test_expected_output_rejects_a_known_broken_check_not_in_checks() -> None:
+    with pytest.raises(ValidationError, match="known_broken_check"):
+        ExpectedOutput(
+            checks=("grader_tests/test_home.py::test_home_has_html5_doctype",),
+            known_broken_check="grader_tests/test_home.py::test_other",
+        )
 
 
 @pytest.mark.parametrize("path", ACCEPTED_PATHS)

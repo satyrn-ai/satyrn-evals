@@ -47,6 +47,7 @@ class LoadedCase:
     known_good: Path
     known_broken: Path
     expected_checks: tuple[CheckId, ...]
+    known_broken_check: CheckId
     provenance: Provenance
     sha256: Sha256Hex
 
@@ -112,6 +113,7 @@ def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
         known_good=known_good,
         known_broken=known_broken,
         expected_checks=spec.expected_output.checks,
+        known_broken_check=spec.expected_output.known_broken_check,
         provenance=provenance,
         sha256=entry.sha256,
     )

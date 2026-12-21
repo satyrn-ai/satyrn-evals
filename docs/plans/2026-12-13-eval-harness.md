@@ -446,6 +446,7 @@ class LoadedCase:
     known_good: Path
     known_broken: Path
     expected_checks: tuple[CheckId, ...]
+    known_broken_check: CheckId
     provenance: Provenance
     sha256: Sha256Hex
 ```
@@ -465,7 +466,10 @@ cases. Move two into `tests/cases/test_loader.py`:
 pair, and `test_qualification_fixture_is_an_overlay_on_the_base_project`, which
 guards the copy that the proof repeats. Delete
 `test_expected_ids_are_the_four_phase_one_checks`, because the four ids live in
-`expected_output.checks` now.
+`expected_output.checks` now. `expected_output.known_broken_check` names the one
+check that the known-broken baseline must fail, and it must be a member of
+`expected_output.checks`. The pull request #31 case record must add this field
+when the stack rebases.
 
 - [ ] **Step 4: Write `build_dataset`**
 
@@ -753,6 +757,11 @@ directory form. The single-file form stays the plain `sha256` of the bytes. The
 kept test asserts that value, and an existing session file declares it. State
 why in a comment on the file branch.
 
+Before the first output write or removal, resolve the source, fixture,
+destination, and all output paths. Refuse every source/output alias and every
+ancestor/descendant overlap between the fixture and the destination or the
+output fixture tree. A refused call preserves every input byte.
+
 - [ ] **Step 6: Make sure that the host profile serves the case**
 
 Read `case.spec.sandbox.toolchains` and compare it with
@@ -799,12 +808,15 @@ git commit -m "refactor(runtime): make the attempt a case consumer"
 ```python
 def test_known_good_passes_every_check(tmp_path): ...
 def test_known_broken_fails_only_the_named_check(tmp_path): ...
+def test_known_broken_that_fails_only_another_check_fails_the_proof(tmp_path): ...
 def test_known_broken_that_fails_two_checks_fails_the_proof(tmp_path): ...
 def test_canary_is_absent_from_every_workspace_snapshot(tmp_path): ...
 ```
 
-These four tests use a runner double for the sandbox. They prove the comparison
-logic. One failing check fails the proof, and a leaked canary fails it. They cannot prove that the real grader is honest. Task 10's
+The named check is `case.known_broken_check`. These tests use a runner double
+for the sandbox. They prove the comparison logic. A different failed check or
+more than one failed check fails the proof, and a leaked canary fails it. They
+cannot prove that the real grader is honest. Task 10's
 `test_the_agentclinic_case_proves_in_the_sandbox` does that, with Nono and a
 host profile.
 
@@ -817,7 +829,8 @@ Run: `uv run pytest tests/cases/test_fixture.py -v`
 Copy the workspace into a temporary directory. Apply one baseline with
 `git apply --binary` or a file copy. Do the grader in the provider sandbox, and
 compare the `CheckResult` values with `case.expected_checks`. Build
-`ProofResult(passed=...)` from the three conditions in the spec.
+`ProofResult(passed=...)` from the three conditions in the spec. The
+known-broken failure tuple must equal `(case.known_broken_check,)`.
 
 Raise `ProofFault(stage=...)` where the stage separates a provider fault from a
 case fault, and make the fault text state which one.

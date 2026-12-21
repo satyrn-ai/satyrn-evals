@@ -14,9 +14,8 @@ from satyrn_evals.cases.registry import Registry
 
 CASE_ID: str = "alpha"
 INSTRUCTION: str = "Build the alpha home page.\n\nKeep the navigation links.\n"
-EXPECTED_CHECKS: tuple[str, ...] = (
-    "grader_tests/test_home.py::test_home_has_html5_doctype",
-)
+KNOWN_BROKEN_CHECK: str = "grader_tests/test_home.py::test_home_has_html5_doctype"
+EXPECTED_CHECKS: tuple[str, ...] = (KNOWN_BROKEN_CHECK,)
 LAYOUT_ALLOW: tuple[str, ...] = ("app.py", "templates/**", "specs/**")
 LAYOUT_IGNORE: tuple[str, ...] = (".venv/**", "__pycache__/**")
 PROVENANCE_SOURCE: str = "https://example.test/suite"
@@ -46,6 +45,7 @@ sandbox:
 expected_output:
   checks:
     - grader_tests/test_home.py::test_home_has_html5_doctype
+  known_broken_check: grader_tests/test_home.py::test_home_has_html5_doctype
 metadata:
   tags: [web]
   source: {source}

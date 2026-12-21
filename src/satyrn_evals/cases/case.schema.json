@@ -2,7 +2,7 @@
   "$defs": {
     "ExpectedOutput": {
       "additionalProperties": false,
-      "description": "The pytest node ids that the grader must report as passing.",
+      "description": "The checks that must pass, and the one check known-broken must fail.",
       "properties": {
         "checks": {
           "items": {
@@ -11,10 +11,16 @@
           },
           "title": "Checks",
           "type": "array"
+        },
+        "known_broken_check": {
+          "pattern": "^[^\\s]+\\.py::[^\\s]+$",
+          "title": "Known Broken Check",
+          "type": "string"
         }
       },
       "required": [
-        "checks"
+        "checks",
+        "known_broken_check"
       ],
       "title": "ExpectedOutput",
       "type": "object"

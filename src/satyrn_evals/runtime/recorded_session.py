@@ -39,7 +39,7 @@ type NonEmptyText = Annotated[str, Field(min_length=1)]
 
 
 class RecordedSessionError(ValueError):
-    """The recorded session is malformed or drifts from its declared hashes."""
+    """The session is malformed, drifts, or overlaps an input."""
 
 
 class RecordedSession(BaseModel):
@@ -128,6 +128,39 @@ def _reject_fixture_links(source: Path, fixture: Path) -> None:
         )
 
 
+def _overlaps(first: Path, second: Path) -> bool:
+    """Return whether two paths are equal or one contains the other."""
+    return (
+        first == second or first.is_relative_to(second) or second.is_relative_to(first)
+    )
+
+
+def _reject_output_overlaps(source: Path, fixture: Path, destination: Path) -> None:
+    """Refuse every output that could overwrite or remove an input."""
+    source_path = source.resolve()
+    fixture_path = fixture.resolve()
+    outputs = (
+        (INSTRUCTION_FILE, (destination / INSTRUCTION_FILE).resolve()),
+        (FIXTURE_DIRECTORY, (destination / FIXTURE_DIRECTORY).resolve()),
+        (METADATA_FILE, (destination / METADATA_FILE).resolve()),
+    )
+    for name, output in outputs:
+        if _overlaps(source_path, output):
+            raise RecordedSessionError(
+                f"The conversion output {name} overlaps the source session: "
+                f"{source.name}"
+            )
+    for name, output in outputs:
+        if _overlaps(fixture_path, output):
+            raise RecordedSessionError(
+                f"The conversion output {name} overlaps the fixture: {fixture.name}"
+            )
+    if _overlaps(fixture_path, destination.resolve()):
+        raise RecordedSessionError(
+            f"The destination overlaps the input fixture: {destination}"
+        )
+
+
 def convert_recorded_session(
     source: Path, destination: Path
 ) -> RecordedSessionMetadata:
@@ -139,6 +172,7 @@ def convert_recorded_session(
     _reject_fixture_links(source, fixture)
     if _fixture_digest(fixture) != session.fixture_sha256:
         raise RecordedSessionError(f"fixture_sha256 does not match {fixture.name}")
+    _reject_output_overlaps(source, fixture, destination)
 
     destination.mkdir(parents=True, exist_ok=True)
     (destination / INSTRUCTION_FILE).write_text("\n\n".join(session.prompts) + "\n")

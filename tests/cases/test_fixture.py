@@ -74,7 +74,11 @@ def _prepare_case(case: LoadedCase) -> LoadedCase:
         (baseline / "templates").mkdir()
         (baseline / "templates" / "base.html").write_text(document)
         (baseline / "templates" / "home.html").write_text("<h1>Home</h1>\n")
-    return replace(case, expected_checks=CHECKS)
+    return replace(
+        case,
+        expected_checks=CHECKS,
+        known_broken_check=LANGUAGE_CHECK,
+    )
 
 
 def _host(root: Path) -> HostProfile:
@@ -127,7 +131,7 @@ class FakeProofRunner:
     def __init__(self) -> None:
         self.requests: list[CommandRequest] = []
         self.snapshots: list[dict[str, str]] = []
-        self.extra_broken_failures: frozenset[CheckId] = frozenset()
+        self.broken_failures: frozenset[CheckId] = frozenset({LANGUAGE_CHECK})
         self.good_exits: dict[CheckId, int] = {}
         self.broken_exits: dict[CheckId, int] = {}
 
@@ -152,9 +156,7 @@ class FakeProofRunner:
         self.snapshots.append(snapshot)
         self.requests.append(request)
         broken = 'lang="en"' not in snapshot.get("templates/base.html", "")
-        failed = broken and (
-            node_id == LANGUAGE_CHECK or node_id in self.extra_broken_failures
-        )
+        failed = broken and node_id in self.broken_failures
         forced = (self.broken_exits if broken else self.good_exits).get(node_id)
         exit_code = forced if forced is not None else (1 if failed else 0)
         return CommandResult(
@@ -315,12 +317,26 @@ def test_known_broken_that_fails_two_checks_fails_the_proof(
     tmp_path: Path, loaded_case: LoadedCase
 ) -> None:
     case, provider = _proof(tmp_path, loaded_case)
-    provider.runner.extra_broken_failures = frozenset({NAV_CHECK})
+    provider.runner.broken_failures = frozenset({LANGUAGE_CHECK, NAV_CHECK})
 
     result = prove(case, provider)
 
     failed = [check.id for check in result.known_broken if check.status == "failed"]
     assert failed == [LANGUAGE_CHECK, NAV_CHECK]
+    assert all(check.status == "passed" for check in result.known_good)
+    assert result.passed is False
+
+
+def test_known_broken_that_fails_only_another_check_fails_the_proof(
+    tmp_path: Path, loaded_case: LoadedCase
+) -> None:
+    case, provider = _proof(tmp_path, loaded_case)
+    provider.runner.broken_failures = frozenset({NAV_CHECK})
+
+    result = prove(case, provider)
+
+    failed = [check.id for check in result.known_broken if check.status == "failed"]
+    assert failed == [NAV_CHECK]
     assert all(check.status == "passed" for check in result.known_good)
     assert result.passed is False
 

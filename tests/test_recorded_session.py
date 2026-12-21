@@ -9,11 +9,20 @@ import unittest
 from pathlib import Path
 from typing import override
 
+from satyrn_evals.cases.registry import content_hash
 from satyrn_evals.runtime.json import read_json
 from satyrn_evals.runtime.recorded_session import (
     RecordedSessionError,
     convert_recorded_session,
 )
+
+
+def tree_bytes(root: Path) -> dict[str, bytes]:
+    return {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in sorted(root.rglob("*"))
+        if path.is_file()
+    }
 
 
 def payload(
@@ -63,9 +72,15 @@ class RecordedSessionTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temporary.cleanup()
 
-    def write_source(self, prompts: list[str], fixture: str = "fixture.py") -> None:
+    def write_source(
+        self,
+        prompts: list[str],
+        fixture: str = "fixture.py",
+        source: Path | None = None,
+    ) -> None:
         data = payload(prompts, self.fixture_sha256, fixture)
-        self.source.write_text(json.dumps(declare(data), indent=2) + "\n")
+        path = self.source if source is None else source
+        path.write_text(json.dumps(declare(data), indent=2) + "\n")
 
     def test_conversion_preserves_prompt_order_and_hashes(self) -> None:
         self.write_source(["first prompt", "second prompt", "third prompt"])
@@ -176,6 +191,89 @@ class RecordedSessionTests(unittest.TestCase):
 
         self.assertEqual(metadata.fixture_sha256, self.fixture_sha256)
         self.assertTrue((self.destination / "fixture" / "secret.py").is_file())
+
+    def test_a_source_named_like_the_metadata_output_is_rejected(self) -> None:
+        source = self.root / "recorded-session.json"
+        self.write_source(["first prompt"], source=source)
+        before = tree_bytes(self.root)
+
+        with self.assertRaisesRegex(RecordedSessionError, "source"):
+            convert_recorded_session(source, self.root)
+
+        self.assertEqual(tree_bytes(self.root), before)
+
+    def test_a_file_fixture_that_aliases_the_instruction_output_is_rejected(
+        self,
+    ) -> None:
+        fixture = self.root / "instruction.md"
+        fixture.write_text("print('fixture')\n")
+        self.fixture_sha256 = hashlib.sha256(fixture.read_bytes()).hexdigest()
+        self.write_source(["first prompt"], fixture="instruction.md")
+        before = tree_bytes(self.root)
+
+        with self.assertRaisesRegex(RecordedSessionError, "fixture"):
+            convert_recorded_session(self.source, self.root)
+
+        self.assertEqual(tree_bytes(self.root), before)
+
+    def test_a_directory_fixture_that_the_destination_would_delete_is_rejected(
+        self,
+    ) -> None:
+        fixture = self.root / "fixture"
+        fixture.mkdir()
+        (fixture / "app.py").write_text("print('fixture')\n")
+        self.fixture_sha256 = content_hash(fixture)
+        self.write_source(["first prompt"], fixture="fixture")
+        before = tree_bytes(self.root)
+
+        with self.assertRaisesRegex(RecordedSessionError, "fixture"):
+            convert_recorded_session(self.source, self.root)
+
+        self.assertEqual(tree_bytes(self.root), before)
+
+    def test_a_destination_inside_the_fixture_is_rejected(self) -> None:
+        fixture = self.root / "fixture"
+        fixture.mkdir()
+        (fixture / "app.py").write_text("print('fixture')\n")
+        self.fixture_sha256 = content_hash(fixture)
+        self.write_source(["first prompt"], fixture="fixture")
+        destination = fixture / "converted"
+        before = tree_bytes(self.root)
+
+        with self.assertRaisesRegex(RecordedSessionError, "fixture"):
+            convert_recorded_session(self.source, destination)
+
+        self.assertEqual(tree_bytes(self.root), before)
+        self.assertFalse(destination.exists())
+
+    def test_an_input_fixture_inside_the_output_fixture_tree_is_rejected(self) -> None:
+        fixture = self.root / "fixture" / "input"
+        fixture.mkdir(parents=True)
+        (fixture / "app.py").write_text("print('fixture')\n")
+        self.fixture_sha256 = content_hash(fixture)
+        self.write_source(["first prompt"], fixture="fixture/input")
+        before = tree_bytes(self.root)
+
+        with self.assertRaisesRegex(RecordedSessionError, "fixture"):
+            convert_recorded_session(self.source, self.root)
+
+        self.assertEqual(tree_bytes(self.root), before)
+
+    def test_a_source_inside_the_output_fixture_tree_is_rejected(self) -> None:
+        destination = self.root / "converted"
+        session_dir = destination / "fixture"
+        session_dir.mkdir(parents=True)
+        fixture = session_dir / "fixture.py"
+        fixture.write_text("print('ok')\n")
+        self.fixture_sha256 = hashlib.sha256(fixture.read_bytes()).hexdigest()
+        source = session_dir / "session.json"
+        self.write_source(["first prompt"], source=source)
+        before = tree_bytes(self.root)
+
+        with self.assertRaisesRegex(RecordedSessionError, "source"):
+            convert_recorded_session(source, destination)
+
+        self.assertEqual(tree_bytes(self.root), before)
 
 
 if __name__ == "__main__":

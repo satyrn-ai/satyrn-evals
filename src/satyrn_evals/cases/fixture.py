@@ -323,10 +323,9 @@ def prove(case: LoadedCase, provider: SandboxProvider) -> ProofResult:
     broken_failures = tuple(
         check.id for check in known_broken if check.status == "failed"
     )
-    passed = (
-        all(check.status == "passed" for check in known_good)
-        and len(broken_failures) == 1
-    )
+    passed = all(
+        check.status == "passed" for check in known_good
+    ) and broken_failures == (case.known_broken_check,)
     return ProofResult(
         known_good=known_good,
         known_broken=known_broken,

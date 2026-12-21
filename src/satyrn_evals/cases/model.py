@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path  # noqa: TC003 # Pydantic resolves field annotations here.
-from typing import TYPE_CHECKING, Annotated, Literal, cast
+from typing import TYPE_CHECKING, Annotated, Literal, Self, cast
 
 import yaml
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 if TYPE_CHECKING:
     from satyrn_evals.runtime.json import JsonValue
@@ -67,11 +67,21 @@ class Sandbox(BaseModel):
 
 
 class ExpectedOutput(BaseModel):
-    """The pytest node ids that the grader must report as passing."""
+    """The checks that must pass, and the one check known-broken must fail."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     checks: tuple[CheckId, ...]
+    known_broken_check: CheckId
+
+    @model_validator(mode="after")
+    def _known_broken_check_is_expected(self) -> Self:
+        if self.known_broken_check not in self.checks:
+            raise ValueError(
+                "known_broken_check is not one of expected_output.checks: "
+                f"{self.known_broken_check}"
+            )
+        return self
 
 
 class Metadata(BaseModel):
