@@ -10,9 +10,10 @@ import sys
 import tempfile
 import time
 import unittest
+from collections.abc import Generator
 from pathlib import Path
 from typing import override
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from satyrn_evals.nono.cgroup import (
     CgroupUnavailableError,
@@ -22,6 +23,67 @@ from satyrn_evals.nono.cgroup import (
 )
 from satyrn_evals.nono.process import RunningNonoCommand
 from satyrn_evals.sandbox.process import CommandRequest
+
+_SETSID_DESCENDANT_CODE = (
+    "import os,sys,time; from pathlib import Path; os.setsid(); "
+    "Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(60)"
+)
+_JOIN_AND_SPAWN_DESCENDANT = f"""
+import subprocess, sys, time
+from pathlib import Path
+from satyrn_evals.nono.cgroup import join_command_cgroup
+join_command_cgroup(Path(sys.argv[1]))
+child = subprocess.Popen([sys.executable, "-c", {_SETSID_DESCENDANT_CODE!r}, sys.argv[2]])
+Path(sys.argv[3]).write_text(str(child.pid))
+time.sleep(float(sys.argv[4]))
+"""
+_JOIN_AFTER_GATE = f"""
+import os, subprocess, sys, time
+from pathlib import Path
+from satyrn_evals.nono.cgroup import join_command_cgroup
+cgroup = Path(sys.argv[1])
+ready = Path(sys.argv[2])
+gate = Path(sys.argv[3])
+marker = Path(sys.argv[4])
+pid_file = Path(sys.argv[5])
+if not cgroup.is_dir():
+    raise SystemExit("missing command cgroup")
+ready.write_text(str(os.getpid()))
+while not gate.exists():
+    time.sleep(0.01)
+join_command_cgroup(cgroup)
+child = subprocess.Popen([sys.executable, "-c", {_SETSID_DESCENDANT_CODE!r}, str(marker)])
+pid_file.write_text(str(child.pid))
+time.sleep(60)
+"""
+
+
+@contextlib.contextmanager
+def _linux_probe_pidfd(
+    *,
+    open_error: OSError | None = None,
+    close_error: OSError | None = None,
+) -> Generator[tuple[Mock, Mock, Mock]]:
+    """Simulate the Linux platform, pidfd, and signal probe on any host."""
+    with (
+        patch("satyrn_evals.nono.cgroup.platform.system", return_value="Linux"),
+        patch(
+            "satyrn_evals.nono.cgroup.os.pidfd_open",
+            return_value=77,
+            side_effect=open_error,
+            create=True,
+        ) as open_pidfd,
+        patch(
+            "satyrn_evals.nono.cgroup.os.close",
+            side_effect=close_error,
+        ) as close_pidfd,
+        patch(
+            "satyrn_evals.nono.cgroup.signal.pidfd_send_signal",
+            create=True,
+        ) as send_pidfd_signal,
+    ):
+        assert getattr(signal, "pidfd_send_signal", None) is send_pidfd_signal
+        yield open_pidfd, close_pidfd, send_pidfd_signal
 
 
 def _process_running(pid: int) -> bool:
@@ -128,49 +190,33 @@ class CommandCgroupProtocolTests(unittest.IsolatedAsyncioTestCase):
     def test_probe_kills_and_removes_its_cgroup(self) -> None:
         cgroup = FakeProbeCgroup(self.root / "probe")
         with (
-            patch("satyrn_evals.nono.cgroup.platform.system", return_value="Linux"),
-            patch(
-                "satyrn_evals.nono.cgroup.os.pidfd_open",
-                return_value=77,
-                create=True,
-            ) as open_pidfd,
-            patch("satyrn_evals.nono.cgroup.os.close") as close,
+            _linux_probe_pidfd() as (open_pidfd, close_pidfd, _send_pidfd_signal),
             patch.object(CommandCgroup, "create", return_value=cgroup),
         ):
             probe_command_cgroup()
         open_pidfd.assert_called_once_with(os.getpid())
-        close.assert_called_once_with(77)
+        close_pidfd.assert_called_once_with(77)
         self.assertTrue(cgroup.killed)
         self.assertTrue(cgroup.removed)
 
     def test_probe_reports_a_pidfd_fault(self) -> None:
         with (
-            patch("satyrn_evals.nono.cgroup.platform.system", return_value="Linux"),
-            patch(
-                "satyrn_evals.nono.cgroup.os.pidfd_open",
-                side_effect=OSError("pidfd denied"),
-                create=True,
-            ),
+            _linux_probe_pidfd(open_error=OSError("pidfd denied")),
             patch.object(CommandCgroup, "create") as create,
-            self.assertRaisesRegex(CgroupUnavailableError, "pidfd"),
+            self.assertRaisesRegex(
+                CgroupUnavailableError, "cannot open a pidfd: pidfd denied"
+            ),
         ):
             probe_command_cgroup()
         create.assert_not_called()
 
     def test_probe_reports_a_pidfd_close_fault(self) -> None:
         with (
-            patch("satyrn_evals.nono.cgroup.platform.system", return_value="Linux"),
-            patch(
-                "satyrn_evals.nono.cgroup.os.pidfd_open",
-                return_value=77,
-                create=True,
-            ),
-            patch(
-                "satyrn_evals.nono.cgroup.os.close",
-                side_effect=OSError("close denied"),
-            ),
+            _linux_probe_pidfd(close_error=OSError("close denied")),
             patch.object(CommandCgroup, "create") as create,
-            self.assertRaisesRegex(CgroupUnavailableError, "pidfd"),
+            self.assertRaisesRegex(
+                CgroupUnavailableError, "cannot close a pidfd: close denied"
+            ),
         ):
             probe_command_cgroup()
         create.assert_not_called()
@@ -178,13 +224,7 @@ class CommandCgroupProtocolTests(unittest.IsolatedAsyncioTestCase):
     def test_probe_removes_its_cgroup_when_kill_fails(self) -> None:
         cgroup = FakeProbeCgroup(self.root / "probe", fail_kill="kill denied")
         with (
-            patch("satyrn_evals.nono.cgroup.platform.system", return_value="Linux"),
-            patch(
-                "satyrn_evals.nono.cgroup.os.pidfd_open",
-                return_value=77,
-                create=True,
-            ),
-            patch("satyrn_evals.nono.cgroup.os.close"),
+            _linux_probe_pidfd(),
             patch.object(CommandCgroup, "create", return_value=cgroup),
             self.assertRaisesRegex(CgroupUnavailableError, "kill denied"),
         ):
@@ -199,13 +239,7 @@ class CommandCgroupProtocolTests(unittest.IsolatedAsyncioTestCase):
             fail_remove="busy",
         )
         with (
-            patch("satyrn_evals.nono.cgroup.platform.system", return_value="Linux"),
-            patch(
-                "satyrn_evals.nono.cgroup.os.pidfd_open",
-                return_value=77,
-                create=True,
-            ),
-            patch("satyrn_evals.nono.cgroup.os.close"),
+            _linux_probe_pidfd(),
             patch.object(CommandCgroup, "create", return_value=cgroup),
             self.assertRaisesRegex(CgroupUnavailableError, "kill denied"),
         ):
@@ -214,15 +248,11 @@ class CommandCgroupProtocolTests(unittest.IsolatedAsyncioTestCase):
     def test_probe_reports_a_remove_fault(self) -> None:
         cgroup = FakeProbeCgroup(self.root / "probe", fail_remove="busy")
         with (
-            patch("satyrn_evals.nono.cgroup.platform.system", return_value="Linux"),
-            patch(
-                "satyrn_evals.nono.cgroup.os.pidfd_open",
-                return_value=77,
-                create=True,
-            ),
-            patch("satyrn_evals.nono.cgroup.os.close"),
+            _linux_probe_pidfd(),
             patch.object(CommandCgroup, "create", return_value=cgroup),
-            self.assertRaisesRegex(CgroupUnavailableError, "cannot own its cgroup"),
+            self.assertRaisesRegex(
+                CgroupUnavailableError, "cannot own its cgroup .*: busy"
+            ),
         ):
             probe_command_cgroup()
 
@@ -291,27 +321,14 @@ class CommandCgroupKernelTests(unittest.IsolatedAsyncioTestCase):
         unrelated = await self.spawn_sleeper()
         marker = self.root / "descendant.started"
         pid_file = self.root / "descendant.pid"
-        script = """
-import os, subprocess, sys, time
-from pathlib import Path
-cgroup = Path(sys.argv[1])
-cgroup.joinpath("cgroup.procs").write_text(f"{os.getpid()}\\n")
-child = subprocess.Popen([
-    sys.executable,
-    "-c",
-    "import os,sys,time; from pathlib import Path; os.setsid(); Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(60)",
-    sys.argv[2],
-])
-Path(sys.argv[3]).write_text(str(child.pid))
-time.sleep(60)
-"""
         worker = await asyncio.create_subprocess_exec(
             sys.executable,
             "-c",
-            script,
+            _JOIN_AND_SPAWN_DESCENDANT,
             str(cgroup.path),
             str(marker),
             str(pid_file),
+            "60",
             stdout=asyncio.subprocess.DEVNULL,
             start_new_session=True,
         )
@@ -340,25 +357,14 @@ time.sleep(60)
     ) -> None:
         cgroup = self.new_cgroup()
         marker = self.root / "complete.started"
-        script = """
-import os, subprocess, sys, time
-from pathlib import Path
-cgroup = Path(sys.argv[1])
-cgroup.joinpath("cgroup.procs").write_text(f"{os.getpid()}\\n")
-child = subprocess.Popen([
-    sys.executable,
-    "-c",
-    "import os,sys,time; from pathlib import Path; os.setsid(); Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(60)",
-    sys.argv[2],
-])
-time.sleep(0.2)
-"""
         worker = await asyncio.create_subprocess_exec(
             sys.executable,
             "-c",
-            script,
+            _JOIN_AND_SPAWN_DESCENDANT,
             str(cgroup.path),
             str(marker),
+            str(self.root / "complete.pid"),
+            "0.2",
             stdout=asyncio.subprocess.DEVNULL,
             start_new_session=True,
         )
@@ -375,10 +381,30 @@ time.sleep(0.2)
         self.assertFalse(_process_running(spawned))
         self.assertFalse(cgroup.path.exists())
 
-    async def test_stop_before_join_kills_the_worker_through_its_pidfd(self) -> None:
+    async def test_stop_before_join_prevents_late_descendants(self) -> None:
         cgroup = self.new_cgroup()
         unrelated = await self.spawn_sleeper()
-        worker = await self.spawn_sleeper()
+        ready = self.root / "worker.ready"
+        gate = self.root / "worker.gate"
+        marker = self.root / "late.started"
+        pid_file = self.root / "late.pid"
+        worker = await asyncio.create_subprocess_exec(
+            sys.executable,
+            "-c",
+            _JOIN_AFTER_GATE,
+            str(cgroup.path),
+            str(ready),
+            str(gate),
+            str(marker),
+            str(pid_file),
+            stdout=asyncio.subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        self.processes.append(worker)
+        await _wait_for_file(ready)
+        self.assertEqual(int(ready.read_text()), worker.pid)
+        self.assertTrue(_process_running(worker.pid))
+        self.assertEqual(cgroup.process_ids(), [])
         pidfd = os.pidfd_open(worker.pid)
         running = RunningNonoCommand(worker, self.request(), self.root, cgroup, pidfd)
 
@@ -388,9 +414,16 @@ time.sleep(0.2)
         ):
             await running.stop()
 
+        self.assertEqual(worker.returncode, -signal.SIGKILL)
         self.assertFalse(_process_running(worker.pid))
-        self.assertTrue(_process_running(unrelated.pid))
         self.assertFalse(cgroup.path.exists())
+        # Release the gate after stop. The live worker was poised to call the
+        # production join and spawn a setsid descendant if it had survived.
+        gate.write_text("go")
+        await asyncio.sleep(0.5)
+        self.assertFalse(marker.exists(), "a late descendant escaped cleanup")
+        self.assertFalse(pid_file.exists(), "a late descendant was spawned")
+        self.assertTrue(_process_running(unrelated.pid))
 
 
 if __name__ == "__main__":
