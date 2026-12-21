@@ -24,6 +24,7 @@ expected_output:
     - grader_tests/test_phase1_home.py::test_home_still_has_navigation_links
     - grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline
     - grader_tests/test_phase1_home.py::test_home_titles_the_page_agentclinic
+  known_broken_check: grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language
 metadata:
   tags: [web, templating]
   source: provenance.json

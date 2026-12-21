@@ -437,6 +437,7 @@ def test_the_agentclinic_case_loads_without_a_model() -> None:
     expected = as_array(read_json(case.grader / "expected.json"))
     assert tuple(text(node) for node in expected) == EXPECTED_CHECKS
     assert case.expected_checks == EXPECTED_CHECKS
+    assert case.known_broken_check == LANGUAGE_CHECK
 
     assert case.instruction == _expected_instruction(case)
     assert case.instruction.count("# Mission") == 1
