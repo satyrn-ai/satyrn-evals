@@ -135,6 +135,46 @@ def _overlaps(first: Path, second: Path) -> bool:
     )
 
 
+def _reject_same_inode_aliases(
+    source: Path,
+    fixture: Path,
+    source_path: Path,
+    fixture_path: Path,
+    outputs: tuple[tuple[str, Path], ...],
+) -> None:
+    """Refuse existing outputs that share an inode with an input."""
+    for role, input_path in (("source", source_path), ("fixture", fixture_path)):
+        try:
+            input_path.stat()
+        except OSError as error:
+            raise RecordedSessionError(
+                f"Cannot inspect the {role} path for aliases: {error}"
+            ) from error
+    for name, output in outputs:
+        try:
+            output.stat()
+        except FileNotFoundError:
+            continue
+        except OSError as error:
+            raise RecordedSessionError(
+                f"Cannot inspect the conversion output {name} for aliases: {error}"
+            ) from error
+        try:
+            if output.samefile(source_path):
+                raise RecordedSessionError(
+                    f"The conversion output {name} aliases the source session: "
+                    f"{source.name}"
+                )
+            if output.samefile(fixture_path):
+                raise RecordedSessionError(
+                    f"The conversion output {name} aliases the fixture: {fixture.name}"
+                )
+        except OSError as error:
+            raise RecordedSessionError(
+                f"Cannot inspect the conversion output {name} for aliases: {error}"
+            ) from error
+
+
 def _reject_output_overlaps(source: Path, fixture: Path, destination: Path) -> None:
     """Refuse every output that could overwrite or remove an input."""
     source_path = source.resolve()
@@ -155,6 +195,7 @@ def _reject_output_overlaps(source: Path, fixture: Path, destination: Path) -> N
             raise RecordedSessionError(
                 f"The conversion output {name} overlaps the fixture: {fixture.name}"
             )
+    _reject_same_inode_aliases(source, fixture, source_path, fixture_path, outputs)
     if _overlaps(fixture_path, destination.resolve()):
         raise RecordedSessionError(
             f"The destination overlaps the input fixture: {destination}"

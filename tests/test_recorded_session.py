@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import override
+from unittest.mock import patch
 
 from satyrn_evals.cases.registry import content_hash
 from satyrn_evals.runtime.json import read_json
@@ -274,6 +275,76 @@ class RecordedSessionTests(unittest.TestCase):
             convert_recorded_session(source, destination)
 
         self.assertEqual(tree_bytes(self.root), before)
+
+    def test_a_hard_link_from_the_instruction_to_the_source_is_rejected(self) -> None:
+        self.write_source(["first prompt"])
+        self.destination.mkdir()
+        (self.destination / "instruction.md").hardlink_to(self.source)
+        before = tree_bytes(self.root)
+
+        with self.assertRaisesRegex(RecordedSessionError, "source"):
+            convert_recorded_session(self.source, self.destination)
+
+        self.assertEqual(tree_bytes(self.root), before)
+        self.assertFalse((self.destination / "fixture").exists())
+        self.assertFalse((self.destination / "recorded-session.json").exists())
+
+    def test_a_hard_link_from_the_metadata_to_the_source_is_rejected(self) -> None:
+        self.write_source(["first prompt"])
+        self.destination.mkdir()
+        (self.destination / "recorded-session.json").hardlink_to(self.source)
+        before = tree_bytes(self.root)
+
+        with self.assertRaisesRegex(RecordedSessionError, "source"):
+            convert_recorded_session(self.source, self.destination)
+
+        self.assertEqual(tree_bytes(self.root), before)
+        self.assertFalse((self.destination / "instruction.md").exists())
+        self.assertFalse((self.destination / "fixture").exists())
+
+    def test_a_hard_link_from_the_instruction_to_the_fixture_is_rejected(
+        self,
+    ) -> None:
+        self.write_source(["first prompt"])
+        self.destination.mkdir()
+        (self.destination / "instruction.md").hardlink_to(self.fixture)
+        before = tree_bytes(self.root)
+
+        with self.assertRaisesRegex(RecordedSessionError, "fixture"):
+            convert_recorded_session(self.source, self.destination)
+
+        self.assertEqual(tree_bytes(self.root), before)
+        self.assertFalse((self.destination / "fixture").exists())
+        self.assertFalse((self.destination / "recorded-session.json").exists())
+
+    def test_a_hard_link_from_the_metadata_to_the_fixture_is_rejected(self) -> None:
+        self.write_source(["first prompt"])
+        self.destination.mkdir()
+        (self.destination / "recorded-session.json").hardlink_to(self.fixture)
+        before = tree_bytes(self.root)
+
+        with self.assertRaisesRegex(RecordedSessionError, "fixture"):
+            convert_recorded_session(self.source, self.destination)
+
+        self.assertEqual(tree_bytes(self.root), before)
+        self.assertFalse((self.destination / "instruction.md").exists())
+        self.assertFalse((self.destination / "fixture").exists())
+
+    def test_an_alias_inspection_error_is_rejected_before_mutation(self) -> None:
+        self.write_source(["first prompt"])
+        self.destination.mkdir()
+        output = self.destination / "instruction.md"
+        output.write_text("existing instruction\n")
+        before = tree_bytes(self.root)
+
+        with (
+            patch.object(Path, "samefile", side_effect=PermissionError("denied")),
+            self.assertRaisesRegex(RecordedSessionError, "inspect"),
+        ):
+            convert_recorded_session(self.source, self.destination)
+
+        self.assertEqual(tree_bytes(self.root), before)
+        self.assertEqual(output.read_text(), "existing instruction\n")
 
 
 if __name__ == "__main__":
