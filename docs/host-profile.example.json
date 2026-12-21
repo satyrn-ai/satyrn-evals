@@ -15,8 +15,10 @@
       "/absolute/path/to/pi/runtime"
     ],
     "python": [
-      "/absolute/path/to/python",
-      "/absolute/path/to/python/site-packages"
+      "/absolute/path/to/grader-env/bin/python",
+      "/absolute/path/to/grader-env/pyvenv.cfg",
+      "/absolute/path/to/grader-env/lib/python3.14/site-packages",
+      "/absolute/path/to/uv"
     ],
     "llama.cpp": [
       "/absolute/path/to/llama.cpp/runtime"
