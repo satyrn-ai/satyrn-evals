@@ -1,6 +1,6 @@
 # Eval harness
 
-- Status: proposed design
+- Status: implemented
 - Date: 2026-12-13
 
 ## Purpose
@@ -11,7 +11,7 @@ AgentClinic home page), the public trial record, and the run capture metrics.
 
 The design implements [issue #20](https://github.com/satyrn-ai/satyrn-evals/issues/20).
 It follows [ADR 0002](../adr/0002-pydantic-evals-engine-nono-sandbox.md) and
-the case format design. The case format design is in pull request #31.
+[the case format design](2026-12-13-eval-case-format-design.md).
 
 It closes the two gaps that the three-engine comparison did not close:
 
@@ -80,7 +80,7 @@ src/satyrn_evals/
 ├── SOURCE.json  pi-models.template.json
 ├── cli.py
 ├── runtime/
-│   ├── attempt.py  engine.py  sandbox.py  grade.py
+│   ├── attempt.py  engine.py  sandbox.py  grade.py  verifier.py
 │   ├── record.py   record.schema.json
 │   ├── metrics.py  trajectory.py  config.py  json.py
 │   ├── recorded_session.py
@@ -91,6 +91,7 @@ src/satyrn_evals/
 │   ├── contract.py  provider.py  process.py   profile.py
 │   ├── agent.py     pi_config.py  inference.py hardware.py
 │   ├── evidence.py  transfer.py  pinned.py
+│   ├── fields.py    loopback.py  toolchain.py
 └── nono/
     ├── provider.py  launcher.py  process.py
     ├── cgroup.py  profile.py  worker.py
@@ -170,7 +171,10 @@ class Compactions(BaseModel):
     count: Measured[int]
     exercised: Measured[bool]
 
+type TraceState = Literal["measured", "missing", "corrupt"]
+
 class RunMetrics(BaseModel):
+    trace: TraceState = "missing"
     turns: Measured[int]
     tool_calls: Measured[int]
     failed_tool_calls: Measured[int]
@@ -187,6 +191,14 @@ writes. The spike writes `false` for `exercised` in that case, and this design
 does not, because nothing is known about a trace that does not exist.
 The inference log can hold one rate form and not the other, so each rate field
 carries its own `Measured` union.
+
+`trace` names the state of the trace source. `measured` names a trace that the
+harness read. `missing` names a trace that does not exist, or that the harness
+does not trust. `corrupt` names a trace that exists and cannot be read, because
+it holds a malformed line before its partial final line. A reader of the record
+can then tell an absent trace from an unreadable one. The field has a default,
+so a record that a v4 harness wrote before the field existed still reads. Such
+a record reports `missing`, which claims neither a measurement nor a corruption.
 
 ## The case layer
 
@@ -213,14 +225,18 @@ expected_output:
   checks:
     - grader_tests/test_phase1_home.py::test_home_has_html5_doctype
     - grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language
-    - grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline
-    - grader_tests/test_phase1_home.py::test_home_still_has_navigation_links
   known_broken_check: grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language
 metadata:
   tags: [web, templating]
   source: provenance.json
   model: satyrn-local/qwen3.8-27b
 ```
+
+The example holds two of the fourteen checks of the current case. The
+[case format design](2026-12-13-eval-case-format-design.md#the-current-case)
+states the full check list and the grading behavior, and it is the
+documentation authority for the case. `case.yaml` and `cases/manifest.json`
+stay the authority for the values that a trial reads.
 
 Rules:
 
@@ -229,7 +245,9 @@ Rules:
    pattern, and the directory name replaces it.
 2. `expected_output.checks` holds pytest node ids. The grader reports node ids
    and `build_check_results` looks them up by node id, so a bare function name
-   does not match. The node ids come from `suite/expected.json`.
+   does not match. The case record is the loader and proof authority.
+   `grader/expected.json` is the copied review and reference input, and the
+   real-case test checks that it equals the case record.
    `expected_output.known_broken_check` names the one check that the
    known-broken baseline must fail. It must be a member of
    `expected_output.checks`.
@@ -247,12 +265,22 @@ Rules:
    one would need a reader, and this slice has none.
 5. The other files below the case directory have fixed paths, so the record
    names none of them: `grader/expected.json`, `grader/layout.json`,
-   `grader/test_<name>.py`, `grader/canary`, `baseline/known-good/`, and
-   `baseline/known-broken/`. The layout rule keeps its fixed path because
-   every case needs one. A field that always holds the same value adds no
-   information. The grader test modules sit in `grader/` itself. The grader
-   copies them into `grader_tests/`, one level below, so the node ids in
-   `expected.json` keep their form.
+   `grader/test_<name>.py`, `grader/_contract.py`, `grader/__init__.py`,
+   `grader/canary`, `baseline/known-good/`, and `baseline/known-broken/`. The
+   layout rule keeps its fixed path because every case needs one. A field that
+   always holds the same value adds no information. The grader test modules sit
+   in `grader/` itself. The grader copies them into `grader_tests/`, one level
+   below, so the node ids in `expected.json` keep their form.
+6. `metadata.model` is the provider-prefixed model id that Pi is asked to run,
+   and `pi_model_id` is its one owner. Pi addresses a model as
+   `provider/model`, and the local provider serves the pinned model. The value
+   is `satyrn-local/qwen3.8-27b` for the pinned `qwen3.8-27b`. The preflight
+   compares the case value with the pin, and a different value stops the trial.
+7. The host profile must name the same pin. `model_sha256` must equal the
+   weights digest in `SOURCE.json`, and the harness refuses a profile that
+   names other weights. A profile may also declare `model_id`, and then it must
+   equal the pinned id. The harness computes the file digest itself, so a
+   profile cannot claim weights that it does not hold.
 
 ### The registry
 
@@ -310,10 +338,23 @@ a `passed` value. The proof passes when all three conditions hold:
    known-broken copy.
 3. No other check fails on the known-broken copy.
 
+`expected_output.known_broken_check` names the one check that the known-broken
+copy must fail. It must be a member of `expected_output.checks`. The real
+baseline-mutation test shows that the baselines differ only in the language
+attribute, and the proof test supplies the named-check evidence.
+
 The proof also makes the canary load-bearing. The grader holds a marker
 string, and the proof makes sure that the marker appears in no workspace
 snapshot that the agent can read. If the case does not need that check, remove
 the canary file instead of leaving it unread.
+
+The proof and a trial build the verifier tree with the same code.
+`runtime/verifier.py` owns the verifier directories, the workspace snapshot
+name, the grader copy, the environment, the target resolution, and the request.
+`runtime/grade.py` owns the trusted pytest config and the grader command. The
+proof supplies the temporary verifier root and its log directory. A trial
+supplies the trial artifacts directory. Neither caller holds a second copy of
+the layout, so a proof cannot pass on a tree that a trial never builds.
 
 ## The public record
 
@@ -332,10 +373,12 @@ The record changes from version 3 to version 4 in three ways:
 | Case revision | absent | `case_sha256` holds the approved content hash |
 | Run capture | absent | `metrics` holds the run capture block |
 
-The metrics block holds the values in acceptance criterion 4 of the issue:
+The metrics block holds the values in acceptance criterion 4 of the issue, and
+the state of the trace that gave them:
 
 | Field | Type | Source |
 | --- | --- | --- |
+| `trace` | `TraceState` | Agent trace |
 | `turns` | `Measured[int]` | Agent trace |
 | `tool_calls` | `Measured[int]` | Agent trace |
 | `failed_tool_calls` | `Measured[int]` | Agent trace |
@@ -353,6 +396,12 @@ line, a blank non-final line, an undecodable trace, and a read fault make the
 trace `corrupt` and every trace-derived metric `missing`. The record still
 writes, and an independent inference-log reader is not hidden.
 
+`budget.window` is the context window of the pinned model, and
+`model_context_window` reads it from `SOURCE.json`. The pinned value is 32768.
+The code holds no second copy of the window, so the fraction names the real
+headroom. A record that an earlier harness wrote holds the 32000 value that the
+constant named at that time. Such a record stays as the run wrote it.
+
 The version note above and these five items are the full list of public
 changes:
 
@@ -360,7 +409,10 @@ changes:
    `status` and an `exit_code`. The internal `CheckResult` tuple serializes to
    that object.
 2. `error` stays an optional block with a `stage` and a `message`, and it
-   becomes the `ErrorBlock` model.
+   becomes the `ErrorBlock` model. The stage set holds `preflight`, `hardware`,
+   `proxy`, `agent`, `verifier`, `cleanup`, `stopped`, and `engine`. `proxy`
+   names the process that the agent phase serves through, so an operator does
+   not read a proxy fault as a host or a GPU fault.
 3. `engine` narrows from the three comparison engines to
    `Literal["pydantic-evals"]`, because one engine ships.
 4. `sandbox.provider` narrows from `fence` and `nono` to `Literal["nono"]`.
@@ -381,8 +433,21 @@ changes:
 
 `runtime/config.py` holds `EngineConfig` and reads no host profile. The host
 profile arrives as an argument to `evaluate`, and the command line requires it
-through `--host-profile`. The default path that pointed at `spikes/shared` is
-gone.
+through `--host-profile`. The [host profile example](../host-profile.example.json)
+shows the fields that a profile holds. The default path that pointed at
+`spikes/shared` is gone. `load_host_profile` refuses a profile whose
+`model_sha256` differs from the pinned weights digest, and it hashes the model
+file itself. The rule is in the case layer section above.
+
+The agent phase copies one prepared Python environment into the trial when the
+workspace holds a `uv.lock`. The sandbox has no package index, so the host
+builds the environment and the trial copies it. The cache key holds the lock
+file digest, the Python interpreter, and the approved case hash. The case hash
+is part of the key because two cases can name the same lock and interpreter. A
+repeated attempt of one case reuses the entry. The build goes to a unique
+sibling directory, and `os.replace` publishes it in one step after the copy is
+complete. A failed or interrupted copy therefore leaves no partial entry that a
+later trial would trust.
 
 The provider set narrows. `ProviderName` becomes `Literal["nono"]`, and
 `create_provider` loses the Fence branch. The `SandboxProvider` protocol stays,

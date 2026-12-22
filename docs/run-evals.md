@@ -3,14 +3,16 @@
 This guide shows a developer how to run the harness on a host. Satyrn Evals is
 still under development: there is no published package and no supported product
 workflow yet. The [harness design](specs/2026-12-13-eval-harness-design.md)
-defines the runtime contract. The case format design lives in pull request #31.
+defines the runtime contract. The
+[case format design](specs/2026-12-13-eval-case-format-design.md) defines the
+case directory.
 
 ## Stack prerequisites
 
-This branch is the middle layer of a three-pull-request stack. Pull request #31
+This tree is the top layer of a three-pull-request stack. Pull request #31
 supplies the case layer: `cases/agentclinic-01-home-page/`,
-`tests/cases/test_agentclinic_case.py`, the case format design, and the case
-workspace `uv.lock`. Pull request #32 supplies the host-profile research files
+`tests/cases/test_agentclinic_case.py`, and the case workspace `uv.lock`. Pull
+request #32 supplies the case format design, the host-profile research files,
 and the host profile example. Without the pull request #31 case layer, the
 shell skips the grader sync. A minimal fake grader environment is not
 functional grader evidence.
@@ -59,7 +61,8 @@ functional grader evidence.
    inference executable, and the toolchain files. It writes no profile on a
    fault, prints the error to standard error, and returns exit code 1. On
    success, it prints `{"host_profile": "<absolute-output-path>"}` and returns
-   exit code 0.
+   exit code 0. The [host profile example](host-profile.example.json) shows the
+   schema of the generated file.
 
 5. Use the generated profile with `qualify` and `run`.
 
@@ -198,9 +201,9 @@ profile is not set.
 4. Issue [#38](https://github.com/satyrn-ai/satyrn-evals/issues/38) tracks
    Darwin build and Metal host support.
 
-The harness verification note lives in pull request #32 and holds the current
-evidence and the security limitation. Read it before you treat a check outcome
-as a claim about a model.
+The [harness verification note](research/2026-12-13-m3.3-harness-verification.md)
+holds the current evidence and the security limitation. Read it before you
+treat a check outcome as a claim about a model.
 
 ## Troubleshooting
 
@@ -226,6 +229,9 @@ as a claim about a model.
 | `satyrn-evals: skipped grader sync: the PR #31 case workspace is absent` | The PR #31 case workspace is not in this worktree | Use the PR #31 case layer for the real grader environment. Do not use a minimal fake grader environment as evidence |
 | `Model digest ... does not match the pinned model digest ... for qwen3.8-27b` | The weights differ from the pin | Use the pinned weights. Do not change the pin in this cycle |
 | `model_sha256 names weights other than the pinned model ...` | The profile digest disagrees with the weights or the pin | Use the pinned weights and generate the profile again |
+| `model_sha256 mismatch: expected ..., got ...` | The profile digest differs from the weights file digest | Generate the profile again from the pinned weights, or set `model_sha256` to the file digest |
+| `model_id must be the pinned model ...` | The optional `model_id` value differs from the pin | Remove `model_id`, or set the pinned id |
+| `toolchain_paths must contain pi, python, llama.cpp, and shell` | The profile lacks a required toolchain | Generate the profile again, or add the toolchain with an absolute path |
 | `The case names the model ..., and Pi runs the pinned model ...` | `metadata.model` differs from the prefixed pinned id | Change the case in a reviewed change |
 | `The host profile names no uv executable` | No `toolchain_paths.python` entry names `uv` | Enter `devenv shell` and generate the profile again |
 | A check failed and the cause is unclear | The grader logs the cause | Read `grader-<n>.stderr.log` and the error block of `result.json` |
