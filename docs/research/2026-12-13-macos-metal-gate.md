@@ -4,8 +4,8 @@
 - Date: 2026-12-13
 
 This record comes from the comparison branch `m3-eval-framework` at `d52be7d`.
-The relative links below name files on that branch. This branch does not hold
-them.
+The links below name files on that branch at `d52be7d`. This branch does not
+hold them.
 
 ## Purpose
 
@@ -34,22 +34,22 @@ Two inputs differ from the pinned values:
    `SOURCE.json` pins
    `f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d`.
    The [Nono macOS behavior
-   record](../../spikes/2026-12-11-nono-sandbox/evidence/macos-behavior.json)
+   record](https://github.com/satyrn-ai/satyrn-evals/blob/d52be7d/spikes/2026-12-11-nono-sandbox/evidence/macos-behavior.json)
    names this file as the lmstudio-community copy.
 2. The host had Pi 1.10.0. The attempt used Pi 1.6.1 from a local installation.
 
 ## Preflight results
 
 The commands are in
-[`MACOS.md`](../../spikes/2026-12-10-agentclinic-three-engine/MACOS.md). Each
+[`MACOS.md`](https://github.com/satyrn-ai/satyrn-evals/blob/d52be7d/spikes/2026-12-10-agentclinic-three-engine/MACOS.md). Each
 provider received one behavior check and one hardware check.
 
 | Check | Provider | Result | Record |
 | --- | --- | --- | --- |
-| Behavior | Fence | Failed, 1 row of 12 | [macos-fence-behavior.json](../../spikes/shared/evidence/macos-fence-behavior.json) |
-| Behavior | Nono | Passed, 12 rows | [macos-nono-behavior.json](../../spikes/shared/evidence/macos-nono-behavior.json) |
-| Hardware | Fence | Failed at the Metal device | [macos-fence-hardware.json](../../spikes/shared/evidence/macos-fence-hardware.json) |
-| Hardware | Nono | Passed, Metal offload | [macos-nono-hardware.json](../../spikes/shared/evidence/macos-nono-hardware.json) |
+| Behavior | Fence | Failed, 1 row of 12 | [macos-fence-behavior.json](https://github.com/satyrn-ai/satyrn-evals/blob/d52be7d/spikes/shared/evidence/macos-fence-behavior.json) |
+| Behavior | Nono | Passed, 12 rows | [macos-nono-behavior.json](https://github.com/satyrn-ai/satyrn-evals/blob/d52be7d/spikes/shared/evidence/macos-nono-behavior.json) |
+| Hardware | Fence | Failed at the Metal device | [macos-fence-hardware.json](https://github.com/satyrn-ai/satyrn-evals/blob/d52be7d/spikes/shared/evidence/macos-fence-hardware.json) |
+| Hardware | Nono | Passed, Metal offload | [macos-nono-hardware.json](https://github.com/satyrn-ai/satyrn-evals/blob/d52be7d/spikes/shared/evidence/macos-nono-hardware.json) |
 
 The first behavior attempt failed on an incomplete host profile. The stored
 records are the last attempts. No failed result became a pass.
@@ -70,7 +70,7 @@ this Seatbelt rule for that value:
 A diagnostic profile with `allowLocalOutbound` set to `false` denies the same
 connect with `Operation not permitted`. The design states the agent profile
 "denies all external network access" in
-[`2026-12-10-fence-three-engine-sandbox-design.md`](../specs/2026-12-10-fence-three-engine-sandbox-design.md).
+[`2026-12-10-fence-three-engine-sandbox-design.md`](https://github.com/satyrn-ai/satyrn-evals/blob/d52be7d/docs/specs/2026-12-10-fence-three-engine-sandbox-design.md).
 
 The other 11 test rows pass. The loopback inference row passes. The suite
 cleanup row fails because the suite has a failed row.
@@ -141,8 +141,8 @@ After the changes, do the Fence preflight again. If Fence qualifies, operate
 the six trials in `MACOS.md`.
 
 The Nono Metal path has its own preregistered verification plan in
-[2026-12-13-nono-metal-verification.md](../plans/2026-12-13-nono-metal-verification.md).
-The [verification result](../research/2026-12-13-nono-metal-verification-result.md)
+[2026-12-13-nono-metal-verification.md](https://github.com/satyrn-ai/satyrn-evals/blob/d52be7d/docs/plans/2026-12-13-nono-metal-verification.md).
+The [verification result](https://github.com/satyrn-ai/satyrn-evals/blob/d52be7d/docs/research/2026-12-13-nono-metal-verification-result.md)
 records the first run.
 
 No tool can guarantee ASD-STE100 compliance.
