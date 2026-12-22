@@ -138,7 +138,7 @@ class InferenceTests(unittest.IsolatedAsyncioTestCase):
     def fake_server(
         self,
         mode: str = "ok",
-        evidence: str = "cuda",
+        evidence: str = "auto",
         startup_delay: float = 0,
         version: str = "9190",
     ) -> None:
@@ -195,14 +195,15 @@ class Handler(BaseHTTPRequestHandler):
 if EVIDENCE == "cuda":
     print("llm_load_tensors: offloaded 49/49 layers to GPU", file=sys.stderr, flush=True)
     print("llm_load_tensors: CUDA0 model buffer size", file=sys.stderr, flush=True)
-elif EVIDENCE == "cuda-two-cycles":
+elif EVIDENCE in ("cuda-two-cycles", "metal-two-cycles"):
+    backend = "Metal0" if EVIDENCE == "metal-two-cycles" else "CUDA0"
     print("llm_load_tensors: offloaded 49/49 layers to GPU", file=sys.stderr, flush=True)
-    print("llm_load_tensors: CUDA0 model buffer size =     0.00 MiB", file=sys.stderr, flush=True)
+    print(f"llm_load_tensors: {backend} model buffer size =     0.00 MiB", file=sys.stderr, flush=True)
     print("llm_load_tensors: offloaded 49/49 layers to GPU", file=sys.stderr, flush=True)
-    print("llm_load_tensors: CUDA0 model buffer size = 15339.44 MiB", file=sys.stderr, flush=True)
-    print("llm_load_tensors: CUDA0 KV buffer size =  2048.00 MiB", file=sys.stderr, flush=True)
+    print(f"llm_load_tensors: {backend} model buffer size = 15339.44 MiB", file=sys.stderr, flush=True)
+    print(f"llm_load_tensors: {backend} KV buffer size =  2048.00 MiB", file=sys.stderr, flush=True)
     for index in range(40):
-        print(f"llm_load_tensors: CUDA filler line {index}", file=sys.stderr, flush=True)
+        print(f"llm_load_tensors: {backend} filler line {index}", file=sys.stderr, flush=True)
 elif EVIDENCE == "runtime-error":
     print(
         "0.10.590.345 E ggml_backend_cuda_buffer_type_alloc_buffer: "
@@ -218,7 +219,13 @@ HTTPServer((host, port), Handler).serve_forever()
         script = script.replace("#!/usr/bin/env python3", "#!" + sys.executable, 1)
         replacements = {
             "__MODE__": mode,
-            "__EVIDENCE__": evidence,
+            "__EVIDENCE__": (
+                "metal"
+                if evidence == "auto" and sys.platform == "darwin"
+                else "cuda"
+                if evidence == "auto"
+                else evidence
+            ),
             "__STARTUP_DELAY__": repr(startup_delay),
             "__VERSION__": version,
             "__CHILD_PID_FILE__": str(self.root / "child.pid"),
@@ -271,7 +278,8 @@ HTTPServer((host, port), Handler).serve_forever()
             result = await server.generate("Return SATYRN_LOCAL_OK", 2)
             self.assertEqual(result.response_text, "SATYRN_LOCAL_OK")
             self.assertEqual(result.endpoint, f"http://127.0.0.1:{port}/v1")
-            self.assertIn("CUDA", result.offload_evidence)
+            backend = "Metal" if sys.platform == "darwin" else "CUDA"
+            self.assertIn(backend, result.offload_evidence)
             argv = as_array(parse_json((self.root / "argv.json").read_text()))
             self.assertIn("-ngl", argv)
             self.assertIn("all", argv)
@@ -386,7 +394,8 @@ HTTPServer((host, port), Handler).serve_forever()
             await server.close()
 
     async def test_offload_evidence_reports_the_loaded_model_buffer(self) -> None:
-        self.fake_server(evidence="cuda-two-cycles")
+        evidence = "metal-two-cycles" if sys.platform == "darwin" else "cuda-two-cycles"
+        self.fake_server(evidence=evidence)
         port = free_port()
         server = await self.start(port, ready_timeout=5)
         try:
