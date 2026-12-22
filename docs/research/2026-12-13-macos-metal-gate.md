@@ -17,7 +17,8 @@ The current harness requires model digest
 This record used weights with digest
 `e00082f779fa385cee8c68a3ec8833a75778cc87272240b942f74e0b8243e520`.
 The pinned-model check rejects those weights. If you have the pinned weights
-and a local host profile, qualify the case before a real trial.
+and a local host profile, qualify the case on a Linux host with cgroup v2
+before a real trial.
 
 ## Purpose
 
