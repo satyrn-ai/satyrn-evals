@@ -53,11 +53,11 @@ pytest, Ruff, ty, prek.
 - Do not edit historical public records. They remain Pi `1.6.1`. New runs use Pi
   `1.10.0` and are not directly comparable with historical agent results. Issue
   #36 will exercise the new stack after GPU clearance.
-- Read the [Testing Value Gate](../../.agents/skills/testing-value-gate/SKILL.md)
+- Read the [Testing Value Gate](https://github.com/satyrn-ai/satyrn-evals/blob/main/.agents/skills/testing-value-gate/SKILL.md)
   before a new test. Add CPU tests for Python behavior. Use direct commands for
   static Nix configuration and documentation.
 - Use simple-english Strict for documentation. Read the
-  [documentation language rules](../../AGENTS.md#documentation-language).
+  [documentation language rules](https://github.com/satyrn-ai/satyrn-evals/blob/main/AGENTS.md#documentation-language).
 - Change only `docs/run-evals.md` outside this plan and its spec. Do not archive
   a plan.
 - Do not operate a qualification, a trial, or a real Nono row. Real GPU runs are

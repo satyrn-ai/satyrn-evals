@@ -1,0 +1,121 @@
+[project]
+site_name = "Satyrn Evals"
+site_url = "https://satyrn-ai.github.io/satyrn-evals/"
+site_description = "Evidence-driven eval harnesses for Satyrn agent work."
+site_author = "Satyrn AI Contributors"
+copyright = "&copy; 2026 Satyrn AI"
+
+docs_dir = "docs"
+watch = ["CONTRIBUTING.md"]
+site_dir = "site"
+extra_css = ["stylesheets/satyrn.css"]
+strict = true
+
+# Zensical publishes every Markdown file in docs_dir as a public page.
+# Internal-only material stays outside docs_dir or in exclude_docs.
+
+nav = [
+  { "Home" = "index.md" },
+  { "What is Satyrn Evals?" = "about.md" },
+  { "Development process" = "sdd.md" },
+  { "Glossary" = "glossary.md" },
+  { "Contributing" = "contributing.md" },
+  { "Architecture decisions" = [
+    "adr/README.md",
+    "adr/0004-publish-project-records.md",
+    "adr/0003-zensical-github-pages-docs.md",
+    "adr/0002-pydantic-evals-engine-nono-sandbox.md",
+    "adr/0001-use-open-weight-models.md",
+    "adr/template.md",
+  ] },
+  { "Specifications" = [
+    "specs/2026-12-19-project-vision-design.md",
+    "specs/2026-12-19-publish-project-records-design.md",
+    "specs/2026-12-18-zensical-docs-site-design.md",
+    "specs/2026-12-18-sdd-process-glossary-pages-design.md",
+    "specs/2026-12-13-eval-harness-design.md",
+    "specs/2026-12-06-m1-sdd-process-design.md",
+  ] },
+  { "Plans" = [
+    "plans/archive/2026-12-19-project-vision.md",
+    "plans/archive/2026-12-19-publish-project-records.md",
+    "plans/archive/2026-12-18-zensical-docs-site.md",
+    "plans/archive/2026-12-18-sdd-process-glossary-pages.md",
+    "plans/2026-12-13-eval-harness.md",
+    "plans/archive/2026-12-06-m1-sdd-process.md",
+  ] },
+  { "Research" = [
+    "research/2026-12-13-eval-framework-verdict.md",
+  ] },
+  { "Roadmap" = "https://github.com/satyrn-ai/satyrn-evals/milestones" },
+]
+
+[project.theme]
+language = "en"
+custom_dir = "overrides"
+favicon = "assets/favicon.svg"
+# No Google Fonts request. Headings use the self-hosted Triple Charm Sans face
+# from stylesheets/satyrn.css.
+font = false
+features = [
+  "content.code.copy",
+  "content.tooltips",
+  "navigation.footer",
+  "navigation.instant",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+[project.markdown_extensions.abbr]
+[project.markdown_extensions.admonition]
+[project.markdown_extensions.attr_list]
+[project.markdown_extensions.def_list]
+[project.markdown_extensions.footnotes]
+[project.markdown_extensions.md_in_html]
+[project.markdown_extensions.toc]
+permalink = true
+[project.markdown_extensions.pymdownx.highlight]
+anchor_linenums = true
+line_spans = "__span"
+pygments_lang_class = true
+[project.markdown_extensions.pymdownx.inlinehilite]
+[project.markdown_extensions.pymdownx.superfences]
+[project.markdown_extensions.pymdownx.details]
+[project.markdown_extensions.pymdownx.tabbed]
+alternate_style = true
+combine_header_slug = true
+[project.markdown_extensions.pymdownx.tasklist]
+custom_checkbox = true
+[project.markdown_extensions.zensical_glossary]
+glossary_file = "glossary.md"
+heading_level = 2
+first_only = true
+base_url = "https://satyrn-ai.github.io/satyrn-evals/glossary/"
+
+[project.validation]
+shadowed_definitions = true
+shadowed_footnotes = true
+unresolved_footnotes = true
+unresolved_references = true
+
+[project.plugins.include-markdown]
+enabled = true

@@ -14,8 +14,11 @@ contributors author against. The case format design is part of
 
 The decision plan fixed the criteria and the decision rule before any score
 existed. The [verdict](../research/2026-12-13-eval-framework-verdict.md) states
-the inputs, the method, the results, and the measurements. The comparison
-worktree stays in
+the inputs, the method, the results, and the measurements. Related records:
+[Issue #8](https://github.com/satyrn-ai/satyrn-evals/issues/8),
+[PR #21](https://github.com/satyrn-ai/satyrn-evals/pull/21), and
+[the eval harness design](../specs/2026-12-13-eval-harness-design.md). The
+comparison worktree stays in
 [PR #18](https://github.com/satyrn-ai/satyrn-evals/pull/18) and is not part of
 this repository.
 

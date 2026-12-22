@@ -432,7 +432,7 @@ trial is mechanically valid.
 
 ## Testing
 
-The [Testing Value Gate](../../.agents/skills/testing-value-gate/SKILL.md)
+The [Testing Value Gate](https://github.com/satyrn-ai/satyrn-evals/blob/main/.agents/skills/testing-value-gate/SKILL.md)
 decides each test. The kept tests prove behaviour that this work does not
 change. They move with the code, and four kinds of edit are allowed, and the
 plan lists every instance of each:

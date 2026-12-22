@@ -486,7 +486,7 @@ and the Pi package.
 
 ## Test evidence
 
-The [Testing Value Gate](../../.agents/skills/testing-value-gate/SKILL.md)
+The [Testing Value Gate](https://github.com/satyrn-ai/satyrn-evals/blob/main/.agents/skills/testing-value-gate/SKILL.md)
 decides each test. The new Python behavior needs CPU tests:
 
 | New test | The test proves |

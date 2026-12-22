@@ -37,7 +37,7 @@ Specs live under `docs/specs/` and plans live under `docs/plans/`.
 
 The repository has no test or build configuration yet. M1 uses direct document
 review and link checks. This design adds the
-[Testing Value Gate](../../.agents/skills/testing-value-gate/SKILL.md) and
+[Testing Value Gate](https://github.com/satyrn-ai/satyrn-evals/blob/main/.agents/skills/testing-value-gate/SKILL.md) and
 does not add automated tests for document text or static configuration.
 
 ## Documentation language
@@ -45,7 +45,7 @@ does not add automated tests for document text or static configuration.
 All project documentation must use ASD-STE100 Simplified Technical English,
 Issue 9, in Strict mode. This rule applies to repository documents, GitHub
 issues, and pull requests. See the
-[documentation language rules](../../AGENTS.md#documentation-language) for the
+[documentation language rules](https://github.com/satyrn-ai/satyrn-evals/blob/main/AGENTS.md#documentation-language) for the
 operating requirements.
 
 ### Skill source
@@ -102,7 +102,7 @@ governing process contract. This design records these decisions:
   M1 ships [ADR 0001](../adr/0001-use-open-weight-models.md) for the
   open-weight model policy.
 - Automated tests and direct verification use the
-  [Testing Value Gate](../../.agents/skills/testing-value-gate/SKILL.md).
+  [Testing Value Gate](https://github.com/satyrn-ai/satyrn-evals/blob/main/.agents/skills/testing-value-gate/SKILL.md).
 - Project-specific or potentially ambiguous terms are in
   [the glossary](../glossary.md).
 

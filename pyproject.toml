@@ -24,6 +24,8 @@ dev = [
   "pytest-cov>=7.1.0",
   "ruff>=0.17.3",
   "ty==0.0.95",
+  "zensical==0.1.7",
+  "zensical-glossary==1.2.1",
 ]
 
 [tool.hatch]
