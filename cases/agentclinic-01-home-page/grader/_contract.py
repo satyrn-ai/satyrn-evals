@@ -5,8 +5,9 @@ that phase 1 is independently collectable: that module imports `models`
 at load, and collection imports before selection, so a phase-1 workspace
 with no models.py fails at import for every selector.
 
-Nothing here touches models. Assertion bodies in the sibling test modules
-are copied verbatim from the source; only the module structure differs.
+Nothing here touches models. Four checks in the sibling test modules are
+copied from the source, with the rendered-tagline difference; the remaining
+checks are authored for instruction.md.
 """
 
 import os
@@ -20,7 +21,6 @@ import jinja2
 # Import order is part of the contract. The harness runs this module with a
 # safe path, so the workspace is not an import root, and every trusted module
 # loads before the workspace path is added.
-import pytest
 from starlette.testclient import TestClient
 from turbohtml import Doctype
 
