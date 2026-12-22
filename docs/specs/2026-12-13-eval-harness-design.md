@@ -11,7 +11,7 @@ AgentClinic home page), the public trial record, and the run capture metrics.
 
 The design implements [issue #20](https://github.com/satyrn-ai/satyrn-evals/issues/20).
 It follows [ADR 0002](../adr/0002-pydantic-evals-engine-nono-sandbox.md) and
-[the case format design](https://github.com/satyrn-ai/satyrn-evals/blob/83c0468/docs/specs/2026-12-13-eval-case-format-design.md).
+the case format design. The case format design is in pull request #31.
 
 It closes the two gaps that the three-engine comparison did not close:
 
@@ -93,15 +93,15 @@ src/satyrn_evals/
 │   ├── evidence.py  transfer.py  pinned.py
 └── nono/
     ├── provider.py  launcher.py  process.py
-    ├── process_groups.py  profile.py  worker.py
+    ├── cgroup.py  profile.py  worker.py
 cases/
 ├── manifest.json
-└── m3-home-page/
+└── agentclinic-01-home-page/
     ├── case.yaml  instruction.md  provenance.json
     ├── workspace/  grader/  baseline/known-good/  baseline/known-broken/
 tests/
 ├── conftest.py  test_cli.py
-├── sandbox/  nono/  runtime/  cases/
+└── cases/
 ```
 
 Fence, Harbor, the custom runner, and the comparison harness do not move. They
@@ -191,14 +191,15 @@ carries its own `Measured` union.
 ## The case layer
 
 The case format design states the directory and the files. This design adds
-the code that reads them, and it adds one field to the case record.
+the code that reads them, and it adds the `known_broken_check` field to
+`expected_output`.
 
 ### The case record
 
 `task.json` does not move. `case.yaml` replaces it.
 
 ```yaml
-id: m3-home-page
+id: agentclinic-01-home-page
 title: The home page renders with an HTML5 document
 inputs:
   instruction: instruction.md
@@ -214,6 +215,7 @@ expected_output:
     - grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language
     - grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline
     - grader_tests/test_phase1_home.py::test_home_still_has_navigation_links
+  known_broken_check: grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language
 metadata:
   tags: [web, templating]
   source: provenance.json
@@ -228,6 +230,9 @@ Rules:
 2. `expected_output.checks` holds pytest node ids. The grader reports node ids
    and `build_check_results` looks them up by node id, so a bare function name
    does not match. The node ids come from `suite/expected.json`.
+   `expected_output.known_broken_check` names the one check that the
+   known-broken baseline must fail. It must be a member of
+   `expected_output.checks`.
 3. `sandbox` holds the declaration that `task.json` held. The host profile
    says which toolchains the host has, and the trial compares the case list
    with it before the agent starts. A case that needs a toolchain that the host
@@ -301,7 +306,8 @@ def prove(case: LoadedCase, provider: SandboxProvider) -> ProofResult: ...
 a `passed` value. The proof passes when all three conditions hold:
 
 1. Every expected check passes on the known-good copy.
-2. The named check fails on the known-broken copy.
+2. The check named by `expected_output.known_broken_check` fails on the
+   known-broken copy.
 3. No other check fails on the known-broken copy.
 
 The proof also makes the canary load-bearing. The grader holds a marker
@@ -341,6 +347,12 @@ The metrics block holds the values in acceptance criterion 4 of the issue:
 A source that does not hold a value reports `missing`. No field reports `0`
 for a value that no source holds.
 
+The record holds `metrics.trace` as `measured`, `missing`, or `corrupt`. A
+blank or partial final trace line is allowed. A malformed terminated final
+line, a blank non-final line, an undecodable trace, and a read fault make the
+trace `corrupt` and every trace-derived metric `missing`. The record still
+writes, and an independent inference-log reader is not hidden.
+
 The version note above and these five items are the full list of public
 changes:
 
@@ -352,7 +364,7 @@ changes:
 3. `engine` narrows from the three comparison engines to
    `Literal["pydantic-evals"]`, because one engine ships.
 4. `sandbox.provider` narrows from `fence` and `nono` to `Literal["nono"]`.
-5. The kept `test_public_schema.py` moves to `tests/runtime/`, and it changes
+5. The kept `test_public_schema.py` moves to the top-level `tests/`, and it changes
    for the version, the case identity, and the one provider that it accepts.
 
 ## Runtime changes
@@ -376,19 +388,47 @@ The provider set narrows. `ProviderName` becomes `Literal["nono"]`, and
 `create_provider` loses the Fence branch. The `SandboxProvider` protocol stays,
 so a second provider is an addition and not a change.
 
+Each Nono command has one host-owned cgroup v2 directory below the runner's
+current cgroup directory. The worker joins that cgroup before it starts a
+child. On normal completion, timeout, and cancellation, the runner stops the
+command tree with the kernel cgroup `cgroup.kill` file, waits until the cgroup
+is empty, and removes the directory. A descendant that calls `setsid` stays in
+the cgroup and receives the kill. The runner signals the worker through a
+pidfd that it opened for that worker. If a start fails before the pidfd is
+open, cleanup signals the live subprocess handle before the kernel can reuse
+its numeric process ID. It does not scan `/proc` and it does not signal a
+recorded numeric process group or session. Cleanup runs through one shielded
+finalizer, so a cancellation during cleanup does not skip the kill, wait, or
+removal. A failed start removes the partial cgroup and stops any worker that
+started.
+
+The Linux preflight requires cgroup v2 with `cgroup.kill`, a writable delegated
+cgroup directory, and pidfd support. The preflight opens and closes a pidfd for
+its own process. It creates a probe cgroup, kills it, and removes it. It
+removes the probe cgroup even when the kill fails. If a requirement is absent,
+the preflight fails with `Safe command cleanup requires ...` before it starts a
+command. The runner also fails with the same error when it cannot create or own
+the command cgroup.
+
 ## Command line
 
-One entry point, `satyrn-evals`, with two subcommands:
+One entry point, `satyrn-evals`, with three subcommands:
 
 | Command | Effect | Exit code |
 | --- | --- | --- |
-| `satyrn-evals qualify --case m3-home-page --host-profile <path>` | Does the fixture proof and the grader check in the sandbox | 0 on pass, 1 on a fault |
-| `satyrn-evals run --case m3-home-page --provider nono --host-profile <path>` | Builds the dataset and calls `Dataset.evaluate` | 0 on a valid trial, 1 on a mechanical fault |
+| `satyrn-evals host-profile --model-path <path> --output <path>` | Writes a schema version 2 host profile from the devenv toolchain fragment and the pinned model | 0 on success, 1 on a fault |
+| `satyrn-evals qualify --case agentclinic-01-home-page --host-profile <path>` | Does the fixture proof and the grader check in the sandbox | 0 on pass, 1 on a fault |
+| `satyrn-evals run --case agentclinic-01-home-page --provider nono --host-profile <path> [--runs N]` | Builds the dataset and calls `Dataset.evaluate` for each trial | 0 only when every trial is mechanically valid, 1 on a mechanical fault |
 
-Both subcommands require `--host-profile`.
+`qualify` and `run` require `--host-profile`.
 
-The `run` subcommand writes one public record for each trial, below the run
-root. The record path is printed as one JSON line on standard output.
+The `run` subcommand writes one or more public records, one for each trial,
+below the run root. It prints the path of each record as one JSON line on
+standard output. `--runs` gives the number of independent trials for the case.
+The default is 1. The command line refuses 0 and negative values. The engine
+passes the run count to `Dataset.evaluate` through `repeat`, with
+`max_concurrency=1` and `progress=False`. The exit code is 0 only when every
+trial is mechanically valid.
 
 ## Testing
 

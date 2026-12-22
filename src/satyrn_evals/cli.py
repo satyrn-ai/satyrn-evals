@@ -1,0 +1,220 @@
+"""The one command line: qualify a case without a model, or run its trials.
+
+The run command writes one public record for each trial. It exits 0 only when
+every trial is mechanically valid.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+from typing import TYPE_CHECKING, cast
+
+from satyrn_evals.cases.fixture import ProofFault, prove
+from satyrn_evals.cases.loader import load_case
+from satyrn_evals.cases.registry import Registry
+from satyrn_evals.runtime.engine import evaluate
+from satyrn_evals.sandbox.contract import load_host_profile
+from satyrn_evals.sandbox.host_profile import (
+    FRAGMENT_ENV,
+    write_generated_host_profile,
+)
+from satyrn_evals.sandbox.provider import create_provider
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from satyrn_evals.cases.model import CaseId
+    from satyrn_evals.sandbox.contract import ProviderName
+
+PROVIDER: ProviderName = "nono"
+"""The one provider that this command line builds."""
+
+DEFAULT_RUN_ROOT: Path = Path("runs")
+"""The run root below the current directory when the caller omits one."""
+
+RECORD_FILE: str = "result.json"
+"""The public record file name below one trial artifact directory."""
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="satyrn-evals",
+        description="Qualify a case, or run one or more trials.",
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+    qualify = commands.add_parser(
+        "qualify",
+        help="Prove the grader with the case baselines, without a model.",
+    )
+    qualify.add_argument("--case", required=True, help="The approved case id.")
+    qualify.add_argument(
+        "--host-profile", required=True, type=Path, help="The host profile path."
+    )
+    host_profile = commands.add_parser(
+        "host-profile",
+        help="Write a schema version 2 host profile from the devenv fragment.",
+    )
+    host_profile.add_argument(
+        "--model-path",
+        required=True,
+        type=Path,
+        help="The absolute path of the pinned model weights.",
+    )
+    host_profile.add_argument(
+        "--output", required=True, type=Path, help="The host profile output path."
+    )
+    run = commands.add_parser(
+        "run",
+        help="Run one or more trials and write one public record for each trial.",
+        description=(
+            "Run one or more independent trials. Write one public record for "
+            "each trial and print each record path as one JSON line. Exit 0 "
+            "only when every trial is mechanically valid; exit 1 reports a "
+            "mechanical fault."
+        ),
+    )
+    run.add_argument("--case", required=True, help="The approved case id.")
+    run.add_argument(
+        "--provider",
+        required=True,
+        choices=(PROVIDER,),
+        help="The sandbox provider.",
+    )
+    run.add_argument(
+        "--host-profile", required=True, type=Path, help="The host profile path."
+    )
+    run.add_argument(
+        "--run-root",
+        type=Path,
+        default=DEFAULT_RUN_ROOT,
+        help="The directory that holds workspaces and records (default: runs/).",
+    )
+    run.add_argument(
+        "--runs",
+        type=_positive_int,
+        default=1,
+        help="The number of independent trials (default: 1).",
+    )
+    return parser
+
+
+def _values(
+    parser: argparse.ArgumentParser, argv: Sequence[str] | None
+) -> dict[str, object]:
+    namespace = parser.parse_args(argv)
+    return cast("dict[str, object]", vars(namespace))
+
+
+def _text(values: dict[str, object], key: str) -> str:
+    value = values.get(key)
+    if not isinstance(value, str):
+        raise TypeError(f"{key} must be a string")
+    return value
+
+
+def _path(values: dict[str, object], key: str) -> Path:
+    value = values.get(key)
+    if isinstance(value, Path):
+        return value
+    if isinstance(value, str) and value:
+        return Path(value)
+    raise TypeError(f"{key} must be a path")
+
+
+def _positive_int(value: str) -> int:
+    try:
+        parsed = int(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("must be a positive integer") from error
+    if parsed < 1:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return parsed
+
+
+def _int(values: dict[str, object], key: str) -> int:
+    value = values.get(key)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{key} must be an integer")
+    return value
+
+
+def _case_id(values: dict[str, object]) -> CaseId:
+    return _text(values, "case")
+
+
+def _provider(values: dict[str, object]) -> ProviderName:
+    name = _text(values, "provider")
+    if name != PROVIDER:
+        raise ValueError(f"Unsupported sandbox provider: {name}")
+    return PROVIDER
+
+
+def _print_json(value: dict[str, object]) -> None:
+    print(json.dumps(value, sort_keys=True))
+
+
+def _qualify(values: dict[str, object]) -> int:
+    case_id = _case_id(values)
+    host = load_host_profile(_path(values, "host_profile"))
+    registry = Registry.load(Path.cwd())
+    case = load_case(registry.entry(case_id), Path.cwd())
+    provider = create_provider(PROVIDER, host)
+    try:
+        result = prove(case, provider)
+    except ProofFault as error:
+        _print_json(
+            {
+                "case": case_id,
+                "passed": False,
+                "fault": {"stage": error.stage, "message": str(error)},
+            }
+        )
+        return 1
+    _print_json({"case": case_id, "passed": result.passed})
+    return 0 if result.passed else 1
+
+
+def _host_profile(values: dict[str, object]) -> int:
+    fragment_value = os.environ.get(FRAGMENT_ENV)
+    if fragment_value is None or not fragment_value:
+        raise ValueError(f"{FRAGMENT_ENV} must name the devenv toolchain fragment")
+    fragment_path = Path(fragment_value)
+    if not fragment_path.is_absolute():
+        raise ValueError(f"{FRAGMENT_ENV} must be an absolute path: {fragment_path}")
+    model_path = _path(values, "model_path")
+    output = _path(values, "output").resolve()
+    written = write_generated_host_profile(fragment_path, model_path, output)
+    _print_json({"host_profile": str(written)})
+    return 0
+
+
+def _run(values: dict[str, object]) -> int:
+    case_id = _case_id(values)
+    provider = _provider(values)
+    host = load_host_profile(_path(values, "host_profile"))
+    run_root = _path(values, "run_root").resolve()
+    runs = _int(values, "runs")
+    records = evaluate([case_id], run_root, host, provider, runs=runs)
+    for record in records:
+        record_path = run_root / record.artifacts.root / RECORD_FILE
+        print(json.dumps(str(record_path)))
+    return 0 if all(record.mechanical_status == "valid" for record in records) else 1
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run one subcommand and return its process exit code."""
+    values = _values(_parser(), argv)
+    try:
+        command = _text(values, "command")
+        if command == "qualify":
+            return _qualify(values)
+        if command == "host-profile":
+            return _host_profile(values)
+        return _run(values)
+    except Exception as error:  # noqa: BLE001 - the process boundary reports any fault
+        print(f"satyrn-evals: {error}", file=sys.stderr)
+        return 1

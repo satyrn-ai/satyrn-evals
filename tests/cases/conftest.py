@@ -1,0 +1,134 @@
+"""Shared fixtures for the case loader and the runtime case consumers."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+from satyrn_evals.cases.loader import LoadedCase, load_case
+from satyrn_evals.cases.model import ManifestEntry, content_hash
+from satyrn_evals.cases.registry import Registry
+
+CASE_ID: str = "alpha"
+INSTRUCTION: str = "Build the alpha home page.\n\nKeep the navigation links.\n"
+KNOWN_BROKEN_CHECK: str = "grader_tests/test_home.py::test_home_has_html5_doctype"
+EXPECTED_CHECKS: tuple[str, ...] = (KNOWN_BROKEN_CHECK,)
+LAYOUT_ALLOW: tuple[str, ...] = ("app.py", "templates/**", "specs/**")
+LAYOUT_IGNORE: tuple[str, ...] = (".venv/**", "__pycache__/**")
+PROVENANCE_SOURCE: str = "https://example.test/suite"
+PROVENANCE_COMMIT: str = "0123456789abcdef"
+PROVENANCE_LICENSE: str = "MIT"
+PROVENANCE_AUTHOR: str = "case-author"
+PROVENANCE_REVIEWER: str = "case-reviewer"
+REDACTION_PATTERNS: tuple[str, ...] = ("credential", "home-path")
+REDACTION_APPLIED_AT: str = "2026-12-14T23:00:00Z"
+
+GRADER_TESTS: str = """\
+def test_home_has_html5_doctype() -> None:
+    pass
+"""
+
+CASE_YAML: str = """\
+id: {case_id}
+title: The alpha case
+inputs:
+  instruction: instruction.md
+  workspace: workspace
+sandbox:
+  hardware: local-qwen
+  network: loopback-only
+  artifacts: [workspace]
+  toolchains: [pi, python, llama.cpp]
+expected_output:
+  checks:
+    - grader_tests/test_home.py::test_home_has_html5_doctype
+  known_broken_check: grader_tests/test_home.py::test_home_has_html5_doctype
+metadata:
+  tags: [web]
+  source: {source}
+  model: satyrn-local/qwen3.8-27b
+"""
+
+
+@dataclass(frozen=True)
+class TemporaryCase:
+    """One authored case below a temporary repository root."""
+
+    root: Path
+    entry: ManifestEntry
+    case_dir: Path
+
+
+def write_case(
+    root: Path,
+    *,
+    case_id: str = CASE_ID,
+    provenance_name: str = "provenance.json",
+) -> TemporaryCase:
+    """Write a complete case directory and its manifest entry below a root."""
+    case_dir = root / "cases" / case_id
+    workspace = case_dir / "workspace"
+    (workspace / "specs").mkdir(parents=True)
+    (workspace / "specs" / "mission.md").write_text("The alpha mission.\n")
+    (case_dir / "grader").mkdir()
+    (case_dir / "grader" / "layout.json").write_text(
+        json.dumps({"allow": list(LAYOUT_ALLOW), "ignore": list(LAYOUT_IGNORE)}) + "\n"
+    )
+    (case_dir / "grader" / "test_home.py").write_text(GRADER_TESTS)
+    for baseline in ("known-good", "known-broken"):
+        (case_dir / "baseline" / baseline).mkdir(parents=True)
+    (case_dir / "instruction.md").write_text(INSTRUCTION)
+    (case_dir / provenance_name).write_text(
+        json.dumps(
+            {
+                "source": PROVENANCE_SOURCE,
+                "commit": PROVENANCE_COMMIT,
+                "license": PROVENANCE_LICENSE,
+                "author": PROVENANCE_AUTHOR,
+                "reviewer": PROVENANCE_REVIEWER,
+                "redaction": {
+                    "patterns": list(REDACTION_PATTERNS),
+                    "applied_at": REDACTION_APPLIED_AT,
+                },
+            }
+        )
+        + "\n"
+    )
+    (case_dir / "case.yaml").write_text(
+        CASE_YAML.format(case_id=case_id, source=provenance_name)
+    )
+    entry = ManifestEntry(
+        id=case_id, sha256=content_hash(case_dir), approved_by="review"
+    )
+    (root / "cases" / "manifest.json").write_text(
+        json.dumps(
+            {
+                "cases": [
+                    {
+                        "id": entry.id,
+                        "sha256": entry.sha256,
+                        "approved_by": entry.approved_by,
+                    }
+                ]
+            }
+        )
+        + "\n"
+    )
+    return TemporaryCase(root=root, entry=entry, case_dir=case_dir)
+
+
+@pytest.fixture
+def temporary_case(tmp_path: Path) -> TemporaryCase:
+    """Write one complete case below a temporary repository root."""
+    return write_case(tmp_path / "repo")
+
+
+@pytest.fixture
+def loaded_case(temporary_case: TemporaryCase) -> LoadedCase:
+    """Load the approved temporary case through the registry."""
+    registry = Registry.load(temporary_case.root)
+    entry = registry.entry(temporary_case.entry.id)
+    return load_case(entry, temporary_case.root)
