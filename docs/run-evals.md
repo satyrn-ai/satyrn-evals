@@ -138,12 +138,15 @@ also returns 0. Exit code 1 reports a mechanical fault.
 
 The Darwin package uses Metal and Apple SDK 27.0 from the locked nixpkgs. Use an
 Apple silicon Mac with a Metal-capable GPU. The shell builds one pinned server.
-Do not use a different llama.cpp executable. The macOS build and host-profile
-steps work on the Mac. The `qualify` and `run` commands need a Linux host with
-cgroup v2.
+Do not use a different llama.cpp executable. The build and server identity
+steps work on the Mac. The `host-profile`, `qualify`, and `run` commands need a
+Linux host with cgroup v2 and the pinned weights. Complete the
+[prerequisites](#prerequisites) and generate the host profile on that Linux
+host.
 
-1. Complete the [prerequisites](#prerequisites) on the Mac.
-2. From the repository root, make sure that the server has the pinned identity.
+1. On the Mac, complete prerequisites steps 1 and 2.
+2. From the repository root on the Mac, make sure that the server has the pinned
+   identity.
 
    ```bash
    devenv shell -- llama-server --version
@@ -155,12 +158,15 @@ cgroup v2.
    version: 9190 (b64739ea393b3c9d07cc9907e0a611f707838051)
    ```
 
-3. Make sure that `SATYRN_LLAMA_SERVER` names the same executable in the Nix
-   store.
+3. Make sure that `SATYRN_LLAMA_SERVER` and `which llama-server` name the same
+   executable in the Nix store.
 
    ```bash
    devenv shell -- printenv SATYRN_LLAMA_SERVER
+   devenv shell -- which llama-server
    ```
+
+   Both outputs must be the same path.
 
 4. Get the SHA-256 digest of the local model file.
 
@@ -170,19 +176,12 @@ cgroup v2.
 
    The digest must equal
    `f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d`.
-   If the digest differs, do not use that file. Use the absolute path of the
-   pinned file as the `--model-path` value.
+   If the digest differs, do not use that file.
 
-5. Generate the host profile.
+5. On the Linux host that has the pinned weights, complete the
+   [prerequisites](#prerequisites), including the host profile generation.
 
-   ```bash
-   uv run --frozen satyrn-evals host-profile \
-     --model-path <model.gguf> \
-     --output <host-profile.json>
-   ```
-
-6. On the Linux host with cgroup v2, qualify the case with the generated host
-   profile.
+6. On that Linux host, qualify the case with the generated host profile.
 
    ```bash
    uv run --frozen satyrn-evals qualify \
