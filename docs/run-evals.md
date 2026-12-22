@@ -168,20 +168,13 @@ host.
 
    Both outputs must be the same path.
 
-4. Get the SHA-256 digest of the local model file.
+4. On the Linux host that has the pinned weights, complete the
+   [prerequisites](#prerequisites), including the host profile generation. The
+   pinned model digest in the prerequisites must equal
+   `f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d`. If the
+   digest differs, do not use that file.
 
-   ```bash
-   shasum -a 256 <model.gguf>
-   ```
-
-   The digest must equal
-   `f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d`.
-   If the digest differs, do not use that file.
-
-5. On the Linux host that has the pinned weights, complete the
-   [prerequisites](#prerequisites), including the host profile generation.
-
-6. On that Linux host, qualify the case with the generated host profile.
+5. On that Linux host, qualify the case with the generated host profile.
 
    ```bash
    uv run --frozen satyrn-evals qualify \
@@ -189,7 +182,7 @@ host.
      --host-profile <host-profile.json>
    ```
 
-7. If qualification passes, operate a trial on that Linux host.
+6. If qualification passes, operate a trial on that Linux host.
 
    ```bash
    uv run --frozen satyrn-evals run \
@@ -265,8 +258,8 @@ profile is not set.
    `/proc` isolation for processes that share a user id.
 3. Issue [#36](https://github.com/satyrn-ai/satyrn-evals/issues/36) tracks a
    fresh real trial of the fourteen-check case.
-4. Darwin `qualify` and `run` support needs Linux cgroup v2. Use a Linux host
-   for those commands with a Darwin build.
+4. Darwin `qualify` and `run` support needs Linux cgroup v2. A Darwin build
+   supplies the server on the Mac. Use a Linux host for `qualify` and `run`.
 
 The [harness verification note](research/2026-12-13-m3.3-harness-verification.md)
 holds the current evidence and the security limitation. Read it before you

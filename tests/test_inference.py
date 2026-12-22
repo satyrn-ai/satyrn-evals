@@ -217,15 +217,10 @@ elif EVIDENCE == "metal":
 HTTPServer((host, port), Handler).serve_forever()
 """
         script = script.replace("#!/usr/bin/env python3", "#!" + sys.executable, 1)
+        default_evidence = "metal" if sys.platform == "darwin" else "cuda"
         replacements = {
             "__MODE__": mode,
-            "__EVIDENCE__": (
-                "metal"
-                if evidence == "auto" and sys.platform == "darwin"
-                else "cuda"
-                if evidence == "auto"
-                else evidence
-            ),
+            "__EVIDENCE__": default_evidence if evidence == "auto" else evidence,
             "__STARTUP_DELAY__": repr(startup_delay),
             "__VERSION__": version,
             "__CHILD_PID_FILE__": str(self.root / "child.pid"),
