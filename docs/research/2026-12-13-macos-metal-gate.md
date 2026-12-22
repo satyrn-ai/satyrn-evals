@@ -4,8 +4,20 @@
 - Date: 2026-12-13
 
 This record comes from the comparison branch `m3-eval-framework` at `d52be7d`.
-The links below name files on that branch at `d52be7d`. This branch does not
-hold them.
+The links below the Current operator path section name files on that branch at
+`d52be7d`. This branch does not hold them.
+
+## Current operator path
+
+Read [Run the eval harness](../run-evals.md#macos-with-metal) for the current
+macOS procedure. This record is historical evidence, not an operator recipe.
+
+The current harness requires model digest
+`f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d`.
+This record used weights with digest
+`e00082f779fa385cee8c68a3ec8833a75778cc87272240b942f74e0b8243e520`.
+The pinned-model check rejects those weights. If you have the pinned weights
+and a local host profile, qualify the case before a real trial.
 
 ## Purpose
 
@@ -128,17 +140,21 @@ are local configuration. They are not in Git.
 3. Python: the profile now grants the uv CPython base directory. The
    interpreter reads `libpython3.14.dylib` from it.
 
-## Next steps
+## Historical next steps
 
-Two Fence changes are necessary. The Nono Metal grant is complete.
+These steps record the plan at the time of the attempt. Do not use them as the
+current operator procedure.
 
-1. Fence: change the macOS agent network policy. The policy must permit the
-   loopback inference port and deny every external destination.
-2. Fence: get the GPU allowance from upstream issue #210, or patch the pinned
-   Fence build. The inference profile must permit `AGXDeviceUserClient`.
+Two Fence changes were necessary. The Nono Metal grant was complete.
 
-After the changes, do the Fence preflight again. If Fence qualifies, operate
-the six trials in `MACOS.md`.
+1. Fence needed a macOS agent network policy that permitted the loopback
+   inference port and denied every external destination.
+2. Fence needed the GPU allowance from upstream issue #210 or a patch to the
+   pinned Fence build. The inference profile needed to permit
+   `AGXDeviceUserClient`.
+
+The plan was to do the Fence preflight again after those changes. If Fence
+qualified, the plan was six trials in `MACOS.md`.
 
 The Nono Metal path has its own preregistered verification plan in
 [2026-12-13-nono-metal-verification.md](https://github.com/satyrn-ai/satyrn-evals/blob/d52be7d/docs/plans/2026-12-13-nono-metal-verification.md).

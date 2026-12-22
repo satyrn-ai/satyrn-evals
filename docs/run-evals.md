@@ -72,7 +72,7 @@ cgroup before it starts a child, and stops the command tree through the kernel
 cgroup and a pidfd. The preflight opens and closes a pidfd for its own process.
 It also creates, kills, and removes a probe cgroup. The preflight fails with
 `Safe command cleanup requires ...` when the host lacks that support. It starts
-no command after that fault. Darwin support is deferred to issue #38.
+no command after that fault.
 
 New runs use Pi `1.10.0`. Historical public records remain Pi `1.6.1`, so do
 not compare new agent results directly with them. The harness hashes the model
@@ -84,11 +84,6 @@ shell supplies the grader environment from that lock. The operator supplies no
 dependency path. The project environment does not need the grader dependencies.
 The fragment does not package them, and this cycle does not move case
 dependencies into Nix.
-
-## macOS
-
-Darwin support is deferred to issue #38. On Linux, the devenv shell selects the
-CUDA `llama-server`. This branch makes no Darwin build, shell, or Metal claim.
 
 ## Warning
 
@@ -137,6 +132,75 @@ Each trial has its own run id, workspace, and record. The command line refuses
 a JSON string on one line. Exit code 0 means every trial is mechanically
 valid. A failed check is a result, not a mechanical fault, so such a trial
 also returns 0. Exit code 1 reports a mechanical fault.
+
+## macOS with Metal
+
+The Darwin package uses Metal and Apple SDK 27.0 from the locked nixpkgs. Use an
+Apple silicon Mac with a Metal-capable GPU. The shell builds one pinned server.
+Do not use a different llama.cpp executable.
+
+1. Complete the [prerequisites](#prerequisites) on the Mac.
+2. From the repository root, make sure that the server has the pinned identity.
+
+   ```bash
+   devenv shell -- llama-server --version
+   ```
+
+   The first output line must contain this revision:
+
+   ```text
+   version: 9190 (b64739ea393b3c9d07cc9907e0a611f707838051)
+   ```
+
+3. Make sure that `SATYRN_LLAMA_SERVER` names the same executable in the Nix
+   store.
+
+   ```bash
+   devenv shell -- printenv SATYRN_LLAMA_SERVER
+   ```
+
+4. Get the SHA-256 digest of the local model file.
+
+   ```bash
+   shasum -a 256 <model.gguf>
+   ```
+
+   The digest must equal
+   `f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d`.
+   If the digest differs, do not use that file. Use the absolute path of the
+   pinned file as the `--model-path` value.
+
+5. Generate the host profile.
+
+   ```bash
+   uv run --frozen satyrn-evals host-profile \
+     --model-path <model.gguf> \
+     --output <host-profile.json>
+   ```
+
+6. Qualify the case on the Mac.
+
+   ```bash
+   uv run --frozen satyrn-evals qualify \
+     --case agentclinic-01-home-page \
+     --host-profile <host-profile.json>
+   ```
+
+7. If qualification passes, operate a trial on the Mac.
+
+   ```bash
+   uv run --frozen satyrn-evals run \
+     --case agentclinic-01-home-page \
+     --provider nono \
+     --host-profile <host-profile.json> \
+     --run-root <run-root>
+   ```
+
+The [historical Metal record](research/2026-12-13-macos-metal-gate.md) used
+weights with digest
+`e00082f779fa385cee8c68a3ec8833a75778cc87272240b942f74e0b8243e520`.
+The current harness rejects those weights. Read that record for historical
+evidence, not for the current operator procedure.
 
 ## Outputs
 
