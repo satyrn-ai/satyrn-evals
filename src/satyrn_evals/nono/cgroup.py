@@ -148,7 +148,7 @@ def probe_command_cgroup() -> None:
     if platform.system() != "Linux":
         raise CgroupUnavailableError(
             "Safe command cleanup requires Linux cgroup v2; "
-            "Darwin support is deferred to issue #38"
+            "Darwin support is tracked in issue #49"
         )
     if not hasattr(signal, "pidfd_send_signal"):
         raise CgroupUnavailableError(

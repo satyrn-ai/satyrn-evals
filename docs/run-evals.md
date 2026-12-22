@@ -258,8 +258,9 @@ profile is not set.
    `/proc` isolation for processes that share a user id.
 3. Issue [#36](https://github.com/satyrn-ai/satyrn-evals/issues/36) tracks a
    fresh real trial of the fourteen-check case.
-4. Darwin `qualify` and `run` support needs Linux cgroup v2. A Darwin build
-   supplies the server on the Mac. Use a Linux host for `qualify` and `run`.
+4. Issue [#49](https://github.com/satyrn-ai/satyrn-evals/issues/49) tracks
+   Darwin command cleanup for `qualify` and `run`. A Darwin build supplies the
+   server on the Mac. Use a Linux host for `qualify` and `run` until #49 lands.
 
 The [harness verification note](research/2026-12-13-m3.3-harness-verification.md)
 holds the current evidence and the security limitation. Read it before you
