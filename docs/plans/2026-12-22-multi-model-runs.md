@@ -52,33 +52,33 @@
 - Produces: `write_generated_model_profile(model_path: Path, output: Path, *, pin: ModelPin | None = None) -> Path`.
 - Produces: the CLI command `satyrn-evals model-profile`, with output `{"model_profile": "<absolute-path>"}`.
 
-- [ ] **Step 1: Write failing loader tests**
+- [x] **Step 1: Write failing loader tests**
 
 Cover schema version 1 parsing, all required fields, unknown fields, relative and non-file weights paths, invalid ids, invalid digest and numeric values, profile-byte digest, and measured weights mismatch. Use two small temporary weight files with different contents. Include whitespace and control-character model ids from Review Focus.
 
 Run: `devenv shell -- uv run --frozen pytest tests/test_model_profile.py -q`
 Expected: FAIL because `sandbox.model_profile` does not exist.
 
-- [ ] **Step 2: Implement the model-profile loader and writer**
+- [x] **Step 2: Implement the model-profile loader and writer**
 
 Write the exact JSON shape from the spec. `pin=None` uses `model_pin()` for the default Qwen. Compute `profile_sha256` from the exact profile bytes. Validate the expected digest against the weights before writing or returning a profile. Reuse one atomic-write and output-alias implementation with the host generator rather than copying it.
 
 Run the loader tests and expect PASS.
 
-- [ ] **Step 3: Write failing generation CLI tests**
+- [x] **Step 3: Write failing generation CLI tests**
 
 Cover default Qwen generation, a complete custom pin, every incomplete override, custom sampling values, output aliases, existing output mode preservation, and the JSON result line. Require `--model-id`, `--model-sha256`, and `--context-window` together when any override is present. Defaults for the remaining custom values are `max_output_tokens=4096`, `seed=1`, `temperature=0`, and `top_p=1`.
 
 Run: `devenv shell -- uv run --frozen pytest tests/test_model_profile_cli.py -q`
 Expected: FAIL because the command is absent.
 
-- [ ] **Step 4: Add the `model-profile` command**
+- [x] **Step 4: Add the `model-profile` command**
 
 Construct a complete replacement `ModelPin` for a custom selection. Do not combine a partial override with `SOURCE.json`. Reuse the same absolute-path, regular-file, digest, and alias rules as the loader. Do not change `host-profile` in this task.
 
 Run the generation tests and the existing CLI tests. Expect PASS.
 
-- [ ] **Step 5: Run the task gate and commit**
+- [x] **Step 5: Run the task gate and commit**
 
 Run: `devenv shell -- uv run --frozen pytest tests/test_model_profile.py tests/test_model_profile_cli.py tests/test_cli.py -q`
 Run: `devenv shell -- uv run --frozen prek run --all-files --show-diff-on-failure`
@@ -118,14 +118,14 @@ git commit -m "feat(sandbox): add model profile generation"
 - Produces: `ProfileRequest.model_path: Path | None`, required only for inference profiles.
 - Temporary: `model_profile_from_host(host: HostProfile) -> ModelProfile`, used only by the transitional CLI when `--model-profile` is omitted from a schema version 2 host profile.
 
-- [ ] **Step 1: Write the failing two-model attempt test**
+- [x] **Step 1: Write the failing two-model attempt test**
 
 Build two model profiles with different ids, weights, context windows, and sampling values. Prepare two attempts from one `LoadedCase` and assert identical case hashes, different Pi `--model` arguments, and different selected model targets. Use `SUBSTITUTE_AGENT` for one trial and assert that its agent metadata remains `none` while the public target is the selected provider-prefixed model.
 
 Run: `devenv shell -- uv run --frozen pytest tests/test_model_selection.py -q`
 Expected: FAIL because `EngineConfig` has no model profile.
 
-- [ ] **Step 2: Thread `ModelProfile` into attempts and records**
+- [x] **Step 2: Thread `ModelProfile` into attempts and records**
 
 Add `EngineConfig.model_profile` and the keyword-only `evaluate(..., model=...)` argument. Replace `agent_for_case` with `agent_for_model`. Keep the selected profile on the attempt configuration. `write_public_record` reads the target from the selected profile, not from case metadata or the substitute agent.
 
@@ -133,20 +133,20 @@ Add the temporary CLI adapter so existing schema version 2 invocations still wor
 
 Run the two-model test and existing attempt, engine, and CLI tests. Expect PASS.
 
-- [ ] **Step 3: Write failing provider and budget selection tests**
+- [x] **Step 3: Write failing provider and budget selection tests**
 
 Use a non-default context window and sampling values. Assert the selected values in inference server arguments, chat payloads, Pi JSON, the Nono inference weights grant, and token-budget metrics. Assert that a verifier profile does not need a weights path and an inference profile requires one.
 
 Run: `devenv shell -- uv run --frozen pytest tests/test_inference.py tests/test_pi_config.py tests/test_nono_profile.py tests/test_metrics.py -q`
 Expected: FAIL where the runtime still reads the packaged Qwen pin.
 
-- [ ] **Step 4: Replace global runtime reads with the selected pin**
+- [x] **Step 4: Replace global runtime reads with the selected pin**
 
 Rename `LocalQwenServer` to `LocalModelServer`. Pass `ModelProfile` or its `ModelPin` through sandbox, inference, hardware qualification, recorded-session playback, Pi rendering, and metrics interfaces. Pi rendering writes the selected id, context, output limit, temperature, and top-p into the template instead of requiring the static Qwen values. Keep the package revision and hardware checks unchanged.
 
 Run the provider and budget tests plus the sandbox, hardware, and recorded-session tests. Expect PASS.
 
-- [ ] **Step 5: Run the full task gate and commit**
+- [x] **Step 5: Run the full task gate and commit**
 
 Run: `devenv shell -- uv run --frozen pytest -q`
 Run: `devenv shell -- uv run --frozen basedpyright`
@@ -185,14 +185,14 @@ git commit -m "feat(runtime): select models per trial"
 - Produces: an unselected Pi agent template that cannot run until `agent_for_model` supplies a pin, with no import-time default model read.
 - Produces: `SATYRN_MODEL_PROFILE` alongside `SATYRN_HOST_PROFILE` for the opt-in real case proof.
 
-- [ ] **Step 1: Write failing host schema and migration tests**
+- [x] **Step 1: Write failing host schema and migration tests**
 
 Assert that schema version 3 has no model fields, the generator takes no model path, and `qualify` needs no weights. Assert that schema version 2 produces the migration message from the spec. Assert that `run` requires `--model-profile` and no longer accepts the legacy adapter.
 
 Run: `devenv shell -- uv run --frozen pytest tests/test_contract.py tests/test_host_profile_output.py tests/test_host_profile_cli.py tests/test_cli.py tests/test_qualification.py -q`
 Expected: FAIL on the old schema and arguments.
 
-- [ ] **Step 2: Implement host schema version 3 and CLI migration**
+- [x] **Step 2: Implement host schema version 3 and CLI migration**
 
 Remove model loading and global-pin comparisons from the host contract and generator. Keep provider, inference revision, toolchain, and path validation. Remove the temporary legacy adapter and require the model profile for `run`.
 
@@ -200,20 +200,20 @@ Keep fixture proof model-free: permit its inference-engine profile to omit the w
 
 Run the host and CLI tests. Expect PASS.
 
-- [ ] **Step 3: Write failing case-schema tests**
+- [x] **Step 3: Write failing case-schema tests**
 
 Assert that `metadata.model` is rejected, `tags` and `source` remain required, and `local-gpu` is a valid hardware declaration. Update the expected AgentClinic hash only after computing it with production `content_hash`.
 
 Run: `devenv shell -- uv run --frozen pytest tests/cases/test_model.py tests/cases/test_loader.py tests/cases/test_registry.py -q`
 Expected: FAIL while the case metadata still requires a model.
 
-- [ ] **Step 4: Migrate the case and manifest**
+- [x] **Step 4: Migrate the case and manifest**
 
 Remove `metadata.model`, set `sandbox.hardware: local-gpu`, regenerate the case schema, compute the new content hash, and update `cases/manifest.json`. Do not change the instruction, workspace, grader, baselines, or checks.
 
 Run the case tests and production registry load. Expect PASS and the new manifest hash.
 
-- [ ] **Step 5: Run the full task gate and commit**
+- [x] **Step 5: Run the full task gate and commit**
 
 Run: `devenv shell -- uv run --frozen pytest -q`
 Run: `devenv shell -- uv run --frozen prek run --all-files --show-diff-on-failure`
@@ -242,22 +242,22 @@ git commit -m "feat(harness): separate host and model profiles"
 - Produces: `ArtifactsBlock.model_profile: str` with value `model-profile.json`.
 - Produces: the exact trial artifact `model-profile.json` and the archived version 4 schema.
 
-- [ ] **Step 1: Preserve the version 4 schema and write failing version 5 tests**
+- [x] **Step 1: Preserve the version 4 schema and write failing version 5 tests**
 
 Copy the current generated schema to `record.v4.schema.json` before changing the model. Assert that the historical full record validates against version 4 and does not validate against version 5. Assert that two selected models produce different `model`, `model_sha256`, and `model_profile_sha256` values but the same case hash. Assert that the artifact bytes equal the input profile bytes.
 
 Run: `devenv shell -- uv run --frozen pytest tests/test_record.py tests/test_public_schema.py tests/test_attempt_record.py tests/test_model_selection.py -q`
 Expected: FAIL because the version 5 fields and artifact are absent.
 
-- [ ] **Step 2: Implement the record and artifact changes**
+- [x] **Step 2: Implement the record and artifact changes**
 
 Copy the selected profile during `prepare_attempt`. Populate the weights and profile digests from the typed profile. Initialize sandbox metadata with the known model-profile digest. Keep existing agent, inference, host, and verifier evidence unchanged. Set `artifacts.model_profile` to `model-profile.json`.
 
-- [ ] **Step 3: Regenerate the current schema and run schema tests**
+- [x] **Step 3: Regenerate the current schema and run schema tests**
 
 Generate `record.schema.json` from `record_json_schema()` without hand-editing generated output. Run the record, schema, attempt, model-selection, and full CPU tests. Expect PASS.
 
-- [ ] **Step 4: Run static checks and commit**
+- [x] **Step 4: Run static checks and commit**
 
 Run: `devenv shell -- uv run --frozen basedpyright`
 Run: `devenv shell -- uv run --frozen prek run --all-files --show-diff-on-failure`
@@ -285,17 +285,17 @@ git commit -m "feat(runtime): retain selected model evidence"
 - Consumes: all final public contracts from Tasks 1 to 4.
 - Produces: one documented workflow that reuses one host profile with two model profiles.
 
-- [ ] **Step 1: Update the operator and contract documentation**
+- [x] **Step 1: Update the operator and contract documentation**
 
 Document host generation without weights, default and custom model generation, model-free `qualify`, and `run` with both profiles. Explain the schema version 2 migration error and show the same case with two model profiles. Keep historical values and transcripts unchanged. Link historical version 4 validation to `record.v4.schema.json`.
 
 Use direct verification for documentation. Do not add documentation-only tests.
 
-- [ ] **Step 2: Validate schemas, examples, and links**
+- [x] **Step 2: Validate schemas, examples, and links**
 
 Parse all JSON examples and compare their fields with the production contracts. Use the Task 1 temporary-weight tests for loader validation. Run the local Markdown link checker and the strict site build. Expect no unresolved current links and no site errors. Use absolute GitHub URLs for links from public pages to source files outside `docs/`.
 
-- [ ] **Step 3: Run the complete local gate**
+- [x] **Step 3: Run the complete local gate**
 
 ```bash
 devenv shell -- uv sync --frozen
@@ -310,11 +310,11 @@ devenv shell -- uv run --frozen zensical build --strict --clean
 
 Expect all commands to pass. Record the collected test count and the fourteen opt-in skips when no real profile is supplied.
 
-- [ ] **Step 4: Generate both profiles and operate the real model-free fixture proof**
+- [x] **Step 4: Generate both profiles and operate the real model-free fixture proof**
 
 Generate a schema version 3 host profile without weights. Generate the default Qwen model profile from the pinned local weights. Set both `SATYRN_HOST_PROFILE` and `SATYRN_MODEL_PROFILE` and run the AgentClinic real case tests. Expect all fourteen known-good checks to pass and only the named language check to fail on known-broken. No GPU or inference is permitted.
 
-- [ ] **Step 5: Record evidence and commit**
+- [x] **Step 5: Record evidence and commit**
 
 Write the new case hash, commands, counts, profile schemas, and explicit no-GPU statement in the pull request evidence. Keep the plan active until the review loop is complete.
 

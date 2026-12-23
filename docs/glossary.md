@@ -56,7 +56,7 @@ when every expected check passes on the known-good copy, and the known-broken
 copy fails exactly one check.
 
 Related: [case](#case), [public record](#public-record), and the
-[case schema](../src/satyrn_evals/cases/case.schema.json).
+[case schema](https://github.com/satyrn-ai/satyrn-evals/blob/main/src/satyrn_evals/cases/case.schema.json).
 
 ## Host profile
 
@@ -104,7 +104,7 @@ result. It holds the [run capture metrics](#run-capture-metrics), and public
 trial record is an older name for it.
 
 Related: [case](#case) and the
-[record schema](../src/satyrn_evals/runtime/record.schema.json).
+[record schema](https://github.com/satyrn-ai/satyrn-evals/blob/main/src/satyrn_evals/runtime/record.schema.json).
 
 ## Retained evidence
 

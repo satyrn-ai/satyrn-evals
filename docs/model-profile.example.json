@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "model": {
+    "id": "qwen3.8-27b",
+    "path": "/absolute/path/to/qwen.gguf",
+    "sha256": "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
+    "context_window": 32768,
+    "max_output_tokens": 4096,
+    "seed": 1,
+    "temperature": 0,
+    "top_p": 1
+  }
+}

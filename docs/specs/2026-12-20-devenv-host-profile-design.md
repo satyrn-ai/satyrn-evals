@@ -17,12 +17,15 @@
 This design makes devenv supply the pinned Pi and inference toolchain. Devenv
 generates a read-only toolchain fragment. Devenv also materializes the case
 grader environment from the case workspace `uv.lock`. A small command completes
-the fragment and the grader environment with the model weights path and the
-digest and writes a schema version 2 host profile.
+the fragment and the grader environment and writes a host profile.
 
-The operator does not write paths by hand when the environment knows them. The
-design keeps the host-profile schema at version 2. It keeps the pinned model
-digest rule. It adds a Linux CUDA path and a Darwin Apple Silicon Metal path.
+The operator does not write paths by hand when the environment knows them. This
+design first wrote a schema version 2 host profile that held the model weights
+path and digest. The
+[multi-model design](2026-12-22-multi-model-runs-design.md) now moves the model
+selection to a schema version 1 model profile. The host profile is schema
+version 3 and holds no model field. The command reads no model weights. It adds
+a Linux CUDA path and a Darwin Apple Silicon Metal path.
 
 ## User workflow
 
@@ -32,13 +35,16 @@ digest rule. It adds a Linux CUDA path and a Darwin Apple Silicon Metal path.
 2. The operator synchronizes the locked project dependencies with
    `uv sync --frozen` and installs the Git hooks with
    `uv run --frozen prek install`.
-3. The operator supplies the absolute path of the pinned model weights and
-   operates
-   `uv run --frozen satyrn-evals host-profile --model-path <absolute-path> --output <path>`.
-   The model weights path is the only operator input.
-4. The command writes the schema version 2 host profile.
-5. The operator uses the generated profile with `satyrn-evals qualify` and
-   `satyrn-evals run`.
+3. The operator operates
+   `uv run --frozen satyrn-evals host-profile --output <path>`. The command takes
+   no model weights path.
+4. The command writes the schema version 3 host profile. It reads no model
+   weights.
+5. The operator generates a schema version 1 model profile with
+   `uv run --frozen satyrn-evals model-profile --model-path <absolute-path> --output <path>`.
+   The [operator guide](../run-evals.md) states the generation steps.
+6. The operator uses the host profile with `satyrn-evals qualify` and uses both
+   profiles with `satyrn-evals run`.
 
 The real qualification and trial runs wait for the controller approval stated
 in the non-goals.
@@ -74,20 +80,23 @@ guide does not describe macOS setup.
 3. Devenv materializes the case grader environment from the case workspace
    `uv.lock` below the worktree `.devenv/state` and exports
    `SATYRN_GRADER_VENV` as its absolute path.
-4. `satyrn-evals host-profile --model-path <absolute-path> --output <path>`
-   writes a schema version 2 profile from the fragment, the grader environment,
-   and the model.
+4. `satyrn-evals host-profile --output <path>` writes a schema version 3
+   profile from the fragment and the grader environment. The profile holds no
+   model field.
 5. The generator and the trial preflight make sure that the Pi executable
    reports `1.10.0`.
-6. The command requires the model weights path and makes sure that the weights
-   digest matches `SOURCE.json`.
+6. The command reads no model weights. A schema version 1 model profile owns
+   the model weights path and digest.
 7. Linux builds use CUDA and Darwin builds use Metal.
 8. The operator guide is short, includes macOS instructions, and does not ask
    the operator for a grader dependency path.
 
 ## Non-goals
 
-1. This design does not change the host-profile schema from version 2.
+1. This design does not change the host-profile schema. The host profile is
+   schema version 3, and it holds no model field. The
+   [multi-model design](2026-12-22-multi-model-runs-design.md) states the
+   model profile contract.
 2. This design does not change the model pin, the case, or the inference
    revision.
 3. This design does not change historical public records. They remain Pi
@@ -293,12 +302,12 @@ environment path is not in the fragment.
 One new subcommand has these exact flags:
 
 ```text
-satyrn-evals host-profile --model-path <absolute-path> --output <path>
+satyrn-evals host-profile --output <path>
 ```
 
 The command reads the fragment from `SATYRN_DEVENV_TOOLCHAIN` and the grader
 environment from `SATYRN_GRADER_VENV`. Both variables must hold absolute paths.
-The command must:
+It takes no `--model-path` flag and reads no model weights. The command must:
 
 1. Refuse an absent, empty, relative, unreadable, or malformed fragment.
 2. Refuse a fragment with a wrong `schema_version`, an unknown field, or a
@@ -319,32 +328,27 @@ The command must:
    Name the missing path in the error. For an absent or non-regular
    `pyvenv.cfg`, use
    `The grader environment lacks the pyvenv.cfg file: <path>`.
-7. Refuse a `model_path` that is not absolute. Refuse a path that is not a
-   regular file.
-8. Refuse an output that resolves to an input file. Compare the resolved
-   output path with the model path, the fragment, the pinned `SOURCE.json`
+7. Refuse an output that resolves to an input file. Compare the resolved
+   output path with the fragment, the pinned `SOURCE.json`
    (`sandbox/pinned.py` `SOURCE_PATH`), the grader Python executable, the
    grader `pyvenv.cfg` file, `inference_executable`, and each file entry in
    `toolchain_paths`. Use `output must not replace the <input> file: <path>`.
-   The check runs before hashing and writing. It preserves every input file,
-   including `SOURCE.json`, and an existing output file.
-9. Compute the SHA-256 digest of the model file in chunks. Refuse a file that
-   does not match the `model.sha256` pin in `SOURCE.json`.
-10. Build `toolchain_paths.python` in this exact order:
-    1. `<venv>/bin/python`
-    2. `<venv>/pyvenv.cfg`
-    3. `<venv>/lib/python3.14/site-packages`
-    4. The fragment `toolchain_paths.python` entries in their existing order:
-       the pinned base interpreter, then `uv`.
-11. Write one canonical schema version 2 profile. The profile holds
-    `schema_version`: `2`, `providers.nono.package_revision` from
-    `revisions.nono`, `inference_executable`, `inference_package_revision`
-    from `revisions.inference`, the absolute `model_path`, the computed
-    `model_sha256`, and `toolchain_paths` from the fragment with the ordered
-    `python` paths from step 10. The profile omits `model_id`.
-12. Print one JSON line `{"host_profile": "<absolute-output-path>"}` and return
-    exit code 0.
-13. On a fault, write the error to standard error, create or change no output
+   The check runs before writing. It preserves every input file, including
+   `SOURCE.json`, and an existing output file.
+8. Build `toolchain_paths.python` in this exact order:
+   1. `<venv>/bin/python`
+   2. `<venv>/pyvenv.cfg`
+   3. `<venv>/lib/python3.14/site-packages`
+   4. The fragment `toolchain_paths.python` entries in their existing order:
+      the pinned base interpreter, then `uv`.
+9. Write one canonical schema version 3 profile. The profile holds
+   `schema_version`: `3`, `providers.nono.package_revision` from
+   `revisions.nono`, `inference_executable`, `inference_package_revision`
+   from `revisions.inference`, and `toolchain_paths` from the fragment with
+   the ordered `python` paths from step 8. The profile holds no `model_` field.
+10. Print one JSON line `{"host_profile": "<absolute-output-path>"}` and
+    return exit code 0.
+11. On a fault, write the error to standard error, create or change no output
     file, and return exit code 1.
 
 The generated `toolchain_paths.python` makes `toolchain_executable(host,
@@ -356,9 +360,10 @@ that path is a file. The Nono verifier profile grants the config as a file and
 does not grant the `<venv>` directory. The verifier code does not change.
 
 The command uses the existing canonical profile writer. A test makes sure that
-`load_host_profile` accepts the generated file. The command does not hash the
-model file a second time. The existing `qualify` and `run` subcommands do not
-change.
+`load_host_profile` accepts the generated file. The command reads no model
+weights. The
+[multi-model design](2026-12-22-multi-model-runs-design.md) states the model
+profile contract and the `run --model-profile` argument.
 
 ## Pi version preflight
 
@@ -422,15 +427,15 @@ and the Pi package.
 
 ## Security and model invariants
 
-1. The `model.sha256` value in `SOURCE.json` is the only model pin. The command
-   computes the digest from the file and refuses a mismatch. The command writes
-   the computed digest. The host-profile loader hashes the file again and
-   refuses a profile digest that differs from the file or the pin.
-2. The command has no digest flag. An operator cannot supply a digest that
-   differs from the weights on disk.
-3. The host-profile schema stays at version 2. The required toolchains stay
-   `pi`, `python`, `llama.cpp`, and `shell`. The optional toolchain stays
-   `node`.
+1. The host profile holds no model field. It reads no model weights. A schema
+   version 1 model profile owns the weights path, the expected digest, the
+   context window, the output limit, and the sampling values. The
+   [multi-model design](2026-12-22-multi-model-runs-design.md) states the
+   digest rule for the model profile loader.
+2. The host-profile command has no digest flag and no weights flag. An operator
+   cannot supply a host profile that claims model weights.
+3. The host-profile schema is version 3. The required toolchains stay `pi`,
+   `python`, `llama.cpp`, and `shell`. The optional toolchain stays `node`.
 4. The fragment is a read-only Nix store file. The command reads the absolute
    path in `SATYRN_DEVENV_TOOLCHAIN` and the absolute grader environment path
    in `SATYRN_GRADER_VENV`. The command validates the fragment schema, the
@@ -475,9 +480,8 @@ and the Pi package.
 | `Cannot read the toolchain fragment ...` | The store file is absent, unreadable, or malformed | Re-enter `devenv shell` |
 | `Toolchain fragment revisions.pi must be 1.10.0, not ...` | The fragment and the pin disagree | Re-enter `devenv shell` or change the pin in a reviewed change |
 | `The host profile runs pi 1.6.1, and the record names pi 1.10.0` | The Pi executable reports another version | Use the Pi executable from the devenv fragment |
-| `model_sha256 names weights other than the pinned model ...` | The weights file differs from the pin | Use the pinned weights. Do not change the pin in this cycle |
-| `model_path must be absolute: ...` | The operator supplied a relative path | Supply an absolute path |
-| `model_path must be a regular file: ...` | The weights path is absent or not a file | Supply the absolute path of the pinned weights |
+| `A schema version 3 host profile holds no model fields: ...` | The host profile holds a `model_` field | Remove the model field. It belongs in the model profile |
+| `schema_version 2 is no longer supported; generate a schema version 3 host profile and a schema version 1 model profile` | The host profile uses the older schema version 2 | Generate a schema version 3 host profile and a schema version 1 model profile |
 | `output must not replace the <input> file: ...` | The output path names an input file or a symlink alias of one | Choose a separate output path. All input files and any existing output stay unchanged |
 | The Pi Nix build fails | The pinned `llm-agents` package cannot build with the locked inputs | Stop and report the blocker. Do not change `1.10.0` or the pinned `llm-agents` revision |
 | The `llm-agents` input has no locked revision or uses a branch | The input is not pinned to a commit | Pin the exact commit in `devenv.yaml` and operate `devenv update llm-agents` |
@@ -491,21 +495,20 @@ decides each test. The new Python behavior needs CPU tests:
 
 | New test | The test proves |
 | --- | --- |
-| The command writes a schema version 2 profile from a valid fragment and grader environment | The inputs map to the existing contract, and `load_host_profile` accepts the result |
+| The command writes a schema version 3 profile from a valid fragment and grader environment | The inputs map to the existing contract, and `load_host_profile` accepts the result |
 | The command orders the grader interpreter, `pyvenv.cfg`, site-packages, and fragment Python paths | `toolchain_executable` selects `<venv>/bin/python`, `verifier_environment` puts site-packages in `PYTHONPATH`, and `pyvenv.cfg` adds no `PYTHONPATH` entry |
-| The command refuses another model digest | The pinned model rule holds, and the command writes no output |
 | The command refuses a Pi binary with another version | The generator stops before output, and the error names both versions |
 | The command refuses an absent or relative fragment variable | The command needs the devenv environment |
 | The command refuses an absent or relative grader environment variable | The command needs the devenv shell and writes no output |
 | The command refuses a grader environment without executable `bin/python`, regular `pyvenv.cfg`, or `site-packages` | An incomplete environment writes no output |
 | The command refuses a fragment revision that differs from the pin | A stale or edited fragment cannot write a profile |
-| The command refuses a relative or missing model path | The operator supplies a real absolute path |
-| The command refuses an output that aliases an input | An identical path or a symlink alias cannot overwrite the weights, fragment, grader files, or toolchain files |
+| The command refuses an output that aliases an input | An identical path or a symlink alias cannot overwrite the fragment, grader files, or toolchain files |
 
-Existing tests continue to prove the schema version 2 contract, the model pin,
-the Pi `1.10.0` metadata expectation, the Pi version report rules, the
-preflight mismatch fault, the `qualify` and `run` exit codes, and the atomic
-writer and permission rules.
+Existing tests continue to prove the schema version 3 contract, the Pi `1.10.0`
+metadata expectation, the Pi version report rules, the preflight mismatch
+fault, the `qualify` and `run` exit codes, and the atomic writer and permission
+rules. The model pin rules and the schema version 2 migration error live in the
+[multi-model runs](2026-12-22-multi-model-runs-design.md) cycle.
 
 Static Nix configuration and documentation need direct evidence and no new
 automated test:

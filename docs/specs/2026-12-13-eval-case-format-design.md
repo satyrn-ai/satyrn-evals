@@ -184,7 +184,7 @@ inputs:
   instruction: instruction.md
   workspace: workspace
 sandbox:
-  hardware: local-qwen
+  hardware: local-gpu
   network: loopback-only
   artifacts: [workspace]
   toolchains: [pi, python, llama.cpp]
@@ -208,7 +208,6 @@ expected_output:
 metadata:
   tags: [web, templating]
   source: provenance.json
-  model: satyrn-local/qwen3.8-27b
 ```
 
 Rules:
@@ -234,7 +233,10 @@ Rules:
    no hardware field, and the preflight does not read these two fields. A case
    cannot widen its own sandbox.
 5. `metadata.source` points at `provenance.json`. Do not copy session content
-   into `case.yaml`.
+   into `case.yaml`. `metadata` holds only `tags` and `source`. It does not
+   accept a `model` field. A [model profile](../run-evals.md#one-case-with-two-model-profiles)
+   selects the model for a trial, so a model change does not edit the case and
+   does not change the content hash.
 6. The case record holds no time limit. `CaseSpec` rejects `inputs.limits`. The
    agent timeout is part of `AgentSpec`, and the grader timeout is a module
    constant.
@@ -245,7 +247,10 @@ The run root is an argument, and the command line defaults it to `runs/`. One
 trial writes its workspace below `<run-root>/workspaces/<run-id>/` and its
 record below `<run-root>/runs/<run-id>/`. The record names the artifact root as
 `runs/<run-id>`, one level below the run root. Thus the default record path is
-`runs/runs/<run-id>/result.json`. The record schema does not change.
+`runs/runs/<run-id>/result.json`. The attempt copies the selected model profile
+to `model-profile.json` in the trial artifacts. The
+[harness design](2026-12-13-eval-harness-design.md#the-public-record) states
+the record fields.
 
 ## Baselines
 

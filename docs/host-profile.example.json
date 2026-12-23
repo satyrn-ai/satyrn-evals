@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "providers": {
     "nono": {
       "package_revision": "0.16.0"
@@ -7,8 +7,6 @@
   },
   "inference_executable": "/absolute/path/to/llama-server",
   "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
-  "model_path": "/absolute/path/to/model.gguf",
-  "model_sha256": "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
   "toolchain_paths": {
     "pi": [
       "/absolute/path/to/pi",
