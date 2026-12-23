@@ -476,14 +476,14 @@ Spec coverage:
 The Darwin cleanup backend is implemented and verified on this Mac.
 
 - `devenv shell -- uv run --frozen pytest tests/test_nono_darwin.py -q`:
-  16 passed, 1 skipped.
+  17 passed, 1 skipped.
 - `devenv shell -- uv run --frozen pytest tests/test_nono_cgroup.py
-  tests/test_nono_process.py tests/test_nono_darwin.py -q`: 59 passed, 4
+  tests/test_nono_process.py tests/test_nono_darwin.py -q`: 60 passed, 4
   skipped.
 - `devenv shell -- env SATYRN_REAL_NONO=1 uv run --frozen pytest
   tests/test_nono_darwin.py::DarwinIntegrationTests::test_real_nono_darwin_cleanup_stops_setsid_descendant
   -q`: 1 passed.
-- `devenv shell -- uv run --frozen pytest -q`: 480 passed, 19 skipped, 26
+- `devenv shell -- uv run --frozen pytest -q`: 481 passed, 19 skipped, 26
   subtests passed.
 - `devenv shell -- uv run --frozen python -c 'from satyrn_evals.nono.cgroup
   import probe_command_cgroup; probe_command_cgroup()'`: exit 0 on this Mac.
