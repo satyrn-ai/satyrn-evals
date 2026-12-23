@@ -394,18 +394,31 @@ class DarwinCommandTree:
                 live.append(tracked)
         return live
 
+    def _retire(self, tracked: _TrackedProcess) -> None:
+        with contextlib.suppress(OSError):
+            self._api.deallocate(tracked.port)
+        self._tracked.pop(tracked.pid, None)
+
     def _scan_children(self, *, freeze: bool) -> int:
         added = 0
-        tracked_pids = set(self._tracked)
         for parent in self._live_tracked():
-            for child_pid in self._api.list_children(parent.pid):
-                if child_pid in tracked_pids:
-                    continue
+            child_pids = self._api.list_children(parent.pid)
+            if not self._ensure_port(parent):
+                continue
+            for child_pid in child_pids:
+                existing = self._tracked.get(child_pid)
+                if existing is not None:
+                    if self._ensure_port(existing):
+                        continue
+                    self._retire(existing)
                 child = self._identity(child_pid, expected_ppid=parent.pid)
                 if child is None:
                     continue
+                if not self._ensure_port(parent):
+                    with contextlib.suppress(OSError):
+                        self._api.deallocate(child.port)
+                    continue
                 self._tracked[child.pid] = child
-                tracked_pids.add(child.pid)
                 added += 1
                 if freeze:
                     self._signal(child, signal.SIGSTOP)

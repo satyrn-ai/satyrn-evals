@@ -12,6 +12,7 @@ import tempfile
 import time
 import unittest
 from collections import deque
+from collections.abc import Callable
 from pathlib import Path
 from typing import cast, override
 from unittest.mock import patch
@@ -90,6 +91,7 @@ class FakeDarwinApi:
         self.deallocated_ports: list[int] = []
         self.signal_error: OSError | None = None
         self.signal_results: list[int] = []
+        self.list_children_hook: Callable[[int], None] | None = None
 
     def add_process(
         self,
@@ -112,6 +114,8 @@ class FakeDarwinApi:
         return None
 
     def list_children(self, pid: int) -> list[int]:
+        if self.list_children_hook is not None:
+            self.list_children_hook(pid)
         return list(self.children.get(pid, []))
 
     def process_info(self, pid: int) -> _ProcessSnapshot | None:
@@ -240,6 +244,49 @@ def test_attach_process_lookup_fault_raises_unavailable() -> None:
 
     assert tree._tracked == {}
     assert not tree.owns_worker_kill
+
+
+def test_scan_rejects_children_after_parent_pid_is_reused() -> None:
+    fake = FakeDarwinApi()
+    fake.add_process(100, ppid=1, start=10, port=1)
+    fake.add_process(900, ppid=100, start=50, port=2)
+    fake.children[100] = [900]
+    tree = DarwinCommandTree(api=fake)
+    tree.attach_worker(cast("asyncio.subprocess.Process", FakeProcess(100)))
+
+    def replace_parent(_pid: int) -> None:
+        fake.snapshots[100] = deque([_snapshot(100, 1, start=11)])
+        fake.tokens.pop(1)
+        fake.ports.pop(100)
+
+    fake.list_children_hook = replace_parent
+    tree.scan_once()
+
+    assert 900 not in tree._tracked
+    assert fake.signalled_tokens == []
+
+
+def test_scan_tracks_new_child_after_reused_pid() -> None:
+    fake = FakeDarwinApi()
+    fake.add_process(100, ppid=1, start=10, port=1)
+    fake.add_process(900, ppid=100, start=1, port=2)
+    fake.children[100] = [900]
+    tree = DarwinCommandTree(api=fake)
+    tree.attach_worker(cast("asyncio.subprocess.Process", FakeProcess(100)))
+    tree.scan_once()
+    assert tree._tracked[900].port == 2
+
+    fake.tokens.pop(2)
+    fake.snapshots[900] = deque([_snapshot(900, 100, start=5)])
+    fake.ports[900] = 3
+    fake.tokens[3] = b"new-900"
+    fake.token_pids[b"new-900"] = 900
+    tree.scan_once()
+
+    assert tree._tracked[900].port == 3
+    assert 2 in fake.deallocated_ports
+    tree.kill()
+    assert (b"new-900", signal.SIGKILL) in fake.signalled_tokens
 
 
 def test_wait_empty_timeout_keeps_ports_and_tracked_state() -> None:
