@@ -66,14 +66,17 @@ functional grader evidence.
 
 5. Use the generated profile with `qualify` and `run`.
 
-Use a Linux host with cgroup v2 and a writable delegated cgroup directory. The
-Nono provider puts each command in its own cgroup, moves the worker into that
-cgroup before it starts a child, and stops the command tree through the kernel
-cgroup and a pidfd. The preflight opens and closes a pidfd for its own process.
-It also creates, kills, and removes a probe cgroup. The preflight fails with
+Use a Linux host with cgroup v2 and a writable delegated cgroup directory, or
+use a supported macOS host. On Linux, the Nono provider puts each command in
+its own cgroup, moves the worker into that cgroup before it starts a child, and
+stops the command tree through the kernel cgroup and a pidfd. The preflight
+opens and closes a pidfd for its own process. It also creates, kills, and
+removes a probe cgroup. On macOS, the Nono provider tracks the worker process
+tree with Mach task-name ports and audit tokens. The preflight starts one short
+helper process. It makes sure that the host can find, stop, kill, and wait for
+the helper process. The preflight fails with
 `Safe command cleanup requires ...` when the host lacks that support. It starts
-no command after that fault. A Darwin host cannot operate `qualify` or `run`
-until Darwin command cleanup support lands.
+no command after that fault.
 
 New runs use Pi `1.10.0`. Historical public records remain Pi `1.6.1`, so do
 not compare new agent results directly with them. The harness hashes the model
@@ -138,11 +141,10 @@ also returns 0. Exit code 1 reports a mechanical fault.
 
 The Darwin package uses Metal and Apple SDK 27.0 from the locked nixpkgs. Use an
 Apple silicon Mac with a Metal-capable GPU. The shell builds one pinned server.
-Do not use a different llama.cpp executable. The build and server identity
-steps work on the Mac. The `host-profile`, `qualify`, and `run` commands need a
-Linux host with cgroup v2 and the pinned weights. Complete the
-[prerequisites](#prerequisites) and generate the host profile on that Linux
-host.
+Do not use a different llama.cpp executable. The `host-profile`, `qualify`, and
+`run` commands operate on the Mac when the pinned weights are on the Mac. If
+the pinned weights are on a Linux host, use that Linux host with cgroup v2 for
+steps 4 to 6 and generate the host profile there.
 
 1. On the Mac, complete prerequisites steps 1 and 2.
 2. From the repository root on the Mac, make sure that the server has the pinned
@@ -168,13 +170,12 @@ host.
 
    Both outputs must be the same path.
 
-4. On the Linux host that has the pinned weights, complete the
-   [prerequisites](#prerequisites), including the host profile generation. The
-   pinned model digest in the prerequisites must equal
+4. On the Mac, complete [prerequisites](#prerequisites) steps 3 and 4 with the
+   pinned weights. The pinned model digest in the prerequisites must equal
    `f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d`. If the
    digest differs, do not use that file.
 
-5. On that Linux host, qualify the case with the generated host profile.
+5. On the Mac, qualify the case with the generated host profile.
 
    ```bash
    uv run --frozen satyrn-evals qualify \
@@ -182,7 +183,7 @@ host.
      --host-profile <host-profile.json>
    ```
 
-6. If qualification passes, operate a trial on that Linux host.
+6. If qualification passes, operate a trial on the Mac.
 
    ```bash
    uv run --frozen satyrn-evals run \
@@ -258,9 +259,10 @@ profile is not set.
    `/proc` isolation for processes that share a user id.
 3. Issue [#36](https://github.com/satyrn-ai/satyrn-evals/issues/36) tracks a
    fresh real trial of the fourteen-check case.
-4. Issue [#49](https://github.com/satyrn-ai/satyrn-evals/issues/49) tracks
-   Darwin command cleanup for `qualify` and `run`. A Darwin build supplies the
-   server on the Mac. Use a Linux host for `qualify` and `run` until #49 lands.
+4. On macOS, command cleanup covers descendants that keep a parent link to a
+   live tracked process, including `setsid` descendants. A process that
+   double-forks and reparents to `launchd` before the tracker finds it can stay
+   alive. Linux cgroup cleanup does not have this limit.
 
 The [harness verification note](research/2026-12-13-m3.3-harness-verification.md)
 holds the current evidence and the security limitation. Read it before you
@@ -286,8 +288,9 @@ treat a check outcome as a claim about a model.
 | `output must not replace the <input> file: ...` | The output path names an input file or a symlink alias of one | Choose a separate output path. All input files, including the pinned `SOURCE.json`, and any existing output stay unchanged |
 | `Safe command cleanup requires a writable cgroup v2 delegation: ...` | The host cannot create a cgroup in its current cgroup directory | Enable cgroup v2 delegation for the user session, or use a host with writable delegation. The preflight fails before it starts a command |
 | `Safe command cleanup requires cgroup v2 and /proc/self/cgroup: ...` | The host does not expose cgroup v2 | Use a Linux host with cgroup v2 |
-| `Safe command cleanup requires Linux cgroup v2: ...` | The host is not Linux | Use a Linux host with cgroup v2 for `qualify` and `run` |
+| `Safe command cleanup requires Linux cgroup v2 or macOS process cleanup; unsupported platform: ...` | The host is not Linux or macOS | Use a Linux host with cgroup v2 or a supported macOS host for `qualify` and `run` |
 | `Safe command cleanup requires Linux pidfd support for the worker: ...` | The host cannot open or close a pidfd | Use a Linux host with pidfd support. The preflight fails before it starts a command |
+| `Safe command cleanup requires macOS process cleanup: ...` | The Mac lacks a required process cleanup interface or the preflight helper faulted | Use a supported macOS host. The preflight fails before it starts a command |
 | `satyrn-evals: skipped grader sync: the PR #31 case workspace is absent` | The PR #31 case workspace is not in this worktree | Use the PR #31 case layer for the real grader environment. Do not use a minimal fake grader environment as evidence |
 | `Model digest ... does not match the pinned model digest ... for qwen3.8-27b` | The weights differ from the pin | Use the pinned weights. Do not change the pin in this cycle |
 | `model_sha256 names weights other than the pinned model ...` | The profile digest disagrees with the weights or the pin | Use the pinned weights and generate the profile again |

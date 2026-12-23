@@ -17,9 +17,9 @@ die, and releases them. Linux keeps the cgroup v2 and pidfd path unchanged.
 **Tech Stack:** Python 3.14, `ctypes`, macOS `libproc` and Mach task
 interfaces, Nono, asyncio, pytest, Ruff, ty, prek, Zensical.
 
-**Spec:** [Darwin command cleanup for Nono](../specs/2026-12-23-darwin-command-cleanup-design.md)
+**Spec:** [Darwin command cleanup for Nono](../../specs/2026-12-23-darwin-command-cleanup-design.md)
 
-- Status: active
+- Status: closed
 - Date: 2026-12-23
 - Issue: [satyrn-evals#49](https://github.com/satyrn-ai/satyrn-evals/issues/49)
 
@@ -470,3 +470,25 @@ Spec coverage:
 - Non-goals: no schema, pin, case, cgroup, or marker change.
 - Test evidence: Task 1 and Task 2 tests cover real process cleanup and the
   opt-in Nono row. Task 3 uses direct checks for documentation and the build.
+
+## Result
+
+The Darwin cleanup backend is implemented and verified on this Mac.
+
+- `devenv shell -- uv run --frozen pytest tests/test_nono_darwin.py -q`:
+  9 passed.
+- `devenv shell -- uv run --frozen pytest tests/test_nono_cgroup.py
+  tests/test_nono_process.py tests/test_nono_darwin.py -q`: 57 passed, 4
+  skipped.
+- `devenv shell -- env SATYRN_REAL_NONO=1 uv run --frozen pytest
+  tests/test_nono_darwin.py::DarwinIntegrationTests::test_real_nono_darwin_cleanup_stops_setsid_descendant
+  -q`: 1 passed.
+- `devenv shell -- uv run --frozen pytest -q`: 478 passed, 19 skipped, 26
+  subtests passed.
+- `devenv shell -- uv run --frozen python -c 'from satyrn_evals.nono.cgroup
+  import probe_command_cgroup; probe_command_cgroup()'`: exit 0 on this Mac.
+- `devenv shell -- uv run --frozen zensical build --strict --clean`: PASS.
+- `devenv shell -- uv run --frozen prek run --all-files
+  --show-diff-on-failure`: all hooks pass except `ty check`. The `ty` errors
+  are the existing Linux pidfd attribute diagnostics on macOS. `ty check
+  --python-platform linux` passes. The CI quality job runs on `ubuntu-latest`.
