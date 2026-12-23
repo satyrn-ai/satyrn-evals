@@ -27,7 +27,7 @@ from satyrn_evals.runtime.record import (
     SandboxMetadata,
 )
 from satyrn_evals.runtime.sandbox import AttemptSandbox
-from satyrn_evals.sandbox.agent import PI_AGENT, AgentSpec
+from satyrn_evals.sandbox.agent import PI_AGENT, AgentSpec, agent_for_model
 from satyrn_evals.sandbox.model_profile import ModelProfile
 from satyrn_evals.sandbox.pinned import model_pin
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult
@@ -113,6 +113,7 @@ def make_attempt(
     sandbox_metadata: SandboxMetadata | None = None,
 ) -> Attempt:
     """Return one attempt with its directories, for a record or status test."""
+    temporary_agent = agent
     config = EngineConfig(
         sandbox_provider="nono",
         host_profile_path=root / "host.json",
@@ -137,7 +138,7 @@ def make_attempt(
         grade=grade,
         sandbox_metadata=sandbox_metadata,
         error=error,
-        agent=agent,
+        agent=agent_for_model(config.model_profile.pin, agent=temporary_agent),
     )
 
 
@@ -177,13 +178,6 @@ def case_with_toolchains(
         temporary_case,
         "toolchains: [pi, python, llama.cpp]",
         f"toolchains: [{', '.join(toolchains)}]",
-    )
-
-
-def case_with_model(temporary_case: TemporaryCase, model: str) -> LoadedCase:
-    """Return the temporary case with another metadata model."""
-    return _edited_case(
-        temporary_case, "model: satyrn-local/qwen3.8-27b", f"model: {model}"
     )
 
 
@@ -230,20 +224,16 @@ def write_sandbox_host(
     else:
         uv = root / "absent" / "uv"
     executables["uv"] = uv
-    model = root / "model.gguf"
-    model.write_bytes(b"model")
     host_path = root / "host.json"
     host_path.write_text(
         json.dumps(
             {
-                "schema_version": 2,
+                "schema_version": 3,
                 "providers": {"nono": {"package_revision": "0.16.0"}},
                 "inference_executable": str(executables["llama-server"]),
                 "inference_package_revision": (
                     "b9190+b64739ea393b3c9d07cc9907e0a611f707838051"
                 ),
-                "model_path": str(model),
-                "model_sha256": hashlib.sha256(b"model").hexdigest(),
                 "toolchain_paths": {
                     "pi": [str(executables["pi"])],
                     "python": [

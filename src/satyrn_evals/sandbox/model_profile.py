@@ -6,7 +6,7 @@ import hashlib
 import json
 import math
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -25,7 +25,6 @@ from satyrn_evals.sandbox.profile import (
 
 if TYPE_CHECKING:
     from satyrn_evals.runtime.json import JsonValue
-    from satyrn_evals.sandbox.contract import HostProfile
 
 PROFILE_SCHEMA_VERSION: int = 1
 _MODEL_FIELDS: frozenset[str] = frozenset(
@@ -178,28 +177,6 @@ def load_model_profile(path: Path) -> ModelProfile:
         path=model_path,
         source_path=path,
         profile_sha256=hashlib.sha256(profile_bytes).hexdigest(),
-    )
-
-
-def model_profile_from_host(host: HostProfile) -> ModelProfile:
-    """Return the packaged model pin with the host profile's weights.
-
-    This adapter keeps a schema version 2 host profile runnable until the
-    schema version 3 host profile and the model-free case contract land. It
-    combines the packaged sampling pin with the weights path and digest that
-    the host profile names.
-
-    It reads no model profile document. ``profile_sha256`` is therefore the
-    empty string, which means "unavailable": the host profile bytes are not
-    model-profile evidence. ``source_path`` keeps the host profile path only as
-    a legacy origin for diagnostics. A genuine, non-empty model-profile digest
-    is required once the schema version 5 run schema lands after Task 3.
-    """
-    return ModelProfile(
-        pin=replace(model_pin(), sha256=host.model_sha256),
-        path=host.model_path,
-        source_path=host.source_path,
-        profile_sha256="",
     )
 
 

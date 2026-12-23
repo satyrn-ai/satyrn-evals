@@ -77,7 +77,7 @@ def test_public_record_has_shared_json_fields(
     assert agent["name"] == "pi"
     assert agent["version"] == "1.10.0"
     assert agent["model"] == "satyrn-local/qwen3.8-27b"
-    assert stored["model"] == loaded_case.spec.metadata.model
+    assert stored["model"] == "satyrn-local/qwen3.8-27b"
     assert stored["checks"] == {CASE_CHECK: {"status": "passed", "exit_code": 0}}
     assert sandbox["provider"] == "nono"
     assert hardware["qualified"] is True
@@ -130,7 +130,7 @@ def test_public_record_uses_the_selected_agent(
 
     assert record.agent.name == "deterministic-substitute"
     assert record.agent.model == "none"
-    assert record.model == loaded_case.spec.metadata.model
+    assert record.model == "satyrn-local/qwen3.8-27b"
 
 
 def test_the_record_accepts_legal_posix_backslash_and_newline_names(

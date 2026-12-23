@@ -1,4 +1,4 @@
-"""Read the devenv toolchain fragment and write a schema version 2 host profile."""
+"""Read the devenv toolchain fragment and write a schema version 3 host profile."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from satyrn_evals.runtime.json import read_json
 from satyrn_evals.sandbox import pinned
 from satyrn_evals.sandbox.agent import PI_AGENT, require_pi_version
-from satyrn_evals.sandbox.contract import HOST_PROFILE_SCHEMA_VERSION, file_sha256
+from satyrn_evals.sandbox.contract import HOST_PROFILE_SCHEMA_VERSION
 from satyrn_evals.sandbox.fields import (
     require_int,
     require_object,
@@ -212,19 +212,12 @@ def _grader_python_paths() -> tuple[Path, Path, Path]:
     return python, pyvenv_cfg, site_packages
 
 
-def write_generated_host_profile(
-    fragment_path: Path, model_path: Path, output: Path
-) -> Path:
-    """Validate the fragment, grader environment, and model, then write."""
+def write_generated_host_profile(fragment_path: Path, output: Path) -> Path:
+    """Validate the fragment and grader environment, then write the host profile."""
     fragment = load_toolchain_fragment(fragment_path)
     require_pi_version(fragment.toolchain_paths["pi"][0])
     grader_python, pyvenv_cfg, site_packages = _grader_python_paths()
-    if not model_path.is_absolute():
-        raise ValueError(f"model_path must be absolute: {model_path}")
-    if not model_path.is_file():
-        raise ValueError(f"model_path must be a regular file: {model_path}")
     inputs: list[tuple[str, Path]] = [
-        ("model_path", model_path),
         ("fragment", fragment_path),
         ("SOURCE.json", pinned.SOURCE_PATH),
         ("grader python", grader_python),
@@ -236,13 +229,6 @@ def write_generated_host_profile(
             (f"toolchain_paths.{name}", path) for path in paths if path.is_file()
         )
     require_profile_output_alias_free(output, inputs)
-    digest = file_sha256(model_path)
-    pin = pinned.model_pin()
-    if digest != pin.sha256:
-        raise ValueError(
-            f"Model digest {digest} does not match the pinned model digest "
-            f"{pin.sha256} for {pin.id}"
-        )
     python_paths: list[JsonValue] = [
         str(grader_python),
         str(pyvenv_cfg),
@@ -259,8 +245,6 @@ def write_generated_host_profile(
         "providers": {"nono": {"package_revision": fragment.revisions["nono"]}},
         "inference_executable": str(fragment.inference_executable),
         "inference_package_revision": fragment.revisions["inference"],
-        "model_path": str(model_path),
-        "model_sha256": digest,
         "toolchain_paths": toolchain_paths,
     }
     write_profile_atomically(profile, output)

@@ -92,11 +92,13 @@ class QualifyProvider:
     def __init__(self, host: HostProfile) -> None:
         self.host = host
         self.runner = QualifyRunner()
+        self.profile_requests: list[ProfileRequest] = []
 
     def preflight(self) -> PreflightResult:
         return PreflightResult("fixture", "0.16.0", ("fixture",))
 
     def write_profile(self, request: ProfileRequest, destination: Path) -> str:
+        self.profile_requests.append(request)
         destination.write_text(json.dumps({"phase": request.phase}) + "\n")
         return hashlib.sha256(destination.read_bytes()).hexdigest()
 
@@ -117,6 +119,9 @@ def test_cli_exit_code_is_one_on_a_mechanical_fault(
     write_case(root)
     monkeypatch.chdir(root)
     make_host_executables(host_profile)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
     runner = FakeRunner()
     runner.exit_code = 1
     provider = FakeProvider(runner)
@@ -141,6 +146,8 @@ def test_cli_exit_code_is_one_on_a_mechanical_fault(
                 "nono",
                 "--host-profile",
                 str(host_profile),
+                "--model-profile",
+                str(model_profile),
             ]
         )
 
@@ -188,6 +195,9 @@ def test_cli_exit_code_is_one_on_a_grader_internal_error(
     write_case(root)
     monkeypatch.chdir(root)
     make_host_executables(host_profile)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
     provider = FakeProvider(GraderFaultRunner(grader_exit_code))
     server = FakeServer()
 
@@ -210,6 +220,8 @@ def test_cli_exit_code_is_one_on_a_grader_internal_error(
                 "nono",
                 "--host-profile",
                 str(host_profile),
+                "--model-profile",
+                str(model_profile),
             ]
         )
 
@@ -232,6 +244,9 @@ def test_cli_run_exits_zero_on_a_valid_trial(
     write_case(root)
     monkeypatch.chdir(root)
     make_host_executables(host_profile)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
     provider = FakeProvider(FakeRunner())
     server = FakeServer()
     run_root = tmp_path / "out"
@@ -255,6 +270,8 @@ def test_cli_run_exits_zero_on_a_valid_trial(
                 "nono",
                 "--host-profile",
                 str(host_profile),
+                "--model-profile",
+                str(model_profile),
                 "--run-root",
                 str(run_root),
             ]
@@ -281,6 +298,9 @@ def test_cli_runs_defaults_to_one_trial(
     write_case(root)
     monkeypatch.chdir(root)
     make_host_executables(host_profile)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
     runner = FakeRunner()
     provider = FakeProvider(runner)
     server = FakeServer()
@@ -305,6 +325,8 @@ def test_cli_runs_defaults_to_one_trial(
                 "nono",
                 "--host-profile",
                 str(host_profile),
+                "--model-profile",
+                str(model_profile),
                 "--run-root",
                 str(run_root),
             ]
@@ -327,6 +349,9 @@ def test_cli_runs_repeats_the_case_and_prints_every_record(
     write_case(root)
     monkeypatch.chdir(root)
     make_host_executables(host_profile)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
     runner = FakeRunner()
     provider = FakeProvider(runner)
     server = FakeServer()
@@ -352,6 +377,8 @@ def test_cli_runs_repeats_the_case_and_prints_every_record(
                 "nono",
                 "--host-profile",
                 str(host_profile),
+                "--model-profile",
+                str(model_profile),
                 "--run-root",
                 str(run_root),
                 "--runs",
@@ -388,6 +415,9 @@ def test_cli_runs_rejects_a_non_positive_value(
     write_case(root)
     monkeypatch.chdir(root)
     make_host_executables(host_profile)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
     run_root = tmp_path / "out"
 
     with (
@@ -403,6 +433,8 @@ def test_cli_runs_rejects_a_non_positive_value(
                 "nono",
                 "--host-profile",
                 str(host_profile),
+                "--model-profile",
+                str(model_profile),
                 "--run-root",
                 str(run_root),
                 "--runs",
@@ -450,6 +482,40 @@ def test_cli_qualify_does_the_fixture_proof(
     assert provider.runner.requests
 
 
+def test_cli_qualify_needs_no_model_weights(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The fixture proof is model-free and passes no weights to the engine."""
+    root = tmp_path / "repo"
+    temporary_case = write_case(root)
+    _prepare_proof_case(temporary_case)
+    monkeypatch.chdir(root)
+    make_host_executables(host_profile)
+    provider = QualifyProvider(load_host_profile(host_profile))
+
+    with patch("satyrn_evals.cli.create_provider", return_value=provider):
+        exit_code = main(
+            [
+                "qualify",
+                "--case",
+                CASE_ID,
+                "--host-profile",
+                str(host_profile),
+            ]
+        )
+
+    assert exit_code == 0
+    inference = [
+        request for request in provider.profile_requests if request.phase == "inference"
+    ]
+    assert inference
+    assert all(request.model_path is None for request in inference)
+    assert json.loads(capsys.readouterr().out.strip())["passed"] is True
+
+
 def test_cli_qualify_redacts_the_canary_on_a_fault(
     tmp_path: Path,
     host_profile: Path,
@@ -495,6 +561,8 @@ def test_cli_qualify_redacts_the_canary_on_a_fault(
 
 def _write_model_profile(path: Path, weights: Path) -> Path:
     """Write one schema version 1 model profile over the given weights."""
+    if not weights.exists():
+        weights.write_bytes(b"model")
     path.write_text(
         json.dumps(
             {
@@ -516,17 +584,13 @@ def _write_model_profile(path: Path, weights: Path) -> Path:
     return path
 
 
-def test_cli_run_uses_a_supplied_model_profile_over_the_host_adapter(
+def test_cli_run_uses_the_required_model_profile(
     tmp_path: Path,
     host_profile: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A supplied model profile must be the model that the trial selects.
-
-    The host profile is schema version 2 with the packed model pin, so the
-    adapter would select that model. A supplied profile must take precedence.
-    """
+    """The required model profile selects the model that the trial runs."""
     root = tmp_path / "repo"
     write_case(root)
     monkeypatch.chdir(root)
@@ -557,10 +621,10 @@ def test_cli_run_uses_a_supplied_model_profile_over_the_host_adapter(
                 "nono",
                 "--host-profile",
                 str(host_profile),
-                "--run-root",
-                str(run_root),
                 "--model-profile",
                 str(model_profile),
+                "--run-root",
+                str(run_root),
             ]
         )
 
@@ -570,6 +634,36 @@ def test_cli_run_uses_a_supplied_model_profile_over_the_host_adapter(
     record_path = Path(cast("str", json.loads(lines[0])))
     stored = cast("dict[str, object]", json.loads(record_path.read_text()))
     assert stored["model"] == "satyrn-local/other-model"
+
+
+def test_cli_run_requires_a_model_profile(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The run command has no legacy host-profile fallback for the model."""
+    root = tmp_path / "repo"
+    write_case(root)
+    monkeypatch.chdir(root)
+    make_host_executables(host_profile)
+
+    with pytest.raises(SystemExit) as exited:
+        main(
+            [
+                "run",
+                "--case",
+                CASE_ID,
+                "--provider",
+                "nono",
+                "--host-profile",
+                str(host_profile),
+            ]
+        )
+
+    assert exited.value.code != 0
+    error = capsys.readouterr().err
+    assert "--model-profile" in error
 
 
 def test_cli_run_names_a_bad_model_profile_before_a_trial(

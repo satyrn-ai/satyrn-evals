@@ -112,8 +112,6 @@ def _host(root: Path) -> tuple[HostProfile, Path]:
         providers={},
         inference_executable=root / "llama-server",
         inference_package_revision="b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
-        model_path=root / "model.gguf",
-        model_sha256="b" * 64,
         toolchain_paths={"python": (python,)},
         source_path=host_path,
     )

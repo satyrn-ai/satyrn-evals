@@ -24,7 +24,6 @@ from satyrn_evals.sandbox.host_profile import (
 )
 from satyrn_evals.sandbox.model_profile import (
     load_model_profile,
-    model_profile_from_host,
     write_generated_model_profile,
 )
 from satyrn_evals.sandbox.pinned import ModelPin, model_pin
@@ -62,13 +61,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     host_profile = commands.add_parser(
         "host-profile",
-        help="Write a schema version 2 host profile from the devenv fragment.",
-    )
-    host_profile.add_argument(
-        "--model-path",
-        required=True,
-        type=Path,
-        help="The absolute path of the pinned model weights.",
+        help="Write a schema version 3 host profile from the devenv fragment.",
     )
     host_profile.add_argument(
         "--output", required=True, type=Path, help="The host profile output path."
@@ -119,11 +112,9 @@ def _parser() -> argparse.ArgumentParser:
     )
     run.add_argument(
         "--model-profile",
+        required=True,
         type=Path,
-        help=(
-            "The schema version 1 model profile path. When it is omitted, a "
-            "schema version 2 host profile supplies the weights."
-        ),
+        help="The schema version 1 model profile path.",
     )
     run.add_argument(
         "--run-root",
@@ -223,9 +214,8 @@ def _host_profile(values: dict[str, object]) -> int:
     fragment_path = Path(fragment_value)
     if not fragment_path.is_absolute():
         raise ValueError(f"{FRAGMENT_ENV} must be an absolute path: {fragment_path}")
-    model_path = _path(values, "model_path")
     output = _path(values, "output").resolve()
-    written = write_generated_host_profile(fragment_path, model_path, output)
+    written = write_generated_host_profile(fragment_path, output)
     _print_json({"host_profile": str(written)})
     return 0
 
@@ -298,12 +288,7 @@ def _run(values: dict[str, object]) -> int:
     host = load_host_profile(_path(values, "host_profile"))
     run_root = _path(values, "run_root").resolve()
     runs = _int(values, "runs")
-    selected = values.get("model_profile")
-    model = (
-        model_profile_from_host(host)
-        if selected is None
-        else load_model_profile(_path(values, "model_profile"))
-    )
+    model = load_model_profile(_path(values, "model_profile"))
     records = evaluate([case_id], run_root, host, provider, runs=runs, model=model)
     for record in records:
         record_path = run_root / record.artifacts.root / RECORD_FILE

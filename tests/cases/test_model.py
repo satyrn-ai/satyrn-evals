@@ -8,7 +8,12 @@ from typing import cast
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from satyrn_evals.cases.model import CaseSpec, ExpectedOutput, RelativePosixPath
+from satyrn_evals.cases.model import (
+    CaseSpec,
+    ExpectedOutput,
+    Metadata,
+    RelativePosixPath,
+)
 from satyrn_evals.runtime.json import JsonValue, read_json
 from tests.support import as_object
 
@@ -51,6 +56,46 @@ def test_generated_schema_matches_the_committed_case_schema() -> None:
     generated = cast("dict[str, JsonValue]", CaseSpec.model_json_schema())
     committed = as_object(read_json(SCHEMA_PATH))
     assert generated == committed
+
+
+def test_metadata_rejects_a_model_field() -> None:
+    with pytest.raises(ValidationError, match="model"):
+        Metadata.model_validate(
+            {"tags": ["web"], "source": "provenance.json", "model": "qwen"}
+        )
+
+
+def test_metadata_requires_tags_and_source() -> None:
+    for missing in ("tags", "source"):
+        fields = {"tags": ["web"], "source": "provenance.json"}
+        del fields[missing]
+        with pytest.raises(ValidationError, match=missing):
+            Metadata.model_validate(fields)
+
+
+def test_metadata_accepts_local_gpu_hardware() -> None:
+    spec = CaseSpec.model_validate(
+        {
+            "id": "alpha",
+            "title": "The alpha case",
+            "inputs": {"instruction": "instruction.md", "workspace": "workspace"},
+            "sandbox": {
+                "hardware": "local-gpu",
+                "network": "loopback-only",
+                "artifacts": ["workspace"],
+                "toolchains": ["pi"],
+            },
+            "expected_output": {
+                "checks": ["grader_tests/test_home.py::test_home_has_html5_doctype"],
+                "known_broken_check": (
+                    "grader_tests/test_home.py::test_home_has_html5_doctype"
+                ),
+            },
+            "metadata": {"tags": ["web"], "source": "provenance.json"},
+        }
+    )
+    assert spec.sandbox.hardware == "local-gpu"
+    assert spec.metadata.tags == ("web",)
 
 
 def test_expected_output_rejects_a_known_broken_check_not_in_checks() -> None:

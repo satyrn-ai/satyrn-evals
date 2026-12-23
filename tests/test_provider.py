@@ -21,8 +21,6 @@ def host(providers: dict[str, NonoProviderConfig] | None = None) -> HostProfile:
         ),
         inference_executable=Path("/llama-server"),
         inference_package_revision="b9190+commit",
-        model_path=Path("/model.gguf"),
-        model_sha256="0" * 64,
         toolchain_paths={
             "pi": (),
             "python": (),

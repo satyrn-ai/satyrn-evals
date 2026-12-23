@@ -108,12 +108,3 @@ def model_pin() -> ModelPin:
         temperature=pinned_float(block, "temperature"),
         top_p=pinned_float(block, "top_p"),
     )
-
-
-def model_context_window() -> int:
-    """Return the context window of the pinned model.
-
-    The public budget names the pinned model's context, so it reads the
-    value from SOURCE.json and does not keep a second copy that can drift.
-    """
-    return model_pin().context_window

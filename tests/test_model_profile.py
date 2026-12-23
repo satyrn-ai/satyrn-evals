@@ -11,11 +11,7 @@ from typing import cast
 import pytest
 
 from satyrn_evals.sandbox import model_profile as model_profile_module
-from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
-from satyrn_evals.sandbox.model_profile import (
-    load_model_profile,
-    model_profile_from_host,
-)
+from satyrn_evals.sandbox.model_profile import load_model_profile
 from satyrn_evals.sandbox.pinned import ModelPin
 
 
@@ -276,34 +272,5 @@ def test_load_model_profile_rejects_schema_and_container_types(
     assert expected_error in fixture.load_error(data, expected_error)
 
 
-def test_model_profile_from_host_reports_no_model_profile_digest(
-    tmp_path: Path,
-) -> None:
-    """The legacy schema-2 adapter has no model-profile document to hash.
-
-    It must not present the host profile bytes as model-profile evidence. The
-    empty digest means "unavailable"; source_path stays the legacy origin.
-    """
-    host_path = tmp_path / "host.json"
-    host_bytes = b'{"schema_version": 2, "host": "placeholder"}\n'
-    host_path.write_bytes(host_bytes)
-    host_digest = hashlib.sha256(host_bytes).hexdigest()
-    weights = tmp_path / "weights.gguf"
-    weights.write_bytes(b"model weights\n")
-    host = HostProfile(
-        providers={"nono": NonoProviderConfig("0.16.0")},
-        inference_executable=tmp_path / "llama-server",
-        inference_package_revision="b9190+commit",
-        model_path=weights,
-        model_sha256=hashlib.sha256(weights.read_bytes()).hexdigest(),
-        toolchain_paths={},
-        source_path=host_path,
-    )
-
-    profile = model_profile_from_host(host)
-
-    assert profile.profile_sha256 == ""
-    assert profile.profile_sha256 != host_digest
-    assert profile.source_path == host_path
-    assert profile.path == weights
-    assert profile.pin.sha256 == host.model_sha256
+def test_the_legacy_host_adapter_is_removed() -> None:
+    assert not hasattr(model_profile_module, "model_profile_from_host")

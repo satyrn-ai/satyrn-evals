@@ -11,13 +11,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from satyrn_evals.sandbox.pi_config import pi_model_id
-from satyrn_evals.sandbox.pinned import ModelPin, model_pin, pinned_block, pinned_string
+from satyrn_evals.sandbox.pinned import ModelPin, pinned_block, pinned_string
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-
-LOCAL_MODEL: str = pi_model_id(model_pin())
-"""The provider-prefixed model id that the default pin serves."""
 
 PI_VERSION_ARGUMENT: str = "--version"
 """The one argument that asks the host Pi executable for its version."""
@@ -163,8 +160,8 @@ class AgentSpec:
         return hashlib.sha256(content).hexdigest()
 
 
-def _pi_command(executable: Path, instruction: str) -> tuple[str, ...]:
-    return (str(executable), *_pi_arguments(LOCAL_MODEL), instruction)
+def _unselected_pi_command(_executable: Path, _instruction: str) -> tuple[str, ...]:
+    raise ValueError("The Pi agent requires a selected model through agent_for_model")
 
 
 def pi_agent_for_model(model: ModelPin) -> AgentSpec:
@@ -191,11 +188,11 @@ def _substitute_command(executable: Path, instruction: str) -> tuple[str, ...]:
 PI_AGENT: AgentSpec = AgentSpec(
     name="pi",
     version=pinned_string(pinned_block("pi"), "version"),
-    model=LOCAL_MODEL,
+    model="",
     reasoning="off",
     toolchain="pi",
     timeout_seconds=600,
-    command_factory=_pi_command,
+    command_factory=_unselected_pi_command,
 )
 
 SUBSTITUTE_AGENT: AgentSpec = AgentSpec(

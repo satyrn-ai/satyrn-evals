@@ -357,7 +357,7 @@ def test_the_default_agent_stays_the_pi_agent(
         record = _run_one_trial(root, case, config, FakeProvider(FakeRunner()))
 
     assert record.agent.name == PI_AGENT.name
-    assert record.agent.model == case.spec.metadata.model
+    assert record.agent.model == "satyrn-local/qwen3.8-27b"
 
 
 def test_metadata_alone_resolves_the_loaded_case(

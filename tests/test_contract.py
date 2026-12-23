@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import tempfile
 import unittest
@@ -18,9 +17,6 @@ class HostProfileTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
-        self.model = self.root / "model.gguf"
-        self.model.write_bytes(b"small test model")
-        self.digest = hashlib.sha256(self.model.read_bytes()).hexdigest()
 
     @override
     def tearDown(self) -> None:
@@ -29,12 +25,10 @@ class HostProfileTests(unittest.TestCase):
 
     def valid_profile(self) -> dict[str, JsonValue]:
         return {
-            "schema_version": 2,
+            "schema_version": 3,
             "providers": {"nono": {"package_revision": "0.16.0"}},
             "inference_executable": str(self.root / "llama-server"),
             "inference_package_revision": "b9190+commit",
-            "model_path": str(self.model),
-            "model_sha256": self.digest,
             "toolchain_paths": {
                 "pi": [str(self.root / "pi")],
                 "python": [str(self.root / "python")],
@@ -52,7 +46,6 @@ class HostProfileTests(unittest.TestCase):
         profile = load_host_profile(self.write_profile(self.valid_profile()))
         nono = profile.provider_config("nono")
         self.assertEqual(nono.package_revision, "0.16.0")
-        self.assertEqual(profile.model_sha256, self.digest)
         self.assertEqual(profile.toolchain_paths["python"], (self.root / "python",))
 
     def test_accepts_a_declared_node_toolchain(self) -> None:
@@ -85,26 +78,21 @@ class HostProfileTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "package_revision"):
             load_host_profile(self.write_profile(data))
 
-    def test_rejects_model_digest_mismatch(self) -> None:
+    def test_rejects_a_schema_version_two_host_profile(self) -> None:
         data = self.valid_profile()
-        data["model_sha256"] = "0" * 64
-        with self.assertRaisesRegex(ValueError, "model_sha256"):
+        data["schema_version"] = 2
+        with self.assertRaisesRegex(
+            ValueError,
+            "schema version 3 host profile.*schema version 1 model profile",
+        ):
             load_host_profile(self.write_profile(data))
 
-    def test_accepts_a_model_id_that_is_not_the_packed_model(self) -> None:
-        """The host profile names the weights, and the model profile owns the id.
-
-        A schema version 2 host profile keeps its model fields until the schema
-        version 3 host profile lands. The host loader checks the weights
-        digest only, so two model selections can use one host profile.
-        """
-        data = self.valid_profile()
-        data["model_id"] = "another-model"
-
-        profile = load_host_profile(self.write_profile(data))
-
-        self.assertEqual(profile.model_sha256, self.digest)
-        self.assertEqual(profile.model_path, self.model)
+    def test_rejects_model_fields_on_a_schema_version_three_host_profile(self) -> None:
+        for field in ("model_path", "model_sha256", "model_id"):
+            data = self.valid_profile()
+            data[field] = "value"
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "model"):
+                load_host_profile(self.write_profile(data))
 
 
 if __name__ == "__main__":

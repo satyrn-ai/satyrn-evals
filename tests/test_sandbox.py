@@ -20,7 +20,6 @@ from satyrn_evals.sandbox.agent import SUBSTITUTE_AGENT
 from tests import attempt_helpers
 from tests.attempt_helpers import (
     DOCTYPE_CHECK,
-    case_with_model,
     case_with_network,
     case_with_toolchains,
     fixture_model_profile,
@@ -30,24 +29,6 @@ from tests.attempt_helpers import (
 
 
 class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
-    async def test_a_case_model_that_is_not_the_selected_one_starts_the_sandbox(
-        self,
-    ) -> None:
-        """The selected model profile is the only model authority.
-
-        The case metadata no longer selects the model, so a case that names
-        another string does not stop the trial. The selected model profile
-        drives Pi, and the preflight accepts the case.
-        """
-        case = case_with_model(self.temporary_case, "openrouter/another-model")
-        attempt = self.make_attempt(case)
-
-        sandbox = AttemptSandbox(attempt, self.provider)
-        await sandbox.start()
-
-        self.assertIsNotNone(sandbox.host)
-        await sandbox.close()
-
     async def test_the_selected_model_starts_the_sandbox(self) -> None:
         """The selected model profile is the one that the trial serves."""
         sandbox = AttemptSandbox(self.attempt, self.provider)

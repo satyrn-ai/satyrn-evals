@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import hashlib
 import json
 import os
 import signal
@@ -235,8 +234,6 @@ HTTPServer((host, port), Handler).serve_forever()
             providers={"nono": NonoProviderConfig("0.16.0")},
             inference_executable=self.inference,
             inference_package_revision="b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
-            model_path=self.model,
-            model_sha256=hashlib.sha256(b"model").hexdigest(),
             toolchain_paths={
                 "pi": (),
                 "python": (),

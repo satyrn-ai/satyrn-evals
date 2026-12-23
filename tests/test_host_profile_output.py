@@ -54,15 +54,13 @@ def test_host_profile_command_refuses_the_pinned_source_as_output(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    setup = _prepare_host_profile_command(tmp_path, host_profile, monkeypatch)
+    _prepare_host_profile_command(tmp_path, host_profile, monkeypatch)
     source = _copy_pinned_source(tmp_path, monkeypatch)
     original = source.read_bytes()
 
     exit_code = main(
         [
             "host-profile",
-            "--model-path",
-            str(setup.model),
             "--output",
             str(source),
         ]
@@ -83,7 +81,7 @@ def test_host_profile_command_refuses_a_symlink_output_that_aliases_the_source(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    setup = _prepare_host_profile_command(tmp_path, host_profile, monkeypatch)
+    _prepare_host_profile_command(tmp_path, host_profile, monkeypatch)
     source = _copy_pinned_source(tmp_path, monkeypatch)
     alias = tmp_path / "source-alias.json"
     alias.symlink_to(source)
@@ -92,8 +90,6 @@ def test_host_profile_command_refuses_a_symlink_output_that_aliases_the_source(
     exit_code = main(
         [
             "host-profile",
-            "--model-path",
-            str(setup.model),
             "--output",
             str(alias),
         ]
@@ -112,7 +108,6 @@ def test_host_profile_command_refuses_a_symlink_output_that_aliases_the_source(
 @pytest.mark.parametrize(
     ("input_name", "expected_label"),
     [
-        ("model", "model_path"),
         ("fragment", "fragment"),
         ("grader_python", "grader python"),
         ("grader_pyvenv_cfg", "grader pyvenv.cfg"),
@@ -130,7 +125,6 @@ def test_host_profile_command_refuses_an_output_that_is_an_input(
 ) -> None:
     setup = _prepare_host_profile_command(tmp_path, host_profile, monkeypatch)
     target = {
-        "model": setup.model,
         "fragment": setup.fragment,
         "grader_python": setup.grader_python,
         "grader_pyvenv_cfg": setup.grader_pyvenv_cfg,
@@ -142,8 +136,6 @@ def test_host_profile_command_refuses_an_output_that_is_an_input(
     exit_code = main(
         [
             "host-profile",
-            "--model-path",
-            str(setup.model),
             "--output",
             str(target),
         ]
@@ -156,37 +148,6 @@ def test_host_profile_command_refuses_an_output_that_is_an_input(
         f"satyrn-evals: output must not replace the {expected_label} file: {target}\n"
     )
     assert target.read_bytes() == original
-
-
-def test_host_profile_command_refuses_a_symlink_output_that_aliases_the_model(
-    tmp_path: Path,
-    host_profile: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    setup = _prepare_host_profile_command(tmp_path, host_profile, monkeypatch)
-    alias = tmp_path / "profile-alias.json"
-    alias.symlink_to(setup.model)
-    original = setup.model.read_bytes()
-
-    exit_code = main(
-        [
-            "host-profile",
-            "--model-path",
-            str(setup.model),
-            "--output",
-            str(alias),
-        ]
-    )
-
-    assert exit_code == 1
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert captured.err == (
-        f"satyrn-evals: output must not replace the model_path file: {setup.model}\n"
-    )
-    assert alias.is_symlink()
-    assert setup.model.read_bytes() == original
 
 
 @pytest.mark.parametrize(
@@ -214,8 +175,6 @@ def test_host_profile_command_preserves_output_on_a_write_fault(
     exit_code = main(
         [
             "host-profile",
-            "--model-path",
-            str(setup.model),
             "--output",
             str(setup.output),
         ]
@@ -244,8 +203,6 @@ def test_host_profile_command_creates_an_output_with_normal_writer_mode(
     exit_code = main(
         [
             "host-profile",
-            "--model-path",
-            str(setup.model),
             "--output",
             str(setup.output),
         ]
@@ -270,8 +227,6 @@ def test_host_profile_command_preserves_an_existing_output_mode(
     exit_code = main(
         [
             "host-profile",
-            "--model-path",
-            str(setup.model),
             "--output",
             str(setup.output),
         ]

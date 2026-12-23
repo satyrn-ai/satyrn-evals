@@ -32,6 +32,7 @@ from satyrn_evals.runtime.verifier import (
     verifier_paths,
 )
 from satyrn_evals.sandbox.contract import load_host_profile
+from satyrn_evals.sandbox.model_profile import load_model_profile
 from satyrn_evals.sandbox.provider import create_provider
 from tests.support import as_array, text
 
@@ -127,6 +128,7 @@ PROMPT: str = (
 )
 SPEC_PARTS: tuple[str, ...] = ("mission.md", "roadmap.md", "tech-stack.md")
 HOST_PROFILE: str | None = os.environ.get("SATYRN_HOST_PROFILE") or None
+MODEL_PROFILE: str | None = os.environ.get("SATYRN_MODEL_PROFILE") or None
 
 
 def _loaded() -> LoadedCase:
@@ -430,8 +432,7 @@ def test_the_agentclinic_case_loads_without_a_model() -> None:
     assert case.spec.inputs.workspace == "workspace"
     assert case.spec.metadata.tags == ("web", "templating")
     assert case.spec.metadata.source == "provenance.json"
-    assert case.spec.metadata.model == "satyrn-local/qwen3.8-27b"
-    assert case.spec.sandbox.hardware == "local-qwen"
+    assert case.spec.sandbox.hardware == "local-gpu"
     assert case.spec.sandbox.network == "loopback-only"
     assert case.spec.sandbox.artifacts == ("workspace",)
     assert case.spec.sandbox.toolchains == ("pi", "python", "llama.cpp")
@@ -981,13 +982,19 @@ def test_building_the_case_environment_leaves_the_ambient_one_alone(
 
 
 @pytest.mark.skipif(
-    HOST_PROFILE is None,
-    reason="SATYRN_HOST_PROFILE is absent, so the sandbox proof cannot start",
+    HOST_PROFILE is None or MODEL_PROFILE is None,
+    reason=(
+        "SATYRN_HOST_PROFILE or SATYRN_MODEL_PROFILE is absent, so the sandbox "
+        "proof cannot start"
+    ),
 )
 def test_the_agentclinic_case_proves_in_the_sandbox() -> None:
     """Prove both baselines with the real provider on a qualified host."""
     profile_path = os.environ.get("SATYRN_HOST_PROFILE")
     assert profile_path is not None
+    model_profile_path = os.environ.get("SATYRN_MODEL_PROFILE")
+    assert model_profile_path is not None
+    load_model_profile(Path(model_profile_path))
     host = load_host_profile(Path(profile_path))
     provider = create_provider("nono", host)
     case = _loaded()

@@ -35,8 +35,6 @@ class NonoProfileTests(unittest.TestCase):
             providers={"nono": NonoProviderConfig("0.16.0")},
             inference_executable=self.root / "llama-server",
             inference_package_revision="b9190+commit",
-            model_path=self.model,
-            model_sha256="0" * 64,
             toolchain_paths={
                 "pi": (self.root / "pi-runtime",),
                 "python": (self.root / "python-runtime",),
@@ -187,15 +185,17 @@ class NonoProfileTests(unittest.TestCase):
             ):
                 build_profile(self.request(phase, hardware=True), self.host)
 
-    def test_an_inference_phase_without_a_weights_path_is_refused(self) -> None:
-        """The inference profile grants the selected weights, so it needs one."""
+    def test_a_model_free_inference_phase_omits_the_weights_grant(self) -> None:
+        """The fixture proof builds an inference profile with no model weights."""
         request = replace(self.request("inference"), model_path=None)
 
-        with (
-            patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
-            self.assertRaisesRegex(ValueError, "model_path"),
-        ):
-            build_profile(request, self.host)
+        with patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"):
+            profile = build_profile(request, self.host)
+        grants = self.grants(profile)
+
+        self.assertNotIn(str(self.model), grants)
+        self.assertNotIn("model_path", json.dumps(profile))
+        self.assertEqual(profile["phase"], "inference")
 
     def test_an_inference_profile_grants_the_selected_weights(self) -> None:
         """The inference grant names the selected model, not the host weights."""
@@ -299,8 +299,6 @@ class NonoPreflightTests(unittest.TestCase):
             providers={"nono": NonoProviderConfig("0.16.0")},
             inference_executable=Path("/llama-server"),
             inference_package_revision="b9190+commit",
-            model_path=Path("/model.gguf"),
-            model_sha256="0" * 64,
             toolchain_paths={
                 "pi": (),
                 "python": (),

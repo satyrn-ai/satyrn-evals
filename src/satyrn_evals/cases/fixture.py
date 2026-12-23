@@ -195,7 +195,6 @@ def _write_profiles(  # noqa: PLR0913, PLR0917 - one proof names its phase value
                 inference_port=loopback_port(),
                 hardware=hardware,
                 toolchains=case.spec.sandbox.toolchains,
-                model_path=host.model_path,
             ),
             root / ENGINE_PROFILE_FILE,
         )
