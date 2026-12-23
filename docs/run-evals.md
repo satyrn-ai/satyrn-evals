@@ -72,7 +72,8 @@ cgroup before it starts a child, and stops the command tree through the kernel
 cgroup and a pidfd. The preflight opens and closes a pidfd for its own process.
 It also creates, kills, and removes a probe cgroup. The preflight fails with
 `Safe command cleanup requires ...` when the host lacks that support. It starts
-no command after that fault. Darwin support is deferred to issue #38.
+no command after that fault. A Darwin host cannot operate `qualify` or `run`
+until Darwin command cleanup support lands.
 
 New runs use Pi `1.10.0`. Historical public records remain Pi `1.6.1`, so do
 not compare new agent results directly with them. The harness hashes the model
@@ -84,11 +85,6 @@ shell supplies the grader environment from that lock. The operator supplies no
 dependency path. The project environment does not need the grader dependencies.
 The fragment does not package them, and this cycle does not move case
 dependencies into Nix.
-
-## macOS
-
-Darwin support is deferred to issue #38. On Linux, the devenv shell selects the
-CUDA `llama-server`. This branch makes no Darwin build, shell, or Metal claim.
 
 ## Warning
 
@@ -137,6 +133,70 @@ Each trial has its own run id, workspace, and record. The command line refuses
 a JSON string on one line. Exit code 0 means every trial is mechanically
 valid. A failed check is a result, not a mechanical fault, so such a trial
 also returns 0. Exit code 1 reports a mechanical fault.
+
+## macOS with Metal
+
+The Darwin package uses Metal and Apple SDK 27.0 from the locked nixpkgs. Use an
+Apple silicon Mac with a Metal-capable GPU. The shell builds one pinned server.
+Do not use a different llama.cpp executable. The build and server identity
+steps work on the Mac. The `host-profile`, `qualify`, and `run` commands need a
+Linux host with cgroup v2 and the pinned weights. Complete the
+[prerequisites](#prerequisites) and generate the host profile on that Linux
+host.
+
+1. On the Mac, complete prerequisites steps 1 and 2.
+2. From the repository root on the Mac, make sure that the server has the pinned
+   identity.
+
+   ```bash
+   devenv shell -- llama-server --version
+   ```
+
+   The first output line must contain this revision:
+
+   ```text
+   version: 9190 (b64739ea393b3c9d07cc9907e0a611f707838051)
+   ```
+
+3. Make sure that `SATYRN_LLAMA_SERVER` and `which llama-server` name the same
+   executable in the Nix store.
+
+   ```bash
+   devenv shell -- printenv SATYRN_LLAMA_SERVER
+   devenv shell -- which llama-server
+   ```
+
+   Both outputs must be the same path.
+
+4. On the Linux host that has the pinned weights, complete the
+   [prerequisites](#prerequisites), including the host profile generation. The
+   pinned model digest in the prerequisites must equal
+   `f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d`. If the
+   digest differs, do not use that file.
+
+5. On that Linux host, qualify the case with the generated host profile.
+
+   ```bash
+   uv run --frozen satyrn-evals qualify \
+     --case agentclinic-01-home-page \
+     --host-profile <host-profile.json>
+   ```
+
+6. If qualification passes, operate a trial on that Linux host.
+
+   ```bash
+   uv run --frozen satyrn-evals run \
+     --case agentclinic-01-home-page \
+     --provider nono \
+     --host-profile <host-profile.json> \
+     --run-root <run-root>
+   ```
+
+The [historical Metal record](research/2026-12-13-macos-metal-gate.md) used
+weights with digest
+`e00082f779fa385cee8c68a3ec8833a75778cc87272240b942f74e0b8243e520`.
+The current harness rejects those weights. Read that record for historical
+evidence, not for the current operator procedure.
 
 ## Outputs
 
@@ -198,8 +258,9 @@ profile is not set.
    `/proc` isolation for processes that share a user id.
 3. Issue [#36](https://github.com/satyrn-ai/satyrn-evals/issues/36) tracks a
    fresh real trial of the fourteen-check case.
-4. Issue [#38](https://github.com/satyrn-ai/satyrn-evals/issues/38) tracks
-   Darwin build and Metal host support.
+4. Issue [#49](https://github.com/satyrn-ai/satyrn-evals/issues/49) tracks
+   Darwin command cleanup for `qualify` and `run`. A Darwin build supplies the
+   server on the Mac. Use a Linux host for `qualify` and `run` until #49 lands.
 
 The [harness verification note](research/2026-12-13-m3.3-harness-verification.md)
 holds the current evidence and the security limitation. Read it before you
@@ -225,6 +286,7 @@ treat a check outcome as a claim about a model.
 | `output must not replace the <input> file: ...` | The output path names an input file or a symlink alias of one | Choose a separate output path. All input files, including the pinned `SOURCE.json`, and any existing output stay unchanged |
 | `Safe command cleanup requires a writable cgroup v2 delegation: ...` | The host cannot create a cgroup in its current cgroup directory | Enable cgroup v2 delegation for the user session, or use a host with writable delegation. The preflight fails before it starts a command |
 | `Safe command cleanup requires cgroup v2 and /proc/self/cgroup: ...` | The host does not expose cgroup v2 | Use a Linux host with cgroup v2 |
+| `Safe command cleanup requires Linux cgroup v2: ...` | The host is not Linux | Use a Linux host with cgroup v2 for `qualify` and `run` |
 | `Safe command cleanup requires Linux pidfd support for the worker: ...` | The host cannot open or close a pidfd | Use a Linux host with pidfd support. The preflight fails before it starts a command |
 | `satyrn-evals: skipped grader sync: the PR #31 case workspace is absent` | The PR #31 case workspace is not in this worktree | Use the PR #31 case layer for the real grader environment. Do not use a minimal fake grader environment as evidence |
 | `Model digest ... does not match the pinned model digest ... for qwen3.8-27b` | The weights differ from the pin | Use the pinned weights. Do not change the pin in this cycle |

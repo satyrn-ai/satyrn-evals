@@ -42,6 +42,13 @@ let
 in
 
 {
+  # Apple SDK 27 supplies the current Metal headers. The locked nixpkgs already
+  # provides this SDK, so the Darwin build needs no lock update.
+  apple.sdk =
+    if pkgs.stdenv.hostPlatform.isDarwin
+    then pkgs.apple-sdk_27
+    else null;
+
   languages.python = {
     enable = true;
     package = pkgs.python314;
