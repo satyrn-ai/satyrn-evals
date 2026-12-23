@@ -183,6 +183,7 @@ def test_acquire_rejects_a_reused_pid_identity() -> None:
     assert fake.deallocated_ports == [2]
 
 
+@unittest.skipUnless(sys.platform == "darwin", "requires Darwin")
 def test_audit_token_pid_uses_the_value_structure() -> None:
     api = darwin._CtypesDarwinApi()
     assert api._audit_token_to_pid.argtypes == [darwin._AuditToken]
