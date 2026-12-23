@@ -187,15 +187,19 @@ def model_profile_from_host(host: HostProfile) -> ModelProfile:
     This adapter keeps a schema version 2 host profile runnable until the
     schema version 3 host profile and the model-free case contract land. It
     combines the packaged sampling pin with the weights path and digest that
-    the host profile names. It reads no model profile file, so it names the
-    host profile as its source and hashes that file.
+    the host profile names.
+
+    It reads no model profile document. ``profile_sha256`` is therefore the
+    empty string, which means "unavailable": the host profile bytes are not
+    model-profile evidence. ``source_path`` keeps the host profile path only as
+    a legacy origin for diagnostics. A genuine, non-empty model-profile digest
+    is required once the schema version 5 run schema lands after Task 3.
     """
-    host_bytes = host.source_path.read_bytes()
     return ModelProfile(
         pin=replace(model_pin(), sha256=host.model_sha256),
         path=host.model_path,
         source_path=host.source_path,
-        profile_sha256=hashlib.sha256(host_bytes).hexdigest(),
+        profile_sha256="",
     )
 
 
