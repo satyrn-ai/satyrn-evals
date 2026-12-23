@@ -539,9 +539,6 @@ def probe_darwin_command_cleanup() -> None:
         raise _unavailable(error) from error
     try:
         port = _probe_process(api, helper.pid)
-    except CommandCleanupUnavailableError:
-        _cleanup_probe(api, helper, None)
-        raise
     except (AttributeError, OSError, subprocess.SubprocessError) as error:
         _cleanup_probe(api, helper, None)
         raise _unavailable(error) from error
