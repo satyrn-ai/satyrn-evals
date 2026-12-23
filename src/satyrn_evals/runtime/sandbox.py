@@ -31,6 +31,7 @@ from satyrn_evals.sandbox.agent import (
 from satyrn_evals.sandbox.contract import HostProfile, load_host_profile
 from satyrn_evals.sandbox.inference import LocalModelServer
 from satyrn_evals.sandbox.loopback import loopback_port
+from satyrn_evals.sandbox.model_profile import require_weights_digest
 from satyrn_evals.sandbox.pi_config import write_pi_models
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult, ProcessRunner
 from satyrn_evals.sandbox.profile import ProfileRequest
@@ -172,9 +173,15 @@ class AttemptSandbox:
         except AgentVersionError as error:
             raise AttemptStageError("preflight", str(error)) from error
 
+    def _check_weights(self) -> None:
+        """Refuse weights that no longer match the digest selected at load."""
+        model = self.attempt.config.model_profile
+        require_weights_digest(model.pin, model.path)
+
     async def start_verifier(self) -> None:
         """Prepare all profiles without starting inference or an agent."""
         try:
+            self._check_weights()
             host = load_host_profile(self.host_profile_path)
             self._check_case(host)
             self.host = host

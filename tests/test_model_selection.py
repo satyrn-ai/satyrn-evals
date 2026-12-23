@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, patch
 
+import pytest
+
 from satyrn_evals.cases.loader import load_case
 from satyrn_evals.cases.registry import Registry
 from satyrn_evals.runtime.attempt import (
@@ -24,7 +26,7 @@ from satyrn_evals.runtime.attempt import (
     write_public_record,
 )
 from satyrn_evals.runtime.config import EngineConfig
-from satyrn_evals.runtime.sandbox import AttemptSandbox
+from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
 from satyrn_evals.sandbox.agent import PI_AGENT, SUBSTITUTE_AGENT, AgentSpec
 from satyrn_evals.sandbox.contract import load_host_profile
 from satyrn_evals.sandbox.model_profile import ModelProfile, load_model_profile
@@ -215,6 +217,61 @@ def test_the_artifact_retains_the_selected_model_profile_bytes(tmp_path: Path) -
     assert (attempt.artifacts / "model-profile.json").read_bytes() == (
         model.source_path.read_bytes()
     )
+
+
+def _selected_attempt(
+    tmp_path: Path,
+    *,
+    model_id: str = "qwen3.8-27b",
+    weights: bytes = b"selected model weights",
+) -> Attempt:
+    """Prepare one attempt whose model profile the caller can mutate."""
+    repo = tmp_path / "repo"
+    temporary_case = write_case(repo)
+    case = load_case(
+        Registry.load(temporary_case.root).entry(temporary_case.entry.id),
+        temporary_case.root,
+    )
+    model = _model_profile(
+        tmp_path,
+        model_id=model_id,
+        weights=weights,
+        context_window=32768,
+        max_output_tokens=4096,
+        seed=1,
+        temperature=0.0,
+        top_p=1.0,
+    )
+    return prepare_attempt(
+        "pydantic-evals",
+        EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=_sandbox_host(tmp_path),
+            run_root=tmp_path / "trial" / "run",
+            model_profile=model,
+        ),
+        case,
+    )
+
+
+@pytest.mark.parametrize("trials", [1, 2], ids=["first-trial", "repeated-trial"])
+def test_replaced_weights_stop_each_attempt_before_provider_work(
+    tmp_path: Path, trials: int
+) -> None:
+    """Weights that change after load must not reach a second trial or a provider."""
+    attempt = _selected_attempt(tmp_path)
+    attempt.config.model_profile.path.write_bytes(b"other model weights")
+    provider = FakeProvider(FakeRunner())
+
+    for _ in range(trials):
+        sandbox = AttemptSandbox(attempt, provider)
+        with pytest.raises(AttemptStageError, match=r"model\.sha256 mismatch") as error:
+            asyncio.run(sandbox.start_verifier())
+        assert error.value.stage == "preflight"
+        assert not sandbox.inference_profile_path.exists()
+
+    assert provider.preflight_calls == 0
+    assert provider.profile_writes == []
 
 
 def test_the_inference_profile_grants_only_the_selected_model_weights(

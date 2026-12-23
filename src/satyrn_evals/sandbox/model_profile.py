@@ -137,7 +137,8 @@ def _parse_model(raw: JsonValue) -> ModelPin:
     )
 
 
-def _require_weights_digest(pin: ModelPin, path: Path) -> None:
+def require_weights_digest(pin: ModelPin, path: Path) -> None:
+    """Refuse weights whose SHA-256 differs from the pinned digest."""
     actual = file_sha256(path)
     if actual != pin.sha256:
         raise ValueError(f"model.sha256 mismatch: expected {pin.sha256}, got {actual}")
@@ -171,7 +172,7 @@ def load_model_profile(path: Path) -> ModelProfile:
         raise ValueError("schema_version must be 1 for a model profile")
     pin = _parse_model(raw["model"])
     model_path = _model_path(require_object(raw["model"], "model")["path"])
-    _require_weights_digest(pin, model_path)
+    require_weights_digest(pin, model_path)
     return ModelProfile(
         pin=pin,
         path=model_path,
@@ -196,6 +197,6 @@ def write_generated_model_profile(
     require_profile_output_alias_free(
         output, [("model_path", path), ("SOURCE.json", SOURCE_PATH)]
     )
-    _require_weights_digest(selected, path)
+    require_weights_digest(selected, path)
     write_profile_atomically(_profile_payload(selected, path), output)
     return output

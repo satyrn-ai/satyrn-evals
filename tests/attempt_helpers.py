@@ -400,6 +400,7 @@ class FakeProvider:
         self.runner = runner
         self.preflight_error: str | None = None
         self.preflight_calls: int = 0
+        self.profile_writes: list[ProfileRequest] = []
 
     def preflight(self) -> PreflightResult:
         self.preflight_calls += 1
@@ -408,6 +409,7 @@ class FakeProvider:
         return PreflightResult("1", "selected+commit", ("qualified",))
 
     def write_profile(self, request: ProfileRequest, destination: Path) -> str:
+        self.profile_writes.append(request)
         content = (
             json.dumps(
                 {"phase": request.phase, "hardware": request.hardware},

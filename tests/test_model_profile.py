@@ -66,7 +66,7 @@ def test_load_model_profile_hashes_the_validated_profile_bytes(
     # replacement keeps the validated bytes check and the typed signature.
     original_hash = cast(
         "Callable[[ModelPin, Path], None]",
-        model_profile_module.__dict__["_require_weights_digest"],
+        model_profile_module.__dict__["require_weights_digest"],
     )
 
     def replace_after_weights_check(pin: ModelPin, path: Path) -> None:
@@ -74,7 +74,7 @@ def test_load_model_profile_hashes_the_validated_profile_bytes(
         fixture.profile_path.write_bytes(second_bytes)
 
     monkeypatch.setattr(
-        model_profile_module, "_require_weights_digest", replace_after_weights_check
+        model_profile_module, "require_weights_digest", replace_after_weights_check
     )
 
     profile = load_model_profile(fixture.profile_path)
