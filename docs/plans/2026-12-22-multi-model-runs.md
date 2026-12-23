@@ -291,7 +291,7 @@ Parse all JSON examples and compare their fields with the production contracts. 
 ```bash
 devenv shell -- uv sync --frozen
 devenv shell -- uv lock --check
-cd cases/agentclinic-01-home-page/workspace && devenv shell -- uv lock --check
+(cd cases/agentclinic-01-home-page/workspace && devenv shell -- uv lock --check)
 devenv shell -- uv run --frozen pytest -q
 devenv shell -- uv run --frozen pytest --collect-only -q
 devenv shell -- uv run --frozen prek run --all-files --show-diff-on-failure
