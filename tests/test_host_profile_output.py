@@ -10,12 +10,14 @@ from pathlib import Path
 import pytest
 
 from satyrn_evals.cli import main
+from satyrn_evals.sandbox.profile import write_profile_atomically
 from tests.host_profile_helpers import (
     prepare_host_profile_command as _prepare_host_profile_command,
 )
 
 
 def _failing_write_profile(_profile: object, destination: Path) -> str:
+    """Write partial bytes and raise as the injectable profile writer."""
     destination.write_bytes(b"partial host profile bytes\n")
     raise OSError("simulated partial write")
 
@@ -196,8 +198,10 @@ def test_host_profile_command_preserves_output_on_a_write_fault(
         setup.output.write_bytes(original)
     before_entries = {path.name for path in setup.output.parent.iterdir()}
     monkeypatch.setattr(
-        "satyrn_evals.sandbox.host_profile.write_profile",
-        _failing_write_profile,
+        "satyrn_evals.sandbox.host_profile.write_profile_atomically",
+        lambda profile, output: write_profile_atomically(
+            profile, output, write=_failing_write_profile
+        ),
     )
 
     exit_code = main(

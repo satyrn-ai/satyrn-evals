@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import stat
+import tempfile
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Callable, Iterable
 
     from satyrn_evals.runtime.json import JsonValue
 
@@ -63,3 +66,32 @@ def write_profile(profile: dict[str, JsonValue], destination: Path) -> str:
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_bytes(content)
     return hashlib.sha256(content).hexdigest()
+
+
+def require_profile_output_alias_free(
+    output: Path, inputs: Iterable[tuple[str, Path]]
+) -> None:
+    """Refuse an output path that resolves to any named input path."""
+    resolved_output = output.resolve()
+    for label, input_path in inputs:
+        if resolved_output == input_path.resolve():
+            raise ValueError(f"output must not replace the {label} file: {input_path}")
+
+
+def write_profile_atomically(
+    profile: dict[str, JsonValue],
+    output: Path,
+    *,
+    write: Callable[[dict[str, JsonValue], Path], str] = write_profile,
+) -> None:
+    """Write one profile atomically and preserve an existing output mode."""
+    output.parent.mkdir(parents=True, exist_ok=True)
+    existing_mode = stat.S_IMODE(output.stat().st_mode) if output.exists() else None
+    with tempfile.TemporaryDirectory(
+        dir=output.parent, prefix=f".{output.name}."
+    ) as directory:
+        temporary = Path(directory) / output.name
+        write(profile, temporary)
+        if existing_mode is not None:
+            temporary.chmod(existing_mode)
+        temporary.replace(output)

@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import os
-import stat
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -18,7 +16,10 @@ from satyrn_evals.sandbox.fields import (
     require_object,
     require_string,
 )
-from satyrn_evals.sandbox.profile import write_profile
+from satyrn_evals.sandbox.profile import (
+    require_profile_output_alias_free,
+    write_profile_atomically,
+)
 
 if TYPE_CHECKING:
     from satyrn_evals.runtime.json import JsonValue
@@ -211,19 +212,6 @@ def _grader_python_paths() -> tuple[Path, Path, Path]:
     return python, pyvenv_cfg, site_packages
 
 
-def _write_profile_atomically(profile: dict[str, JsonValue], output: Path) -> None:
-    output.parent.mkdir(parents=True, exist_ok=True)
-    existing_mode = stat.S_IMODE(output.stat().st_mode) if output.exists() else None
-    with tempfile.TemporaryDirectory(
-        dir=output.parent, prefix=f".{output.name}."
-    ) as directory:
-        temporary = Path(directory) / output.name
-        write_profile(profile, temporary)
-        if existing_mode is not None:
-            temporary.chmod(existing_mode)
-        temporary.replace(output)
-
-
 def write_generated_host_profile(
     fragment_path: Path, model_path: Path, output: Path
 ) -> Path:
@@ -247,10 +235,7 @@ def write_generated_host_profile(
         inputs.extend(
             (f"toolchain_paths.{name}", path) for path in paths if path.is_file()
         )
-    resolved_output = output.resolve()
-    for label, input_path in inputs:
-        if resolved_output == input_path.resolve():
-            raise ValueError(f"output must not replace the {label} file: {input_path}")
+    require_profile_output_alias_free(output, inputs)
     digest = file_sha256(model_path)
     pin = pinned.model_pin()
     if digest != pin.sha256:
@@ -278,5 +263,5 @@ def write_generated_host_profile(
         "model_sha256": digest,
         "toolchain_paths": toolchain_paths,
     }
-    _write_profile_atomically(profile, output)
+    write_profile_atomically(profile, output)
     return output
