@@ -46,7 +46,7 @@ The [operator guide](../run-evals.md) tells operators to use a Linux host for
 3. Cleanup stops the worker and every descendant in the worker process tree,
    including a descendant that calls `setsid`.
 4. Cleanup does not signal an unrelated process when a numeric process id is
-   reused.
+   reused, during discovery or during a later signal.
 5. Linux cgroup v2 and pidfd behavior and tests do not change.
 6. The operator guide and the Darwin preflight error name the macOS
    requirements and remove the Linux-only workaround.
@@ -129,10 +129,15 @@ queries the current audit token from the port before each signal. This step
 makes sure that a later `exec` in the process cannot bypass cleanup. A stale
 token or a token for another process execution does not send a signal.
 
-The backend adds a child only when the parent port is live, the parent process
-id matches the live port, and the child reports the parent process id. The
-backend then stores the child port and token. It does not keep a numeric
-process group or session for a signal.
+The backend adds a child with an acquire-then-validate sequence. It first
+makes sure that the parent port is live and that the parent process id matches
+the port. It reads the child with `proc_pidinfo`, then opens the child port
+with `task_name_for_pid`, then reads the child again. It stores the child only
+when the parent process id matches, the child start time does not change, and
+the token names the child process id. If a check fails, the backend releases
+the port candidate and examines the tree again on the next pass. The backend
+then stores the child port and token. It does not keep a numeric process
+group or session for a signal.
 
 ### Stop sequence
 
@@ -148,7 +153,13 @@ release.
 3. Send `SIGKILL` to every tracked process through a current token. Include the
    worker.
 4. Wait until every task-name port is dead within the cleanup timeout.
-5. Release every task-name port and clear the tracked set.
+5. Release every task-name port and clear the tracked set, but only after
+   every port is dead.
+
+If the wait times out or a kill or wait step faults, the backend records the
+cleanup error and does not call `remove`. The live task-name ports and tracked
+state stay in place, as the failed Linux cgroup stays in place. The backend
+releases the ports only after every port is dead.
 
 If a process exits or calls `exec` between discovery and signal, the backend
 queries the port again or treats `ESRCH` as an exited process. If the worker
@@ -183,14 +194,22 @@ requires` and names the macOS requirement. The preflight starts no
 The tracker finds descendants through the parent-child relation of live
 processes. A descendant that calls `setsid` keeps its parent, so the tracker
 finds it. A process that double-forks and exits the intermediate parent before
-the walk reparents the grandchild to `launchd`. The tracker cannot find that
-process. The Linux cgroup path does not have this gap because the kernel keeps
-the process in the cgroup.
+the walk finds the grandchild reparents the grandchild to `launchd`. The
+tracker cannot find that process. This case can occur before cleanup starts or
+during the freeze-and-walk steps. The Linux cgroup path does not have this gap
+because the kernel keeps the process in the cgroup.
 
 This limit is a documented non-goal for this cycle. The operator guide states
-that `qualify` and `run` cover the worker process tree, including `setsid`
-descendants, but not a process that daemonizes with a double-fork before
-cleanup starts.
+that `qualify` and `run` cover descendants that keep a parent link to a live
+tracked process, including `setsid` descendants. They do not cover a process
+that double-forks and reparents to `launchd` before the tracker finds it.
+
+### Supported hosts
+
+The design sets no macOS version floor. The preflight examines each required
+interface at run time and fails before it starts a command when an interface
+is absent. The recorded evidence for this cycle is `aarch64-darwin` on the
+available Mac. This design makes no `x86_64-darwin` evidence claim.
 
 ### Operator guide and error text
 
