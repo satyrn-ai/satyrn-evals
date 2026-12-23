@@ -7,15 +7,12 @@ defines the runtime contract. The
 [case format design](specs/2026-12-13-eval-case-format-design.md) defines the
 case directory.
 
-## Stack prerequisites
+## Repository prerequisites
 
-This tree is the top layer of a three-pull-request stack. Pull request #31
-supplies the case layer: `cases/agentclinic-01-home-page/`,
-`tests/cases/test_agentclinic_case.py`, and the case workspace `uv.lock`. Pull
-request #32 supplies the case format design, the host-profile research files,
-and the host profile example. Without the pull request #31 case layer, the
-shell skips the grader sync. A minimal fake grader environment is not
-functional grader evidence.
+The repository contains the case files at
+`cases/agentclinic-01-home-page/`, the case workspace `uv.lock`, and the host
+profile example. The shell skips the grader sync when the case workspace is
+absent. Do not use a minimal fake grader environment as evidence.
 
 ## Prerequisites
 
@@ -229,8 +226,8 @@ Git ignores the default run root, because `.gitignore` lists `/runs/`.
 
 ## Model-free and sandbox tests
 
-The fixture proof requires the pull request #31 case layer. On PR30, the case
-test is absent. On the stacked case layer, set `SATYRN_HOST_PROFILE` to run it:
+The fixture proof uses the case in the repository. Set `SATYRN_HOST_PROFILE`
+to the generated host profile and run it:
 
 ```bash
 SATYRN_HOST_PROFILE=<host-profile.json> uv run --frozen pytest \
@@ -288,7 +285,7 @@ treat a check outcome as a claim about a model.
 | `Safe command cleanup requires cgroup v2 and /proc/self/cgroup: ...` | The host does not expose cgroup v2 | Use a Linux host with cgroup v2 |
 | `Safe command cleanup requires Linux cgroup v2: ...` | The host is not Linux | Use a Linux host with cgroup v2 for `qualify` and `run` |
 | `Safe command cleanup requires Linux pidfd support for the worker: ...` | The host cannot open or close a pidfd | Use a Linux host with pidfd support. The preflight fails before it starts a command |
-| `satyrn-evals: skipped grader sync: the PR #31 case workspace is absent` | The PR #31 case workspace is not in this worktree | Use the PR #31 case layer for the real grader environment. Do not use a minimal fake grader environment as evidence |
+| `satyrn-evals: skipped grader sync: the PR #31 case workspace is absent` | The case workspace is absent from the repository copy | Use a repository copy that contains `cases/agentclinic-01-home-page/workspace/uv.lock` for the real grader environment. Do not use a minimal fake grader environment as evidence |
 | `Model digest ... does not match the pinned model digest ... for qwen3.8-27b` | The weights differ from the pin | Use the pinned weights. Do not change the pin in this cycle |
 | `model_sha256 names weights other than the pinned model ...` | The profile digest disagrees with the weights or the pin | Use the pinned weights and generate the profile again |
 | `model_sha256 mismatch: expected ..., got ...` | The profile digest differs from the weights file digest | Generate the profile again from the pinned weights, or set `model_sha256` to the file digest |
