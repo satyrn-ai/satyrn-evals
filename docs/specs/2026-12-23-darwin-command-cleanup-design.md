@@ -139,19 +139,32 @@ the port candidate and examines the tree again on the next pass. The backend
 then stores the child port and token. It does not keep a numeric process
 group or session for a signal.
 
+### Tracking while the command runs
+
+After the worker starts, the tracker examines the live tracked processes at a
+short interval and stores each new child port. This step makes sure that a
+direct child that outlives the worker stays in the tracked set after the worker
+exits. A direct child that calls `setsid` still has the worker as its parent,
+so the tracker can find it before the worker exits.
+
+The monitor runs as a task on the runner event loop. It stops before a wait
+step and before `remove` releases ports. The monitor does not run in the
+synchronous preflight.
+
 ### Stop sequence
 
 The stop sequence runs through one shielded finalizer, as the Linux path does.
 A caller cancellation during cleanup does not skip the kill, wait, or port
 release.
 
-1. Freeze the worker. The runner stops the worker with `SIGSTOP` before it
-   walks children, so the worker cannot add descendants during the walk.
+1. Freeze every live tracked process, starting with the worker. The runner
+   stops the worker with `SIGSTOP` before it walks children, so the worker
+   cannot add descendants during the walk.
 2. Walk the children of every live tracked process. Freeze each new child with
    `SIGSTOP` through its token. Repeat the walk until it finds no new live
    child.
 3. Send `SIGKILL` to every tracked process through a current token. Include the
-   worker.
+   worker if its port is live.
 4. Wait until every task-name port is dead within the cleanup timeout.
 5. Release every task-name port and clear the tracked set, but only after
    every port is dead.
@@ -227,8 +240,8 @@ The Testing Value Gate applies to every new test.
 
 1. Darwin real-process tests use the production backend on this Mac. They
    prove cleanup of a `setsid` descendant without a signal to an unrelated
-   process, cleanup after normal completion, timeout and cancellation cleanup,
-   and failed start cleanup.
+   process, cleanup after normal completion when the child outlives the worker,
+   timeout and cancellation cleanup, and failed start cleanup.
 2. Platform dispatch tests prove that Linux selects the Linux backend and
    Darwin selects the Darwin backend without changing Linux expectations.
 3. A Darwin preflight test proves that a supported host passes and that a
