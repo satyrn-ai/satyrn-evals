@@ -21,7 +21,6 @@ from satyrn_evals.runtime.trajectory import (
     TurnEnd,
     parse_trace,
 )
-from satyrn_evals.sandbox.pinned import model_context_window
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -276,15 +275,14 @@ def _metrics_from_inference(
     )
 
 
-def run_metrics(trial: Path, *, context_window: int | None = None) -> RunMetrics:
+def run_metrics(trial: Path, *, context_window: int) -> RunMetrics:
     """Return the run capture metrics for one trial directory.
 
     The token budget measures the peak prompt against the selected model
-    context. A caller that names no context window reads the packaged pin.
+    context window. The caller names that window; metrics read no global pin.
     """
     trace_metrics = _trace_metrics(trial)
-    window = model_context_window() if context_window is None else context_window
-    rate, budget = _metrics_from_inference(_find_inference_logs(trial), window)
+    rate, budget = _metrics_from_inference(_find_inference_logs(trial), context_window)
     return RunMetrics(
         trace=trace_metrics.state,
         turns=trace_metrics.turns,

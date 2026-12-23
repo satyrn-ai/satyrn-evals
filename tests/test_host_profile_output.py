@@ -6,6 +6,7 @@ import os
 import stat
 from collections.abc import Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -15,11 +16,19 @@ from tests.host_profile_helpers import (
     prepare_host_profile_command as _prepare_host_profile_command,
 )
 
+if TYPE_CHECKING:
+    from satyrn_evals.runtime.json import JsonValue
+
 
 def _failing_write_profile(_profile: object, destination: Path) -> str:
     """Write partial bytes and raise as the injectable profile writer."""
     destination.write_bytes(b"partial host profile bytes\n")
     raise OSError("simulated partial write")
+
+
+def _write_with_failing_profile(profile: dict[str, JsonValue], output: Path) -> None:
+    """Write a profile through the failing injectable writer."""
+    write_profile_atomically(profile, output, write=_failing_write_profile)
 
 
 @pytest.fixture
@@ -199,9 +208,7 @@ def test_host_profile_command_preserves_output_on_a_write_fault(
     before_entries = {path.name for path in setup.output.parent.iterdir()}
     monkeypatch.setattr(
         "satyrn_evals.sandbox.host_profile.write_profile_atomically",
-        lambda profile, output: write_profile_atomically(
-            profile, output, write=_failing_write_profile
-        ),
+        _write_with_failing_profile,
     )
 
     exit_code = main(

@@ -137,7 +137,7 @@ def _trial_metrics(tmp_path: Path) -> RunMetrics:
     trial.mkdir()
     (trial / "agent.trace.jsonl").write_text(TRACE)
     (trial / "inference.stderr.log").write_text(INFERENCE)
-    return run_metrics(trial)
+    return run_metrics(trial, context_window=32768)
 
 
 def test_run_metrics_flows_from_the_trial_into_the_record(tmp_path: Path) -> None:

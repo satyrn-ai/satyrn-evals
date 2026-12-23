@@ -10,6 +10,7 @@ from typing import cast
 
 import pytest
 
+from satyrn_evals.sandbox import model_profile as model_profile_module
 from satyrn_evals.sandbox.model_profile import load_model_profile
 from satyrn_evals.sandbox.pinned import ModelPin
 
@@ -61,16 +62,19 @@ def test_load_model_profile_hashes_the_validated_profile_bytes(
     second_bytes = (json.dumps(fixture.data(), indent=7) + "\n").encode()
     first_bytes = json.dumps(first).encode()
     fixture.profile_path.write_bytes(first_bytes)
-    original_hash = load_model_profile.__globals__["_require_weights_digest"]
+    # Read the patched private hook by name, so its replacement keeps the
+    # validated bytes check and the typed signature.
+    original_hash = cast(
+        "Callable[[ModelPin, Path], None]",
+        model_profile_module._require_weights_digest,
+    )
 
     def replace_after_weights_check(pin: ModelPin, path: Path) -> None:
         original_hash(pin, path)
         fixture.profile_path.write_bytes(second_bytes)
 
-    monkeypatch.setitem(
-        load_model_profile.__globals__,
-        "_require_weights_digest",
-        replace_after_weights_check,
+    monkeypatch.setattr(
+        model_profile_module, "_require_weights_digest", replace_after_weights_check
     )
 
     profile = load_model_profile(fixture.profile_path)
@@ -105,85 +109,72 @@ def test_load_model_profile_reads_schema_one_and_hashes_exact_bytes(
 
 
 @pytest.mark.parametrize(
-    ("change", "expected_error"),
+    ("field", "value", "expected_error"),
     [
+        pytest.param("id", "", "must be a non-empty string", id="empty-id"),
         pytest.param(
-            lambda data, fixture: fixture.model(data).update(id=""),
-            "must be a non-empty string",
-            id="empty-id",
-        ),
-        pytest.param(
-            lambda data, fixture: fixture.model(data).update(id="model with spaces"),
+            "id",
+            "model with spaces",
             "no whitespace or control characters",
             id="whitespace-id",
         ),
         pytest.param(
-            lambda data, fixture: fixture.model(data).update(id="model\nname"),
+            "id",
+            "model\nname",
             "no whitespace or control characters",
             id="control-id",
         ),
         pytest.param(
-            lambda data, fixture: fixture.model(data).update(
-                path="relative/model.gguf"
-            ),
+            "path",
+            "relative/model.gguf",
             "must be absolute",
             id="relative-path",
         ),
         pytest.param(
-            lambda data, fixture: fixture.model(data).update(sha256="A" * 64),
-            "64 lowercase hexadecimal digits",
-            id="uppercase-digest",
+            "sha256", "A" * 64, "64 lowercase hexadecimal digits", id="uppercase-digest"
         ),
         pytest.param(
-            lambda data, fixture: fixture.model(data).update(sha256="0" * 63),
-            "64 lowercase hexadecimal digits",
-            id="short-digest",
+            "sha256", "0" * 63, "64 lowercase hexadecimal digits", id="short-digest"
         ),
         pytest.param(
-            lambda data, fixture: fixture.model(data).update(context_window=0),
-            "must be a positive integer",
-            id="zero-context-window",
+            "context_window", 0, "must be a positive integer", id="zero-context-window"
         ),
         pytest.param(
-            lambda data, fixture: fixture.model(data).update(max_output_tokens=-1),
+            "max_output_tokens",
+            -1,
             "must be a positive integer",
             id="negative-output-limit",
         ),
+        pytest.param("seed", -1, "must be a non-negative integer", id="negative-seed"),
         pytest.param(
-            lambda data, fixture: fixture.model(data).update(seed=-1),
-            "must be a non-negative integer",
-            id="negative-seed",
-        ),
-        pytest.param(
-            lambda data, fixture: fixture.model(data).update(temperature=-0.1),
+            "temperature",
+            -0.1,
             "must be finite and non-negative",
             id="negative-temperature",
         ),
         pytest.param(
-            lambda data, fixture: fixture.model(data).update(temperature=float("inf")),
+            "temperature",
+            float("inf"),
             "must be finite and non-negative",
             id="infinite-temperature",
         ),
         pytest.param(
-            lambda data, fixture: fixture.model(data).update(top_p=0),
-            "must be greater than 0 and at most 1",
-            id="zero-top-p",
+            "top_p", 0, "must be greater than 0 and at most 1", id="zero-top-p"
         ),
         pytest.param(
-            lambda data, fixture: fixture.model(data).update(top_p=1.1),
-            "must be greater than 0 and at most 1",
-            id="high-top-p",
+            "top_p", 1.1, "must be greater than 0 and at most 1", id="high-top-p"
         ),
     ],
 )
 def test_load_model_profile_rejects_invalid_fields(
-    change: Callable[[dict[str, object], ModelProfileTest], object],
+    field: str,
+    value: object,
     expected_error: str,
     tmp_path: Path,
 ) -> None:
     fixture = ModelProfileTest(tmp_path)
     data = fixture.data()
-    change(data, fixture)
+    fixture.model(data)[field] = value
 
     assert expected_error in fixture.load_error(data, expected_error)
 
@@ -256,32 +247,26 @@ def test_load_model_profile_rejects_a_weights_digest_mismatch(tmp_path: Path) ->
 
 
 @pytest.mark.parametrize(
-    ("change", "expected_error"),
+    ("field", "value", "expected_error"),
     [
+        pytest.param("schema_version", 2, "schema_version must be 1", id="schema-two"),
         pytest.param(
-            lambda data: data.update(schema_version=2),
-            "schema_version must be 1",
-            id="schema-two",
-        ),
-        pytest.param(
-            lambda data: data.update(schema_version="1"),
+            "schema_version",
+            "1",
             "schema_version must be an integer",
             id="schema-string",
         ),
-        pytest.param(
-            lambda data: data.update(model=[]),
-            "model must be an object",
-            id="model-array",
-        ),
+        pytest.param("model", [], "model must be an object", id="model-array"),
     ],
 )
 def test_load_model_profile_rejects_schema_and_container_types(
-    change: Callable[[dict[str, object]], object],
+    field: str,
+    value: object,
     expected_error: str,
     tmp_path: Path,
 ) -> None:
     fixture = ModelProfileTest(tmp_path)
     data = fixture.data()
-    change(data)
+    data[field] = value
 
     assert expected_error in fixture.load_error(data, expected_error)
