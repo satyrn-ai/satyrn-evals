@@ -319,7 +319,7 @@ class DarwinCommandTree:
             return False
         port = self._api.open_task_port(tracked.pid)
         if port is None:
-            raise OSError(f"Cannot reacquire the task port for process {tracked.pid}")
+            return False
         valid = False
         try:
             token = self._api.audit_token(port)

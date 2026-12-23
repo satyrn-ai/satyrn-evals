@@ -188,6 +188,23 @@ def test_audit_token_pid_uses_the_value_structure() -> None:
     assert api._audit_token_to_pid.argtypes == [darwin._AuditToken]
 
 
+def test_dead_port_without_a_task_is_not_a_cleanup_fault() -> None:
+    async def run() -> None:
+        fake = FakeDarwinApi()
+        fake.add_process(100, ppid=1, start=10, port=1)
+        tree = DarwinCommandTree(api=fake)
+        tree.attach_worker(cast("asyncio.subprocess.Process", FakeProcess(100)))
+        fake.tokens.pop(1)
+        fake.ports.pop(100)
+
+        await tree.wait_empty(0.05)
+        tree.remove()
+
+        assert fake.deallocated_ports == [1]
+
+    asyncio.run(run())
+
+
 def test_wait_empty_timeout_keeps_ports_and_tracked_state() -> None:
     async def run() -> None:
         fake = FakeDarwinApi()
