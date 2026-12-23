@@ -184,6 +184,8 @@ class RunningNonoCommand:
     async def _cleanup(self) -> None:
         if self._cgroup.owns_worker_kill:
             self._kill_cgroup()
+            if self._cleanup_error is not None:
+                self._kill_worker()
         else:
             self._kill_worker()
             self._kill_cgroup()

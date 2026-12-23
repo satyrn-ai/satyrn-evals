@@ -230,6 +230,25 @@ def test_reacquire_fault_preserves_tracked_state() -> None:
     asyncio.run(run())
 
 
+def test_kill_fault_can_retry_after_state_is_restored() -> None:
+    fake = FakeDarwinApi()
+    fake.add_process(100, ppid=1, start=10, port=1)
+    tree = DarwinCommandTree(api=fake)
+    tree.attach_worker(cast("asyncio.subprocess.Process", FakeProcess(100)))
+    fake.tokens.pop(1)
+    fake.ports.pop(100)
+
+    with pytest.raises(OSError, match="Cannot reacquire"):
+        tree.kill()
+
+    fake.tokens[1] = b"token-100"
+    fake.token_pids[b"token-100"] = 100
+    fake.ports[100] = 1
+    tree.kill()
+
+    assert (b"token-100", signal.SIGKILL) in fake.signalled_tokens
+
+
 class FailingLookupApi(FakeDarwinApi):
     @override
     def process_info(self, pid: int) -> _ProcessSnapshot | None:
@@ -542,8 +561,9 @@ class FakeCleanup:
 
 
 class FakeOwnedCleanup:
-    def __init__(self, process: FakeWorkerProcess) -> None:
+    def __init__(self, process: FakeWorkerProcess, *, fail_kill: bool = False) -> None:
         self.process = process
+        self.fail_kill = fail_kill
         self.calls: list[str] = []
 
     @property
@@ -561,6 +581,8 @@ class FakeOwnedCleanup:
 
     def kill(self) -> None:
         self.calls.append("kill")
+        if self.fail_kill:
+            raise OSError("kill denied")
         if self.process.returncode is None:
             self.process.finish(-9)
 
@@ -769,6 +791,25 @@ class DarwinRunnerIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(fake.killed)
         self.assertEqual(fake.returncode, -9)
         self.assertIn("kill", cleanup.calls)
+
+    async def test_running_command_kills_worker_handle_when_owned_kill_faults(
+        self,
+    ) -> None:
+        fake = FakeWorkerProcess(hang=True)
+        cleanup = FakeOwnedCleanup(fake, fail_kill=True)
+        request = _control_request(self.root, timeout_seconds=1)
+        running = RunningNonoCommand(
+            cast("asyncio.subprocess.Process", fake),
+            request,
+            Path(request.stdout_path).parent,
+            cleanup,
+            None,
+        )
+
+        await running.stop()
+
+        self.assertTrue(fake.killed)
+        self.assertEqual(fake.returncode, -9)
 
 
 @unittest.skipUnless(

@@ -461,20 +461,24 @@ class DarwinCommandTree:
         if self._stopping:
             return
         self._stopping = True
-        if self._worker_pid is not None:
-            worker = self._tracked.get(self._worker_pid)
-            if worker is not None:
-                self._signal(worker, signal.SIGSTOP)
-        while True:
-            live = self._live_tracked()
-            if not live:
-                break
-            for tracked in live:
-                self._signal(tracked, signal.SIGSTOP)
-            if self._scan_children(freeze=True) == 0:
-                break
-        for tracked in self._live_tracked():
-            self._signal(tracked, signal.SIGKILL)
+        try:
+            if self._worker_pid is not None:
+                worker = self._tracked.get(self._worker_pid)
+                if worker is not None:
+                    self._signal(worker, signal.SIGSTOP)
+            while True:
+                live = self._live_tracked()
+                if not live:
+                    break
+                for tracked in live:
+                    self._signal(tracked, signal.SIGSTOP)
+                if self._scan_children(freeze=True) == 0:
+                    break
+            for tracked in self._live_tracked():
+                self._signal(tracked, signal.SIGKILL)
+        except BaseException:
+            self._stopping = False
+            raise
         if self._monitor_error is not None:
             raise OSError(
                 f"The command process tree monitor failed: {self._monitor_error}"
