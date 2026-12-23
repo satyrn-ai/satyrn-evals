@@ -117,7 +117,8 @@ gives the agent its workspace, scratch, Pi state, and declared tool paths, plus
 the read-only runtime and system paths that the sandbox requires (for example
 `/usr`, `/etc`, `/nix/store`, `/System/Library`, `/dev`, `/proc`, and `/sys`).
 It denies other host paths and external network access, and it allows only the
-loopback inference port. The grader runs in a separate verifier sandbox. This
+local inference server on loopback. The grader runs in a separate verifier
+sandbox. This
 private environment keeps the approved case input unchanged, keeps trials
 independent, and keeps the hidden grader, credentials, and unlisted host files
 out of the agent sandbox. The `/proc` limit remains tracked in issue #33.
@@ -154,9 +155,12 @@ The command prints one JSON line. Its exit code reports the result.
 | Result | Output | Exit code |
 | --- | --- | --- |
 | The proof passed | `{"case": "agentclinic-01-home-page", "passed": true}` | 0 |
+| The proof completed but did not qualify | `{"case": "...", "passed": false}` | 1 |
 | A stage failed | `{"case": "...", "passed": false, "fault": {"stage": "...", "message": "..."}}` | 1 |
 
-The `fault.stage` value tells a case fault apart from a provider fault.
+The `fault.stage` value tells a case fault apart from a provider fault. A
+`passed: false` result with no `fault` means the proof completed, but a baseline
+check did not qualify.
 
 ## Run a trial
 

@@ -68,7 +68,7 @@ and carries the existing #49 implementation from PR #53.
 
 ## Result
 
-- `devenv shell -- uv run --frozen pytest -q`: 485 passed, 19 skipped, 26
+- `devenv shell -- uv run --frozen pytest -q`: 489 passed, 19 skipped, 26
   subtests passed.
 - `devenv shell -- uv run --frozen zensical build --strict --clean`: passed.
 - The stale grader-sync message no longer contains `PR #31` in `devenv.nix`,
