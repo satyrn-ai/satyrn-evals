@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
-from satyrn_evals.runtime.json import read_json
 from satyrn_evals.sandbox.contract import file_sha256
 from satyrn_evals.sandbox.fields import (
     require_float,
@@ -161,7 +161,11 @@ def _profile_payload(pin: ModelPin, path: Path) -> dict[str, JsonValue]:
 
 def load_model_profile(path: Path) -> ModelProfile:
     """Load a schema version 1 model profile and verify its weights."""
-    raw = require_object(read_json(path), f"model profile {path}")
+    profile_bytes = path.read_bytes()
+    raw = require_object(
+        cast("JsonValue", json.loads(profile_bytes)),
+        f"model profile {path}",
+    )
     _exact_fields(raw, "model profile", required=_PROFILE_FIELDS)
     if require_int(raw["schema_version"], "schema_version") != PROFILE_SCHEMA_VERSION:
         raise ValueError("schema_version must be 1 for a model profile")
@@ -170,9 +174,9 @@ def load_model_profile(path: Path) -> ModelProfile:
     _require_weights_digest(pin, model_path)
     return ModelProfile(
         pin=pin,
-        path=path,
+        path=model_path,
         source_path=path,
-        profile_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+        profile_sha256=hashlib.sha256(profile_bytes).hexdigest(),
     )
 
 

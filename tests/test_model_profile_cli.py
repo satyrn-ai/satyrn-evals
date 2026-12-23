@@ -75,6 +75,46 @@ def test_model_profile_command_writes_default_qwen(
     }
 
 
+def test_model_profile_command_defaults_sampling_for_identity_only_override(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    weights = tmp_path / "custom.gguf"
+    weights.write_bytes(b"custom weights\n")
+    digest = hashlib.sha256(weights.read_bytes()).hexdigest()
+    output = tmp_path / "custom-defaults.json"
+
+    exit_code = main(
+        [
+            "model-profile",
+            "--model-path",
+            str(weights),
+            "--model-id",
+            "custom-model",
+            "--model-sha256",
+            digest,
+            "--context-window",
+            "8192",
+            "--output",
+            str(output),
+        ]
+    )
+
+    assert exit_code == 0
+    assert json.loads(capsys.readouterr().out) == {
+        "model_profile": str(output.resolve())
+    }
+    assert _profile_data(output)["model"] == {
+        "id": "custom-model",
+        "path": str(weights),
+        "sha256": digest,
+        "context_window": 8192,
+        "max_output_tokens": 4096,
+        "seed": 1,
+        "temperature": 0,
+        "top_p": 1,
+    }
+
+
 def test_model_profile_command_writes_a_complete_custom_pin(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -164,6 +204,42 @@ def test_model_profile_command_rejects_every_incomplete_custom_override(
 
     assert exit_code == 1
     assert capsys.readouterr().out == ""
+    assert not output.exists()
+
+
+@pytest.mark.parametrize(
+    "chosen",
+    [
+        ("model-id", "model-sha256"),
+        ("model-id", "context-window"),
+        ("model-sha256", "context-window"),
+    ],
+    ids=["id+sha256", "id+context", "sha256+context"],
+)
+def test_model_profile_command_rejects_every_two_identity_field_combination(
+    chosen: tuple[str, str],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    weights = tmp_path / "custom.gguf"
+    weights.write_bytes(b"custom weights\n")
+    digest = hashlib.sha256(weights.read_bytes()).hexdigest()
+    output = tmp_path / "custom.json"
+    argv = ["model-profile", "--model-path", str(weights), "--output", str(output)]
+    values = {
+        "model-id": "custom-model",
+        "model-sha256": digest,
+        "context-window": "8192",
+    }
+    for option in chosen:
+        argv.extend([f"--{option}", values[option]])
+
+    exit_code = main(argv)
+
+    assert exit_code == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "model overrides require" in captured.err
     assert not output.exists()
 
 

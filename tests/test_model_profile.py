@@ -53,6 +53,32 @@ class ModelProfileTest:
         return str(error.value)
 
 
+def test_load_model_profile_hashes_the_validated_profile_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fixture = ModelProfileTest(tmp_path)
+    first = fixture.data()
+    second_bytes = (json.dumps(fixture.data(), indent=7) + "\n").encode()
+    first_bytes = json.dumps(first).encode()
+    fixture.profile_path.write_bytes(first_bytes)
+    original_hash = load_model_profile.__globals__["_require_weights_digest"]
+
+    def replace_after_weights_check(pin: ModelPin, path: Path) -> None:
+        original_hash(pin, path)
+        fixture.profile_path.write_bytes(second_bytes)
+
+    monkeypatch.setitem(
+        load_model_profile.__globals__,
+        "_require_weights_digest",
+        replace_after_weights_check,
+    )
+
+    profile = load_model_profile(fixture.profile_path)
+
+    assert profile.profile_sha256 == hashlib.sha256(first_bytes).hexdigest()
+    assert profile.profile_sha256 != hashlib.sha256(second_bytes).hexdigest()
+
+
 def test_load_model_profile_reads_schema_one_and_hashes_exact_bytes(
     tmp_path: Path,
 ) -> None:
@@ -73,7 +99,7 @@ def test_load_model_profile_reads_schema_one_and_hashes_exact_bytes(
         temperature=0.25,
         top_p=0.9,
     )
-    assert profile.path == fixture.profile_path
+    assert profile.path == fixture.weights
     assert profile.source_path == fixture.profile_path
     assert profile.profile_sha256 == hashlib.sha256(profile_bytes).hexdigest()
 
