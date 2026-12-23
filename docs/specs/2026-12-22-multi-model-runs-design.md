@@ -1,6 +1,6 @@
 # Multiple model profiles for one case
 
-- Status: proposed
+- Status: approved
 - Issue: [#47](https://github.com/satyrn-ai/satyrn-evals/issues/47)
 - Date: 2026-12-22
 
