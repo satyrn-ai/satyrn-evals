@@ -162,6 +162,11 @@ git commit -m "feat(runtime): select models per trial"
 **Files:**
 - Modify: `src/satyrn_evals/sandbox/contract.py`
 - Modify: `src/satyrn_evals/sandbox/host_profile.py`
+- Modify: `src/satyrn_evals/sandbox/profile.py`
+- Modify: `src/satyrn_evals/sandbox/agent.py`
+- Modify: `src/satyrn_evals/sandbox/pinned.py`
+- Modify: `src/satyrn_evals/nono/profile.py`
+- Modify: `src/satyrn_evals/cases/fixture.py`
 - Modify: `src/satyrn_evals/cli.py`
 - Modify: `src/satyrn_evals/cases/model.py`
 - Modify: `src/satyrn_evals/cases/case.schema.json`
@@ -176,6 +181,8 @@ git commit -m "feat(runtime): select models per trial"
 - Produces: `write_generated_host_profile(fragment_path: Path, output: Path) -> Path`.
 - Produces: case `Metadata(tags: tuple[str, ...], source: RelativePosixPath)` with no model field.
 - Requires: `run --model-profile` with no legacy fallback.
+- Permits: `ProfileRequest.model_path=None` for the model-free fixture profile. Real attempts still pass the selected weights path, and real inference still requires the typed `ModelProfile`.
+- Produces: an unselected Pi agent template that cannot run until `agent_for_model` supplies a pin, with no import-time default model read.
 - Produces: `SATYRN_MODEL_PROFILE` alongside `SATYRN_HOST_PROFILE` for the opt-in real case proof.
 
 - [ ] **Step 1: Write failing host schema and migration tests**
@@ -188,6 +195,8 @@ Expected: FAIL on the old schema and arguments.
 - [ ] **Step 2: Implement host schema version 3 and CLI migration**
 
 Remove model loading and global-pin comparisons from the host contract and generator. Keep provider, inference revision, toolchain, and path validation. Remove the temporary legacy adapter and require the model profile for `run`.
+
+Keep fixture proof model-free: permit its inference-engine profile to omit the weights grant, while every real attempt supplies the selected weights path. Remove the import-time `LOCAL_MODEL` default. Make the unselected Pi template refuse direct use until `agent_for_model` supplies a pin. Remove the unused global `model_context_window` helper; retain `model_pin()` for generation.
 
 Run the host and CLI tests. Expect PASS.
 
