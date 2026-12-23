@@ -380,7 +380,7 @@ class NonoProcessRunner:
                 )
             cgroup.attach_worker(process)
             cgroup.start_monitoring()
-            if not cgroup.owns_worker_kill:
+            if platform.system() == "Linux" and not cgroup.owns_worker_kill:
                 pidfd = _open_worker_pidfd(process)
         except BaseException:
             with contextlib.suppress(BaseException):

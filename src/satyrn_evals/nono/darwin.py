@@ -31,6 +31,12 @@ _AUDIT_TOKEN_SIZE: int = 32
 _MAX_CHILD_CAPACITY: int = 4096
 
 
+class _AuditToken(ctypes.Structure):
+    """The opaque 32-byte audit token in its by-value ABI form."""
+
+    _fields_ = [("val", ctypes.c_uint32 * _AUDIT_TOKEN_WORDS)]
+
+
 @dataclass(frozen=True, slots=True)
 class _ProcessSnapshot:
     """One process instance as the kernel reports it."""
@@ -124,7 +130,7 @@ class _CtypesDarwinApi:
         self._proc_signal_with_audittoken.restype = ctypes.c_int
 
         self._audit_token_to_pid = libbsm.audit_token_to_pid
-        self._audit_token_to_pid.argtypes = [ctypes.c_void_p]
+        self._audit_token_to_pid.argtypes = [_AuditToken]
         self._audit_token_to_pid.restype = ctypes.c_int
 
         self._self_task = int(self._mach_task_self())
@@ -191,8 +197,8 @@ class _CtypesDarwinApi:
         return buffer.raw
 
     def token_pid(self, token: bytes) -> int:
-        buffer = ctypes.create_string_buffer(token, len(token))
-        return int(self._audit_token_to_pid(ctypes.cast(buffer, ctypes.c_void_p)))
+        value = _AuditToken.from_buffer_copy(token)
+        return int(self._audit_token_to_pid(value))
 
     def signal_token(self, token: bytes, signal_number: int) -> int:
         buffer = ctypes.create_string_buffer(token, len(token))

@@ -183,6 +183,11 @@ def test_acquire_rejects_a_reused_pid_identity() -> None:
     assert fake.deallocated_ports == [2]
 
 
+def test_audit_token_pid_uses_the_value_structure() -> None:
+    api = darwin._CtypesDarwinApi()
+    assert api._audit_token_to_pid.argtypes == [darwin._AuditToken]
+
+
 def test_wait_empty_timeout_keeps_ports_and_tracked_state() -> None:
     async def run() -> None:
         fake = FakeDarwinApi()
@@ -582,6 +587,39 @@ class DarwinRunnerIntegrationTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(asyncio.CancelledError):
             await task
         self.assertFalse(_process_running(spawned))
+
+    async def test_start_skips_pidfd_on_darwin_when_worker_is_already_gone(
+        self,
+    ) -> None:
+        fake = FakeWorkerProcess()
+        cleanup = FakeCleanup()
+        request = CommandRequest(
+            argv=(sys.executable, "-c", "pass"),
+            cwd=self.root,
+            env={},
+            profile_path=self.root / "profile.json",
+            stdout_path=self.root / "stdout.log",
+            stderr_path=self.root / "stderr.log",
+            timeout_seconds=5,
+        )
+        with (
+            patch("satyrn_evals.nono.process.platform.system", return_value="Darwin"),
+            patch(
+                "satyrn_evals.nono.process.DarwinCommandTree.create",
+                return_value=cleanup,
+            ),
+            patch(
+                "satyrn_evals.nono.process.asyncio.create_subprocess_exec",
+                return_value=fake,
+            ),
+            patch(
+                "satyrn_evals.nono.process._open_worker_pidfd",
+                side_effect=AssertionError("pidfd called on Darwin"),
+            ) as open_pidfd,
+        ):
+            running = await NonoProcessRunner().start(request)
+            await running.stop()
+        open_pidfd.assert_not_called()
 
     async def test_start_attach_failure_stops_the_worker_and_removes_tree(self) -> None:
         fake = FakeWorkerProcess()
