@@ -371,9 +371,7 @@ class DarwinCommandTree:
             ):
                 return False
             if token is None:
-                raise OSError(
-                    f"Cannot read the audit token for process {tracked.pid}"
-                )
+                raise OSError(f"Cannot read the audit token for process {tracked.pid}")
             if self._api.token_pid(token) != tracked.pid:
                 return False
             old_port = tracked.port

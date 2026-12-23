@@ -231,6 +231,7 @@ def test_reacquire_fault_preserves_tracked_state() -> None:
 
 
 class FailingLookupApi(FakeDarwinApi):
+    @override
     def process_info(self, pid: int) -> _ProcessSnapshot | None:
         del pid
         raise OSError("proc denied")
