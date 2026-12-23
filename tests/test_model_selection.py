@@ -37,6 +37,7 @@ from tests.cases.conftest import write_case
 
 if TYPE_CHECKING:
     from satyrn_evals.cases.loader import LoadedCase
+    from satyrn_evals.runtime.attempt import Attempt
     from satyrn_evals.runtime.record import PublicRecord
 
 
@@ -82,15 +83,15 @@ def _sandbox_host(root: Path) -> Path:
     return write_sandbox_host(root)
 
 
-def _run_trial(
+def _run_attempt(
     case: LoadedCase,
     root: Path,
     *,
     host_path: Path,
     model: ModelProfile,
     agent: AgentSpec = PI_AGENT,
-) -> tuple[PublicRecord, FakeRunner]:
-    """Run one full trial for the selected model and return its record."""
+) -> tuple[Attempt, FakeRunner]:
+    """Run one full trial for the selected model and return its attempt."""
     config = EngineConfig(
         sandbox_provider="nono",
         host_profile_path=host_path,
@@ -111,6 +112,21 @@ def _run_trial(
         asyncio.run(run_agent_async(attempt, provider))
         asyncio.run(grade_attempt_async(attempt, provider))
         asyncio.run(close_attempt(attempt))
+    return attempt, runner
+
+
+def _run_trial(
+    case: LoadedCase,
+    root: Path,
+    *,
+    host_path: Path,
+    model: ModelProfile,
+    agent: AgentSpec = PI_AGENT,
+) -> tuple[PublicRecord, FakeRunner]:
+    """Run one full trial for the selected model and return its record."""
+    attempt, runner = _run_attempt(
+        case, root, host_path=host_path, model=model, agent=agent
+    )
     return write_public_record(attempt), runner
 
 
@@ -159,6 +175,42 @@ def test_two_model_profiles_run_one_unchanged_case(tmp_path: Path) -> None:
     )
     assert first_record.model == "satyrn-local/qwen3.8-27b"
     assert second_record.model == "satyrn-local/llama-3.3-70b"
+    assert first_record.model_sha256 == first.pin.sha256
+    assert second_record.model_sha256 == second.pin.sha256
+    assert first_record.model_sha256 != second_record.model_sha256
+    assert (
+        first_record.sandbox.model_profile_sha256
+        == first.profile_sha256
+        != second_record.sandbox.model_profile_sha256
+        == second.profile_sha256
+    )
+
+
+def test_the_artifact_retains_the_selected_model_profile_bytes(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    temporary_case = write_case(repo)
+    case = load_case(
+        Registry.load(temporary_case.root).entry(temporary_case.entry.id),
+        temporary_case.root,
+    )
+    host_path = _sandbox_host(tmp_path)
+    model = _model_profile(
+        tmp_path,
+        model_id="llama-3.3-70b",
+        weights=b"selected model weights",
+        context_window=65536,
+        max_output_tokens=8192,
+        seed=9,
+        temperature=0.7,
+        top_p=0.9,
+    )
+    attempt, _ = _run_attempt(
+        case, tmp_path / "trial", host_path=host_path, model=model
+    )
+
+    assert (attempt.artifacts / "model-profile.json").read_bytes() == (
+        model.source_path.read_bytes()
+    )
 
 
 def test_a_substitute_agent_names_the_selected_model_target(tmp_path: Path) -> None:

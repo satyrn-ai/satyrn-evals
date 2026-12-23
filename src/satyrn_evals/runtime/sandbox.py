@@ -111,6 +111,7 @@ class AttemptSandbox:
         self._verifier_profile_sha256 = ""
         self._inference_profile_sha256 = ""
         self._host_profile_sha256 = ""
+        self._model_profile_sha256 = attempt.config.model_profile.profile_sha256
         self._hardware = HardwareBlock(
             requested=True, qualified=False, offload_evidence=""
         )
@@ -129,6 +130,7 @@ class AttemptSandbox:
             verifier_profile_sha256=self._verifier_profile_sha256,
             inference_profile_sha256=self._inference_profile_sha256,
             host_profile_sha256=self._host_profile_sha256,
+            model_profile_sha256=self._model_profile_sha256,
             platform=platform.system(),
             architecture=platform.machine(),
             hardware=self._hardware,

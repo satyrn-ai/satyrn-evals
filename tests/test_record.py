@@ -72,6 +72,7 @@ def _sandbox_metadata() -> SandboxMetadata:
         verifier_profile_sha256="b" * 64,
         inference_profile_sha256="d" * 64,
         host_profile_sha256="c" * 64,
+        model_profile_sha256="e" * 64,
         platform="Linux",
         architecture="x86_64",
         hardware=HardwareBlock(
@@ -89,7 +90,7 @@ def _record(
     error: ErrorBlock | None = None,
 ) -> PublicRecord:
     return PublicRecord(
-        schema_version=4,
+        schema_version=5,
         case="agentclinic-01-home-page",
         case_sha256=CASE_SHA256,
         engine="pydantic-evals",
@@ -104,6 +105,7 @@ def _record(
             reasoning="off",
         ),
         model="satyrn-local/qwen3.8-27b",
+        model_sha256="f" * 64,
         agent_exit_code=agent_exit_code,
         checks={CASE_CHECK: CheckOutcome(status="passed", exit_code=0)},
         layout=LayoutReport(
@@ -115,6 +117,7 @@ def _record(
             trace="agent.trace.jsonl",
             stderr="agent.stderr.log",
             grader="grader.json",
+            model_profile="model-profile.json",
         ),
         timing=TimingBlock(
             started_at="2026-12-12T00:00:00+00:00",

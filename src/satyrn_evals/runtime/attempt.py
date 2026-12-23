@@ -130,6 +130,10 @@ def prepare_attempt(
     pristine = pristine_map(workspace)
     (artifacts / "instruction.md").write_text(case.instruction + "\n")
     (artifacts / "pristine.json").write_text(json.dumps(pristine, indent=2) + "\n")
+    model_profile = config.model_profile
+    (artifacts / "model-profile.json").write_bytes(
+        model_profile.source_path.read_bytes()
+    )
     (artifacts / "agent-config.json").write_text(
         json.dumps(
             {
@@ -301,7 +305,7 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
     )
     agent = attempt.agent.metadata()
     record = PublicRecord(
-        schema_version=4,
+        schema_version=5,
         case=attempt.case.spec.id,
         case_sha256=attempt.case.sha256,
         engine=attempt.engine,
@@ -322,6 +326,7 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
             reasoning=agent["reasoning"],
         ),
         model=pi_model_id(attempt.config.model_profile.pin),
+        model_sha256=attempt.config.model_profile.pin.sha256,
         agent_exit_code=attempt.agent_exit_code,
         checks=attempt.grade.checks,
         layout=layout,
@@ -331,6 +336,7 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
             trace="agent.trace.jsonl",
             stderr="agent.stderr.log",
             grader="grader.json",
+            model_profile="model-profile.json",
         ),
         timing=TimingBlock(
             started_at=started.isoformat(),

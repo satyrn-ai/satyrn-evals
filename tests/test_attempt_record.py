@@ -63,7 +63,7 @@ def test_public_record_has_shared_json_fields(
     record = _recorded(attempt)
     stored = stored_record(attempt)
 
-    assert stored["schema_version"] == 4
+    assert stored["schema_version"] == 5
     assert stored["engine"] == "pydantic-evals"
     assert stored["case"] == loaded_case.spec.id
     assert stored["case_sha256"] == loaded_case.sha256
@@ -78,10 +78,12 @@ def test_public_record_has_shared_json_fields(
     assert agent["version"] == "1.10.0"
     assert agent["model"] == "satyrn-local/qwen3.8-27b"
     assert stored["model"] == "satyrn-local/qwen3.8-27b"
+    assert stored["model_sha256"] == attempt.config.model_profile.pin.sha256
     assert stored["checks"] == {CASE_CHECK: {"status": "passed", "exit_code": 0}}
     assert sandbox["provider"] == "nono"
     assert hardware["qualified"] is True
     assert artifacts["root"] == f"runs/{attempt.run_id}"
+    assert artifacts["model_profile"] == "model-profile.json"
     assert "workspace" not in stored
     assert "metrics" in stored
     assert "error" not in stored

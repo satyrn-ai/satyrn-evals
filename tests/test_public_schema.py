@@ -1,14 +1,23 @@
-"""Prove that the committed record schema accepts version four and no other."""
+"""Prove that the committed record schema accepts version five and no other."""
 
 from __future__ import annotations
 
 import copy
 import unittest
+from pathlib import Path
 
 from jsonschema import ValidationError
 
-from satyrn_evals.runtime.json import JsonValue
-from tests.schema_helpers import sandbox_metadata, validate_record
+from satyrn_evals.runtime.json import JsonValue, read_json
+from tests.schema_helpers import (
+    sandbox_metadata,
+    validate_record,
+    validate_v4_record,
+)
+
+FULL_RECORD_PATH: Path = (
+    Path(__file__).parents[1] / "docs/research/2026-12-15-nono-trial-record.json"
+)
 
 
 def _object(value: JsonValue) -> dict[str, JsonValue]:
@@ -21,9 +30,9 @@ CASE_CHECK: str = "tests/test_home.py::test_home_renders"
 
 
 def public_record(
-    *, schema_version: int = 4, provider: str = "nono"
+    *, schema_version: int = 5, provider: str = "nono"
 ) -> dict[str, JsonValue]:
-    """Return one complete version four record."""
+    """Return one complete version five record."""
     return {
         "schema_version": schema_version,
         "case": "agentclinic-01-home-page",
@@ -40,6 +49,7 @@ def public_record(
             "reasoning": "off",
         },
         "model": "satyrn-local/qwen3.8-27b",
+        "model_sha256": "f" * 64,
         "agent_exit_code": None,
         "checks": {CASE_CHECK: {"status": "passed", "exit_code": 0}},
         "layout": {"created": [], "modified": [], "out_of_layout": []},
@@ -49,6 +59,7 @@ def public_record(
             "trace": "agent.trace.jsonl",
             "stderr": "agent.stderr.log",
             "grader": "grader.json",
+            "model_profile": "model-profile.json",
         },
         "timing": {
             "started_at": "2026-12-12T00:00:00+00:00",
@@ -77,15 +88,15 @@ def public_record(
 
 
 class PublicSchemaTests(unittest.TestCase):
-    def test_public_schema_accepts_a_version_four_record(self) -> None:
+    def test_public_schema_accepts_a_version_five_record(self) -> None:
         validate_record(public_record())
 
     def test_a_version_four_record_without_the_trace_field_is_accepted(
         self,
     ) -> None:
-        """A v4 record that predates the trace state must still validate.
+        """A v5 record that predates the trace state must still validate.
 
-        The historical v4 records arrive from the other branch, and the field
+        The historical records arrive from the other branch, and the field
         is an addition. Its absence names no corruption and no measurement.
         """
         record = public_record()
@@ -127,9 +138,27 @@ class PublicSchemaTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             validate_record(record)
 
+    def test_a_version_four_record_is_rejected(self) -> None:
+        with self.assertRaises(ValidationError):
+            validate_record(public_record(schema_version=4))
+
     def test_a_version_three_record_is_rejected(self) -> None:
         with self.assertRaises(ValidationError):
             validate_record(public_record(schema_version=3))
+
+    def test_a_record_without_a_model_weights_digest_is_rejected(self) -> None:
+        record = public_record()
+        del record["model_sha256"]
+
+        with self.assertRaises(ValidationError):
+            validate_record(record)
+
+    def test_a_record_with_an_empty_model_profile_digest_is_rejected(self) -> None:
+        record = public_record()
+        _object(record["sandbox"])["model_profile_sha256"] = ""
+
+        with self.assertRaises(ValidationError):
+            validate_record(record)
 
     def test_the_nono_provider_is_accepted(self) -> None:
         validate_record(public_record(provider="nono"))
@@ -181,6 +210,7 @@ class PublicSchemaTests(unittest.TestCase):
             "verifier_profile_sha256",
             "inference_profile_sha256",
             "host_profile_sha256",
+            "model_profile_sha256",
             "platform",
             "architecture",
             "hardware",
@@ -193,3 +223,18 @@ class PublicSchemaTests(unittest.TestCase):
                 del _object(record["sandbox"])[field]
                 with self.assertRaises(ValidationError):
                     validate_record(record)
+
+
+class ArchivedSchemaTests(unittest.TestCase):
+    def test_the_historical_full_record_validates_against_version_four(self) -> None:
+        record = _object(read_json(FULL_RECORD_PATH))
+
+        validate_v4_record(record)
+
+    def test_the_historical_full_record_does_not_validate_against_version_five(
+        self,
+    ) -> None:
+        record = _object(read_json(FULL_RECORD_PATH))
+
+        with self.assertRaises(ValidationError):
+            validate_record(record)

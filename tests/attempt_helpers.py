@@ -55,14 +55,26 @@ def fixture_model_profile(
     elif not weights_path.exists():
         weights_path.write_bytes(FIXTURE_WEIGHTS)
     content = weights_path.read_bytes()
+    digest = hashlib.sha256(content).hexdigest() if sha256 is None else sha256
+    source_path = root / "model-profile.json"
+    source_path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "model": {
+                    "id": model_pin().id,
+                    "path": str(weights_path),
+                    "sha256": digest,
+                },
+            }
+        )
+        + "\n"
+    )
     return ModelProfile(
-        pin=replace(
-            model_pin(),
-            sha256=hashlib.sha256(content).hexdigest() if sha256 is None else sha256,
-        ),
+        pin=replace(model_pin(), sha256=digest),
         path=weights_path,
-        source_path=root / "model-profile.json",
-        profile_sha256="e" * 64,
+        source_path=source_path,
+        profile_sha256=hashlib.sha256(source_path.read_bytes()).hexdigest(),
     )
 
 
@@ -79,6 +91,7 @@ def sandbox_block() -> SandboxMetadata:
         verifier_profile_sha256="b" * 64,
         inference_profile_sha256="d" * 64,
         host_profile_sha256="c" * 64,
+        model_profile_sha256="e" * 64,
         platform="Linux",
         architecture="x86_64",
         hardware=HardwareBlock(
