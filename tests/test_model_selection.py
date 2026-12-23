@@ -26,7 +26,9 @@ from satyrn_evals.runtime.attempt import (
 from satyrn_evals.runtime.config import EngineConfig
 from satyrn_evals.runtime.sandbox import AttemptSandbox
 from satyrn_evals.sandbox.agent import PI_AGENT, SUBSTITUTE_AGENT, AgentSpec
+from satyrn_evals.sandbox.contract import load_host_profile
 from satyrn_evals.sandbox.model_profile import ModelProfile, load_model_profile
+from satyrn_evals.sandbox.provider import create_provider
 from tests.attempt_helpers import (
     FakeProvider,
     FakeRunner,
@@ -34,6 +36,8 @@ from tests.attempt_helpers import (
     write_sandbox_host,
 )
 from tests.cases.conftest import write_case
+from tests.support import as_array, as_object, parse_json
+from tests.support import text as as_text
 
 if TYPE_CHECKING:
     from satyrn_evals.cases.loader import LoadedCase
@@ -211,6 +215,66 @@ def test_the_artifact_retains_the_selected_model_profile_bytes(tmp_path: Path) -
     assert (attempt.artifacts / "model-profile.json").read_bytes() == (
         model.source_path.read_bytes()
     )
+
+
+def test_the_inference_profile_grants_only_the_selected_model_weights(
+    tmp_path: Path,
+) -> None:
+    """The rendered Nono inference profile grants model B weights, not model A."""
+    repo = tmp_path / "repo"
+    temporary_case = write_case(repo)
+    case = load_case(
+        Registry.load(temporary_case.root).entry(temporary_case.entry.id),
+        temporary_case.root,
+    )
+    host_path = _sandbox_host(tmp_path)
+    first = _model_profile(
+        tmp_path,
+        model_id="qwen3.8-27b",
+        weights=b"first model weights",
+        context_window=32768,
+        max_output_tokens=4096,
+        seed=1,
+        temperature=0.0,
+        top_p=1.0,
+    )
+    second = _model_profile(
+        tmp_path,
+        model_id="llama-3.3-70b",
+        weights=b"second model weights",
+        context_window=65536,
+        max_output_tokens=8192,
+        seed=9,
+        temperature=0.7,
+        top_p=0.9,
+    )
+    attempt = prepare_attempt(
+        "pydantic-evals",
+        EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=host_path,
+            run_root=tmp_path / "trial" / "run",
+            model_profile=second,
+        ),
+        case,
+    )
+    # The real provider renders the profile from the model that AttemptSandbox
+    # selected for this attempt.
+    provider = create_provider("nono", load_host_profile(host_path))
+    sandbox = AttemptSandbox(attempt, provider)
+    asyncio.run(sandbox.start_verifier())
+
+    profile = as_object(parse_json(sandbox.inference_profile_path.read_text()))
+    grants = {
+        as_text(grant["path"]): grant
+        for grant in (as_object(item) for item in as_array(profile["filesystem"]))
+    }
+    assert grants[str(second.path)] == {
+        "path": str(second.path),
+        "kind": "file",
+        "access": "read",
+    }
+    assert str(first.path) not in grants
 
 
 def test_a_substitute_agent_names_the_selected_model_target(tmp_path: Path) -> None:

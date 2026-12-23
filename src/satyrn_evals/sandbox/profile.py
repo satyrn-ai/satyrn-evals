@@ -28,7 +28,11 @@ class ProfileRequest:
     hardware: bool
     toolchains: tuple[str, ...] = ()
     model_path: Path | None = None
-    """The selected weights path. An inference profile requires it."""
+    """The selected weights path for an inference profile.
+
+    Real inference requires the selected weights here. A model-free
+    inference-engine profile, such as the fixture proof, omits them.
+    """
 
 
 def require_toolchains(
