@@ -29,6 +29,14 @@ _TASK_AUDIT_TOKEN: int = 15
 _AUDIT_TOKEN_WORDS: int = 8
 _AUDIT_TOKEN_SIZE: int = 32
 _MAX_CHILD_CAPACITY: int = 4096
+_MACH_SEND_INVALID_DEST: int = 0x10000003
+_MACH_SEND_INVALID_RIGHT: int = 0x1000000A
+_KERN_INVALID_ARGUMENT: int = 4
+_DEAD_PORT_ERRORS: tuple[int, int, int] = (
+    _MACH_SEND_INVALID_DEST,
+    _MACH_SEND_INVALID_RIGHT,
+    _KERN_INVALID_ARGUMENT,
+)
 
 
 class _AuditToken(ctypes.Structure):
@@ -159,8 +167,18 @@ class _CtypesDarwinApi:
                 _PROC_BSDINFO_SIZE,
             )
         )
-        if got < _PROC_BSDINFO_SIZE:
+        if got == 0:
             return None
+        if got < 0:
+            error = ctypes.get_errno() or errno.EIO
+            if error == errno.ESRCH:
+                return None
+            raise OSError(error, f"proc_pidinfo failed for process {pid}")
+        if got != _PROC_BSDINFO_SIZE:
+            raise OSError(
+                errno.EIO,
+                f"proc_pidinfo returned {got} bytes for process {pid}",
+            )
         raw = buffer.raw
         return _ProcessSnapshot(
             pid=int.from_bytes(raw[_PID_OFFSET : _PID_OFFSET + 4], "little"),
@@ -177,9 +195,19 @@ class _CtypesDarwinApi:
     def open_task_port(self, pid: int) -> int | None:
         port = ctypes.c_uint(0)
         result = int(self._task_name_for_pid(self._self_task, pid, ctypes.byref(port)))
-        if result != 0 or port.value == 0:
+        if result == 0:
+            if port.value == 0:
+                raise OSError(
+                    errno.EIO,
+                    f"task_name_for_pid returned an empty port for process {pid}",
+                )
+            return int(port.value)
+        if self.process_info(pid) is None:
             return None
-        return int(port.value)
+        raise OSError(
+            errno.EIO,
+            f"task_name_for_pid failed for process {pid}: {result}",
+        )
 
     def audit_token(self, port: int) -> bytes | None:
         buffer = ctypes.create_string_buffer(_AUDIT_TOKEN_SIZE)
@@ -192,8 +220,13 @@ class _CtypesDarwinApi:
                 ctypes.byref(count),
             )
         )
-        if result != 0:
+        if result in _DEAD_PORT_ERRORS:
             return None
+        if result != 0:
+            raise OSError(
+                errno.EIO,
+                f"task_info failed for port {port}: {result}",
+            )
         return buffer.raw
 
     def token_pid(self, token: bytes) -> int:
@@ -319,18 +352,29 @@ class DarwinCommandTree:
             return False
         port = self._api.open_task_port(tracked.pid)
         if port is None:
-            return False
-        valid = False
-        try:
-            token = self._api.audit_token(port)
-            if token is None or self._api.token_pid(token) != tracked.pid:
-                return False
             after = self._api.process_info(tracked.pid)
             if (
                 after is None
                 or after.start_seconds != tracked.snapshot.start_seconds
                 or after.start_microseconds != tracked.snapshot.start_microseconds
             ):
+                return False
+            raise OSError(f"Cannot reacquire the task port for process {tracked.pid}")
+        valid = False
+        try:
+            token = self._api.audit_token(port)
+            after = self._api.process_info(tracked.pid)
+            if (
+                after is None
+                or after.start_seconds != tracked.snapshot.start_seconds
+                or after.start_microseconds != tracked.snapshot.start_microseconds
+            ):
+                return False
+            if token is None:
+                raise OSError(
+                    f"Cannot read the audit token for process {tracked.pid}"
+                )
+            if self._api.token_pid(token) != tracked.pid:
                 return False
             old_port = tracked.port
             tracked.port = port

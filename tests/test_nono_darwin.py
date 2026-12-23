@@ -196,6 +196,7 @@ def test_dead_port_without_a_task_is_not_a_cleanup_fault() -> None:
         tree = DarwinCommandTree(api=fake)
         tree.attach_worker(cast("asyncio.subprocess.Process", FakeProcess(100)))
         fake.tokens.pop(1)
+        fake.snapshots.pop(100)
         fake.ports.pop(100)
 
         await tree.wait_empty(0.05)
@@ -204,6 +205,41 @@ def test_dead_port_without_a_task_is_not_a_cleanup_fault() -> None:
         assert fake.deallocated_ports == [1]
 
     asyncio.run(run())
+
+
+def test_reacquire_fault_preserves_tracked_state() -> None:
+    async def run() -> None:
+        fake = FakeDarwinApi()
+        fake.add_process(100, ppid=1, start=10, port=1)
+        tree = DarwinCommandTree(api=fake)
+        tree.attach_worker(cast("asyncio.subprocess.Process", FakeProcess(100)))
+        fake.tokens.pop(1)
+        fake.ports.pop(100)
+
+        with pytest.raises(OSError, match="Cannot reacquire"):
+            await tree.wait_empty(0.05)
+
+        assert fake.deallocated_ports == []
+        with pytest.raises(OSError, match="Cannot reacquire"):
+            tree.remove()
+
+    asyncio.run(run())
+
+
+class FailingLookupApi(FakeDarwinApi):
+    def process_info(self, pid: int) -> _ProcessSnapshot | None:
+        del pid
+        raise OSError("proc denied")
+
+
+def test_attach_process_lookup_fault_raises_unavailable() -> None:
+    fake = FailingLookupApi()
+    tree = DarwinCommandTree(api=fake)
+    with pytest.raises(CommandCleanupUnavailableError, match="proc denied"):
+        tree.attach_worker(cast("asyncio.subprocess.Process", FakeProcess(100)))
+
+    assert tree._tracked == {}
+    assert not tree.owns_worker_kill
 
 
 def test_wait_empty_timeout_keeps_ports_and_tracked_state() -> None:
