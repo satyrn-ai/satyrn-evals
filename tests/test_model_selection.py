@@ -219,6 +219,40 @@ def test_the_artifact_retains_the_selected_model_profile_bytes(tmp_path: Path) -
     )
 
 
+def test_a_profile_change_after_load_stops_attempt_preparation(
+    tmp_path: Path,
+) -> None:
+    """The profile file must still hold the bytes that the loader validated."""
+    repo = tmp_path / "repo"
+    temporary_case = write_case(repo)
+    case = load_case(
+        Registry.load(temporary_case.root).entry(temporary_case.entry.id),
+        temporary_case.root,
+    )
+    host_path = _sandbox_host(tmp_path)
+    model = _model_profile(
+        tmp_path,
+        model_id="llama-3.3-70b",
+        weights=b"selected model weights",
+        context_window=65536,
+        max_output_tokens=8192,
+        seed=9,
+        temperature=0.7,
+        top_p=0.9,
+    )
+    validated_bytes = model.source_path.read_bytes()
+    model.source_path.write_bytes(validated_bytes + b"\n")
+    config = EngineConfig(
+        sandbox_provider="nono",
+        host_profile_path=host_path,
+        run_root=tmp_path / "trial" / "run",
+        model_profile=model,
+    )
+
+    with pytest.raises(ValueError, match=r"model profile changed after load"):
+        prepare_attempt("pydantic-evals", config, case)
+
+
 def _selected_attempt(
     tmp_path: Path,
     *,

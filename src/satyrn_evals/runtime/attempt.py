@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from dataclasses import dataclass
@@ -54,6 +55,7 @@ if TYPE_CHECKING:
         Status,
     )
     from satyrn_evals.runtime.sandbox import InternalStage
+    from satyrn_evals.sandbox.model_profile import ModelProfile
     from satyrn_evals.sandbox.provider import SandboxProvider
 
 
@@ -113,6 +115,18 @@ def error_block_for(error: AttemptStageError) -> ErrorBlock:
     return ErrorBlock(stage=_PUBLIC_STAGES[error.stage], message=str(error))
 
 
+def _validated_profile_bytes(model_profile: ModelProfile) -> bytes:
+    """Return the profile bytes, refusing a source change after the load."""
+    source_bytes = model_profile.source_path.read_bytes()
+    actual = hashlib.sha256(source_bytes).hexdigest()
+    if actual != model_profile.profile_sha256:
+        raise ValueError(
+            "model profile changed after load: "
+            f"expected {model_profile.profile_sha256}, got {actual}"
+        )
+    return source_bytes
+
+
 def prepare_attempt(
     engine: EngineName,
     config: EngineConfig,
@@ -130,9 +144,8 @@ def prepare_attempt(
     pristine = pristine_map(workspace)
     (artifacts / "instruction.md").write_text(case.instruction + "\n")
     (artifacts / "pristine.json").write_text(json.dumps(pristine, indent=2) + "\n")
-    model_profile = config.model_profile
     (artifacts / "model-profile.json").write_bytes(
-        model_profile.source_path.read_bytes()
+        _validated_profile_bytes(config.model_profile)
     )
     (artifacts / "agent-config.json").write_text(
         json.dumps(
