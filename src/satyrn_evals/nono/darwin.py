@@ -400,8 +400,6 @@ class DarwinCommandTree:
         if token is None:
             return False
         result = self._api.signal_token(token, signal_number)
-        if result not in (0, errno.ESRCH):
-            raise OSError(result, os.strerror(result))
         return result == 0
 
     def kill(self) -> None:
