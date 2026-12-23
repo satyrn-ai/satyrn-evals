@@ -128,7 +128,7 @@ def test_cli_exit_code_is_one_on_a_mechanical_fault(
             return_value=provider,
         ),
         patch(
-            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            "satyrn_evals.runtime.sandbox.LocalModelServer.start",
             new=AsyncMock(return_value=server),
         ),
     ):
@@ -197,7 +197,7 @@ def test_cli_exit_code_is_one_on_a_grader_internal_error(
             return_value=provider,
         ),
         patch(
-            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            "satyrn_evals.runtime.sandbox.LocalModelServer.start",
             new=AsyncMock(return_value=server),
         ),
     ):
@@ -242,7 +242,7 @@ def test_cli_run_exits_zero_on_a_valid_trial(
             return_value=provider,
         ),
         patch(
-            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            "satyrn_evals.runtime.sandbox.LocalModelServer.start",
             new=AsyncMock(return_value=server),
         ),
     ):
@@ -292,7 +292,7 @@ def test_cli_runs_defaults_to_one_trial(
             return_value=provider,
         ),
         patch(
-            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            "satyrn_evals.runtime.sandbox.LocalModelServer.start",
             new=AsyncMock(return_value=server),
         ),
     ):
@@ -339,7 +339,7 @@ def test_cli_runs_repeats_the_case_and_prints_every_record(
             return_value=provider,
         ),
         patch(
-            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            "satyrn_evals.runtime.sandbox.LocalModelServer.start",
             new=AsyncMock(return_value=server),
         ),
     ):
@@ -491,3 +491,115 @@ def test_cli_qualify_redacts_the_canary_on_a_fault(
     assert "leaks the canary" in message
     assert "leak.txt" in message
     assert provider.runner.requests == []
+
+
+def _write_model_profile(path: Path, weights: Path) -> Path:
+    """Write one schema version 1 model profile over the given weights."""
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "model": {
+                    "id": "other-model",
+                    "path": str(weights),
+                    "sha256": hashlib.sha256(weights.read_bytes()).hexdigest(),
+                    "context_window": 65536,
+                    "max_output_tokens": 8192,
+                    "seed": 9,
+                    "temperature": 0.7,
+                    "top_p": 0.9,
+                },
+            }
+        )
+        + "\n"
+    )
+    return path
+
+
+def test_cli_run_uses_a_supplied_model_profile_over_the_host_adapter(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A supplied model profile must be the model that the trial selects.
+
+    The host profile is schema version 2 with the packed model pin, so the
+    adapter would select that model. A supplied profile must take precedence.
+    """
+    root = tmp_path / "repo"
+    write_case(root)
+    monkeypatch.chdir(root)
+    make_host_executables(host_profile)
+    weights = tmp_path / "other.gguf"
+    weights.write_bytes(b"other model weights")
+    model_profile = _write_model_profile(tmp_path / "other.json", weights)
+    provider = FakeProvider(FakeRunner())
+    server = FakeServer()
+    run_root = tmp_path / "out"
+
+    with (
+        patch(
+            "satyrn_evals.runtime.engine.create_provider",
+            return_value=provider,
+        ),
+        patch(
+            "satyrn_evals.runtime.sandbox.LocalModelServer.start",
+            new=AsyncMock(return_value=server),
+        ),
+    ):
+        exit_code = main(
+            [
+                "run",
+                "--case",
+                CASE_ID,
+                "--provider",
+                "nono",
+                "--host-profile",
+                str(host_profile),
+                "--run-root",
+                str(run_root),
+                "--model-profile",
+                str(model_profile),
+            ]
+        )
+
+    assert exit_code == 0
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert len(lines) == 1
+    record_path = Path(cast("str", json.loads(lines[0])))
+    stored = cast("dict[str, object]", json.loads(record_path.read_text()))
+    assert stored["model"] == "satyrn-local/other-model"
+
+
+def test_cli_run_names_a_bad_model_profile_before_a_trial(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """An unusable model profile must stop the command before provider work."""
+    root = tmp_path / "repo"
+    write_case(root)
+    monkeypatch.chdir(root)
+    make_host_executables(host_profile)
+    missing = tmp_path / "absent-model.json"
+
+    with patch("satyrn_evals.cli.create_provider") as factory:
+        exit_code = main(
+            [
+                "run",
+                "--case",
+                CASE_ID,
+                "--provider",
+                "nono",
+                "--host-profile",
+                str(host_profile),
+                "--model-profile",
+                str(missing),
+            ]
+        )
+
+    assert exit_code == 1
+    assert "absent-model.json" in capsys.readouterr().err
+    factory.assert_not_called()

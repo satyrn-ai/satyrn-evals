@@ -27,6 +27,8 @@ class ProfileRequest:
     inference_port: int | None
     hardware: bool
     toolchains: tuple[str, ...] = ()
+    model_path: Path | None = None
+    """The selected weights path. An inference profile requires it."""
 
 
 def require_toolchains(

@@ -33,7 +33,8 @@ from satyrn_evals.runtime.record import (
     write_record,
 )
 from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
-from satyrn_evals.sandbox.agent import PI_AGENT, AgentSpec, agent_for_case
+from satyrn_evals.sandbox.agent import PI_AGENT, AgentSpec, agent_for_model
+from satyrn_evals.sandbox.pi_config import pi_model_id
 from satyrn_evals.sandbox.transfer import copy_declared_tree
 
 if TYPE_CHECKING:
@@ -119,7 +120,7 @@ def prepare_attempt(
     agent: AgentSpec = PI_AGENT,
 ) -> Attempt:
     """Copy the case workspace and write the trial inputs below the run root."""
-    effective_agent = agent_for_case(case.spec.metadata.model, agent)
+    effective_agent = agent_for_model(config.model_profile.pin, agent)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     run_id = f"{engine}-{stamp}-{uuid.uuid4().hex[:6]}"
     workspace = config.run_root / "workspaces" / run_id
@@ -320,7 +321,7 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
             model=agent["model"],
             reasoning=agent["reasoning"],
         ),
-        model=attempt.case.spec.metadata.model,
+        model=pi_model_id(attempt.config.model_profile.pin),
         agent_exit_code=attempt.agent_exit_code,
         checks=attempt.grade.checks,
         layout=layout,
@@ -336,7 +337,10 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
             finished_at=finished_at.isoformat(),
             duration_seconds=(finished_at - started).total_seconds(),
         ),
-        metrics=run_metrics(attempt.artifacts),
+        metrics=run_metrics(
+            attempt.artifacts,
+            context_window=attempt.config.model_profile.pin.context_window,
+        ),
         error=attempt.error,
     )
     write_record(record, attempt.artifacts / "result.json")

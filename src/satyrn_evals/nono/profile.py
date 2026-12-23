@@ -189,7 +189,7 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict[str, JsonV
             _grant(request.scratch_root, "read_write"),
             _grant(request.trial_root / "inference.stdout.log", "write", "file"),
             _grant(request.trial_root / "inference.stderr.log", "write", "file"),
-            _grant(host.model_path, "read", "file"),
+            _grant(_present(request.model_path, "model_path"), "read", "file"),
             *_toolchain_grants(
                 host,
                 require_toolchains(

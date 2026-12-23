@@ -1,4 +1,4 @@
-"""Run local Qwen hardware qualification through a sandboxed agent."""
+"""Run local model hardware qualification through a sandboxed agent."""
 
 from __future__ import annotations
 
@@ -17,9 +17,8 @@ from satyrn_evals.sandbox.evidence import (
     sha256,
     write_qualification,
 )
-from satyrn_evals.sandbox.inference import LocalQwenServer
+from satyrn_evals.sandbox.inference import LocalModelServer
 from satyrn_evals.sandbox.loopback import loopback_port
-from satyrn_evals.sandbox.pinned import model_pin
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult, ProcessRunner
 from satyrn_evals.sandbox.profile import ProfileRequest
 from satyrn_evals.sandbox.provider import create_provider
@@ -28,6 +27,7 @@ from satyrn_evals.sandbox.toolchain import toolchain_executable
 if TYPE_CHECKING:
     from satyrn_evals.runtime.json import JsonValue
     from satyrn_evals.sandbox.contract import HostProfile, ProviderName
+    from satyrn_evals.sandbox.model_profile import ModelProfile
 
 
 async def _probe(  # noqa: PLR0913, PLR0917 - one probe names its runner and paths
@@ -118,11 +118,12 @@ async def qualify_hardware(  # noqa: PLR0915 - one qualification records in orde
     host: HostProfile,
     host_path: Path,
     output: Path,
+    model: ModelProfile,
 ) -> int:
     provider = create_provider(provider_name, host)
     records: list[JsonValue] = []
     profiles: dict[str, str] = {}
-    server: LocalQwenServer | None = None
+    server: LocalModelServer | None = None
     with tempfile.TemporaryDirectory(
         prefix=f"satyrn-{provider_name}-hardware-"
     ) as temporary:
@@ -162,12 +163,14 @@ async def qualify_hardware(  # noqa: PLR0915 - one qualification records in orde
                     pi_state=None,
                     inference_port=port,
                     hardware=True,
+                    model_path=model.path,
                 ),
                 inference_profile,
             )
             runner = provider.create_runner()
-            server = await LocalQwenServer.start(
+            server = await LocalModelServer.start(
                 host,
+                model,
                 runner,
                 inference_profile,
                 root,
@@ -204,7 +207,7 @@ async def qualify_hardware(  # noqa: PLR0915 - one qualification records in orde
                 "content": "Reply with exactly SATYRN_CUDA_OK",
             }
             template_kwargs: dict[str, JsonValue] = {"enable_thinking": False}
-            payload: dict[str, JsonValue] = model_pin().chat_payload(
+            payload: dict[str, JsonValue] = model.pin.chat_payload(
                 [message],
                 max_tokens=MARKER_MAX_OUTPUT_TOKENS,
                 chat_template_kwargs=template_kwargs,

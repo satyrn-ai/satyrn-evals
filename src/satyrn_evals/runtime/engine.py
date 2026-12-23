@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from satyrn_evals.cases.loader import LoadedCase
     from satyrn_evals.cases.model import CaseId, EngineName
     from satyrn_evals.sandbox.contract import HostProfile, ProviderName
+    from satyrn_evals.sandbox.model_profile import ModelProfile
     from satyrn_evals.sandbox.provider import SandboxProvider
 
 ENGINE_NAME: EngineName = "pydantic-evals"
@@ -113,12 +114,14 @@ class TrialEvaluator(Evaluator[CaseInput, PublicRecord, CaseMetadata]):
         return record.status == "passed" and record.mechanical_status == "valid"
 
 
-def evaluate(
+def evaluate(  # noqa: PLR0913 - the command line names every trial input
     case_ids: Sequence[CaseId],
     run_root: Path,
     host: HostProfile,
     provider: ProviderName,
     runs: int = 1,
+    *,
+    model: ModelProfile,
 ) -> tuple[PublicRecord, ...]:
     """Run the approved cases serially and return one record for each trial."""
     root = Path.cwd()
@@ -133,6 +136,7 @@ def evaluate(
             sandbox_provider=provider,
             host_profile_path=host.source_path,
             run_root=run_root,
+            model_profile=model,
         ),
         provider=sandbox_provider,
         cases=cases,

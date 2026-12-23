@@ -1,4 +1,4 @@
-"""Serve and validate pinned local Qwen inference in a selected sandbox."""
+"""Serve and validate the selected local model in a selected sandbox."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, cast
 
 from pydantic import BaseModel, Field, ValidationError
 
-from satyrn_evals.sandbox.pinned import model_pin, pinned_block, pinned_string
+from satyrn_evals.sandbox.pinned import ModelPin, pinned_block, pinned_string
 from satyrn_evals.sandbox.process import CommandRequest, ProcessRunner, RunningCommand
 
 HTTP_OK: int = 200
@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
     from satyrn_evals.runtime.json import JsonValue
     from satyrn_evals.sandbox.contract import HostProfile
+    from satyrn_evals.sandbox.model_profile import ModelProfile
 
 
 @dataclass(frozen=True)
@@ -53,10 +54,10 @@ class _ChatResponse(BaseModel):
     choices: list[_ResponseChoice] = Field(min_length=1)
 
 
-def _chat_payload(prompt: str) -> dict[str, JsonValue]:
-    """Return one deterministic chat completion request for the pin."""
+def _chat_payload(prompt: str, model: ModelPin) -> dict[str, JsonValue]:
+    """Return one deterministic chat completion request for the selected pin."""
     message: dict[str, JsonValue] = {"role": "user", "content": prompt}
-    return model_pin().chat_payload([message])
+    return model.chat_payload([message])
 
 
 def _http_request(
@@ -148,18 +149,20 @@ def _prepare_trial_root(trial_root: Path) -> tuple[Path, Path]:
     return scratch, home
 
 
-class LocalQwenServer:
+class LocalModelServer:
     def __init__(
         self,
         running: RunningCommand,
         trial_root: Path,
         runtime_log: Path,
         port: int,
+        model: ModelPin,
     ) -> None:
         self._running = running
         self._trial_root = trial_root
         self._runtime_log = runtime_log
         self._port = port
+        self._model = model
         self._closed = False
         self.endpoint = f"http://127.0.0.1:{port}/v1"
         self.offload_evidence = ""
@@ -202,12 +205,13 @@ class LocalQwenServer:
     async def start(  # noqa: PLR0913, PLR0917 - the start inputs are one request
         cls,
         host: HostProfile,
+        model: ModelProfile,
         runner: ProcessRunner,
         profile_path: Path,
         trial_root: Path,
         port: int,
         ready_timeout_seconds: float = 300.0,
-    ) -> LocalQwenServer:
+    ) -> LocalModelServer:
         cls._check_port(port)
         cls._check_package(host)
         scratch, home = _prepare_trial_root(trial_root)
@@ -226,7 +230,7 @@ class LocalQwenServer:
                 (
                     str(host.inference_executable),
                     "--model",
-                    str(host.model_path),
+                    str(model.path),
                     "--host",
                     "127.0.0.1",
                     "--port",
@@ -239,7 +243,7 @@ class LocalQwenServer:
                     "off",
                     "--chat-template-kwargs",
                     '{"enable_thinking": false}',
-                    *model_pin().server_arguments(),
+                    *model.pin.server_arguments(),
                 ),
             ),
             cwd=trial_root,
@@ -251,7 +255,7 @@ class LocalQwenServer:
             expose_ports=(port,),
         )
         running = await runner.start(request)
-        server = cls(running, trial_root, stderr_path, port)
+        server = cls(running, trial_root, stderr_path, port, model.pin)
         try:
             await server._wait_ready(ready_timeout_seconds)
         except asyncio.CancelledError:
@@ -328,7 +332,7 @@ class LocalQwenServer:
             _http_request,
             self.endpoint + "/chat/completions",
             timeout_seconds,
-            _chat_payload(prompt),
+            _chat_payload(prompt, self._model),
         )
         if status != HTTP_OK:
             raise RuntimeError(f"inference HTTP status {status}: {body[:500]!r}")

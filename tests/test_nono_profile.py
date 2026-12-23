@@ -63,6 +63,7 @@ class NonoProfileTests(unittest.TestCase):
             pi_state=self.pi_state if phase == "agent" else None,
             inference_port=9931 if phase != "verifier" else None,
             hardware=hardware,
+            model_path=self.model if phase == "inference" else None,
         )
 
     def grants(self, profile: dict[str, JsonValue]) -> dict[str, dict[str, JsonValue]]:
@@ -185,6 +186,41 @@ class NonoProfileTests(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "inference"),
             ):
                 build_profile(self.request(phase, hardware=True), self.host)
+
+    def test_an_inference_phase_without_a_weights_path_is_refused(self) -> None:
+        """The inference profile grants the selected weights, so it needs one."""
+        request = replace(self.request("inference"), model_path=None)
+
+        with (
+            patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
+            self.assertRaisesRegex(ValueError, "model_path"),
+        ):
+            build_profile(request, self.host)
+
+    def test_an_inference_profile_grants_the_selected_weights(self) -> None:
+        """The inference grant names the selected model, not the host weights."""
+        selected = self.root / "selected-model.gguf"
+        selected.write_bytes(b"other model")
+        request = replace(self.request("inference", True), model_path=selected)
+
+        with (
+            patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
+            patch("satyrn_evals.nono.profile._path_exists", return_value=True),
+        ):
+            profile = build_profile(request, self.host)
+        grants = self.grants(profile)
+
+        self.assertEqual(grants[str(selected)]["access"], "read")
+        self.assertEqual(grants[str(selected)]["kind"], "file")
+        self.assertNotIn(str(self.model), grants)
+
+    def test_a_verifier_profile_needs_no_weights_path(self) -> None:
+        """The verifier never runs inference, so it grants no weights."""
+        request = replace(self.request("verifier"), model_path=None)
+
+        profile = build_profile(request, self.host)
+
+        self.assertNotIn(str(self.model), json.dumps(profile))
 
     def test_linux_inference_has_model_loopback_and_cuda_grants(self) -> None:
         with (

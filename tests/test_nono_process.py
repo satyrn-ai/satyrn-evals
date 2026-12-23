@@ -161,6 +161,7 @@ class NonoRuntimeDeclarationTests(unittest.TestCase):
                 pi_state=None,
                 inference_port=9931,
                 hardware=False,
+                model_path=root / "model.gguf",
             )
             profile = build_profile(request, host)
         grants = {

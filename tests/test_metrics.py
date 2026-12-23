@@ -247,6 +247,20 @@ class EngineLayoutTests(unittest.TestCase):
         self.assertEqual(budget(metrics).window, 32768)
         self.assertAlmostEqual(budget(metrics).fraction, 0.0279, places=3)
 
+    def test_the_token_budget_uses_the_selected_context_window(self) -> None:
+        """The budget measures the peak prompt against the selected model.
+
+        A model with another context window changes the reported fraction.
+        """
+        (self.trial / "agent.trace.jsonl").write_text(trace_text())
+        (self.trial / "inference.stderr.log").write_text(INFERENCE)
+
+        metrics = run_metrics(self.trial, context_window=915)
+
+        self.assertEqual(budget(metrics).peak_prompt_tokens, 915)
+        self.assertEqual(budget(metrics).window, 915)
+        self.assertEqual(budget(metrics).fraction, 1.0)
+
     def test_a_prompt_at_the_pinned_context_window_is_a_full_fraction(
         self,
     ) -> None:

@@ -12,13 +12,15 @@ if TYPE_CHECKING:
 
     from satyrn_evals.sandbox.agent import AgentSpec
     from satyrn_evals.sandbox.contract import ProviderName
+    from satyrn_evals.sandbox.model_profile import ModelProfile
 
 
 @dataclass(frozen=True)
 class EngineConfig:
-    """The provider, the host profile, and the one run root of a command."""
+    """The provider, the host profile, the model, and the run root of a command."""
 
     sandbox_provider: ProviderName
     host_profile_path: Path
     run_root: Path
+    model_profile: ModelProfile
     agent: AgentSpec = PI_AGENT

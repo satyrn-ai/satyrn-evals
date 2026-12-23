@@ -28,6 +28,7 @@ from satyrn_evals.runtime.record import (
 )
 from satyrn_evals.runtime.sandbox import AttemptSandbox
 from satyrn_evals.sandbox.agent import PI_AGENT, AgentSpec
+from satyrn_evals.sandbox.model_profile import ModelProfile
 from satyrn_evals.sandbox.pinned import model_pin
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult
 from satyrn_evals.sandbox.profile import PreflightResult, ProfileRequest
@@ -35,6 +36,36 @@ from tests.cases.conftest import TemporaryCase, write_case
 
 CASE_CHECK: CheckId = "grader_tests/test_home.py::test_home_has_html5_doctype"
 DOCTYPE_CHECK: str = CASE_CHECK
+FIXTURE_WEIGHTS: bytes = b"model"
+
+
+def fixture_model_profile(
+    root: Path, *, sha256: str | None = None, weights: bytes | None = None
+) -> ModelProfile:
+    """Return one model profile whose weights live below a temporary root.
+
+    Without `weights`, the profile names the fixture weights file that a test
+    wrote, or writes the fixture weights when it does not exist yet. The same
+    root serves one host profile and its model profile.
+    """
+    root.mkdir(parents=True, exist_ok=True)
+    weights_path = root / "model.gguf"
+    if weights is not None:
+        weights_path.write_bytes(weights)
+    elif not weights_path.exists():
+        weights_path.write_bytes(FIXTURE_WEIGHTS)
+    content = weights_path.read_bytes()
+    return ModelProfile(
+        pin=replace(
+            model_pin(),
+            sha256=hashlib.sha256(content).hexdigest() if sha256 is None else sha256,
+        ),
+        path=weights_path,
+        source_path=root / "model-profile.json",
+        profile_sha256="e" * 64,
+    )
+
+
 EMPTY_GRADE: GradeBlock = GradeBlock(checks={}, all_passed=False)
 
 
@@ -86,6 +117,7 @@ def make_attempt(
         sandbox_provider="nono",
         host_profile_path=root / "host.json",
         run_root=root / "run",
+        model_profile=fixture_model_profile(root),
     )
     workspace = config.run_root / "workspaces" / run_id
     artifacts = config.run_root / "runs" / run_id
@@ -241,14 +273,8 @@ class SandboxTestCase(unittest.IsolatedAsyncioTestCase):
         self.provider = FakeProvider(self.runner)
         self.server = FakeServer()
         self.inference_start = patch(
-            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            "satyrn_evals.runtime.sandbox.LocalModelServer.start",
             new=AsyncMock(return_value=self.server),
-        ).start()
-        patch(
-            "satyrn_evals.sandbox.contract.model_pin",
-            return_value=replace(
-                model_pin(), sha256=hashlib.sha256(b"model").hexdigest()
-            ),
         ).start()
         self.attempt = self.make_attempt(self.case)
         self.sandbox = AttemptSandbox(self.attempt, self.provider)
@@ -281,6 +307,7 @@ class SandboxTestCase(unittest.IsolatedAsyncioTestCase):
             sandbox_provider="nono",
             host_profile_path=self.host_path,
             run_root=self.root / "run",
+            model_profile=fixture_model_profile(self.root),
         )
         return prepare_attempt("pydantic-evals", config, case)
 

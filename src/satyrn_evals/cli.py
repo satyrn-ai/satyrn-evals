@@ -22,7 +22,11 @@ from satyrn_evals.sandbox.host_profile import (
     FRAGMENT_ENV,
     write_generated_host_profile,
 )
-from satyrn_evals.sandbox.model_profile import write_generated_model_profile
+from satyrn_evals.sandbox.model_profile import (
+    load_model_profile,
+    model_profile_from_host,
+    write_generated_model_profile,
+)
 from satyrn_evals.sandbox.pinned import ModelPin, model_pin
 from satyrn_evals.sandbox.provider import create_provider
 
@@ -112,6 +116,14 @@ def _parser() -> argparse.ArgumentParser:
     )
     run.add_argument(
         "--host-profile", required=True, type=Path, help="The host profile path."
+    )
+    run.add_argument(
+        "--model-profile",
+        type=Path,
+        help=(
+            "The schema version 1 model profile path. When it is omitted, a "
+            "schema version 2 host profile supplies the weights."
+        ),
     )
     run.add_argument(
         "--run-root",
@@ -286,7 +298,13 @@ def _run(values: dict[str, object]) -> int:
     host = load_host_profile(_path(values, "host_profile"))
     run_root = _path(values, "run_root").resolve()
     runs = _int(values, "runs")
-    records = evaluate([case_id], run_root, host, provider, runs=runs)
+    selected = values.get("model_profile")
+    model = (
+        model_profile_from_host(host)
+        if selected is None
+        else load_model_profile(_path(values, "model_profile"))
+    )
+    records = evaluate([case_id], run_root, host, provider, runs=runs, model=model)
     for record in records:
         record_path = run_root / record.artifacts.root / RECORD_FILE
         print(json.dumps(str(record_path)))

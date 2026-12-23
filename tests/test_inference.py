@@ -20,11 +20,12 @@ from unittest.mock import patch
 from satyrn_evals.runtime.json import JsonValue
 from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
 from satyrn_evals.sandbox.inference import (
-    LocalQwenServer,
+    LocalModelServer,
     _chat_payload,  # pyright: ignore[reportPrivateUsage]
     _with_driver_loader,  # pyright: ignore[reportPrivateUsage]
 )
-from satyrn_evals.sandbox.pinned import model_pin
+from satyrn_evals.sandbox.model_profile import ModelProfile
+from satyrn_evals.sandbox.pinned import ModelPin, model_pin
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult
 from tests.support import as_array, parse_json
 
@@ -245,9 +246,25 @@ HTTPServer((host, port), Handler).serve_forever()
             source_path=self.root / "host.json",
         )
 
-    async def start(self, port: int, ready_timeout: float = 2) -> LocalQwenServer:
-        return await LocalQwenServer.start(
+    def model_profile(self, pin: ModelPin | None = None) -> ModelProfile:
+        """Return one model profile over the fixture weights."""
+        return ModelProfile(
+            pin=model_pin() if pin is None else pin,
+            path=self.model,
+            source_path=self.root / "model-profile.json",
+            profile_sha256="e" * 64,
+        )
+
+    async def start(
+        self,
+        port: int,
+        ready_timeout: float = 2,
+        *,
+        pin: ModelPin | None = None,
+    ) -> LocalModelServer:
+        return await LocalModelServer.start(
             self.host(),
+            self.model_profile(pin),
             self.runner,
             self.profile,
             self.root,
@@ -276,20 +293,19 @@ HTTPServer((host, port), Handler).serve_forever()
             self.assertIn("-ngl", argv)
             self.assertIn("all", argv)
             self.assertIn(str(self.model), argv)
-            self.assertIn(str(model_pin().context_window), argv)
+            self.assertIn(str(self.model_profile().pin.context_window), argv)
         finally:
             await server.close()
 
-    async def test_the_server_arguments_come_from_the_pinned_model(self) -> None:
-        """A pin change must reach the server arguments.
+    async def test_the_server_arguments_come_from_the_selected_model(self) -> None:
+        """A selected model must reach the server arguments.
 
-        The server serves the pinned model, window, and seed, so a record that
-        names the pin cannot describe a window the server never served.
+        The server serves the selected model, window, and seed, so a record that
+        names the model cannot describe a window the server never served.
         """
         self.fake_server()
         pin = replace(model_pin(), id="pinned-model", context_window=1234, seed=7)
-        with patch("satyrn_evals.sandbox.inference.model_pin", return_value=pin):
-            server = await self.start(free_port())
+        server = await self.start(free_port(), pin=pin)
         try:
             request = self.runner.request
             assert request is not None
@@ -300,8 +316,8 @@ HTTPServer((host, port), Handler).serve_forever()
         finally:
             await server.close()
 
-    def test_the_chat_payload_comes_from_the_pinned_model(self) -> None:
-        """The chat payload must carry the pinned sampling, not a copy."""
+    def test_the_chat_payload_comes_from_the_selected_model(self) -> None:
+        """The chat payload must carry the selected sampling, not a copy."""
         pin = replace(
             model_pin(),
             id="pinned-model",
@@ -311,8 +327,7 @@ HTTPServer((host, port), Handler).serve_forever()
             top_p=0.25,
         )
 
-        with patch("satyrn_evals.sandbox.inference.model_pin", return_value=pin):
-            payload = _chat_payload("hi")
+        payload = _chat_payload("hi", pin)
 
         self.assertEqual(
             payload,

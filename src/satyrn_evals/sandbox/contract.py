@@ -13,7 +13,6 @@ from satyrn_evals.sandbox.fields import (
     require_object,
     require_string,
 )
-from satyrn_evals.sandbox.pinned import model_pin
 
 ProviderName = Literal["nono"]
 
@@ -104,18 +103,6 @@ def load_host_profile(profile_path: Path) -> HostProfile:
     if actual_digest != expected_digest:
         raise ValueError(
             f"model_sha256 mismatch: expected {expected_digest}, got {actual_digest}"
-        )
-    pin = model_pin()
-    declared_id = profile.get("model_id")
-    if declared_id is not None and declared_id != pin.id:
-        raise ValueError(
-            f"model_id must be the pinned model {pin.id}, not {declared_id!r}"
-        )
-    if expected_digest != pin.sha256:
-        raise ValueError(
-            f"model_sha256 names weights other than the pinned model {pin.id}: "
-            f"expected {pin.sha256}, got {expected_digest}. Change SOURCE.json "
-            "to pin other weights."
         )
     raw_toolchains = require_object(profile.get("toolchain_paths"), "toolchain_paths")
     required = {"pi", "python", "llama.cpp", "shell"}

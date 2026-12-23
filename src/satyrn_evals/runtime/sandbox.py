@@ -29,9 +29,9 @@ from satyrn_evals.sandbox.agent import (
     require_pi_version,
 )
 from satyrn_evals.sandbox.contract import HostProfile, load_host_profile
-from satyrn_evals.sandbox.inference import LocalQwenServer
+from satyrn_evals.sandbox.inference import LocalModelServer
 from satyrn_evals.sandbox.loopback import loopback_port
-from satyrn_evals.sandbox.pi_config import pi_model_id, write_pi_models
+from satyrn_evals.sandbox.pi_config import write_pi_models
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult, ProcessRunner
 from satyrn_evals.sandbox.profile import ProfileRequest
 from satyrn_evals.sandbox.toolchain import (
@@ -95,7 +95,7 @@ class AttemptSandbox:
         self.host: HostProfile | None = None
         self.provider = provider
         self.runner: ProcessRunner | None = None
-        self.server: LocalQwenServer | None = None
+        self.server: LocalModelServer | None = None
         self.agent_profile_path = attempt.artifacts / "sandbox-agent.json"
         self.verifier_profile_path = attempt.artifacts / "sandbox-verifier.json"
         self.inference_profile_path = attempt.artifacts / "sandbox-inference.json"
@@ -138,13 +138,6 @@ class AttemptSandbox:
 
     def _check_case(self, host: HostProfile) -> None:
         """Refuse a case that the host profile or the agent phase cannot serve."""
-        model = self.attempt.case.spec.metadata.model
-        if model != pi_model_id():
-            raise AttemptStageError(
-                "preflight",
-                f"The case names the model {model}, and Pi runs the pinned "
-                f"model {pi_model_id()}",
-            )
         declared = self.attempt.case.spec.sandbox.network
         if declared != AGENT_NETWORK_POLICY:
             raise AttemptStageError(
@@ -226,6 +219,7 @@ class AttemptSandbox:
                 pi_state=None,
                 inference_port=self.port,
                 hardware=True,
+                model_path=self.attempt.config.model_profile.path,
             )
             self._agent_profile_sha256 = provider.write_profile(
                 agent_request, self.agent_profile_path
@@ -236,7 +230,11 @@ class AttemptSandbox:
             self._inference_profile_sha256 = provider.write_profile(
                 inference_request, self.inference_profile_path
             )
-            write_pi_models(self.pi_state / "agent/models.json", self.port)
+            write_pi_models(
+                self.pi_state / "agent/models.json",
+                self.port,
+                self.attempt.config.model_profile.pin,
+            )
             self.runner = provider.create_runner()
             self._hardware = HardwareBlock(
                 requested=False, qualified=False, offload_evidence=""
@@ -257,8 +255,9 @@ class AttemptSandbox:
             self._hardware = HardwareBlock(
                 requested=True, qualified=False, offload_evidence=""
             )
-            self.server = await LocalQwenServer.start(
+            self.server = await LocalModelServer.start(
                 self._require_host(),
+                self.attempt.config.model_profile,
                 self._require_runner("hardware"),
                 self.inference_profile_path,
                 self.attempt.artifacts,

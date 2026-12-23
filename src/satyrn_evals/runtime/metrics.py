@@ -237,7 +237,7 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:
 
 
 def _metrics_from_inference(
-    paths: list[Path],
+    paths: list[Path], context_window: int
 ) -> tuple[Measured[TokenRate], Measured[BudgetPeak]]:
     output_rates: list[float] = []
     prompt_rates: list[float] = []
@@ -267,20 +267,24 @@ def _metrics_from_inference(
     if not prompt_sizes:
         return rate, "missing"
     peak = max(prompt_sizes)
-    # The window is the pinned model context, so the fraction names the real
+    # The window is the selected model context, so the fraction names the real
     # headroom instead of a second copy of the context size.
-    window = model_context_window()
     return rate, BudgetPeak(
         peak_prompt_tokens=peak,
-        window=window,
-        fraction=round(peak / window, 4),
+        window=context_window,
+        fraction=round(peak / context_window, 4),
     )
 
 
-def run_metrics(trial: Path) -> RunMetrics:
-    """Return the run capture metrics for one trial directory."""
+def run_metrics(trial: Path, *, context_window: int | None = None) -> RunMetrics:
+    """Return the run capture metrics for one trial directory.
+
+    The token budget measures the peak prompt against the selected model
+    context. A caller that names no context window reads the packaged pin.
+    """
     trace_metrics = _trace_metrics(trial)
-    rate, budget = _metrics_from_inference(_find_inference_logs(trial))
+    window = model_context_window() if context_window is None else context_window
+    rate, budget = _metrics_from_inference(_find_inference_logs(trial), window)
     return RunMetrics(
         trace=trace_metrics.state,
         turns=trace_metrics.turns,

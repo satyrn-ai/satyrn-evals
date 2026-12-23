@@ -15,7 +15,8 @@ from satyrn_evals.runtime.json import read_json
 from satyrn_evals.sandbox.contract import HostProfile
 from satyrn_evals.sandbox.evidence import write_qualification
 from satyrn_evals.sandbox.hardware import qualify_hardware
-from satyrn_evals.sandbox.pinned import model_pin
+from satyrn_evals.sandbox.model_profile import ModelProfile
+from satyrn_evals.sandbox.pinned import ModelPin, model_pin
 from satyrn_evals.sandbox.process import CommandResult
 from satyrn_evals.sandbox.profile import PreflightResult, ProfileRequest
 from tests.support import as_object, field, parse_json
@@ -117,6 +118,18 @@ def _host(root: Path) -> tuple[HostProfile, Path]:
         source_path=host_path,
     )
     return host, host_path
+
+
+def _model_profile(root: Path, pin: ModelPin | None = None) -> ModelProfile:
+    """Return one model profile over the fixture weights of a test root."""
+    weights = root / "model.gguf"
+    weights.write_bytes(b"model")
+    return ModelProfile(
+        pin=model_pin() if pin is None else pin,
+        path=weights,
+        source_path=root / "model-profile.json",
+        profile_sha256="e" * 64,
+    )
 
 
 def _read(path: Path) -> dict[str, JsonValue]:
@@ -295,10 +308,9 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
             temperature=0.5,
             top_p=0.25,
         )
-        with patch("satyrn_evals.sandbox.hardware.model_pin", return_value=pin):
-            document, code, _server = await self._qualify(
-                close_error=None, qualified=True
-            )
+        document, code, _server = await self._qualify(
+            close_error=None, qualified=True, pin=pin
+        )
 
         payloads = [
             as_object(parse_json(request.argv[-1]))
@@ -353,6 +365,7 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
         qualified: bool = False,
         root_suffix: str = "",
         python_paths: tuple[Path, ...] | None = None,
+        pin: ModelPin | None = None,
     ) -> tuple[dict[str, JsonValue], int, StubServer]:
         """Qualify one host with stubs, and without a model or a network."""
         root = self.base / f"qualification-{qualified}-{root_suffix}"
@@ -367,6 +380,7 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
 
         def start_server(
             host_profile: HostProfile,
+            model: ModelProfile,
             runner: StubRunner,
             profile: Path,
             trial_root: Path,
@@ -389,7 +403,7 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
                 return_value=provider,
             ),
             patch(
-                "satyrn_evals.sandbox.hardware.LocalQwenServer.start",
+                "satyrn_evals.sandbox.hardware.LocalModelServer.start",
                 new=AsyncMock(side_effect=start_server),
             ),
             patch(
@@ -400,7 +414,13 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
                 "satyrn_evals.sandbox.hardware.socket.create_connection",
             ),
         ):
-            code = await qualify_hardware("nono", host, host_path, output)
+            code = await qualify_hardware(
+                "nono",
+                host,
+                host_path,
+                output,
+                _model_profile(root, pin),
+            )
 
         return _read(output), code, server
 
