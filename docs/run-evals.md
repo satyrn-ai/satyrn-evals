@@ -113,12 +113,14 @@ A trial does not write in the approved case directory. The harness copies the
 case workspace to `<run-root>/workspaces/<run-id>/` and writes the record and
 logs to `<run-root>/runs/<run-id>/`. Each trial also gets a separate scratch
 directory, home directory, Pi state, and verifier directory. The Nono sandbox
-gives the agent only its workspace, scratch, Pi state, and declared tool
-paths. It denies other host paths and external network access, and it allows
-only the loopback inference port. The grader runs in a separate verifier
-sandbox. This private environment keeps the approved case input unchanged,
-keeps trials independent, and keeps host files, hidden grader files, and
-credentials out of the agent sandbox.
+gives the agent its workspace, scratch, Pi state, and declared tool paths, plus
+the read-only runtime and system paths that the sandbox requires (for example
+`/usr`, `/etc`, `/nix/store`, `/System/Library`, `/dev`, `/proc`, and `/sys`).
+It denies other host paths and external network access, and it allows only the
+loopback inference port. The grader runs in a separate verifier sandbox. This
+private environment keeps the approved case input unchanged, keeps trials
+independent, and keeps the hidden grader, credentials, and unlisted host files
+out of the agent sandbox. The `/proc` limit remains tracked in issue #33.
 
 Choose a writable directory with space for the workspace copies and records.
 Use an absolute path outside the repository, for example
@@ -258,6 +260,8 @@ trial writes these files with its own run id:
 | `<run-root>/runs/<run-id>/agent-config.json` | The frozen agent, command, and command hash |
 | `<run-root>/runs/<run-id>/agent.trace.jsonl` | The agent trace |
 | `<run-root>/runs/<run-id>/agent.stderr.log` | The agent standard error |
+| `<run-root>/runs/<run-id>/inference.stdout.log` | The inference server standard output |
+| `<run-root>/runs/<run-id>/inference.stderr.log` | The inference server standard error |
 | `<run-root>/runs/<run-id>/grader.json` | The grader result |
 | `<run-root>/runs/<run-id>/grader-<n>.stdout.log` | The standard output of check `n` |
 | `<run-root>/runs/<run-id>/grader-<n>.stderr.log` | The standard error of check `n` |
@@ -284,12 +288,14 @@ Use `result.json` as the authority for one trial. It holds `status`,
 - A valid trial with a failed check has `status: failed` and
   `check_status: failed`. Both a passed and a failed valid trial return exit
   code 0 from `run`.
-- `mechanical_status: invalid` reports a sandbox or harness fault. `run`
-  returns exit code 1 in that case.
-- An agent timeout normally reports `status: stopped` and
-  `agent_exit_code: 124`. If cleanup also records a fault, it can report
-  `status: sandbox_failed`, `mechanical_status: invalid`, and
-  `agent_exit_code: 125`.
+- `mechanical_status: invalid` reports a trial that is not a usable mechanical
+  result. This includes a non-zero agent exit, an agent timeout, a sandbox or
+  cleanup fault, a grader infrastructure exit, or missing checks. `run` returns
+  exit code 1 in that case.
+- An agent timeout normally reports `status: stopped`, `agent_exit_code: 124`,
+  `mechanical_status: invalid`, and exit code 1. If cleanup also records a
+  fault, it can report `status: sandbox_failed`, `mechanical_status: invalid`,
+  and `agent_exit_code: 125`.
 
 Read `grader-<n>.stdout.log` and `grader-<n>.stderr.log` for a failed check.
 Read `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log` for an

@@ -62,7 +62,7 @@ and carries the existing #49 implementation from PR #53.
   `docs/run-evals.md`, and the active host-profile spec.
 - [x] **Task 4: Verify.** Run the strict Zensical build and the relevant test
   and quality checks.
-- [ ] **Task 5: Publish and close.** Commit, push, open the superseding PR,
+- [x] **Task 5: Publish and close.** Commit, push, open the superseding PR,
   close PRs #51 and #53 and issues #49, #50, #52, and #55 with a comment to
   Roche that the new PR contains the work.
 
@@ -76,4 +76,5 @@ and carries the existing #49 implementation from PR #53.
 - The guide now explains private trial isolation, external run roots,
   host-profile contents, `qualify` versus `run` and analysis, startup delay,
   timeout/status reporting, and the virtual-environment warning.
-- Task 5 records the new pull request and the superseded PR and issue closures.
+- Task 5 opened PR #56 and closed PRs #51 and #53 and issues #49, #50, #52,
+  and #55 with a comment to Roche.
