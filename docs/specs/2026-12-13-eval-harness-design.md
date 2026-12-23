@@ -382,11 +382,12 @@ The attempt copies the selected model profile without change to
 window, the output limit, and the sampling values with the record. A new record
 must hold a non-empty model profile digest and a non-empty weights digest. The
 [multi-model design](2026-12-22-multi-model-runs-design.md#public-record-schema-version-5)
-states the change. Historical version 4 records keep their bytes and validate
-against
+states the change. Historical version 4 records keep their bytes. A complete
+version 4 record validates against
 [`record.v4.schema.json`](https://github.com/satyrn-ai/satyrn-evals/blob/main/src/satyrn_evals/runtime/record.v4.schema.json).
+A reduced excerpt that omits a required field does not validate.
 
-The version 4 change from version 3 is three ways:
+Version 4 differs from version 3 in three ways:
 
 | Change | Before | After |
 | --- | --- | --- |
