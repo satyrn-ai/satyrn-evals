@@ -21,6 +21,8 @@ _POLL_SECONDS: float = 0.01
 _PROBE_TIMEOUT_SECONDS: float = 2.0
 _PROC_PIDTBSDINFO: int = 3
 _PROC_BSDINFO_SIZE: int = 136
+_STATUS_OFFSET: int = 4
+_ZOMBIE_STATUS: int = 5
 _PID_OFFSET: int = 12
 _PPID_OFFSET: int = 16
 _START_SECONDS_OFFSET: int = 120
@@ -53,6 +55,7 @@ class _ProcessSnapshot:
     ppid: int
     start_seconds: int
     start_microseconds: int
+    status: int = 2
 
 
 @dataclass(slots=True)
@@ -190,6 +193,7 @@ class _CtypesDarwinApi:
                 raw[_START_MICROSECONDS_OFFSET : _START_MICROSECONDS_OFFSET + 8],
                 "little",
             ),
+            status=int.from_bytes(raw[_STATUS_OFFSET : _STATUS_OFFSET + 4], "little"),
         )
 
     def open_task_port(self, pid: int) -> int | None:
@@ -202,7 +206,8 @@ class _CtypesDarwinApi:
                     f"task_name_for_pid returned an empty port for process {pid}",
                 )
             return int(port.value)
-        if self.process_info(pid) is None:
+        snapshot = self.process_info(pid)
+        if snapshot is None or snapshot.status == _ZOMBIE_STATUS:
             return None
         raise OSError(
             errno.EIO,
@@ -287,13 +292,30 @@ class DarwinCommandTree:
     def worker_environment(self) -> dict[str, str]:
         return {}
 
+    def _live_snapshot(self, pid: int) -> _ProcessSnapshot | None:
+        snapshot = self._api.process_info(pid)
+        if snapshot is None or snapshot.status == _ZOMBIE_STATUS:
+            return None
+        return snapshot
+
+    @staticmethod
+    def _same_instance(
+        snapshot: _ProcessSnapshot | None, expected: _ProcessSnapshot
+    ) -> bool:
+        return (
+            snapshot is not None
+            and snapshot.pid == expected.pid
+            and snapshot.start_seconds == expected.start_seconds
+            and snapshot.start_microseconds == expected.start_microseconds
+        )
+
     def _identity(
         self,
         pid: int,
         *,
         expected_ppid: int | None = None,
     ) -> _TrackedProcess | None:
-        snapshot = self._api.process_info(pid)
+        snapshot = self._live_snapshot(pid)
         if snapshot is None or (
             expected_ppid is not None and snapshot.ppid != expected_ppid
         ):
@@ -304,15 +326,13 @@ class DarwinCommandTree:
         valid = False
         try:
             token = self._api.audit_token(port)
-            after = self._api.process_info(pid)
+            after = self._live_snapshot(pid)
             if (
                 token is not None
                 and self._api.token_pid(token) == pid
                 and after is not None
-                and after.pid == snapshot.pid
                 and after.ppid == snapshot.ppid
-                and after.start_seconds == snapshot.start_seconds
-                and after.start_microseconds == snapshot.start_microseconds
+                and self._same_instance(after, snapshot)
             ):
                 valid = True
                 return _TrackedProcess(port=port, pid=pid, snapshot=after)
@@ -324,7 +344,7 @@ class DarwinCommandTree:
     def attach_worker(self, process: asyncio.subprocess.Process) -> None:
         pid = int(process.pid)
         try:
-            snapshot = self._api.process_info(pid)
+            snapshot = self._live_snapshot(pid)
         except OSError as error:
             raise _unavailable(error) from error
         if snapshot is None:
@@ -343,34 +363,28 @@ class DarwinCommandTree:
     def _ensure_port(self, tracked: _TrackedProcess) -> bool:
         if self._api.audit_token(tracked.port) is not None:
             return True
-        snapshot = self._api.process_info(tracked.pid)
-        if (
-            snapshot is None
-            or snapshot.start_seconds != tracked.snapshot.start_seconds
-            or snapshot.start_microseconds != tracked.snapshot.start_microseconds
-        ):
+        snapshot = self._live_snapshot(tracked.pid)
+        if not self._same_instance(snapshot, tracked.snapshot):
             return False
         port = self._api.open_task_port(tracked.pid)
         if port is None:
-            after = self._api.process_info(tracked.pid)
-            if (
-                after is None
-                or after.start_seconds != tracked.snapshot.start_seconds
-                or after.start_microseconds != tracked.snapshot.start_microseconds
-            ):
-                return False
-            raise OSError(f"Cannot reacquire the task port for process {tracked.pid}")
+            if self._same_instance(self._live_snapshot(tracked.pid), tracked.snapshot):
+                raise OSError(
+                    f"Cannot reacquire the task port for process {tracked.pid}"
+                )
+            return False
+        return self._adopt_port(tracked, port)
+
+    def _adopt_port(self, tracked: _TrackedProcess, port: int) -> bool:
         valid = False
         try:
             token = self._api.audit_token(port)
-            after = self._api.process_info(tracked.pid)
-            if (
-                after is None
-                or after.start_seconds != tracked.snapshot.start_seconds
-                or after.start_microseconds != tracked.snapshot.start_microseconds
-            ):
+            after = self._live_snapshot(tracked.pid)
+            if after is None or not self._same_instance(after, tracked.snapshot):
                 return False
             if token is None:
+                if self._live_snapshot(tracked.pid) is None:
+                    return False
                 raise OSError(f"Cannot read the audit token for process {tracked.pid}")
             if self._api.token_pid(token) != tracked.pid:
                 return False

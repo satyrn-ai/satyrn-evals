@@ -60,18 +60,26 @@ child = subprocess.Popen([sys.executable, "-c", sys.argv[1], sys.argv[2]])
 Path(sys.argv[2]).write_text(str(child.pid))
 time.sleep(60)
 """
+_SPAWN_EXITING_CHILD = """import subprocess, sys, time
+from pathlib import Path
+child = subprocess.Popen([sys.executable, "-c", "pass"])
+Path(sys.argv[1]).write_text(str(child.pid))
+time.sleep(60)
+"""
 
 
 def _snapshot(
     pid: int,
     ppid: int,
     start: int = 1,
+    status: int = 2,
 ) -> _ProcessSnapshot:
     return _ProcessSnapshot(
         pid=pid,
         ppid=ppid,
         start_seconds=start,
         start_microseconds=0,
+        status=status,
     )
 
 
@@ -228,6 +236,20 @@ def test_reacquire_fault_preserves_tracked_state() -> None:
             tree.remove()
 
     asyncio.run(run())
+
+
+def test_scan_skips_a_zombie_child() -> None:
+    fake = FakeDarwinApi()
+    fake.add_process(100, ppid=1, start=10, port=1)
+    fake.add_process(900, ppid=100, port=2, snapshots=[_snapshot(900, 100, status=5)])
+    fake.children[100] = [900]
+    tree = DarwinCommandTree(api=fake)
+    tree.attach_worker(cast("asyncio.subprocess.Process", FakeProcess(100)))
+
+    tree.scan_once()
+
+    assert 900 not in tree._tracked
+    assert fake.signalled_tokens == []
 
 
 def test_kill_fault_can_retry_after_state_is_restored() -> None:
@@ -499,6 +521,25 @@ class DarwinTreeRealTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertFalse(_process_running(spawned))
 
+    @unittest.skipUnless(sys.platform == "darwin", "requires Darwin")
+    async def test_zombie_child_does_not_fail_cleanup(self) -> None:
+        marker = self.root / "zombie.pid"
+        worker = await self.spawn_worker(_SPAWN_EXITING_CHILD, str(marker))
+        tree = DarwinCommandTree.create()
+        tree.attach_worker(worker)
+        tree.start_monitoring()
+        await _wait_for_file(marker)
+        child_pid = int(marker.read_text())
+        await asyncio.sleep(0.2)
+
+        tree.kill()
+        await tree.wait_empty(2)
+        tree.remove()
+
+        self.assertFalse(_process_running(worker.pid))
+        self.assertFalse(_process_running(child_pid))
+
+    @unittest.skipUnless(sys.platform == "darwin", "requires Darwin")
     async def test_stop_kills_a_descendant_after_exec(self) -> None:
         marker = self.root / "exec.pid"
         worker = await self.spawn_worker(_SPAWN_AND_EXEC, str(marker))
