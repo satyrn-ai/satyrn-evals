@@ -15,7 +15,8 @@ class CommandCleanupUnavailableError(RuntimeError):
 class CommandCleanup(Protocol):
     """A platform backend that owns one command process tree."""
 
-    owns_worker_kill: bool
+    @property
+    def owns_worker_kill(self) -> bool: ...
 
     def worker_environment(self) -> dict[str, str]:
         """Return environment values that the worker needs for cleanup."""

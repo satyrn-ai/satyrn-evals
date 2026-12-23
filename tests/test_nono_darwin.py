@@ -25,6 +25,11 @@ from satyrn_evals.nono.darwin import (
     _ProcessSnapshot,
     probe_darwin_command_cleanup,
 )
+from satyrn_evals.nono.process import NonoProcessRunner, RunningNonoCommand
+from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
+from satyrn_evals.sandbox.process import CommandRequest
+from satyrn_evals.sandbox.profile import ProfileRequest
+from tests.nono_process_helpers import FakeWorkerProcess
 
 _SLEEPER = "import time; time.sleep(60)"
 _SETSID_DESCENDANT = (
@@ -400,3 +405,313 @@ class DarwinTreeRealTests(unittest.IsolatedAsyncioTestCase):
         tree.remove()
 
         self.assertTrue(task.done())
+
+
+class FakeCleanup:
+    def __init__(self, *, fail_attach: bool = False) -> None:
+        self.owns_worker_kill = False
+        self.fail_attach = fail_attach
+        self.calls: list[str] = []
+
+    def worker_environment(self) -> dict[str, str]:
+        return {}
+
+    def attach_worker(self, process: asyncio.subprocess.Process) -> None:
+        self.calls.append("attach")
+        if self.fail_attach:
+            raise OSError("attach denied")
+
+    def start_monitoring(self) -> None:
+        self.calls.append("monitor")
+
+    def kill(self) -> None:
+        self.calls.append("kill")
+
+    async def wait_empty(self, timeout_seconds: float) -> None:
+        self.calls.append("wait_empty")
+
+    def remove(self) -> None:
+        self.calls.append("remove")
+
+
+class FakeOwnedCleanup:
+    def __init__(self, process: FakeWorkerProcess) -> None:
+        self.process = process
+        self.calls: list[str] = []
+
+    @property
+    def owns_worker_kill(self) -> bool:
+        return True
+
+    def worker_environment(self) -> dict[str, str]:
+        return {}
+
+    def attach_worker(self, process: asyncio.subprocess.Process) -> None:
+        self.calls.append("attach")
+
+    def start_monitoring(self) -> None:
+        self.calls.append("monitor")
+
+    def kill(self) -> None:
+        self.calls.append("kill")
+        if self.process.returncode is None:
+            self.process.finish(-9)
+
+    async def wait_empty(self, timeout_seconds: float) -> None:
+        self.calls.append("wait_empty")
+
+    def remove(self) -> None:
+        self.calls.append("remove")
+
+
+def _control_request(root: Path, timeout_seconds: float = 5) -> CommandRequest:
+    control = root / "control"
+    control.mkdir(exist_ok=True)
+    (control / "result.json").touch()
+    return CommandRequest(
+        argv=(sys.executable, "-c", "pass"),
+        cwd=root,
+        env={},
+        profile_path=root / "profile.json",
+        stdout_path=control / "stdout.log",
+        stderr_path=control / "stderr.log",
+        timeout_seconds=timeout_seconds,
+    )
+
+
+class DarwinRunnerIntegrationTests(unittest.IsolatedAsyncioTestCase):
+    @override
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.processes: list[asyncio.subprocess.Process] = []
+        self.pids: list[int] = []
+
+    @override
+    async def asyncTearDown(self) -> None:
+        for process in self.processes:
+            if process.returncode is None:
+                with contextlib.suppress(ProcessLookupError):
+                    process.kill()
+                await process.wait()
+        for pid in self.pids:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
+        self.temporary.cleanup()
+
+    async def spawn_worker(
+        self, code: str, *arguments: str
+    ) -> asyncio.subprocess.Process:
+        process = await asyncio.create_subprocess_exec(
+            sys.executable,
+            "-c",
+            code,
+            *arguments,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        self.processes.append(process)
+        return process
+
+    @unittest.skipUnless(sys.platform == "darwin", "requires Darwin")
+    async def test_normal_completion_cleans_a_setsid_descendant(self) -> None:
+        marker = self.root / "normal.pid"
+        worker = await self.spawn_worker(
+            _SPAWN_SETSID, _SETSID_DESCENDANT, str(marker), "0.2"
+        )
+        tree = DarwinCommandTree.create()
+        tree.attach_worker(worker)
+        tree.start_monitoring()
+        await _wait_for_file(marker)
+        spawned = int(marker.read_text())
+        self.pids.append(spawned)
+        request = _control_request(self.root)
+        control = Path(request.stdout_path).parent
+        (control / "result.json").write_text('{"exit_code": 0}')
+
+        running = RunningNonoCommand(worker, request, control, tree, None)
+        result = await running.wait()
+
+        self.assertEqual(result.exit_code, 0, result.cleanup_error)
+        self.assertIsNone(result.cleanup_error)
+        self.assertFalse(_process_running(spawned))
+
+    @unittest.skipUnless(sys.platform == "darwin", "requires Darwin")
+    async def test_timeout_returns_124_and_stops_a_setsid_descendant(self) -> None:
+        marker = self.root / "timeout.pid"
+        worker = await self.spawn_worker(
+            _SPAWN_SETSID, _SETSID_DESCENDANT, str(marker), "60"
+        )
+        await _wait_for_file(marker)
+        spawned = int(marker.read_text())
+        self.pids.append(spawned)
+        tree = DarwinCommandTree.create()
+        tree.attach_worker(worker)
+        tree.start_monitoring()
+        request = _control_request(self.root, timeout_seconds=0.1)
+
+        running = RunningNonoCommand(
+            worker, request, Path(request.stdout_path).parent, tree, None
+        )
+        result = await running.wait()
+
+        self.assertEqual(result.exit_code, 124, result.cleanup_error)
+        self.assertIsNone(result.cleanup_error)
+        self.assertFalse(_process_running(spawned))
+
+    @unittest.skipUnless(sys.platform == "darwin", "requires Darwin")
+    async def test_external_cancellation_stops_the_tree(self) -> None:
+        marker = self.root / "cancel.pid"
+        worker = await self.spawn_worker(
+            _SPAWN_SETSID, _SETSID_DESCENDANT, str(marker), "60"
+        )
+        await _wait_for_file(marker)
+        spawned = int(marker.read_text())
+        self.pids.append(spawned)
+        tree = DarwinCommandTree.create()
+        tree.attach_worker(worker)
+        tree.start_monitoring()
+        request = _control_request(self.root, timeout_seconds=30)
+        running = RunningNonoCommand(
+            worker, request, Path(request.stdout_path).parent, tree, None
+        )
+        task = asyncio.create_task(running.wait())
+        await asyncio.sleep(0)
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        self.assertFalse(_process_running(spawned))
+
+    async def test_start_attach_failure_stops_the_worker_and_removes_tree(self) -> None:
+        fake = FakeWorkerProcess()
+        cleanup = FakeCleanup(fail_attach=True)
+        with (
+            patch("satyrn_evals.nono.process.platform.system", return_value="Darwin"),
+            patch(
+                "satyrn_evals.nono.process.DarwinCommandTree.create",
+                return_value=cleanup,
+            ),
+            patch(
+                "satyrn_evals.nono.process.asyncio.create_subprocess_exec",
+                return_value=fake,
+            ),
+            self.assertRaisesRegex(OSError, "attach denied"),
+        ):
+            await NonoProcessRunner().start(
+                CommandRequest(
+                    argv=(sys.executable, "-c", "pass"),
+                    cwd=self.root,
+                    env={},
+                    profile_path=self.root / "profile.json",
+                    stdout_path=self.root / "stdout.log",
+                    stderr_path=self.root / "stderr.log",
+                    timeout_seconds=5,
+                )
+            )
+        self.assertTrue(fake.killed)
+        self.assertIn("kill", cleanup.calls)
+        self.assertIn("wait_empty", cleanup.calls)
+        self.assertIn("remove", cleanup.calls)
+
+    async def test_running_command_defers_worker_kill_to_cleanup(self) -> None:
+        fake = FakeWorkerProcess(hang=True)
+        cleanup = FakeOwnedCleanup(fake)
+        request = _control_request(self.root, timeout_seconds=1)
+        running = RunningNonoCommand(
+            cast("asyncio.subprocess.Process", fake),
+            request,
+            Path(request.stdout_path).parent,
+            cleanup,
+            None,
+        )
+        await running.stop()
+        self.assertFalse(fake.killed)
+        self.assertEqual(fake.returncode, -9)
+        self.assertIn("kill", cleanup.calls)
+
+
+@unittest.skipUnless(
+    sys.platform == "darwin" and os.environ.get("SATYRN_REAL_NONO") == "1",
+    "requires Darwin and SATYRN_REAL_NONO=1",
+)
+class DarwinIntegrationTests(unittest.IsolatedAsyncioTestCase):
+    @override
+    async def asyncSetUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.trial = self.root / "trial"
+        self.workspace = self.trial / "workspace"
+        self.verifier = self.trial / "verifier"
+        self.scratch = self.trial / "scratch"
+        for path in (self.workspace, self.verifier, self.scratch):
+            path.mkdir(parents=True, exist_ok=True)
+        for name in ("logs", "results", "tmp"):
+            (self.verifier / name).mkdir()
+        self.profile = self.trial / "verifier.json"
+        host = HostProfile(
+            providers={"nono": NonoProviderConfig("0.16.0")},
+            inference_executable=Path(sys.executable),
+            inference_package_revision="b9190+test",
+            model_path=Path(__file__),
+            model_sha256="0" * 64,
+            toolchain_paths={
+                "pi": (Path(sys.executable),),
+                "python": (Path(sys.executable), Path(sys.base_prefix)),
+                "llama.cpp": (Path(sys.executable),),
+                "shell": (Path("/bin/sh"),),
+            },
+            source_path=Path(__file__),
+        )
+        self.host = host
+
+    @override
+    async def asyncTearDown(self) -> None:
+        self.temporary.cleanup()
+
+    async def test_real_nono_darwin_cleanup_stops_setsid_descendant(self) -> None:
+        from satyrn_evals.nono.provider import NonoProvider
+
+        provider = NonoProvider(self.host)
+        provider.preflight()
+        provider.write_profile(
+            ProfileRequest(
+                phase="verifier",
+                trial_root=self.trial,
+                workspace=self.workspace,
+                verifier_root=self.verifier,
+                scratch_root=self.scratch,
+                pi_state=None,
+                inference_port=None,
+                hardware=False,
+            ),
+            self.profile,
+        )
+        marker = self.scratch / "real-child.pid"
+        code = (
+            "import subprocess,sys,time\n"
+            "from pathlib import Path\n"
+            "child=subprocess.Popen([sys.executable,'-c',sys.argv[2],sys.argv[1]])\n"
+            "while not Path(sys.argv[1]).exists(): time.sleep(0.01)\n"
+        )
+        request = CommandRequest(
+            argv=(
+                sys.executable,
+                "-c",
+                code,
+                str(marker),
+                _SETSID_DESCENDANT,
+            ),
+            cwd=self.workspace,
+            env={"PATH": os.environ.get("PATH", "")},
+            profile_path=self.profile,
+            stdout_path=self.verifier / "logs" / "stdout.log",
+            stderr_path=self.verifier / "logs" / "stderr.log",
+            timeout_seconds=10,
+        )
+        result = await NonoProcessRunner().run(request)
+        self.assertEqual(result.exit_code, 0, result.cleanup_error)
+        self.assertIsNone(result.cleanup_error)
+        await _wait_for_file(marker)
+        child_pid = int(marker.read_text())
+        self.assertFalse(_process_running(child_pid))

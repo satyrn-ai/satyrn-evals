@@ -256,17 +256,25 @@ class CommandCgroupProtocolTests(unittest.IsolatedAsyncioTestCase):
         ):
             probe_command_cgroup()
 
-    def test_probe_refuses_non_linux_hosts_before_opening_a_pidfd(self) -> None:
+    def test_probe_refuses_unsupported_hosts_before_opening_a_pidfd(self) -> None:
         with (
-            patch("satyrn_evals.nono.cgroup.platform.system", return_value="Darwin"),
+            patch("satyrn_evals.nono.cgroup.platform.system", return_value="FreeBSD"),
             patch(
                 "satyrn_evals.nono.cgroup.os.pidfd_open",
                 create=True,
             ) as open_pidfd,
-            self.assertRaisesRegex(CgroupUnavailableError, "Darwin"),
+            self.assertRaisesRegex(CgroupUnavailableError, "unsupported platform"),
         ):
             probe_command_cgroup()
         open_pidfd.assert_not_called()
+
+    def test_probe_dispatches_darwin_to_darwin_probe(self) -> None:
+        with (
+            patch("satyrn_evals.nono.cgroup.platform.system", return_value="Darwin"),
+            patch("satyrn_evals.nono.cgroup.probe_darwin_command_cleanup") as probe,
+        ):
+            probe_command_cgroup()
+        probe.assert_called_once_with()
 
 
 @unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux pidfds")
