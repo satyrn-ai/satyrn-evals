@@ -258,7 +258,8 @@ test is absent. The offline case tests live in
 profile from the devenv fragment with the `host-profile` command. The
 `host-profile` command takes no model weights input. Generate the schema
 version 1 model profile from the weights path with the `model-profile`
-command:
+command. With no custom override, the `model-profile` command uses the
+`SOURCE.json` pin and refuses a weights digest mismatch:
 
 ```bash
 uv run --frozen satyrn-evals host-profile --output <host-profile.json>
