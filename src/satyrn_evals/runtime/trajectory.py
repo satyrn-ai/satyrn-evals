@@ -72,13 +72,40 @@ class MessageEnd:
 
 
 @dataclass(frozen=True)
+class TokenRateEvent:
+    """Throughput values reported by an agent that owns its model process."""
+
+    type: Literal["token_rate"]
+    requests: int
+    output_median: float | None
+    prompt_median: float | None
+
+
+@dataclass(frozen=True)
+class BudgetPeakEvent:
+    """The largest prompt size and its context window from the agent process."""
+
+    type: Literal["budget_peak"]
+    peak_prompt_tokens: int
+    window: int
+
+
+@dataclass(frozen=True)
 class OtherEvent:
     """An event that the metrics do not model. The type is still available."""
 
     type: str
 
 
-type TraceEvent = TurnEnd | ToolExecutionEnd | CompactionEnd | MessageEnd | OtherEvent
+type TraceEvent = (
+    TurnEnd
+    | ToolExecutionEnd
+    | CompactionEnd
+    | MessageEnd
+    | TokenRateEvent
+    | BudgetPeakEvent
+    | OtherEvent
+)
 
 
 def _object(value: JsonValue) -> dict[str, JsonValue]:
@@ -88,6 +115,12 @@ def _object(value: JsonValue) -> dict[str, JsonValue]:
 def _int(value: JsonValue) -> int | None:
     if isinstance(value, int) and not isinstance(value, bool):
         return value
+    return None
+
+
+def _number(value: JsonValue) -> float | None:
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        return float(value)
     return None
 
 
@@ -124,7 +157,7 @@ def _message(event: dict[str, JsonValue]) -> AssistantMessage:
     )
 
 
-def _event(line: str) -> TraceEvent:
+def _event(line: str) -> TraceEvent:  # noqa: PLR0911 - one branch per trace event
     # json.loads returns Any. This cast is the one place where a trace line
     # enters the package, and every event below gets a typed class.
     data = cast("JsonValue", json.loads(line))
@@ -143,6 +176,24 @@ def _event(line: str) -> TraceEvent:
         return CompactionEnd(type="compaction_end")
     if name == "message_end":
         return MessageEnd(type="message_end", message=_message(event))
+    if name == "token_rate":
+        requests = _int(event.get("requests"))
+        if requests is not None:
+            return TokenRateEvent(
+                type="token_rate",
+                requests=requests,
+                output_median=_number(event.get("output_median")),
+                prompt_median=_number(event.get("prompt_median")),
+            )
+    if name == "budget_peak":
+        peak = _int(event.get("peak_prompt_tokens"))
+        window = _int(event.get("window"))
+        if peak is not None and window is not None and window > 0:
+            return BudgetPeakEvent(
+                type="budget_peak",
+                peak_prompt_tokens=peak,
+                window=window,
+            )
     return OtherEvent(type=name)
 
 

@@ -14,8 +14,10 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import BaseModel, ConfigDict
 
 from satyrn_evals.runtime.trajectory import (
+    BudgetPeakEvent,
     CompactionEnd,
     MessageEnd,
+    TokenRateEvent,
     ToolExecutionEnd,
     TraceFormatError,
     TurnEnd,
@@ -113,6 +115,8 @@ class _TraceMetrics:
     failed_tool_calls: Measured[int]
     tokens: Measured[TokenCounts]
     compactions: Compactions
+    rate: TokenRate | None = None
+    budget: BudgetPeak | None = None
 
 
 _MISSING_TRACE: _TraceMetrics = _TraceMetrics(
@@ -193,6 +197,8 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:
     total_tokens = 0
     saw_usage = False
     incomplete_usage = False
+    rate: TokenRate | None = None
+    budget: BudgetPeak | None = None
 
     for event in parse_trace(path):
         if isinstance(event, TurnEnd):
@@ -220,6 +226,22 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:
                     total_tokens += usage.total
         elif event.type == "compaction_start":
             exercised = True
+        elif isinstance(event, TokenRateEvent):
+            rate = TokenRate(
+                requests=event.requests,
+                output_median=event.output_median
+                if event.output_median is not None
+                else "missing",
+                prompt_median=event.prompt_median
+                if event.prompt_median is not None
+                else "missing",
+            )
+        elif isinstance(event, BudgetPeakEvent):
+            budget = BudgetPeak(
+                peak_prompt_tokens=event.peak_prompt_tokens,
+                window=event.window,
+                fraction=round(event.peak_prompt_tokens / event.window, 4),
+            )
 
     tokens: Measured[TokenCounts] = (
         TokenCounts(input=input_tokens, output=output_tokens, total=total_tokens)
@@ -233,6 +255,8 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:
         failed_tool_calls=failed,
         tokens=tokens,
         compactions=Compactions(count=compactions, exercised=exercised),
+        rate=rate,
+        budget=budget,
     )
 
 
@@ -281,6 +305,10 @@ def run_metrics(trial: Path) -> RunMetrics:
     """Return the run capture metrics for one trial directory."""
     trace_metrics = _trace_metrics(trial)
     rate, budget = _metrics_from_inference(_find_inference_logs(trial))
+    if rate == "missing" and trace_metrics.rate is not None:
+        rate = trace_metrics.rate
+    if budget == "missing" and trace_metrics.budget is not None:
+        budget = trace_metrics.budget
     return RunMetrics(
         trace=trace_metrics.state,
         turns=trace_metrics.turns,

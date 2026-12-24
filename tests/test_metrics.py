@@ -132,6 +132,31 @@ class EngineLayoutTests(unittest.TestCase):
         self.assertEqual(tokens(metrics).input, 300)
         self.assertEqual(tokens(metrics).output, 60)
 
+    def test_trace_events_supply_rate_and_budget_without_inference_logs(
+        self,
+    ) -> None:
+        (self.trial / "agent.trace.jsonl").write_text(
+            trace_text(turns=1)
+            + event(
+                "token_rate",
+                requests=2,
+                output_median=40.0,
+                prompt_median=1000.0,
+            )
+            + event("budget_peak", peak_prompt_tokens=16384, window=32768)
+        )
+
+        metrics = run_metrics(self.trial)
+
+        self.assertEqual(
+            metrics.tokens_per_second,
+            TokenRate(requests=2, output_median=40.0, prompt_median=1000.0),
+        )
+        self.assertEqual(
+            metrics.budget,
+            BudgetPeak(peak_prompt_tokens=16384, window=32768, fraction=0.5),
+        )
+
     def test_a_malformed_non_final_line_reports_missing_trace_metrics(
         self,
     ) -> None:
