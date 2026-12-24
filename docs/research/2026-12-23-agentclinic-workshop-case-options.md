@@ -32,7 +32,7 @@ session files are not committed. The case has no session hash.
 3. The recorded-session converter joins a prompt list with blank lines into one
    `instruction.md`. It does not run turns or keep state between prompts.
 4. Most Phase 2 telemetry sessions use four user prompts: brainstorm, plan,
-   execute, and finish. The current harness cannot run that sequence with
+   execution, and finish. The current harness cannot run that sequence with
    skills or approvals.
 5. The published `dev` branch holds the Phase 1 implementation and the Pi
    configuration. The prototype drops that starting code from the workspace.
