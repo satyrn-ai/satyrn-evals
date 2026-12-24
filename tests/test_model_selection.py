@@ -18,6 +18,7 @@ import pytest
 
 from satyrn_evals.cases.loader import load_case
 from satyrn_evals.cases.registry import Registry
+from satyrn_evals.nono.profile import build_profile
 from satyrn_evals.runtime.attempt import (
     close_attempt,
     grade_attempt_async,
@@ -30,7 +31,6 @@ from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
 from satyrn_evals.sandbox.agent import PI_AGENT, SUBSTITUTE_AGENT, AgentSpec
 from satyrn_evals.sandbox.contract import load_host_profile
 from satyrn_evals.sandbox.model_profile import ModelProfile, load_model_profile
-from satyrn_evals.sandbox.provider import create_provider
 from tests.attempt_helpers import (
     FakeProvider,
     FakeRunner,
@@ -38,7 +38,7 @@ from tests.attempt_helpers import (
     write_sandbox_host,
 )
 from tests.cases.conftest import write_case
-from tests.support import as_array, as_object, parse_json
+from tests.support import as_array, as_object
 from tests.support import text as as_text
 
 if TYPE_CHECKING:
@@ -349,13 +349,17 @@ def test_the_inference_profile_grants_only_the_selected_model_weights(
         ),
         case,
     )
-    # The real provider renders the profile from the model that AttemptSandbox
-    # selected for this attempt.
-    provider = create_provider("nono", load_host_profile(host_path))
+    # The sandbox selects the inference request from the model profile. Only
+    # the profile writer is a fake, so the real provider preflight, which
+    # needs host cgroup delegation, does not run.
+    provider = FakeProvider(FakeRunner())
     sandbox = AttemptSandbox(attempt, provider)
     asyncio.run(sandbox.start_verifier())
+    request = next(
+        write for write in provider.profile_writes if write.phase == "inference"
+    )
 
-    profile = as_object(parse_json(sandbox.inference_profile_path.read_text()))
+    profile = build_profile(request, load_host_profile(host_path))
     grants = {
         as_text(grant["path"]): grant
         for grant in (as_object(item) for item in as_array(profile["filesystem"]))
