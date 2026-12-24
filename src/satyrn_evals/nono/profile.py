@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import platform
 import sys
 from importlib import metadata
@@ -162,8 +163,15 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict[str, JsonV
             "allowed_hosts": ["127.0.0.1", "localhost"],
         }
         # Nono replaces the environment it receives, so the agent profile
-        # carries the one search path that every phase shares.
-        environment = {"NO_PROXY": "", "no_proxy": "", "PATH": toolchain_path(host)}
+        # carries the one search path that every phase shares. The scratch bin
+        # first exposes the seeded project tools to the agent shell.
+        environment = {
+            "NO_PROXY": "",
+            "no_proxy": "",
+            "PATH": os.pathsep.join(
+                [str(request.scratch_root / "bin"), toolchain_path(host)]
+            ),
+        }
     elif request.phase == "verifier":
         verifier_root = _present(request.verifier_root, "verifier_root")
         filesystem = [

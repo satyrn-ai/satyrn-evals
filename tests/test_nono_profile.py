@@ -133,14 +133,15 @@ class NonoProfileTests(unittest.TestCase):
             str(self.root / "beta-tools"),
         ]
 
-        self.assertEqual(agent_path, toolchain_path(host))
-        self.assertEqual(verifier_path, agent_path)
+        agent_entries = agent_path.split(":")
+        self.assertEqual(agent_entries[0], str(self.scratch / "bin"))
+        self.assertEqual(":".join(agent_entries[1:]), verifier_path)
         self.assertEqual(
-            agent_path.split(":")[: len(parents)],
+            agent_entries[1 : 1 + len(parents)],
             parents,
         )
         self.assertEqual(
-            agent_path.split(":")[len(parents) :],
+            agent_entries[1 + len(parents) :],
             ["/run/current-system/sw/bin", "/usr/bin", "/bin"],
         )
 

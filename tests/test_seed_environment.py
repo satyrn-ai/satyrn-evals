@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import unittest
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -51,6 +52,25 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
         self.assertEqual(
             recorded,
             str(attempt.artifacts / "scratch" / "venv-build" / ".venv"),
+        )
+
+    async def test_the_seed_exposes_uv_to_the_agent_shell(self) -> None:
+        """The agent shell resolves uv through the seeded scratch wrapper."""
+        (self.case.workspace / "uv.lock").write_text(SEED_LOCK)
+        attempt = self.make_attempt(self.case)
+        sandbox = AttemptSandbox(attempt, self.provider)
+
+        with patch.dict(os.environ, {"HOME": str(self.root / "home")}):
+            await sandbox.start()
+            await sandbox.run_agent("instruction")
+        await sandbox.close()
+
+        wrapper = attempt.artifacts / "scratch" / "bin" / "uv"
+        self.assertTrue(wrapper.is_file())
+        subprocess.run([str(wrapper)], check=True)
+        recorded = (self.root / "uv-environment.txt").read_text().strip()
+        self.assertEqual(
+            recorded, str(attempt.artifacts / "scratch" / "agent-venv")
         )
 
     async def test_two_cases_do_not_share_one_seed_environment(self) -> None:
