@@ -1,12 +1,13 @@
 """Parse the agent trace into typed events.
 
-The Pi trace is JSON Lines. This module is the one reader of that trace.
+The agent trace is JSON Lines. This module is the one reader of that trace.
 `run_metrics` consumes the events and never parses the file again.
 """
 
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, cast
 
@@ -120,7 +121,8 @@ def _int(value: JsonValue) -> int | None:
 
 def _number(value: JsonValue) -> float | None:
     if isinstance(value, int | float) and not isinstance(value, bool):
-        return float(value)
+        number = float(value)
+        return number if math.isfinite(number) else None
     return None
 
 

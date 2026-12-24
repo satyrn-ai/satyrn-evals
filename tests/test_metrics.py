@@ -157,6 +157,34 @@ class EngineLayoutTests(unittest.TestCase):
             BudgetPeak(peak_prompt_tokens=16384, window=32768, fraction=0.5),
         )
 
+    def test_trace_events_keep_the_largest_budget_and_log_wins(self) -> None:
+        (self.trial / "agent.trace.jsonl").write_text(
+            trace_text(turns=1)
+            + event("token_rate", requests=2, output_median=40.0, prompt_median=1000.0)
+            + event("budget_peak", peak_prompt_tokens=20000, window=32768)
+            + event("budget_peak", peak_prompt_tokens=8000, window=32768)
+            + event("token_rate", requests=9, output_median=99.0, prompt_median=99.0)
+        )
+        (self.trial / "inference.stderr.log").write_text(INFERENCE)
+        metrics = run_metrics(self.trial)
+        self.assertEqual(tokens(metrics).total, 360)
+        self.assertEqual(output_median(metrics), 40.155)
+        self.assertEqual(budget(metrics).peak_prompt_tokens, 20000)
+
+    def test_malformed_trace_metric_events_do_not_break_the_trace(self) -> None:
+        (self.trial / "agent.trace.jsonl").write_text(
+            trace_text(turns=1)
+            + '{"type": "token_rate"}\n'
+            + '{"type": "budget_peak", "peak_prompt_tokens": 10, "window": 0}\n'
+            + event("token_rate", requests=1, output_median=float("nan"))
+        )
+        metrics = run_metrics(self.trial)
+        self.assertEqual(metrics.turns, 1)
+        self.assertEqual(
+            metrics.tokens_per_second,
+            TokenRate(requests=1, output_median="missing", prompt_median="missing"),
+        )
+
     def test_a_malformed_non_final_line_reports_missing_trace_metrics(
         self,
     ) -> None:

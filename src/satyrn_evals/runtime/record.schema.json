@@ -557,7 +557,7 @@
     },
     "TokenRate": {
       "additionalProperties": false,
-      "description": "The generation rates and the request count of one inference log.",
+      "description": "The generation rates and request count from an inference log or trace.",
       "properties": {
         "output_median": {
           "$ref": "#/$defs/Measured_float_"
