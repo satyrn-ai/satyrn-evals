@@ -79,6 +79,7 @@ def _base_grants() -> list[JsonValue]:
         Path(sys.base_prefix),
         Path(sys.prefix),
         Path(sys.executable).resolve().parent.parent,
+        # The agent shell runs /bin/sh. macOS resolves it through /private/var/select.
         Path("/bin"),
         Path("/usr"),
         Path("/lib"),
