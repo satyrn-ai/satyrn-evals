@@ -335,7 +335,7 @@ async def qualify_hardware(  # noqa: PLR0915 - one qualification records in orde
                     else None,
                 }
             )
-    kind = "cuda-qwen" if platform.system() == "Linux" else "metal-qwen"
+    kind = "cuda" if platform.system() == "Linux" else "metal"
     write_qualification(
         output, kind, provider_name, provider, host, host_path, records, profiles
     )

@@ -45,6 +45,7 @@ class PiConfigTests(unittest.TestCase):
         sampling = as_object(field(model, "samplingParams"))
 
         self.assertEqual(field(model, "id"), pin.id)
+        self.assertEqual(field(model, "name"), pin.id)
         self.assertEqual(field(model, "contextWindow"), pin.context_window)
         self.assertEqual(field(model, "maxTokens"), pin.max_output_tokens)
         self.assertEqual(field(sampling, "temperature"), pin.temperature)
@@ -65,6 +66,7 @@ class PiConfigTests(unittest.TestCase):
         model = as_object(as_array(field(provider, "models"))[0])
 
         self.assertEqual(field(model, "id"), "other-model")
+        self.assertEqual(field(model, "name"), "other-model")
         self.assertEqual(field(model, "contextWindow"), 1234)
         self.assertEqual(field(model, "maxTokens"), 64)
         self.assertEqual(

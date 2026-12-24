@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import platform
 import tempfile
 import unittest
 from dataclasses import replace
@@ -172,7 +173,7 @@ class QualificationRecordTests(unittest.TestCase):
             with self.subTest(records=records):
                 write_qualification(
                     self.output,
-                    "cuda-qwen",
+                    "cuda",
                     "nono",
                     StubProvider(),
                     self.host,
@@ -188,7 +189,7 @@ class QualificationRecordTests(unittest.TestCase):
         """The record must carry the identity that a reader verifies."""
         write_qualification(
             self.output,
-            "cuda-qwen",
+            "cuda",
             "nono",
             StubProvider(),
             self.host,
@@ -200,7 +201,7 @@ class QualificationRecordTests(unittest.TestCase):
         document = _read(self.output)
 
         self.assertEqual(document["schema_version"], 2)
-        self.assertEqual(document["kind"], "cuda-qwen")
+        self.assertEqual(document["kind"], "cuda")
         self.assertEqual(document["package_revision"], "0.16.0")
         self.assertEqual(
             document["inference_package_revision"],
@@ -215,7 +216,7 @@ class QualificationRecordTests(unittest.TestCase):
     def test_a_record_without_profiles_names_no_digest(self) -> None:
         write_qualification(
             self.output,
-            "cuda-qwen",
+            "cuda",
             "nono",
             StubProvider(),
             self.host,
@@ -293,6 +294,21 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(document["overall_status"], "passed")
         self.assertEqual(code, 0)
 
+    async def test_the_generic_qualification_kind_names_no_model(self) -> None:
+        """The record kind names the accelerator only, not a specific model."""
+        for system, expected in (("Linux", "cuda"), ("Darwin", "metal")):
+            with self.subTest(system=system):
+                document, code, _server = await self._qualify(
+                    close_error=None,
+                    qualified=True,
+                    root_suffix=system,
+                    system=system,
+                )
+
+                self.assertEqual(document["overall_status"], "passed")
+                self.assertEqual(code, 0)
+                self.assertEqual(document["kind"], expected)
+
     async def test_the_marker_payload_comes_from_the_pinned_model(self) -> None:
         """The qualification probe must ask for the pinned model and sampling.
 
@@ -364,6 +380,7 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
         root_suffix: str = "",
         python_paths: tuple[Path, ...] | None = None,
         pin: ModelPin | None = None,
+        system: str | None = None,
     ) -> tuple[dict[str, JsonValue], int, StubServer]:
         """Qualify one host with stubs, and without a model or a network."""
         root = self.base / f"qualification-{qualified}-{root_suffix}"
@@ -410,6 +427,10 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
             ),
             patch(
                 "satyrn_evals.sandbox.hardware.socket.create_connection",
+            ),
+            patch(
+                "satyrn_evals.sandbox.hardware.platform.system",
+                return_value=platform.system() if system is None else system,
             ),
         ):
             code = await qualify_hardware(

@@ -40,6 +40,7 @@ def _served_model(local: dict[str, JsonValue], pin: ModelPin) -> dict[str, JsonV
     model.update(
         {
             "id": pin.id,
+            "name": pin.id,
             "contextWindow": pin.context_window,
             "maxTokens": pin.max_output_tokens,
         }
