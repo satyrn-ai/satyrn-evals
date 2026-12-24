@@ -159,7 +159,7 @@ class EngineLayoutTests(unittest.TestCase):
 
     def test_trace_events_keep_the_largest_budget_and_log_wins(self) -> None:
         (self.trial / "agent.trace.jsonl").write_text(
-            trace_text(turns=1)
+            trace_text(turns=3)
             + event("token_rate", requests=2, output_median=40.0, prompt_median=1000.0)
             + event("budget_peak", peak_prompt_tokens=20000, window=32768)
             + event("budget_peak", peak_prompt_tokens=8000, window=32768)
@@ -169,7 +169,7 @@ class EngineLayoutTests(unittest.TestCase):
         metrics = run_metrics(self.trial)
         self.assertEqual(tokens(metrics).total, 360)
         self.assertEqual(output_median(metrics), 40.155)
-        self.assertEqual(budget(metrics).peak_prompt_tokens, 20000)
+        self.assertEqual(budget(metrics).peak_prompt_tokens, 915)
 
     def test_malformed_trace_metric_events_do_not_break_the_trace(self) -> None:
         (self.trial / "agent.trace.jsonl").write_text(
