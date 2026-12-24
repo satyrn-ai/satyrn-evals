@@ -539,10 +539,12 @@ automated test:
    `uv run --frozen prek run --all-files --show-diff-on-failure`.
 9. Operate the unit suite with `uv run --frozen pytest`. The real Nono rows
    skip without `SATYRN_REAL_NONO=1`.
-10. On the pull request #31 case layer, generate a temporary profile from the
-    fragment and grader environment with the new command and the pinned model
-    weights path. Operate
-    `SATYRN_HOST_PROFILE=<temporary-profile> uv run --frozen pytest tests/cases/test_agentclinic_case.py -q`.
+10. On the pull request #31 case layer, generate a temporary schema version 3
+    host profile from the fragment and the grader environment with the
+    `host-profile` command. The `host-profile` command takes no model weights
+    input. Then generate a schema version 1 model profile from the pinned
+    model weights path with the `model-profile` command. Operate
+    `SATYRN_HOST_PROFILE=<temporary-host-profile.json> SATYRN_MODEL_PROFILE=<temporary-model-profile.json> uv run --frozen pytest tests/cases/test_agentclinic_sandbox.py -q`.
     This end-to-end CPU proof needs pull request #31 and its case workspace
     `uv.lock`. Do not run it on PR30 alone, and do not treat a minimal fake
     grader environment as functional grader evidence. It starts no inference

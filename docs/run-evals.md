@@ -252,13 +252,29 @@ Git ignores the default run root, because `.gitignore` lists `/runs/`.
 ## Model-free and sandbox tests
 
 The fixture proof requires the pull request #31 case layer. On PR30, the case
-test is absent. On the stacked case layer, set both `SATYRN_HOST_PROFILE` and
-`SATYRN_MODEL_PROFILE` to run it:
+test is absent. The offline case tests live in
+`tests/cases/test_agentclinic_case.py`. The real sandbox proof lives in
+`tests/cases/test_agentclinic_sandbox.py`. Generate the schema version 3 host
+profile from the devenv fragment with the `host-profile` command. The
+`host-profile` command takes no model weights input. Generate the schema
+version 1 model profile from the weights path with the `model-profile`
+command:
+
+```bash
+uv run --frozen satyrn-evals host-profile --output <host-profile.json>
+
+uv run --frozen satyrn-evals model-profile \
+  --model-path <absolute-path> \
+  --output <model-profile.json>
+```
+
+Set both `SATYRN_HOST_PROFILE` and `SATYRN_MODEL_PROFILE` to run the real
+sandbox proof:
 
 ```bash
 SATYRN_HOST_PROFILE=<host-profile.json> \
 SATYRN_MODEL_PROFILE=<model-profile.json> \
-uv run --frozen pytest tests/cases/test_agentclinic_case.py -v
+uv run --frozen pytest tests/cases/test_agentclinic_sandbox.py -v
 ```
 
 The real Nono rows are opt-in. They need the sandbox and take a few minutes:
