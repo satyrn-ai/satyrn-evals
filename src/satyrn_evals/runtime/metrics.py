@@ -239,8 +239,7 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:  # noqa: PLR0912 - one bra
                     else "missing",
                 )
         elif isinstance(event, BudgetPeakEvent) and (
-            budget == "missing"
-            or event.peak_prompt_tokens > budget.peak_prompt_tokens
+            budget == "missing" or event.peak_prompt_tokens > budget.peak_prompt_tokens
         ):
             budget = _budget_peak(event.peak_prompt_tokens, event.window)
 
