@@ -34,7 +34,7 @@ from satyrn_evals.sandbox.inference import LocalQwenServer
 from satyrn_evals.sandbox.loopback import loopback_port
 from satyrn_evals.sandbox.pi_config import pi_model_id, write_pi_models
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult, ProcessRunner
-from satyrn_evals.sandbox.profile import ProfileRequest
+from satyrn_evals.sandbox.profile import AGENT_BIN_DIRECTORY, ProfileRequest
 from satyrn_evals.sandbox.toolchain import (
     ToolchainError,
     toolchain_executable,
@@ -381,7 +381,9 @@ class AttemptSandbox:
 
         The sandbox has no package index. A project with a lock file gets a
         cached environment built on the host, copied into the scratch space,
-        and pinned with UV_OFFLINE so the agent can run its tests.
+        and pinned with UV_OFFLINE so the agent can run its tests. This method
+        also writes the scratch/bin/uv wrapper that exports the seeded venv and
+        offline values to agent shells through PATH.
         """
         lock = self.attempt.workspace / "uv.lock"
         if not lock.exists():
@@ -430,7 +432,7 @@ class AttemptSandbox:
             self._publish_seed(build / ".venv", cache)
             shutil.rmtree(build, ignore_errors=True)
         shutil.copytree(cache, target, symlinks=True, dirs_exist_ok=True)
-        bin_dir = self.scratch / "bin"
+        bin_dir = self.scratch / AGENT_BIN_DIRECTORY
         bin_dir.mkdir(parents=True, exist_ok=True)
         wrapper = bin_dir / "uv"
         wrapper.write_text(

@@ -19,6 +19,7 @@ from satyrn_evals.sandbox.contract import (
 )
 from satyrn_evals.sandbox.pinned import pinned_block, pinned_string
 from satyrn_evals.sandbox.profile import (
+    AGENT_BIN_DIRECTORY,
     PreflightResult,
     ProfileRequest,
     agent_toolchains,
@@ -169,7 +170,7 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict[str, JsonV
             "NO_PROXY": "",
             "no_proxy": "",
             "PATH": os.pathsep.join(
-                [str(request.scratch_root / "bin"), toolchain_path(host)]
+                [str(request.scratch_root / AGENT_BIN_DIRECTORY), toolchain_path(host)]
             ),
         }
     elif request.phase == "verifier":
