@@ -102,6 +102,14 @@ class NonoProfileTests(unittest.TestCase):
         ):
             self.assertNotIn(forbidden, serialized)
 
+    def test_agent_grants_the_darwin_shell_paths(self) -> None:
+        """The agent shell runs /bin/sh and common tools from /bin."""
+        with patch("satyrn_evals.nono.profile.Path.is_dir", return_value=True):
+            profile = build_profile(self.request("agent"), self.host)
+        grants = self.grants(profile)
+        self.assertEqual(grants["/bin"]["access"], "read")
+        self.assertEqual(grants["/private/var/select"]["access"], "read")
+
     def test_agent_and_verifier_share_one_search_path(self) -> None:
         """Both phases must run with the one shared search path.
 
