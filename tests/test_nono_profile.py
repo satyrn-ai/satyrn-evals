@@ -14,7 +14,6 @@ from satyrn_evals.runtime.json import JsonValue
 from satyrn_evals.runtime.verifier import verifier_environment
 from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
 from satyrn_evals.sandbox.profile import ProfileRequest
-from satyrn_evals.sandbox.toolchain import toolchain_path
 from tests.support import as_array, as_object, field
 from tests.support import text as as_text
 
