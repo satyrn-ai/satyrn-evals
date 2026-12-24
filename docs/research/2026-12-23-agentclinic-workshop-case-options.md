@@ -68,6 +68,21 @@ The one-prompt-per-case option needs no runtime change. It needs one frozen
 workspace for each prompt and one grader per prompt. It costs more authoring
 work, so use it only for the prompts that matter to the question.
 
+## Follow-up issues
+
+- [#60](https://github.com/satyrn-ai/satyrn-evals/issues/60): support prompt
+  sequences across turns.
+- [#61](https://github.com/satyrn-ai/satyrn-evals/issues/61): convert sanitized
+  Pi JSONL sessions to case inputs.
+- [#62](https://github.com/satyrn-ai/satyrn-evals/issues/62): state the lazy
+  import rule for phase graders.
+- [#63](https://github.com/satyrn-ai/satyrn-evals/issues/63): record license
+  evidence and permission state.
+- [#64](https://github.com/satyrn-ai/satyrn-evals/issues/64): make the quality
+  gate pass on Darwin.
+- [#65](https://github.com/satyrn-ai/satyrn-evals/issues/65): add suite grouping
+  and dependency metadata.
+
 ## Run count
 
 One exploratory trial ran with the local model digest. The fixture proof also
