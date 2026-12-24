@@ -68,11 +68,11 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
 
         wrapper = attempt.artifacts / "scratch" / "bin" / "uv"
         self.assertTrue(wrapper.is_file())
-        await asyncio.to_thread(subprocess.run, [str(wrapper)], check=True, cwd=self.root)
-        recorded = (self.root / "uv-environment.txt").read_text().strip()
-        self.assertEqual(
-            recorded, str(attempt.artifacts / "scratch" / "agent-venv")
+        await asyncio.to_thread(
+            subprocess.run, [str(wrapper)], check=True, cwd=self.root
         )
+        recorded = (self.root / "uv-environment.txt").read_text().strip()
+        self.assertEqual(recorded, str(attempt.artifacts / "scratch" / "agent-venv"))
 
     async def test_two_cases_do_not_share_one_seed_environment(self) -> None:
         """The seed cache is per case, not per lock file.

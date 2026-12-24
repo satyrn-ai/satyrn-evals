@@ -440,7 +440,7 @@ class AttemptSandbox:
             f"export UV_PROJECT_ENVIRONMENT={shlex.quote(str(target))}\n"
             "export UV_OFFLINE=1\n"
             f"export UV_CACHE_DIR={shlex.quote(str(self.scratch / 'uv-cache'))}\n"
-            f"exec {shlex.quote(str(uv))} \"$@\"\n"
+            f'exec {shlex.quote(str(uv))} "$@"\n'
         )
         wrapper.chmod(0o755)
         return {"UV_OFFLINE": "1"}
