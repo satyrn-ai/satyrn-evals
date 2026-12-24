@@ -121,7 +121,10 @@ def _int(value: JsonValue) -> int | None:
 
 def _number(value: JsonValue) -> float | None:
     if isinstance(value, int | float) and not isinstance(value, bool):
-        number = float(value)
+        try:
+            number = float(value)
+        except OverflowError:
+            return None
         return number if math.isfinite(number) else None
     return None
 
@@ -190,7 +193,12 @@ def _event(line: str) -> TraceEvent:  # noqa: PLR0911 - one branch per trace eve
     if name == "budget_peak":
         peak = _int(event.get("peak_prompt_tokens"))
         window = _int(event.get("window"))
-        if peak is not None and window is not None and window > 0:
+        if (
+            peak is not None
+            and _number(peak) is not None
+            and window is not None
+            and window > 0
+        ):
             return BudgetPeakEvent(
                 type="budget_peak",
                 peak_prompt_tokens=peak,

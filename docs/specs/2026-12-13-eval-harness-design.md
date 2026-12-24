@@ -394,7 +394,7 @@ The agent trace may hold `token_rate` (`requests`, `output_median`,
 `prompt_median`) and `budget_peak` (`peak_prompt_tokens`, `window`) JSON Lines
 events. One `token_rate` event defines the run rate. If the trace holds more
 than one `budget_peak` event, the largest `peak_prompt_tokens` wins. `window`
-must be positive. An inference log takes precedence over trace events.
+must be positive. An inference log takes precedence over trace events. A `token_rate` or `budget_peak` event with a missing or invalid field is ignored and does not make the trace corrupt.
 
 The record holds `metrics.trace` as `measured`, `missing`, or `corrupt`. A
 blank or partial final trace line is allowed. A malformed terminated final
