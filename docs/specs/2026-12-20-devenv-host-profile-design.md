@@ -230,7 +230,9 @@ values are:
 | `toolchain_paths.node` | The Node 22 `bin/node` path from locked nixpkgs |
 
 The fragment does not hold the model path or the model digest. The operator
-supplies both through the host-profile command.
+supplies both through the `model-profile` command, which writes a schema
+version 1 model profile. The `host-profile` command does not accept either
+input.
 
 The fragment names the pinned devenv Python interpreter and `uv`. It does not
 hold the grader environment path, because that path is below the worktree

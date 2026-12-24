@@ -47,7 +47,10 @@ class ModelPin:
     """The served model id. Pi adds its provider prefix to this id."""
 
     sha256: str
-    """The digest of the pinned weights. A host profile must name them."""
+    """The digest of the pinned weights.
+
+    A schema version 1 model profile names it.
+    """
 
     context_window: int
     """The context window that the inference server serves."""
