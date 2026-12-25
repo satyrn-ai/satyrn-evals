@@ -177,13 +177,23 @@ class NonoProfileTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "toolchain"):
             build_profile(request, self.host)
 
-    def test_agent_and_verifier_reject_hardware_grants(self) -> None:
-        for phase in ("agent", "verifier"):
-            with (
-                self.subTest(phase=phase),
-                self.assertRaisesRegex(ValueError, "inference"),
-            ):
-                build_profile(self.request(phase, hardware=True), self.host)
+    def test_verifier_rejects_hardware_grants(self) -> None:
+        with self.assertRaisesRegex(ValueError, "inference"):
+            build_profile(self.request("verifier", hardware=True), self.host)
+
+    def test_agent_hardware_grants_model_and_gpu(self) -> None:
+        """The satyrn-agent phase owns the model, so it gets the GPU."""
+        with (
+            patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
+            patch("satyrn_evals.nono.profile._path_exists", return_value=True),
+        ):
+            request = replace(
+                self.request("agent", hardware=True), model_path=self.model
+            )
+            profile = build_profile(request, self.host)
+        grants = self.grants(profile)
+        self.assertEqual(grants[str(self.model)]["access"], "read")
+        self.assertIn("/dev/nvidia0", grants)
 
     def test_a_model_free_inference_phase_omits_the_weights_grant(self) -> None:
         """The fixture proof builds an inference profile with no model weights."""
