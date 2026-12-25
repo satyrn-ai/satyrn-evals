@@ -1,0 +1,51 @@
+# AgentClinic Bonsai 9B integration branch
+
+This is the long-running integration record for the macOS AgentClinic
+workshop work. It combines these repositories on the branch name
+`integration/agentclinic-bonsai9b`:
+
+- [satyrn-evals](../README.md): the macOS harness fixes, model profiles,
+  AgentClinic workshop Phase 2 case, and the satyrn-agent support spike.
+- satyrn-agent: latest `main`, the Bonsai 2 9B Metal and CUDA stack, and the
+  TMPDIR session payload fix. The `ds4py` pin matches the latest `ds4-py`
+  commit `fb813a8`.
+- ds4-py: the latest `main` commit, also named `fb813a8`.
+
+The exact commits, model digest, and ACP dependency state are in
+[`agentclinic-bonsai9b.lock.json`](agentclinic-bonsai9b.lock.json).
+
+## Current verification
+
+- `satyrn-evals` integration branch: 571 passed, 19 skipped, 30 subtests
+  passed. The strict site build passed.
+- `satyrn-agent` integration branch: 729 passed, 35 skipped. The model-free
+  suite passed after merging the Bonsai 2 9B stack onto main and updating the
+  spike to model profiles.
+- `ds4-py`: latest `main` checked out with no local changes.
+- First AgentClinic workshop trial with `satyrn-agent` and Ternary Bonsai 2 9B
+  ran through the macOS Nono sandbox, loaded the model on Metal, produced an
+  agent trace, and ran all 13 grader checks. The trial stopped at the
+  `satyrn-agent` default request limit of 100. Seven checks passed and six
+  failed. The next fix is the request limit and workspace behavior for the
+  9B model.
+
+## Pydantic ACP
+
+The pinned pydantic-ai fork already includes
+`pydantic_ai_harness.experimental.acp` and `pax acp`. `satyrn-agent` has the
+Pax UI hook but no tracked ACP entrypoint yet. Add a `satyrn-agent acp`
+entrypoint that runs the Satyrn Pax extension in ACP mode, then test the
+stdio handshake with the ACP client SDK.
+
+## Operator notes
+
+- Use the generated schema version 3 host profile plus a schema version 1
+  model profile. The host profile holds no model fields.
+- The local operator supplies the host profile and model profile paths. Do
+  not commit host paths.
+- The model profile uses the local PQ2_0 artifact digest
+  `7a89ab48f5038c704480f60781f9b8d4035351f5f6beb7d11fad80001fde23f9` at
+  context 20480.
+- The `satyrn-agent` toolchain grant must include the executable, its
+  `libds4.dylib`, the virtual environment, the source tree, and the uv Python
+  runtime that the shebang resolves through.

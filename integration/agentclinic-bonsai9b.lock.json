@@ -1,0 +1,52 @@
+{
+  "name": "agentclinic-bonsai9b",
+  "branch": "integration/agentclinic-bonsai9b",
+  "repositories": {
+    "satyrn-evals": {
+      "url": "https://github.com/satyrn-ai/satyrn-evals.git",
+      "branch": "integration/agentclinic-bonsai9b",
+      "includes": [
+        "PR #57 multi-model runs",
+        "PR #66 Darwin shell grants",
+        "PR #67 seeded agent environment",
+        "PR #68 trace throughput and budget events",
+        "prototype case agentclinic-workshop-01-complaints-board",
+        "satyrn-agent harness support spike"
+      ]
+    },
+    "satyrn-agent": {
+      "url": "https://github.com/satyrn-ai/satyrn-agent.git",
+      "branch": "integration/agentclinic-bonsai9b",
+      "commit": "c523b3be7461cb1f294488d120eed80d2306b704",
+      "ds4py_commit": "fb813a8eef1d5f2c444bedc84b5bc289e81eb7be",
+      "pydantic_ai_harness": "0.82.1.dev113+396e93f27",
+      "pydantic_ai_pax": "0.82.1.dev113+396e93f27",
+      "includes": [
+        "latest main",
+        "Bonsai 2.5 Metal stack PRs #51, #52, #90",
+        "Bonsai 2 9B Metal and CUDA PRs #106, #107",
+        "PR #108 TMPDIR session payload staging, renumbered patch 0122"
+      ]
+    },
+    "ds4-py": {
+      "url": "https://github.com/rochecompaan/ds4-py.git",
+      "branch": "integration/agentclinic-bonsai9b",
+      "commit": "fb813a8eef1d5f2c444bedc84b5bc289e81eb7be"
+    }
+  },
+  "model": {
+    "id": "ternary-bonsai-2-9b",
+    "artifact": "Ternary-Bonsai-2-9B-PQ2_0.gguf",
+    "sha256": "7a89ab48f5038c704480f60781f9b8d4035351f5f6beb7d11fad80001fde23f9",
+    "context_window": 20480,
+    "max_output_tokens": 4096,
+    "seed": 1,
+    "temperature": 0,
+    "top_p": 1
+  },
+  "acp": {
+    "adapter": "pydantic_ai_harness.experimental.acp",
+    "host_command": "pax acp",
+    "status": "dependency present; satyrn-agent ACP entrypoint not implemented"
+  }
+}
