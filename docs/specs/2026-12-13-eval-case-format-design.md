@@ -241,6 +241,18 @@ Rules:
    agent timeout is part of `AgentSpec`, and the grader timeout is a module
    constant.
 
+### Prompt sequences
+
+`inputs` names exactly one of `instruction` or `prompts`. An `instruction`
+case runs one prompt. A `prompts` case names a directory of Markdown files.
+The loader sorts the files by name and keeps their text in order.
+
+A trial with a prompt sequence runs every prompt in order in one agent
+session. The trial writes the joined text to `instruction.md` and keeps each
+prompt at `prompts/NN.md`. Pi uses one session directory and session id for
+the sequence. `satyrn-agent` receives the sequence through its prompt sequence
+file. The first prompt that fails stops the trial.
+
 ## Trial artifacts
 
 The run root is an argument, and the command line defaults it to `runs/`. One

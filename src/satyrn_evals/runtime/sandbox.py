@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import platform
 import shlex
@@ -339,15 +340,18 @@ class AttemptSandbox:
             "PYTHONDONTWRITEBYTECODE": "1",
         }
 
-    async def run_agent(self, instruction: str) -> CommandResult:
-        result = await self._run_agent_command(instruction)
+    async def run_agent(self, prompts: str | tuple[str, ...]) -> CommandResult:
+        instructions = (prompts,) if isinstance(prompts, str) else tuple(prompts)
+        result = await self._run_agent_commands(instructions)
         if result.error_stage == "proxy":
             raise AttemptStageError(
                 "proxy", result.cleanup_error or "proxy fault without a message"
             )
         return result
 
-    async def _run_agent_command(self, instruction: str) -> CommandResult:
+    async def _run_agent_commands(self, instructions: tuple[str, ...]) -> CommandResult:
+        if not instructions:
+            raise AttemptStageError("agent", "A trial needs at least one prompt")
         try:
             agent = self.attempt.agent
             self._require_agent_hardware()
@@ -365,15 +369,18 @@ class AttemptSandbox:
             )
             environment.update(self._seed_project_environment())
             trace_path = self.attempt.artifacts / "agent.trace.jsonl"
-            argv = agent.command_factory(self._executable(agent.toolchain), instruction)
-            if agent.toolchain == SATYRN_AGENT_TOOLCHAIN:
-                argv = (
-                    *argv,
-                    "--model",
-                    str(self.attempt.config.model_profile.path),
-                    "--ctx",
-                    str(self.attempt.config.model_profile.pin.context_window),
+            state_dir = self.pi_state / "sequence"
+            if len(instructions) > 1:
+                state_dir.mkdir(parents=True, exist_ok=True)
+                (state_dir / "prompts.json").write_text(
+                    json.dumps(list(instructions)) + "\n"
                 )
+            executable = self._executable(agent.toolchain)
+            commands = agent.commands_for(executable, instructions, state_dir)
+            if not commands:
+                raise AttemptStageError("agent", "The agent command list is empty")
+            model = self.attempt.config.model_profile
+            if agent.toolchain == SATYRN_AGENT_TOOLCHAIN:
                 environment["DS4PY_HOME"] = str(self.pi_state / "satyrn-agent")
                 library = next(
                     (
@@ -388,19 +395,38 @@ class AttemptSandbox:
                 if library is not None:
                     environment["DS4_LIB"] = str(library)
                 environment["DS4_LOCK_FILE"] = str(self.scratch / "ds4.lock")
-                stdout_path = self.attempt.artifacts / "agent.stdout.log"
-            else:
-                stdout_path = trace_path
-            request = CommandRequest(
-                argv=argv,
-                cwd=self.attempt.workspace,
-                env=environment,
-                profile_path=self.agent_profile_path,
-                stdout_path=stdout_path,
-                stderr_path=self.attempt.artifacts / "agent.stderr.log",
-                timeout_seconds=agent.timeout_seconds,
-            )
-            result = await self._require_runner("agent").run(request)
+            results: list[CommandResult] = []
+            trace_parts: list[Path] = []
+            for index, raw_argv in enumerate(commands, start=1):
+                argv = list(raw_argv)
+                if agent.toolchain == SATYRN_AGENT_TOOLCHAIN:
+                    argv.extend(
+                        [
+                            "--model",
+                            str(model.path),
+                            "--ctx",
+                            str(model.pin.context_window),
+                        ]
+                    )
+                    stdout_path = self.attempt.artifacts / "agent.stdout.log"
+                elif len(instructions) > 1:
+                    stdout_path = self.attempt.artifacts / f"agent.trace.{index}.jsonl"
+                    trace_parts.append(stdout_path)
+                else:
+                    stdout_path = trace_path
+                request = CommandRequest(
+                    argv=tuple(argv),
+                    cwd=self.attempt.workspace,
+                    env=dict(environment),
+                    profile_path=self.agent_profile_path,
+                    stdout_path=stdout_path,
+                    stderr_path=self.attempt.artifacts / "agent.stderr.log",
+                    timeout_seconds=agent.timeout_seconds,
+                )
+                result = await self._require_runner("agent").run(request)
+                results.append(result)
+                if result.exit_code != 0 or result.error_stage is not None:
+                    break
         except Exception as error:
             if isinstance(error, AttemptStageError):
                 raise
@@ -408,9 +434,31 @@ class AttemptSandbox:
         try:
             if agent.toolchain == SATYRN_AGENT_TOOLCHAIN:
                 write_satyrn_agent_trace(self.pi_state / "satyrn-agent", trace_path)
+            elif trace_parts:
+                with trace_path.open("wb") as output:
+                    for part in trace_parts:
+                        if part.is_file():
+                            output.write(part.read_bytes())
         except Exception as error:
             raise AttemptStageError("agent", str(error)) from error
-        return result
+        first, last = results[0], results[-1]
+        return CommandResult(
+            exit_code=last.exit_code,
+            started_at=first.started_at,
+            finished_at=last.finished_at,
+            cleanup_error=next(
+                (
+                    item.cleanup_error
+                    for item in results
+                    if item.cleanup_error is not None
+                ),
+                None,
+            ),
+            error_stage=next(
+                (item.error_stage for item in results if item.error_stage is not None),
+                None,
+            ),
+        )
 
     def _seed_cache(self, lock: Path, interpreter: Path) -> Path:
         """Return the cache entry for one case, its lock, and its interpreter.

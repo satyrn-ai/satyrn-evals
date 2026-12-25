@@ -143,6 +143,11 @@ def prepare_attempt(
     copy_declared_tree(case.workspace, workspace)
     pristine = pristine_map(workspace)
     (artifacts / "instruction.md").write_text(case.instruction + "\n")
+    if len(case.prompts) > 1:
+        prompt_dir = artifacts / "prompts"
+        prompt_dir.mkdir()
+        for index, prompt in enumerate(case.prompts, start=1):
+            (prompt_dir / f"{index:02d}.md").write_text(prompt + "\n")
     (artifacts / "pristine.json").write_text(json.dumps(pristine, indent=2) + "\n")
     (artifacts / "model-profile.json").write_bytes(
         _validated_profile_bytes(config.model_profile)
@@ -177,8 +182,7 @@ async def run_agent_async(attempt: Attempt, provider: SandboxProvider) -> None:
     if attempt.sandbox is None:
         attempt.sandbox = AttemptSandbox(attempt, provider)
     await attempt.sandbox.start()
-    instruction = (attempt.artifacts / "instruction.md").read_text().strip()
-    result = await attempt.sandbox.run_agent(instruction)
+    result = await attempt.sandbox.run_agent(attempt.case.prompts)
     attempt.agent_exit_code = result.exit_code
 
 

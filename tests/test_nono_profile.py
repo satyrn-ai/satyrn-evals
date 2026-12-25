@@ -14,7 +14,7 @@ from satyrn_evals.runtime.json import JsonValue
 from satyrn_evals.runtime.verifier import verifier_environment
 from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
 from satyrn_evals.sandbox.profile import ProfileRequest
-from satyrn_evals.sandbox.toolchain import SEARCH_DIRECTORIES, toolchain_path
+from satyrn_evals.sandbox.toolchain import SEARCH_DIRECTORIES
 from tests.support import as_array, as_object, field
 from tests.support import text as as_text
 
@@ -195,7 +195,9 @@ class NonoProfileTests(unittest.TestCase):
             patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
             patch("satyrn_evals.nono.profile._path_exists", return_value=True),
         ):
-            request = replace(self.request("agent", hardware=True), model_path=self.model)
+            request = replace(
+                self.request("agent", hardware=True), model_path=self.model
+            )
             profile = build_profile(request, self.host)
         grants = self.grants(profile)
         self.assertEqual(grants[str(self.model)]["access"], "read")

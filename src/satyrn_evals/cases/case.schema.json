@@ -27,12 +27,33 @@
     },
     "Inputs": {
       "additionalProperties": false,
-      "description": "The instruction file and the workspace directory of one case.",
+      "description": "The instruction or prompt directory and the workspace of one case.",
       "properties": {
         "instruction": {
-          "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
-          "title": "Instruction",
-          "type": "string"
+          "anyOf": [
+            {
+              "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Instruction"
+        },
+        "prompts": {
+          "anyOf": [
+            {
+              "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prompts"
         },
         "workspace": {
           "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
@@ -41,7 +62,6 @@
         }
       },
       "required": [
-        "instruction",
         "workspace"
       ],
       "title": "Inputs",

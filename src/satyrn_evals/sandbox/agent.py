@@ -6,15 +6,12 @@ import hashlib
 import json
 import re
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from satyrn_evals.sandbox.pi_config import pi_model_id
 from satyrn_evals.sandbox.pinned import ModelPin, pinned_block, pinned_string
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 PI_VERSION_ARGUMENT: str = "--version"
 """The one argument that asks the host Pi executable for its version."""
@@ -130,6 +127,12 @@ def _pi_arguments(model: str) -> tuple[str, ...]:
     )
 
 
+type SequenceCommandFactory = Callable[
+    [Path, tuple[str, ...], Path], tuple[tuple[str, ...], ...]
+]
+"""Build one command for each prompt, or one command for the whole sequence."""
+
+
 @dataclass(frozen=True)
 class AgentSpec:
     """One frozen agent, its metadata, and its command contract."""
@@ -143,6 +146,22 @@ class AgentSpec:
     command_factory: Callable[[Path, str], tuple[str, ...]]
     requires_inference: bool = True
     agent_hardware: bool = False
+    sequence_commands: SequenceCommandFactory | None = None
+
+    def commands_for(
+        self,
+        executable: Path,
+        prompts: tuple[str, ...],
+        state_dir: Path,
+    ) -> tuple[tuple[str, ...], ...]:
+        """Return the commands for one prompt or one ordered prompt sequence."""
+        if not prompts:
+            raise ValueError("A trial needs at least one prompt")
+        if len(prompts) == 1:
+            return (self.command_factory(executable, prompts[0]),)
+        if self.sequence_commands is None:
+            raise ValueError(f"{self.name} does not support prompt sequences")
+        return self.sequence_commands(executable, prompts, state_dir)
 
     def metadata(self) -> dict[str, str]:
         return {
@@ -154,15 +173,47 @@ class AgentSpec:
 
     def digest(self) -> str:
         command = self.command_factory(Path("executable"), "instruction")
-        content = json.dumps(
-            {"metadata": self.metadata(), "command": list(command)},
-            sort_keys=True,
-        ).encode()
+        document: dict[str, object] = {
+            "metadata": self.metadata(),
+            "command": list(command),
+        }
+        if self.sequence_commands is not None:
+            sequence = self.sequence_commands(
+                Path("executable"),
+                ("first prompt", "second prompt"),
+                Path("state"),
+            )
+            document["sequence_commands"] = [list(item) for item in sequence]
+        content = json.dumps(document, sort_keys=True).encode()
         return hashlib.sha256(content).hexdigest()
 
 
 def _unselected_pi_command(_executable: Path, _instruction: str) -> tuple[str, ...]:
     raise ValueError("The Pi agent requires a selected model through agent_for_model")
+
+
+def _pi_sequence_commands(model: ModelPin) -> SequenceCommandFactory:
+    def commands(
+        executable: Path,
+        prompts: tuple[str, ...],
+        state_dir: Path,
+    ) -> tuple[tuple[str, ...], ...]:
+        result: list[tuple[str, ...]] = []
+        for prompt in prompts:
+            arguments = list(_pi_arguments(pi_model_id(model)))
+            arguments.remove("--no-session")
+            arguments.extend(
+                [
+                    "--session-dir",
+                    str(state_dir),
+                    "--session-id",
+                    "eval",
+                ]
+            )
+            result.append((str(executable), *arguments, prompt))
+        return tuple(result)
+
+    return commands
 
 
 def pi_agent_for_model(model: ModelPin) -> AgentSpec:
@@ -179,6 +230,7 @@ def pi_agent_for_model(model: ModelPin) -> AgentSpec:
         toolchain=PI_AGENT.toolchain,
         timeout_seconds=PI_AGENT.timeout_seconds,
         command_factory=command,
+        sequence_commands=_pi_sequence_commands(model),
     )
 
 
@@ -195,6 +247,25 @@ def _satyrn_agent_command(executable: Path, instruction: str) -> tuple[str, ...]
         "--nothink",
         "--request-limit",
         str(SATYRN_AGENT_REQUEST_LIMIT),
+    )
+
+
+def _satyrn_agent_sequence_commands(
+    executable: Path,
+    prompts: tuple[str, ...],
+    state_dir: Path,
+) -> tuple[tuple[str, ...], ...]:
+    sequence_file = state_dir / "prompts.json"
+    return (
+        (
+            str(executable),
+            "--non-interactive",
+            "--prompt-sequence-file",
+            str(sequence_file),
+            "--nothink",
+            "--request-limit",
+            str(SATYRN_AGENT_REQUEST_LIMIT),
+        ),
     )
 
 
@@ -222,6 +293,7 @@ SATYRN_AGENT: AgentSpec = AgentSpec(
     command_factory=_satyrn_agent_command,
     requires_inference=False,
     agent_hardware=True,
+    sequence_commands=_satyrn_agent_sequence_commands,
 )
 """The spike agent. It owns its model process and needs no harness server.
 
@@ -260,6 +332,7 @@ def satyrn_agent_for_model(model: ModelPin) -> AgentSpec:
         command_factory=SATYRN_AGENT.command_factory,
         requires_inference=SATYRN_AGENT.requires_inference,
         agent_hardware=SATYRN_AGENT.agent_hardware,
+        sequence_commands=SATYRN_AGENT.sequence_commands,
     )
 
 

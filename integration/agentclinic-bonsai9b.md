@@ -16,11 +16,15 @@ The exact commits, model digest, and ACP dependency state are in
 
 ## Current verification
 
-- `satyrn-evals` integration branch: 571 passed, 19 skipped, 30 subtests
+- `satyrn-evals` integration branch: 578 passed, 19 skipped, 30 subtests
   passed. The strict site build passed. The three ordered workshop cases are
   on the branch: Phase 2, Phase 3 Add Complaint, and Phase 4 Resolve a
   Complaint. `qualify` passes for all three workshop cases.
-- `satyrn-agent` integration branch: 731 passed, 35 skipped. The model-free
+- Prompt sequences are supported. A case can name `inputs.prompts`, a
+  directory of ordered Markdown prompts. Pi uses one persistent session and
+  `satyrn-agent` receives one prompt sequence file. Tests cover the loader,
+  both agent commands, trace combination, and the satyrn-agent prompt file.
+- `satyrn-agent` integration branch: 734 passed, 35 skipped. The model-free
   suite passed after merging the Bonsai 2 9B stack onto main and updating the
   spike to model profiles.
 - `ds4-py`: latest `main` checked out with no local changes.

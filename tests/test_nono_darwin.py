@@ -875,8 +875,6 @@ class DarwinIntegrationTests(unittest.IsolatedAsyncioTestCase):
             providers={"nono": NonoProviderConfig("0.16.0")},
             inference_executable=Path(sys.executable),
             inference_package_revision="b9190+test",
-            model_path=Path(__file__),
-            model_sha256="0" * 64,
             toolchain_paths={
                 "pi": (Path(sys.executable),),
                 "python": (Path(sys.executable), Path(sys.base_prefix)),

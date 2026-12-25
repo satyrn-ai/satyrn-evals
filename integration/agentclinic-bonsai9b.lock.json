@@ -22,7 +22,7 @@
     "satyrn-agent": {
       "url": "https://github.com/satyrn-ai/satyrn-agent.git",
       "branch": "integration/agentclinic-bonsai9b",
-      "commit": "31c7482",
+      "commit": "c24c392",
       "ds4py_commit": "fb813a8eef1d5f2c444bedc84b5bc289e81eb7be",
       "pydantic_ai_harness": "0.82.1.dev113+396e93f27",
       "pydantic_ai_pax": "0.82.1.dev113+396e93f27",
@@ -53,5 +53,10 @@
     "adapter": "pydantic_ai_harness.experimental.acp",
     "host_command": "satyrn-agent acp --model <weights>",
     "status": "entrypoint implemented; stdio launch smoke passed; editor handshake pending"
+  },
+  "prompt_sequences": {
+    "case_input": "inputs.prompts directory of ordered markdown files",
+    "pi": "one persistent session with --session-dir and --session-id",
+    "satyrn_agent": "one process with --prompt-sequence-file"
   }
 }

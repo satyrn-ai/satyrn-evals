@@ -47,12 +47,19 @@ EngineName = Literal["pydantic-evals"]
 
 
 class Inputs(BaseModel):
-    """The instruction file and the workspace directory of one case."""
+    """The instruction or prompt directory and the workspace of one case."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    instruction: RelativePosixPath
+    instruction: RelativePosixPath | None = None
+    prompts: RelativePosixPath | None = None
     workspace: RelativePosixPath
+
+    @model_validator(mode="after")
+    def _one_prompt_source(self) -> Self:
+        if (self.instruction is None) == (self.prompts is None):
+            raise ValueError("inputs must name exactly one of instruction or prompts")
+        return self
 
 
 class Sandbox(BaseModel):
