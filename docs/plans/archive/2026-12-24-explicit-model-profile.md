@@ -233,8 +233,8 @@ Direct evidence:
 - `SATYRN_HOST_PROFILE` and `SATYRN_MODEL_PROFILE` with
   `uv run --frozen pytest tests/cases/test_agentclinic_sandbox.py -v` passed
   one real model-free proof.
-- `uv run --frozen pytest -q` passed 535 tests, 14 skipped, and 32 subtests.
-  `uv run --frozen pytest --collect-only -q` collected 549 tests.
+- `uv run --frozen pytest -q` passed 537 tests, 14 skipped, and 32 subtests.
+  `uv run --frozen pytest --collect-only -q` collected 551 tests.
 - `uv run --frozen prek run --all-files --show-diff-on-failure`,
   `uv run --frozen basedpyright`, both `uv lock --check` commands, and
   `uv run --frozen zensical build --strict --clean` passed.
