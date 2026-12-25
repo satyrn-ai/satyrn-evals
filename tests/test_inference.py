@@ -24,8 +24,9 @@ from satyrn_evals.sandbox.inference import (
     _with_driver_loader,  # pyright: ignore[reportPrivateUsage]
 )
 from satyrn_evals.sandbox.model_profile import ModelProfile
-from satyrn_evals.sandbox.pinned import ModelPin, model_pin
+from satyrn_evals.sandbox.pinned import ModelPin
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult
+from tests.model_profile_helpers import model_settings
 from tests.support import as_array, parse_json
 
 
@@ -246,7 +247,7 @@ HTTPServer((host, port), Handler).serve_forever()
     def model_profile(self, pin: ModelPin | None = None) -> ModelProfile:
         """Return one model profile over the fixture weights."""
         return ModelProfile(
-            pin=model_pin() if pin is None else pin,
+            pin=model_settings() if pin is None else pin,
             path=self.model,
             source_path=self.root / "model-profile.json",
             profile_sha256="e" * 64,
@@ -301,7 +302,7 @@ HTTPServer((host, port), Handler).serve_forever()
         names the model cannot describe a window the server never served.
         """
         self.fake_server()
-        pin = replace(model_pin(), id="pinned-model", context_window=1234, seed=7)
+        pin = replace(model_settings(), id="pinned-model", context_window=1234, seed=7)
         server = await self.start(free_port(), pin=pin)
         try:
             request = self.runner.request
@@ -316,7 +317,7 @@ HTTPServer((host, port), Handler).serve_forever()
     def test_the_chat_payload_comes_from_the_selected_model(self) -> None:
         """The chat payload must carry the selected sampling, not a copy."""
         pin = replace(
-            model_pin(),
+            model_settings(),
             id="pinned-model",
             max_output_tokens=64,
             seed=7,

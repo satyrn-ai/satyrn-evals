@@ -12,13 +12,13 @@ from satyrn_evals.sandbox.pi_config import (
     render_pi_models,
     write_pi_models,
 )
-from satyrn_evals.sandbox.pinned import model_pin
+from tests.model_profile_helpers import model_settings
 from tests.support import as_array, as_object, field, parse_json
 
 
 class PiConfigTests(unittest.TestCase):
     def test_local_provider_has_pinned_model_and_sampling(self) -> None:
-        config = render_pi_models(9931, model_pin())
+        config = render_pi_models(9931, model_settings())
         providers = as_object(field(config, "providers"))
         provider = as_object(providers["satyrn-local"])
         self.assertEqual(field(provider, "baseUrl"), "http://127.0.0.1:9931/v1")
@@ -38,7 +38,7 @@ class PiConfigTests(unittest.TestCase):
         The template is a static resource. A pin change that does not reach it
         would serve a model that the public record does not name.
         """
-        pin = model_pin()
+        pin = model_settings()
         providers = as_object(field(render_pi_models(9931, pin), "providers"))
         provider = as_object(providers["satyrn-local"])
         model = as_object(as_array(field(provider, "models"))[0])
@@ -54,7 +54,7 @@ class PiConfigTests(unittest.TestCase):
     def test_the_selected_model_values_reach_the_rendered_model(self) -> None:
         """A selected model must replace the template values."""
         pin = replace(
-            model_pin(),
+            model_settings(),
             id="other-model",
             context_window=1234,
             max_output_tokens=64,
@@ -86,19 +86,19 @@ class PiConfigTests(unittest.TestCase):
                 patch("satyrn_evals.sandbox.pi_config.TEMPLATE_PATH", empty),
                 self.assertRaises(ValueError) as caught,
             ):
-                render_pi_models(9931, model_pin())
+                render_pi_models(9931, model_settings())
 
         self.assertIn("models", str(caught.exception))
 
     def test_config_has_no_openrouter_or_credential_interpolation(self) -> None:
-        serialized = json.dumps(render_pi_models(9931, model_pin())).lower()
+        serialized = json.dumps(render_pi_models(9931, model_settings())).lower()
         self.assertNotIn("openrouter", serialized)
         self.assertNotIn("${", serialized)
 
     def test_write_models_uses_selected_port(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             destination = Path(temporary) / "agent/models.json"
-            write_pi_models(destination, 12345, model_pin())
+            write_pi_models(destination, 12345, model_settings())
             loaded = parse_json(destination.read_text())
         provider = as_object(as_object(field(loaded, "providers"))["satyrn-local"])
         self.assertEqual(field(provider, "baseUrl"), "http://127.0.0.1:12345/v1")

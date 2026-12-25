@@ -14,13 +14,13 @@ from satyrn_evals.sandbox.agent import (
     AgentSpec,
     agent_for_model,
 )
-from satyrn_evals.sandbox.pinned import model_pin
+from tests.model_profile_helpers import model_settings
 from tests.support import as_object, parse_json
 
 
 class PiAgentTests(unittest.TestCase):
     def test_selected_model_command_uses_the_local_model(self) -> None:
-        selected = agent_for_model(model_pin())
+        selected = agent_for_model(model_settings())
         executable = Path("/toolchain/pi")
         command = selected.command_factory(executable, "fix the page")
         self.assertEqual(command[0], str(executable))
@@ -34,7 +34,7 @@ class PiAgentTests(unittest.TestCase):
             PI_AGENT.command_factory(Path("/toolchain/pi"), "fix the page")
 
     def test_metadata_preserves_name_version_and_reasoning(self) -> None:
-        selected = agent_for_model(model_pin())
+        selected = agent_for_model(model_settings())
         self.assertEqual(
             selected.metadata(),
             {
@@ -49,8 +49,8 @@ class PiAgentTests(unittest.TestCase):
         self.assertEqual(selected.timeout_seconds, 600)
 
     def test_digest_changes_only_with_the_command(self) -> None:
-        first = agent_for_model(model_pin()).digest()
-        self.assertEqual(first, agent_for_model(model_pin()).digest())
+        first = agent_for_model(model_settings()).digest()
+        self.assertEqual(first, agent_for_model(model_settings()).digest())
         other = AgentSpec(
             name="pi",
             version="1.10.0",

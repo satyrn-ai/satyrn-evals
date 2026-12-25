@@ -6,12 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from satyrn_evals.runtime.json import JsonValue, read_json
-from satyrn_evals.sandbox.fields import (
-    require_float,
-    require_int,
-    require_object,
-    require_string,
-)
+from satyrn_evals.sandbox.fields import require_object, require_string
 
 SOURCE_PATH: Path = Path(__file__).resolve().parents[1] / "SOURCE.json"
 
@@ -27,16 +22,6 @@ def pinned_block(name: str) -> dict[str, JsonValue]:
 def pinned_string(block: dict[str, JsonValue], key: str) -> str:
     """Return one non-empty string from a pinned block."""
     return require_string(block.get(key), f"SOURCE.json {key}")
-
-
-def pinned_int(block: dict[str, JsonValue], key: str) -> int:
-    """Return one integer from a pinned block."""
-    return require_int(block.get(key), f"SOURCE.json {key}")
-
-
-def pinned_float(block: dict[str, JsonValue], key: str) -> float:
-    """Return one number from a pinned block as a float."""
-    return require_float(block.get(key), f"SOURCE.json {key}")
 
 
 @dataclass(frozen=True)
@@ -97,17 +82,3 @@ class ModelPin:
             "--alias",
             self.id,
         )
-
-
-def model_pin() -> ModelPin:
-    """Return the pinned model block as one typed value."""
-    block = pinned_block("model")
-    return ModelPin(
-        id=pinned_string(block, "id"),
-        sha256=pinned_string(block, "sha256"),
-        context_window=pinned_int(block, "context_window"),
-        max_output_tokens=pinned_int(block, "max_output_tokens"),
-        seed=pinned_int(block, "seed"),
-        temperature=pinned_float(block, "temperature"),
-        top_p=pinned_float(block, "top_p"),
-    )

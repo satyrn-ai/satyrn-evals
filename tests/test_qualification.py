@@ -17,9 +17,10 @@ from satyrn_evals.sandbox.contract import HostProfile
 from satyrn_evals.sandbox.evidence import write_qualification
 from satyrn_evals.sandbox.hardware import qualify_hardware
 from satyrn_evals.sandbox.model_profile import ModelProfile
-from satyrn_evals.sandbox.pinned import ModelPin, model_pin
+from satyrn_evals.sandbox.pinned import ModelPin
 from satyrn_evals.sandbox.process import CommandResult
 from satyrn_evals.sandbox.profile import PreflightResult, ProfileRequest
+from tests.model_profile_helpers import model_settings
 from tests.support import as_object, field, parse_json
 
 if TYPE_CHECKING:
@@ -124,7 +125,7 @@ def _model_profile(root: Path, pin: ModelPin | None = None) -> ModelProfile:
     weights = root / "model.gguf"
     weights.write_bytes(b"model")
     return ModelProfile(
-        pin=model_pin() if pin is None else pin,
+        pin=model_settings() if pin is None else pin,
         path=weights,
         source_path=root / "model-profile.json",
         profile_sha256="e" * 64,
@@ -316,7 +317,7 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
         change must reach the probe payload.
         """
         pin = replace(
-            model_pin(),
+            model_settings(),
             id="pinned-model",
             seed=7,
             temperature=0.5,

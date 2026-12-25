@@ -29,10 +29,10 @@ from satyrn_evals.runtime.record import (
 from satyrn_evals.runtime.sandbox import AttemptSandbox
 from satyrn_evals.sandbox.agent import PI_AGENT, AgentSpec, agent_for_model
 from satyrn_evals.sandbox.model_profile import ModelProfile
-from satyrn_evals.sandbox.pinned import model_pin
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult
 from satyrn_evals.sandbox.profile import PreflightResult, ProfileRequest
 from tests.cases.conftest import TemporaryCase, write_case
+from tests.model_profile_helpers import model_settings
 
 CASE_CHECK: CheckId = "grader_tests/test_home.py::test_home_has_html5_doctype"
 DOCTYPE_CHECK: str = CASE_CHECK
@@ -56,13 +56,14 @@ def fixture_model_profile(
         weights_path.write_bytes(FIXTURE_WEIGHTS)
     content = weights_path.read_bytes()
     digest = hashlib.sha256(content).hexdigest() if sha256 is None else sha256
+    settings = replace(model_settings(), sha256=digest)
     source_path = root / "model-profile.json"
     source_path.write_text(
         json.dumps(
             {
                 "schema_version": 1,
                 "model": {
-                    "id": model_pin().id,
+                    "id": settings.id,
                     "path": str(weights_path),
                     "sha256": digest,
                 },
@@ -71,7 +72,7 @@ def fixture_model_profile(
         + "\n"
     )
     return ModelProfile(
-        pin=replace(model_pin(), sha256=digest),
+        pin=settings,
         path=weights_path,
         source_path=source_path,
         profile_sha256=hashlib.sha256(source_path.read_bytes()).hexdigest(),

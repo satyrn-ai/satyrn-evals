@@ -26,7 +26,6 @@ from satyrn_evals.sandbox.model_profile import (
     load_model_profile,
     write_generated_model_profile,
 )
-from satyrn_evals.sandbox.pinned import ModelPin, model_pin
 from satyrn_evals.sandbox.provider import create_provider
 
 if TYPE_CHECKING:
@@ -76,17 +75,32 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         help="The absolute path of the model weights.",
     )
-    model_profile.add_argument("--model-id", help="The served model id.")
+    model_profile.add_argument("--model-id", required=True, help="The served model id.")
     model_profile.add_argument("--model-sha256", help="The expected weights digest.")
     model_profile.add_argument(
-        "--context-window", type=int, help="The served context window."
+        "--context-window",
+        required=True,
+        type=int,
+        help="The served context window.",
     )
     model_profile.add_argument(
-        "--max-output-tokens", type=int, help="The default output limit."
+        "--max-output-tokens",
+        type=int,
+        default=4096,
+        help="The default output limit (default: 4096).",
     )
-    model_profile.add_argument("--seed", type=int, help="The sampling seed.")
-    model_profile.add_argument("--temperature", type=float, help="The temperature.")
-    model_profile.add_argument("--top-p", type=float, help="The top-p value.")
+    model_profile.add_argument(
+        "--seed", type=int, default=1, help="The sampling seed (default: 1)."
+    )
+    model_profile.add_argument(
+        "--temperature",
+        type=float,
+        default=0.0,
+        help="The temperature (default: 0).",
+    )
+    model_profile.add_argument(
+        "--top-p", type=float, default=1.0, help="The top-p value (default: 1)."
+    )
     model_profile.add_argument(
         "--output", required=True, type=Path, help="The model profile output path."
     )
@@ -220,64 +234,36 @@ def _host_profile(values: dict[str, object]) -> int:
     return 0
 
 
-def _optional_int(values: dict[str, object], key: str) -> int | None:
+def _optional_text(values: dict[str, object], key: str) -> str | None:
     value = values.get(key)
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise TypeError(f"{key} must be an integer")
+    if not isinstance(value, str):
+        raise TypeError(f"{key} must be a string")
     return value
 
 
-def _optional_float(values: dict[str, object], key: str) -> float | None:
+def _float(values: dict[str, object], key: str) -> float:
     value = values.get(key)
-    if value is None:
-        return None
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise TypeError(f"{key} must be a number")
     return float(value)
 
 
-def _model_pin(values: dict[str, object]) -> ModelPin:
-    identity = ("model_id", "model_sha256", "context_window")
-    present = {key for key in identity if values.get(key) is not None}
-    sampling = ("max_output_tokens", "seed", "temperature", "top_p")
-    override = any(values.get(key) is not None for key in (*identity, *sampling))
-    if present and len(present) != len(identity):
-        missing = ", ".join(
-            f"--{key.replace('_', '-')}" for key in identity if key not in present
-        )
-        raise ValueError(
-            "model overrides require --model-id, --model-sha256, and "
-            f"--context-window together; missing: {missing}"
-        )
-    if not override:
-        return model_pin()
-    if not present:
-        raise ValueError(
-            "model overrides require --model-id, --model-sha256, and "
-            "--context-window together"
-        )
-    max_output_tokens = _optional_int(values, "max_output_tokens")
-    seed = _optional_int(values, "seed")
-    temperature = _optional_float(values, "temperature")
-    top_p = _optional_float(values, "top_p")
-    return ModelPin(
-        id=_text(values, "model_id"),
-        sha256=_text(values, "model_sha256"),
-        context_window=cast("int", _optional_int(values, "context_window")),
-        max_output_tokens=4096 if max_output_tokens is None else max_output_tokens,
-        seed=1 if seed is None else seed,
-        temperature=0.0 if temperature is None else temperature,
-        top_p=1.0 if top_p is None else top_p,
-    )
-
-
 def _model_profile(values: dict[str, object]) -> int:
-    selected = _model_pin(values)
     model_path = _path(values, "model_path")
     output = _path(values, "output").resolve()
-    written = write_generated_model_profile(model_path, output, pin=selected)
+    written = write_generated_model_profile(
+        model_path,
+        output,
+        model_id=_text(values, "model_id"),
+        context_window=_int(values, "context_window"),
+        max_output_tokens=_int(values, "max_output_tokens"),
+        seed=_int(values, "seed"),
+        temperature=_float(values, "temperature"),
+        top_p=_float(values, "top_p"),
+        expected_sha256=_optional_text(values, "model_sha256"),
+    )
     _print_json({"model_profile": str(written.resolve())})
     return 0
 

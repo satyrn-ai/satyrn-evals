@@ -11,7 +11,10 @@ from typing import cast
 import pytest
 
 from satyrn_evals.sandbox import model_profile as model_profile_module
-from satyrn_evals.sandbox.model_profile import load_model_profile
+from satyrn_evals.sandbox.model_profile import (
+    load_model_profile,
+    write_generated_model_profile,
+)
 from satyrn_evals.sandbox.pinned import ModelPin
 
 
@@ -274,3 +277,100 @@ def test_load_model_profile_rejects_schema_and_container_types(
 
 def test_the_legacy_host_adapter_is_removed() -> None:
     assert not hasattr(model_profile_module, "model_profile_from_host")
+
+
+def _generated_model(output: Path) -> dict[str, object]:
+    data = cast("dict[str, object]", json.loads(output.read_text()))
+    return cast("dict[str, object]", data["model"])
+
+
+def test_generation_measures_the_weights_digest(tmp_path: Path) -> None:
+    weights = tmp_path / "weights.gguf"
+    weights.write_bytes(b"known model bytes\n")
+    output = tmp_path / "profile.json"
+
+    written = write_generated_model_profile(
+        weights,
+        output,
+        model_id="custom-model",
+        context_window=8192,
+    )
+
+    assert written == output
+    assert (
+        _generated_model(output)["sha256"]
+        == hashlib.sha256(b"known model bytes\n").hexdigest()
+    )
+
+
+def test_generation_uses_documented_sampling_defaults(tmp_path: Path) -> None:
+    weights = tmp_path / "weights.gguf"
+    weights.write_bytes(b"model weights\n")
+    output = tmp_path / "profile.json"
+
+    write_generated_model_profile(
+        weights,
+        output,
+        model_id="custom-model",
+        context_window=8192,
+    )
+
+    assert _generated_model(output) == {
+        "id": "custom-model",
+        "path": str(weights),
+        "sha256": hashlib.sha256(b"model weights\n").hexdigest(),
+        "context_window": 8192,
+        "max_output_tokens": 4096,
+        "seed": 1,
+        "temperature": 0.0,
+        "top_p": 1.0,
+    }
+
+
+def test_an_expected_digest_mismatch_preserves_the_output(tmp_path: Path) -> None:
+    weights = tmp_path / "weights.gguf"
+    weights.write_bytes(b"model weights\n")
+    output = tmp_path / "profile.json"
+    output.write_bytes(b"sentinel output\n")
+
+    with pytest.raises(ValueError, match=r"model\.sha256 mismatch"):
+        write_generated_model_profile(
+            weights,
+            output,
+            model_id="custom-model",
+            context_window=8192,
+            expected_sha256="0" * 64,
+        )
+
+    assert output.read_bytes() == b"sentinel output\n"
+
+
+def test_generation_supports_a_non_qwen_model(tmp_path: Path) -> None:
+    weights = tmp_path / "weights.gguf"
+    weights.write_bytes(b"llama weights\n")
+    output = tmp_path / "profile.json"
+
+    write_generated_model_profile(
+        weights,
+        output,
+        model_id="llama-3.3-70b",
+        context_window=65536,
+        max_output_tokens=2048,
+        seed=42,
+        temperature=0.6,
+        top_p=0.95,
+    )
+
+    model = _generated_model(output)
+    assert model == {
+        "id": "llama-3.3-70b",
+        "path": str(weights),
+        "sha256": hashlib.sha256(b"llama weights\n").hexdigest(),
+        "context_window": 65536,
+        "max_output_tokens": 2048,
+        "seed": 42,
+        "temperature": 0.6,
+        "top_p": 0.95,
+    }
+    assert "qwen" not in output.read_text().lower()
+    assert 32768 not in model.values()

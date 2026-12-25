@@ -17,7 +17,7 @@ from satyrn_evals.sandbox.fields import (
     require_object,
     require_string,
 )
-from satyrn_evals.sandbox.pinned import SOURCE_PATH, ModelPin, model_pin
+from satyrn_evals.sandbox.pinned import SOURCE_PATH, ModelPin
 from satyrn_evals.sandbox.profile import (
     require_profile_output_alias_free,
     write_profile_atomically,
@@ -181,22 +181,44 @@ def load_model_profile(path: Path) -> ModelProfile:
     )
 
 
-def write_generated_model_profile(
-    model_path: Path, output: Path, *, pin: ModelPin | None = None
+def write_generated_model_profile(  # noqa: PLR0913 - one profile names every setting
+    model_path: Path,
+    output: Path,
+    *,
+    model_id: str,
+    context_window: int,
+    max_output_tokens: int = 4096,
+    seed: int = 1,
+    temperature: float = 0.0,
+    top_p: float = 1.0,
+    expected_sha256: str | None = None,
 ) -> Path:
-    """Validate one complete pin and atomically write its model profile."""
-    selected = model_pin() if pin is None else pin
-    _model_id(selected.id)
-    _digest(selected.sha256)
-    _positive_int(selected.context_window, "model.context_window")
-    _positive_int(selected.max_output_tokens, "model.max_output_tokens")
-    _non_negative_int(selected.seed, "model.seed")
-    _temperature(selected.temperature)
-    _top_p(selected.top_p)
+    """Measure the supplied weights and atomically write their model profile."""
+    valid_id = _model_id(model_id)
+    context = _positive_int(context_window, "model.context_window")
+    output_limit = _positive_int(max_output_tokens, "model.max_output_tokens")
+    sampling_seed = _non_negative_int(seed, "model.seed")
+    sampling_temperature = _temperature(temperature)
+    sampling_top_p = _top_p(top_p)
     path = _model_path(str(model_path))
     require_profile_output_alias_free(
         output, [("model_path", path), ("SOURCE.json", SOURCE_PATH)]
     )
-    require_weights_digest(selected, path)
+    measured = file_sha256(path)
+    if expected_sha256 is not None:
+        expected = _digest(expected_sha256)
+        if measured != expected:
+            raise ValueError(
+                f"model.sha256 mismatch: expected {expected}, got {measured}"
+            )
+    selected = ModelPin(
+        id=valid_id,
+        sha256=measured,
+        context_window=context,
+        max_output_tokens=output_limit,
+        seed=sampling_seed,
+        temperature=sampling_temperature,
+        top_p=sampling_top_p,
+    )
     write_profile_atomically(_profile_payload(selected, path), output)
     return output
