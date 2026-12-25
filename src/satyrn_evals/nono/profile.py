@@ -42,6 +42,7 @@ _METAL_DIRECTORIES: tuple[str, ...] = (
     "/System/Library/Frameworks/Metal.framework",
     "/System/Library/PrivateFrameworks/MetalTools.framework",
 )
+_SYSTEM_TMP_DIRECTORIES: tuple[str, ...] = ("/private/tmp", f"{os.sep}tmp")
 # Equivalent to the Nono `--allow-gpu` flag. Metal compute needs the AGX
 # device user client. Nono adds no other IOKit class on Apple Silicon.
 _METAL_PLATFORM_RULES: tuple[str, ...] = (
@@ -173,8 +174,9 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict[str, JsonV
             else:
                 filesystem.extend(_grant(path, "read") for path in _METAL_DIRECTORIES)
                 # satyrn-agent stages the native session payload in /tmp.
-                filesystem.append(_grant("/private/tmp", "read_write"))
-                filesystem.append(_grant("/tmp", "read_write"))
+                filesystem.extend(
+                    _grant(path, "read_write") for path in _SYSTEM_TMP_DIRECTORIES
+                )
                 filesystem.append(_grant("/bin", "read"))
                 filesystem.append(_grant("/private/var/select", "read"))
         network = {

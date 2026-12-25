@@ -110,8 +110,10 @@ def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
         instruction = _resolve_inside(case_dir, spec.inputs.instruction).read_text()
         prompts = (instruction.strip(),)
     else:
-        assert spec.inputs.prompts is not None
-        prompts = _load_prompts(case_dir, spec.inputs.prompts)
+        prompt_source = spec.inputs.prompts
+        if prompt_source is None:
+            raise ValueError("The case has no instruction or prompts")
+        prompts = _load_prompts(case_dir, prompt_source)
         instruction = "\n\n".join(prompts)
     workspace = _resolve_inside(case_dir, spec.inputs.workspace)
     provenance = Provenance.model_validate(

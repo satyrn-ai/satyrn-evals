@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from pydantic import ValidationError
 
-from satyrn_evals.cases.loader import load_case
+from satyrn_evals.cases.loader import LoadedCase, load_case
 from satyrn_evals.cases.model import Inputs, content_hash
 from satyrn_evals.runtime.attempt import prepare_attempt, run_agent_async
 from satyrn_evals.runtime.config import EngineConfig
@@ -19,6 +19,7 @@ from satyrn_evals.runtime.metrics import run_metrics
 from satyrn_evals.runtime.sandbox import AttemptSandbox
 from satyrn_evals.sandbox.agent import SATYRN_AGENT, agent_for_model
 from satyrn_evals.sandbox.pinned import model_pin
+from satyrn_evals.sandbox.process import CommandRequest, CommandResult
 from tests import attempt_helpers
 from tests.attempt_helpers import (
     FakeProvider,
@@ -30,7 +31,7 @@ from tests.attempt_helpers import (
 from tests.cases.conftest import write_case
 
 
-def _sequence_case(tmp_path: Path):
+def _sequence_case(tmp_path: Path) -> LoadedCase:
     temporary = write_case(tmp_path / "repo")
     case_dir = temporary.case_dir
     (case_dir / "instruction.md").unlink()
@@ -43,9 +44,7 @@ def _sequence_case(tmp_path: Path):
         .read_text()
         .replace("  instruction: instruction.md\n", "  prompts: prompts\n")
     )
-    entry = temporary.entry.model_copy(
-        update={"sha256": content_hash(case_dir)}
-    )
+    entry = temporary.entry.model_copy(update={"sha256": content_hash(case_dir)})
     (temporary.root / "cases" / "manifest.json").write_text(
         json.dumps(
             {
@@ -142,7 +141,7 @@ def test_satyrn_agent_sequence_uses_one_process(tmp_path: Path) -> None:
 
 class _TraceRunner(FakeRunner):
     @override
-    async def run(self, request):
+    async def run(self, request: CommandRequest) -> CommandResult:
         result = await super().run(request)
         request.stdout_path.write_text('{"type": "turn_end"}\n')
         return result
@@ -178,9 +177,10 @@ def test_pi_sequence_runs_prompts_and_combines_the_trace(
     assert first.argv[first.argv.index("--session-dir") + 1] == str(
         attempt.sandbox.pi_state / "sequence"
     )
-    assert first.argv[first.argv.index("--session-dir") + 1] == second.argv[
-        second.argv.index("--session-dir") + 1
-    ]
+    assert (
+        first.argv[first.argv.index("--session-dir") + 1]
+        == second.argv[second.argv.index("--session-dir") + 1]
+    )
     assert first.argv[-1] == "First prompt."
     assert second.argv[-1] == "Second prompt."
     trace = attempt.artifacts / "agent.trace.jsonl"
@@ -190,12 +190,8 @@ def test_pi_sequence_runs_prompts_and_combines_the_trace(
         context_window=config.model_profile.pin.context_window,
     )
     assert metrics.turns == 2
-    assert (attempt.artifacts / "prompts" / "01.md").read_text() == (
-        "First prompt.\n"
-    )
-    assert (attempt.artifacts / "prompts" / "02.md").read_text() == (
-        "Second prompt.\n"
-    )
+    assert (attempt.artifacts / "prompts" / "01.md").read_text() == ("First prompt.\n")
+    assert (attempt.artifacts / "prompts" / "02.md").read_text() == ("Second prompt.\n")
 
 
 def test_satyrn_agent_sequence_writes_the_prompt_file_and_trace(
