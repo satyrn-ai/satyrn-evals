@@ -148,7 +148,7 @@ class EngineLayoutTests(unittest.TestCase):
             + event("budget_peak", peak_prompt_tokens=16384, window=32768)
         )
 
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertEqual(
             metrics.tokens_per_second,
@@ -167,12 +167,12 @@ class EngineLayoutTests(unittest.TestCase):
             + event("budget_peak", peak_prompt_tokens=8000, window=32768)
             + event("token_rate", requests=9, output_median=99.0, prompt_median=99.0)
         )
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
         self.assertEqual(budget(metrics).peak_prompt_tokens, 20000)
         assert metrics.tokens_per_second != "missing"
         self.assertEqual(metrics.tokens_per_second.requests, 2)
         (self.trial / "inference.stderr.log").write_text(INFERENCE)
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
         self.assertEqual(tokens(metrics).total, 360)
         self.assertEqual(output_median(metrics), 40.155)
         self.assertEqual(budget(metrics).peak_prompt_tokens, 915)
@@ -192,7 +192,7 @@ class EngineLayoutTests(unittest.TestCase):
             + "}\n"
             + event("token_rate", requests=1, output_median=float("nan"))
         )
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
         self.assertEqual(metrics.turns, 1)
         self.assertEqual(
             metrics.tokens_per_second,

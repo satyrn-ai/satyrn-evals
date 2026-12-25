@@ -195,7 +195,8 @@ class NonoProfileTests(unittest.TestCase):
             patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
             patch("satyrn_evals.nono.profile._path_exists", return_value=True),
         ):
-            profile = build_profile(self.request("agent", hardware=True), self.host)
+            request = replace(self.request("agent", hardware=True), model_path=self.model)
+            profile = build_profile(request, self.host)
         grants = self.grants(profile)
         self.assertEqual(grants[str(self.model)]["access"], "read")
         self.assertIn("/dev/nvidia0", grants)

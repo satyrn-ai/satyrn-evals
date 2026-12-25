@@ -3,11 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import json
-from dataclasses import replace
 from pathlib import Path
-from unittest.mock import patch
 
 from satyrn_evals.cases.loader import load_case
 from satyrn_evals.cases.registry import Registry
@@ -65,7 +62,7 @@ def test_trace_adapter_maps_satyrn_agent_events(tmp_path: Path) -> None:
     assert event_types.count("turn_end") == 2
     assert event_types.count("tool_execution_end") == 2
     assert event_types.count("compaction_end") == 1
-    metrics = run_metrics(tmp_path)
+    metrics = run_metrics(tmp_path, context_window=model_pin().context_window)
     assert metrics.turns == 2
     assert metrics.tool_calls == 2
     assert metrics.failed_tool_calls == 1
@@ -83,6 +80,7 @@ def test_satyrn_agent_sandbox_wiring(tmp_path: Path) -> None:
         sandbox_provider="nono",
         host_profile_path=host_path,
         run_root=tmp_path / "run",
+        model_profile=attempt_helpers.fixture_model_profile(tmp_path),
         agent=SATYRN_AGENT,
     )
     attempt = prepare_attempt("pydantic-evals", config, case, agent=SATYRN_AGENT)
@@ -100,12 +98,8 @@ def test_satyrn_agent_sandbox_wiring(tmp_path: Path) -> None:
     events.parent.mkdir(parents=True)
     events.write_text(_agent_events(), encoding="utf-8")
 
-    with patch(
-        "satyrn_evals.sandbox.contract.model_pin",
-        return_value=replace(model_pin(), sha256=hashlib.sha256(b"model").hexdigest()),
-    ):
-        asyncio.run(sandbox.start())
-        asyncio.run(sandbox.run_agent("fix the page"))
+    asyncio.run(sandbox.start())
+    asyncio.run(sandbox.run_agent("fix the page"))
 
     assert runner.requests
     request = runner.requests[0]
