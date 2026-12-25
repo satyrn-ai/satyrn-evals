@@ -17,6 +17,7 @@ from satyrn_evals.cases.fixture import ProofFault, prove
 from satyrn_evals.cases.loader import load_case
 from satyrn_evals.cases.registry import Registry
 from satyrn_evals.runtime.engine import evaluate
+from satyrn_evals.runtime.pi_session import PiSessionError, convert_pi_session
 from satyrn_evals.sandbox.agent import select_agent
 from satyrn_evals.sandbox.contract import load_host_profile
 from satyrn_evals.sandbox.host_profile import (
@@ -90,6 +91,31 @@ def _parser() -> argparse.ArgumentParser:
     model_profile.add_argument("--top-p", type=float, help="The top-p value.")
     model_profile.add_argument(
         "--output", required=True, type=Path, help="The model profile output path."
+    )
+    pi_session = commands.add_parser(
+        "pi-session",
+        help="Convert one Pi JSONL session into a sanitized recorded-session input.",
+    )
+    pi_session.add_argument(
+        "--session", required=True, type=Path, help="The Pi JSONL session file."
+    )
+    pi_session.add_argument(
+        "--fixture",
+        required=True,
+        type=Path,
+        help="The starting fixture file or directory.",
+    )
+    pi_session.add_argument(
+        "--provenance",
+        required=True,
+        type=Path,
+        help="The provenance JSON file with the redaction patterns.",
+    )
+    pi_session.add_argument(
+        "--output",
+        required=True,
+        type=Path,
+        help="The output directory for the sanitized recorded-session input.",
     )
     run = commands.add_parser(
         "run",
@@ -289,6 +315,22 @@ def _model_profile(values: dict[str, object]) -> int:
     return 0
 
 
+def _pi_session(values: dict[str, object]) -> int:
+    destination = _path(values, "output").resolve()
+    try:
+        convert_pi_session(
+            _path(values, "session"),
+            _path(values, "fixture"),
+            _path(values, "provenance"),
+            destination,
+        )
+    except PiSessionError as error:
+        print(f"satyrn-evals: {error}", file=sys.stderr)
+        return 1
+    _print_json({"recorded_session": str(destination)})
+    return 0
+
+
 def _run(values: dict[str, object]) -> int:
     case_id = _case_id(values)
     provider = _provider(values)
@@ -317,6 +359,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _host_profile(values)
         if command == "model-profile":
             return _model_profile(values)
+        if command == "pi-session":
+            return _pi_session(values)
         return _run(values)
     except Exception as error:  # noqa: BLE001 - the process boundary reports any fault
         print(f"satyrn-evals: {error}", file=sys.stderr)

@@ -238,3 +238,39 @@ def convert_recorded_session(
     )
     (destination / METADATA_FILE).write_text(metadata.model_dump_json(indent=2) + "\n")
     return metadata
+
+
+def write_recorded_session(  # noqa: PLR0913 - shared session writer
+    source: Path,
+    fixture: Path,
+    prompts: tuple[NonEmptyText, ...],
+    destination: Path,
+    *,
+    schema_version: int = 1,
+    source_name: str | None = None,
+) -> RecordedSessionMetadata:
+    """Write the instruction, fixture copy, and hashes for sanitized prompts."""
+    if not prompts:
+        raise RecordedSessionError("A recorded session needs at least one prompt")
+    _reject_output_overlaps(source, fixture, destination)
+    fixture_sha256 = _fixture_digest(fixture)
+    destination.mkdir(parents=True, exist_ok=True)
+    (destination / INSTRUCTION_FILE).write_text("\n\n".join(prompts) + "\n")
+    copied = destination / FIXTURE_DIRECTORY
+    if copied.exists():
+        shutil.rmtree(copied)
+    if fixture.is_file():
+        copied.mkdir()
+        copy_declared_file(fixture, copied / fixture.name)
+    else:
+        copy_declared_tree(fixture, copied)
+    metadata = RecordedSessionMetadata(
+        schema_version=schema_version,
+        source_name=source_name if source_name is not None else source.name,
+        source_sha256=_sha256(source.read_bytes()),
+        prompt_count=len(prompts),
+        prompt_order_sha256=_sha256(json.dumps(list(prompts)).encode()),
+        fixture_sha256=fixture_sha256,
+    )
+    (destination / METADATA_FILE).write_text(metadata.model_dump_json(indent=2) + "\n")
+    return metadata

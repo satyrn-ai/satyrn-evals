@@ -334,6 +334,41 @@ Rules:
    `Provenance` model has no field for this statement, so the pull request that
    adds the case states it and `provenance.json` stays valid.
 
+### Pi session conversion
+
+A contributor converts one Pi JSONL session with this command:
+
+```bash
+uv run --frozen satyrn-evals pi-session \
+  --session SESSION.jsonl \
+  --fixture FIXTURE \
+  --provenance provenance.json \
+  --output OUTPUT_DIR
+```
+
+The supported Pi JSONL shape is one JSON object per non-empty line. Each
+record has a string `type`. Records whose `type` is not `message` are ignored.
+A `message` record has a `message` object with a string `role`. The converter
+reads the `role: "user"` records in file order. Their `content` is a string or
+a list of text blocks with `type: "text"` and a string `text`. The converter
+joins the text blocks of one message with a newline. It skips a user message
+with no text. A malformed line, an unsupported content block, or a session
+with no user prompts is rejected.
+
+The converter reads the redaction pattern names from `provenance.json`. It
+replaces each declared pattern in the extracted prompts. It rejects the
+session if a credential, home path, email address, or IP address remains. The
+fixture is an explicit input path. The command writes `instruction.md`, a copy
+of the fixture below `fixture/`, and `recorded-session.json` in the output
+directory. The metadata holds the source name, the SHA-256 of the Pi session
+file, the prompt count, the prompt-order SHA-256, and the fixture SHA-256.
+
+The output is a sanitized input only. The converter does not add the case to
+the manifest or approve it. A reviewer adds the case record and approval in
+the normal review path. The existing `convert_recorded_session` converter
+still rejects a recorded-session source whose declared hash does not match its
+content.
+
 ## Manifest and approval
 
 `manifest.json` is the only list of cases that a suite may run:
@@ -418,9 +453,9 @@ from it.
 
 ## Out of scope
 
-This design does not measure session-to-eval. No real user session exists from
-a small local model driving Satyrn's agent, so the conversion cost stays
-untested. The design states the format only.
+This design does not measure how closely a converted case matches the original
+session. The converter produces a sanitized input and a reviewer approves the
+resulting case. The design states the format only.
 
 ## Consequences
 
