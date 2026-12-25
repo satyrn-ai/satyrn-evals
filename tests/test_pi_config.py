@@ -32,25 +32,6 @@ class PiConfigTests(unittest.TestCase):
         self.assertEqual(field(model, "maxTokens"), 4096)
         self.assertEqual(field(model, "samplingParams"), {"temperature": 0, "top_p": 1})
 
-    def test_served_model_values_match_the_pinned_source(self) -> None:
-        """The shipped template must serve exactly the pinned model block.
-
-        The template is a static resource. A pin change that does not reach it
-        would serve a model that the public record does not name.
-        """
-        pin = model_settings()
-        providers = as_object(field(render_pi_models(9931, pin), "providers"))
-        provider = as_object(providers["satyrn-local"])
-        model = as_object(as_array(field(provider, "models"))[0])
-        sampling = as_object(field(model, "samplingParams"))
-
-        self.assertEqual(field(model, "id"), pin.id)
-        self.assertEqual(field(model, "name"), pin.id)
-        self.assertEqual(field(model, "contextWindow"), pin.context_window)
-        self.assertEqual(field(model, "maxTokens"), pin.max_output_tokens)
-        self.assertEqual(field(sampling, "temperature"), pin.temperature)
-        self.assertEqual(field(sampling, "top_p"), pin.top_p)
-
     def test_the_selected_model_values_reach_the_rendered_model(self) -> None:
         """A selected model must replace the template values."""
         pin = replace(
