@@ -4,7 +4,8 @@ Satyrn Evals measures whether the Satyrn engine keeps a small local model on
 track better than bare Pi. It uses retained evidence for those comparisons.
 
 This project is under development. It does not yet provide a supported user
-workflow or a published package.
+workflow or a published package. The published documentation is at
+[satyrn-ai.github.io/satyrn-evals](https://satyrn-ai.github.io/satyrn-evals/).
 
 ## Operator guide
 
