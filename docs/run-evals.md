@@ -7,15 +7,12 @@ defines the runtime contract. The
 [case format design](specs/2026-12-13-eval-case-format-design.md) defines the
 case directory.
 
-## Stack prerequisites
+## Repository prerequisites
 
-This tree is the top layer of a three-pull-request stack. Pull request #31
-supplies the case layer: `cases/agentclinic-01-home-page/`,
-`tests/cases/test_agentclinic_case.py`, and the case workspace `uv.lock`. Pull
-request #32 supplies the case format design, the host-profile research files,
-and the host profile example. Without the pull request #31 case layer, the
-shell skips the grader sync. A minimal fake grader environment is not
-functional grader evidence.
+The repository contains the case files at
+`cases/agentclinic-01-home-page/`, the case workspace `uv.lock`, and the host
+profile example. The shell skips the grader sync when the case workspace is
+absent. Do not use a minimal fake grader environment as evidence.
 
 ## Prerequisites
 
@@ -27,7 +24,7 @@ functional grader evidence.
    `cases/agentclinic-01-home-page/workspace/uv.lock` exists, the shell
    prepares that environment from the lock with `uv sync --frozen`. When the
    case workspace is absent, the shell prints
-   `satyrn-evals: skipped grader sync: the PR #31 case workspace is absent`
+   `satyrn-evals: skipped grader sync: the case workspace is absent`
    and continues without a raw `cd` failure.
 
    ```bash
@@ -44,6 +41,12 @@ functional grader evidence.
 3. Supply the absolute path of the pinned model weights. The pinned model id is
    `qwen3.8-27b`, and its digest in `SOURCE.json` is
    `f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d`.
+   The repository does not include the weights. Supply a file with this exact
+   digest. A common `lmstudio-community` copy of
+   `Qwen3.8-27B-Q4_K_M.gguf` has digest
+   `e00082f779fa385cee8c68a3ec8833a75778cc87272240b942f74e0b8243e520`.
+   The harness rejects that file. Do not change the pin in `SOURCE.json` for an
+   evidence run.
 
 4. Generate the host profile from the devenv fragment.
 
@@ -64,16 +67,27 @@ functional grader evidence.
    exit code 0. The [host profile example](host-profile.example.json) shows the
    schema of the generated file.
 
+   The host profile holds host paths, tool revisions, and the model path and
+   digest. It does not hold sampling settings or the context size. Those values
+   are frozen in `src/satyrn_evals/SOURCE.json`: `context_window` is 32768,
+   `max_output_tokens` is 4096, `seed` is 1, `temperature` is 0, and `top_p` is
+   1. The harness uses these values for the inference server and the Pi model
+   configuration, and it refuses a Pi configuration that differs. A host
+   profile cannot override them.
+
 5. Use the generated profile with `qualify` and `run`.
 
-Use a Linux host with cgroup v2 and a writable delegated cgroup directory. The
-Nono provider puts each command in its own cgroup, moves the worker into that
-cgroup before it starts a child, and stops the command tree through the kernel
-cgroup and a pidfd. The preflight opens and closes a pidfd for its own process.
-It also creates, kills, and removes a probe cgroup. The preflight fails with
+Use a Linux host with cgroup v2 and a writable delegated cgroup directory, or
+use a supported macOS host. On Linux, the Nono provider puts each command in
+its own cgroup, moves the worker into that cgroup before it starts a child, and
+stops the command tree through the kernel cgroup and a pidfd. The preflight
+opens and closes a pidfd for its own process. It also creates, kills, and
+removes a probe cgroup. On macOS, the Nono provider tracks the worker process
+tree with Mach task-name ports and audit tokens. The preflight starts one short
+helper process. It makes sure that the host can find, stop, kill, and wait for
+the helper process. The preflight fails with
 `Safe command cleanup requires ...` when the host lacks that support. It starts
-no command after that fault. A Darwin host cannot operate `qualify` or `run`
-until Darwin command cleanup support lands.
+no command after that fault.
 
 New runs use Pi `1.10.0`. Historical public records remain Pi `1.6.1`, so do
 not compare new agent results directly with them. The harness hashes the model
@@ -93,12 +107,42 @@ host and the sandbox. A trial also starts the inference server and an agent, so
 it uses the GPU and can take most of its memory. A trial writes its data under
 the run root. Do not run a qualification or a trial for a documentation task.
 
+## Trial isolation and the run root
+
+A trial does not write in the approved case directory. The harness copies the
+case workspace to `<run-root>/workspaces/<run-id>/` and writes the record and
+logs to `<run-root>/runs/<run-id>/`. Each trial also gets a separate scratch
+directory, home directory, Pi state, and verifier directory. The Nono sandbox
+gives the agent its workspace, scratch, Pi state, and declared tool paths, plus
+the read-only runtime and system paths that the sandbox requires (for example
+`/usr`, `/etc`, `/nix/store`, `/System/Library`, `/dev`, `/proc`, and `/sys`).
+It denies other host paths and external network access, and it allows only the
+local inference server on loopback. The grader runs in a separate verifier
+sandbox. This
+private environment keeps the approved case input unchanged, keeps trials
+independent, and keeps the hidden grader, credentials, and unlisted host files
+out of the agent sandbox. The `/proc` limit remains tracked in issue #33.
+
+Choose a writable directory with space for the workspace copies and records.
+Use an absolute path outside the repository, for example
+`/tmp/satyrn-evals-runs`. The harness creates the `runs/` and `workspaces/`
+subdirectories under the root. You do not need to create them. The default
+`runs/` is inside the repository, and `.gitignore` ignores it. A run root
+inside the repository places the workspace copy below the repository. A
+sandboxed `uv run` in the workspace can then try to read the parent repository
+`pyproject.toml` and fail with `Operation not permitted`. An external run root
+prevents this fault and keeps trial data out of the source tree. Keep the root
+for as long as you need the records.
+
 ## Qualify the case
 
 The fixture proof runs the grader against the known-good and known-broken
 baselines in the sandbox. It starts no inference server and no agent, and it
 does not use the GPU. The host profile must name the model file because the
 contract hashes it.
+
+Run `qualify` before `run` to prove the grader and the case wiring. `run` does
+not call `qualify` and does not require a saved qualification result.
 
 ```bash
 uv run --frozen satyrn-evals qualify \
@@ -111,9 +155,12 @@ The command prints one JSON line. Its exit code reports the result.
 | Result | Output | Exit code |
 | --- | --- | --- |
 | The proof passed | `{"case": "agentclinic-01-home-page", "passed": true}` | 0 |
+| The proof completed but did not qualify | `{"case": "...", "passed": false}` | 1 |
 | A stage failed | `{"case": "...", "passed": false, "fault": {"stage": "...", "message": "..."}}` | 1 |
 
-The `fault.stage` value tells a case fault apart from a provider fault.
+The `fault.stage` value tells a case fault apart from a provider fault. A
+`passed: false` result with no `fault` means the proof completed, but a baseline
+check did not qualify.
 
 ## Run a trial
 
@@ -126,7 +173,8 @@ uv run --frozen satyrn-evals run \
   --runs <run-count>
 ```
 
-`--provider` accepts only `nono`, `--run-root` defaults to `runs/`, and `--runs`
+`--provider` is required and accepts only `nono`. `--run-root` defaults to
+`runs/`. Use an absolute path outside the repository for the run root. `--runs`
 defaults to 1. `--runs` gives the number of independent trials for the case.
 Each trial has its own run id, workspace, and record. The command line refuses
 0 and negative values. The command prints the absolute path of each record as
@@ -134,15 +182,20 @@ a JSON string on one line. Exit code 0 means every trial is mechanically
 valid. A failed check is a result, not a mechanical fault, so such a trial
 also returns 0. Exit code 1 reports a mechanical fault.
 
+`run` copies the case workspace, starts the inference server, runs the agent,
+and then runs every case check in the verifier sandbox. It does not call
+`qualify` automatically. The command prints no progress messages until it
+finishes. Startup can take time while preflight, model hashing, inference
+startup, model load, agent work, and grading run.
+
 ## macOS with Metal
 
 The Darwin package uses Metal and Apple SDK 27.0 from the locked nixpkgs. Use an
 Apple silicon Mac with a Metal-capable GPU. The shell builds one pinned server.
-Do not use a different llama.cpp executable. The build and server identity
-steps work on the Mac. The `host-profile`, `qualify`, and `run` commands need a
-Linux host with cgroup v2 and the pinned weights. Complete the
-[prerequisites](#prerequisites) and generate the host profile on that Linux
-host.
+Do not use a different llama.cpp executable. The `host-profile`, `qualify`, and
+`run` commands operate on the Mac when the pinned weights are on the Mac. If
+the pinned weights are on a Linux host, use that Linux host with cgroup v2 for
+steps 4 to 6 and generate the host profile there.
 
 1. On the Mac, complete prerequisites steps 1 and 2.
 2. From the repository root on the Mac, make sure that the server has the pinned
@@ -168,13 +221,12 @@ host.
 
    Both outputs must be the same path.
 
-4. On the Linux host that has the pinned weights, complete the
-   [prerequisites](#prerequisites), including the host profile generation. The
-   pinned model digest in the prerequisites must equal
+4. On the Mac, complete [prerequisites](#prerequisites) steps 3 and 4 with the
+   pinned weights. The pinned model digest in the prerequisites must equal
    `f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d`. If the
    digest differs, do not use that file.
 
-5. On that Linux host, qualify the case with the generated host profile.
+5. On the Mac, qualify the case with the generated host profile.
 
    ```bash
    uv run --frozen satyrn-evals qualify \
@@ -182,7 +234,7 @@ host.
      --host-profile <host-profile.json>
    ```
 
-6. If qualification passes, operate a trial on that Linux host.
+6. If qualification passes, operate a trial on the Mac.
 
    ```bash
    uv run --frozen satyrn-evals run \
@@ -212,6 +264,8 @@ trial writes these files with its own run id:
 | `<run-root>/runs/<run-id>/agent-config.json` | The frozen agent, command, and command hash |
 | `<run-root>/runs/<run-id>/agent.trace.jsonl` | The agent trace |
 | `<run-root>/runs/<run-id>/agent.stderr.log` | The agent standard error |
+| `<run-root>/runs/<run-id>/inference.stdout.log` | The inference server standard output |
+| `<run-root>/runs/<run-id>/inference.stderr.log` | The inference server standard error |
 | `<run-root>/runs/<run-id>/grader.json` | The grader result |
 | `<run-root>/runs/<run-id>/grader-<n>.stdout.log` | The standard output of check `n` |
 | `<run-root>/runs/<run-id>/grader-<n>.stderr.log` | The standard error of check `n` |
@@ -227,10 +281,35 @@ describes each field.
 
 Git ignores the default run root, because `.gitignore` lists `/runs/`.
 
+## Read the results
+
+Use `result.json` as the authority for one trial. It holds `status`,
+`mechanical_status`, `check_status`, the check outcomes, `metrics`, and
+`timing`.
+
+- `mechanical_status: valid` means the engine and sandbox completed. It does
+  not mean the agent passed.
+- A valid trial with a failed check has `status: failed` and
+  `check_status: failed`. Both a passed and a failed valid trial return exit
+  code 0 from `run`.
+- `mechanical_status: invalid` reports a trial that is not a usable mechanical
+  result. This includes a non-zero agent exit, an agent timeout, a sandbox or
+  cleanup fault, a grader infrastructure exit, or missing checks. `run` returns
+  exit code 1 in that case.
+- An agent timeout normally reports `status: stopped`, `agent_exit_code: 124`,
+  `mechanical_status: invalid`, and exit code 1. If cleanup also records a
+  fault, it can report `status: sandbox_failed`, `mechanical_status: invalid`,
+  and `agent_exit_code: 125`.
+
+Read `grader-<n>.stdout.log` and `grader-<n>.stderr.log` for a failed check.
+Read `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log` for an
+agent or inference fault. There is no separate `analyze` command: read the
+statistics from `result.json` and the trace.
+
 ## Model-free and sandbox tests
 
-The fixture proof requires the pull request #31 case layer. On PR30, the case
-test is absent. On the stacked case layer, set `SATYRN_HOST_PROFILE` to run it:
+The fixture proof uses the case in the repository. Set `SATYRN_HOST_PROFILE`
+to the generated host profile and run it:
 
 ```bash
 SATYRN_HOST_PROFILE=<host-profile.json> uv run --frozen pytest \
@@ -258,9 +337,10 @@ profile is not set.
    `/proc` isolation for processes that share a user id.
 3. Issue [#36](https://github.com/satyrn-ai/satyrn-evals/issues/36) tracks a
    fresh real trial of the fourteen-check case.
-4. Issue [#49](https://github.com/satyrn-ai/satyrn-evals/issues/49) tracks
-   Darwin command cleanup for `qualify` and `run`. A Darwin build supplies the
-   server on the Mac. Use a Linux host for `qualify` and `run` until #49 lands.
+4. On macOS, command cleanup covers descendants that keep a parent link to a
+   live tracked process, including `setsid` descendants. A process that
+   double-forks and reparents to `launchd` before the tracker finds it can stay
+   alive. Linux cgroup cleanup does not have this limit.
 
 The [harness verification note](research/2026-12-13-m3.3-harness-verification.md)
 holds the current evidence and the security limitation. Read it before you
@@ -286,11 +366,14 @@ treat a check outcome as a claim about a model.
 | `output must not replace the <input> file: ...` | The output path names an input file or a symlink alias of one | Choose a separate output path. All input files, including the pinned `SOURCE.json`, and any existing output stay unchanged |
 | `Safe command cleanup requires a writable cgroup v2 delegation: ...` | The host cannot create a cgroup in its current cgroup directory | Enable cgroup v2 delegation for the user session, or use a host with writable delegation. The preflight fails before it starts a command |
 | `Safe command cleanup requires cgroup v2 and /proc/self/cgroup: ...` | The host does not expose cgroup v2 | Use a Linux host with cgroup v2 |
-| `Safe command cleanup requires Linux cgroup v2: ...` | The host is not Linux | Use a Linux host with cgroup v2 for `qualify` and `run` |
+| `Safe command cleanup requires Linux cgroup v2 or macOS process cleanup; unsupported platform: ...` | The host is not Linux or macOS | Use a Linux host with cgroup v2 or a supported macOS host for `qualify` and `run` |
 | `Safe command cleanup requires Linux pidfd support for the worker: ...` | The host cannot open or close a pidfd | Use a Linux host with pidfd support. The preflight fails before it starts a command |
-| `satyrn-evals: skipped grader sync: the PR #31 case workspace is absent` | The PR #31 case workspace is not in this worktree | Use the PR #31 case layer for the real grader environment. Do not use a minimal fake grader environment as evidence |
-| `Model digest ... does not match the pinned model digest ... for qwen3.8-27b` | The weights differ from the pin | Use the pinned weights. Do not change the pin in this cycle |
-| `model_sha256 names weights other than the pinned model ...` | The profile digest disagrees with the weights or the pin | Use the pinned weights and generate the profile again |
+| `Safe command cleanup requires macOS process cleanup: ...` | The Mac lacks a required process cleanup interface or the preflight helper faulted | Use a supported macOS host. The preflight fails before it starts a command |
+| `satyrn-evals: skipped grader sync: the case workspace is absent` | The case workspace is absent from the repository copy | Use a repository copy that contains `cases/agentclinic-01-home-page/workspace/uv.lock` for the real grader environment. Do not use a minimal fake grader environment as evidence |
+| `VIRTUAL_ENV=... does not match the project environment path` | An active virtual environment belongs to another checkout | Run `deactivate` or `unset VIRTUAL_ENV` before `devenv shell` or `uv run`. The command still works, but it ignores the active environment |
+| `model_sha256 names weights other than the pinned model ...` | The host profile and the active `SOURCE.json` name different weights | Run from the checkout that owns the `SOURCE.json` for this profile, or generate a profile for that checkout. Use the pinned weights and do not change the pin for evidence runs |
+| `The command prints no output for a long time` | `run` has no progress output and model load can take time | Wait for the record path. Inspect `agent.trace.jsonl`, `inference.stderr.log`, and the other logs below the run root if you need progress |
+| `status: sandbox_failed` and `agent_exit_code: 125` after a long agent run | The agent reached its timeout or cleanup recorded a fault | Read `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log`. A timeout that also records a cleanup fault reports `sandbox_failed` |
 | `model_sha256 mismatch: expected ..., got ...` | The profile digest differs from the weights file digest | Generate the profile again from the pinned weights, or set `model_sha256` to the file digest |
 | `model_id must be the pinned model ...` | The optional `model_id` value differs from the pin | Remove `model_id`, or set the pinned id |
 | `toolchain_paths must contain pi, python, llama.cpp, and shell` | The profile lacks a required toolchain | Generate the profile again, or add the toolchain with an absolute path |
