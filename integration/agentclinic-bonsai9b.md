@@ -26,8 +26,12 @@ The exact commits, model digest, and ACP dependency state are in
   ran through the macOS Nono sandbox, loaded the model on Metal, produced an
   agent trace, and ran all 13 grader checks. The trial stopped at the
   `satyrn-agent` default request limit of 100. Seven checks passed and six
-  failed. The next fix is the request limit and workspace behavior for the
-  9B model.
+  failed.
+- The eval command now passes `--request-limit 200` and uses a 1200 second
+  timeout. The second trial reached 116 turns and then stopped with a model
+  parser error. Nine checks passed and four failed because the model named the
+  seeded list `models_complaints` instead of `complaints`. The next work is the
+  ACP entrypoint and the remaining workshop phases.
 
 ## Pydantic ACP
 
