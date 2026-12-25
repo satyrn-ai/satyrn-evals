@@ -109,6 +109,8 @@ def test_satyrn_agent_sandbox_wiring(tmp_path: Path) -> None:
         "--prompt",
     )
     assert "--nothink" in request.argv
+    assert "--request-limit" in request.argv
+    assert request.argv[request.argv.index("--request-limit") + 1] == "200"
     assert "--model" in request.argv
     assert request.env["DS4PY_HOME"] == str(attempt.artifacts / "pi" / "satyrn-agent")
     assert request.stdout_path == attempt.artifacts / "agent.stdout.log"

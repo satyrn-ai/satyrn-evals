@@ -182,6 +182,10 @@ def pi_agent_for_model(model: ModelPin) -> AgentSpec:
     )
 
 
+SATYRN_AGENT_REQUEST_LIMIT: int = 200
+"""The satyrn-agent model request limit for one eval trial."""
+
+
 def _satyrn_agent_command(executable: Path, instruction: str) -> tuple[str, ...]:
     return (
         str(executable),
@@ -189,6 +193,8 @@ def _satyrn_agent_command(executable: Path, instruction: str) -> tuple[str, ...]
         "--prompt",
         instruction,
         "--nothink",
+        "--request-limit",
+        str(SATYRN_AGENT_REQUEST_LIMIT),
     )
 
 
@@ -212,7 +218,7 @@ SATYRN_AGENT: AgentSpec = AgentSpec(
     model="",
     reasoning="off",
     toolchain="satyrn-agent",
-    timeout_seconds=600,
+    timeout_seconds=1200,
     command_factory=_satyrn_agent_command,
     requires_inference=False,
     agent_hardware=True,
