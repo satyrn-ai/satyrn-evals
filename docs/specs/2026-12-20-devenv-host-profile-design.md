@@ -255,7 +255,7 @@ if [ -f <devenv root>/cases/agentclinic-01-home-page/workspace/uv.lock ]; then
       <pinned uv>/bin/uv sync --frozen
   )
 else
-  echo "satyrn-evals: skipped grader sync: the PR #31 case workspace is absent: <workspace>" >&2
+  echo "satyrn-evals: skipped grader sync: the case workspace is absent: <workspace>" >&2
 fi
 ```
 

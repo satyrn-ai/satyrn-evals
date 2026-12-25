@@ -86,7 +86,7 @@ in
           ${config.languages.python.uv.package}/bin/uv sync --frozen
       )
     else
-      echo ${lib.escapeShellArg "satyrn-evals: skipped grader sync: the PR #31 case workspace is absent: ${caseWorkspace}"} >&2
+      echo ${lib.escapeShellArg "satyrn-evals: skipped grader sync: the case workspace is absent: ${caseWorkspace}"} >&2
     fi
   '';
 }
