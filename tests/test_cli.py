@@ -92,11 +92,13 @@ class QualifyProvider:
     def __init__(self, host: HostProfile) -> None:
         self.host = host
         self.runner = QualifyRunner()
+        self.profile_requests: list[ProfileRequest] = []
 
     def preflight(self) -> PreflightResult:
         return PreflightResult("fixture", "0.16.0", ("fixture",))
 
     def write_profile(self, request: ProfileRequest, destination: Path) -> str:
+        self.profile_requests.append(request)
         destination.write_text(json.dumps({"phase": request.phase}) + "\n")
         return hashlib.sha256(destination.read_bytes()).hexdigest()
 
@@ -117,6 +119,9 @@ def test_cli_exit_code_is_one_on_a_mechanical_fault(
     write_case(root)
     monkeypatch.chdir(root)
     make_host_executables(host_profile)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
     runner = FakeRunner()
     runner.exit_code = 1
     provider = FakeProvider(runner)
@@ -128,7 +133,7 @@ def test_cli_exit_code_is_one_on_a_mechanical_fault(
             return_value=provider,
         ),
         patch(
-            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            "satyrn_evals.runtime.sandbox.LocalModelServer.start",
             new=AsyncMock(return_value=server),
         ),
     ):
@@ -141,6 +146,8 @@ def test_cli_exit_code_is_one_on_a_mechanical_fault(
                 "nono",
                 "--host-profile",
                 str(host_profile),
+                "--model-profile",
+                str(model_profile),
             ]
         )
 
@@ -188,6 +195,9 @@ def test_cli_exit_code_is_one_on_a_grader_internal_error(
     write_case(root)
     monkeypatch.chdir(root)
     make_host_executables(host_profile)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
     provider = FakeProvider(GraderFaultRunner(grader_exit_code))
     server = FakeServer()
 
@@ -197,7 +207,7 @@ def test_cli_exit_code_is_one_on_a_grader_internal_error(
             return_value=provider,
         ),
         patch(
-            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            "satyrn_evals.runtime.sandbox.LocalModelServer.start",
             new=AsyncMock(return_value=server),
         ),
     ):
@@ -210,6 +220,8 @@ def test_cli_exit_code_is_one_on_a_grader_internal_error(
                 "nono",
                 "--host-profile",
                 str(host_profile),
+                "--model-profile",
+                str(model_profile),
             ]
         )
 
@@ -232,6 +244,9 @@ def test_cli_run_exits_zero_on_a_valid_trial(
     write_case(root)
     monkeypatch.chdir(root)
     make_host_executables(host_profile)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
     provider = FakeProvider(FakeRunner())
     server = FakeServer()
     run_root = tmp_path / "out"
@@ -242,7 +257,7 @@ def test_cli_run_exits_zero_on_a_valid_trial(
             return_value=provider,
         ),
         patch(
-            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            "satyrn_evals.runtime.sandbox.LocalModelServer.start",
             new=AsyncMock(return_value=server),
         ),
     ):
@@ -255,6 +270,8 @@ def test_cli_run_exits_zero_on_a_valid_trial(
                 "nono",
                 "--host-profile",
                 str(host_profile),
+                "--model-profile",
+                str(model_profile),
                 "--run-root",
                 str(run_root),
             ]
@@ -281,6 +298,9 @@ def test_cli_runs_defaults_to_one_trial(
     write_case(root)
     monkeypatch.chdir(root)
     make_host_executables(host_profile)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
     runner = FakeRunner()
     provider = FakeProvider(runner)
     server = FakeServer()
@@ -292,7 +312,7 @@ def test_cli_runs_defaults_to_one_trial(
             return_value=provider,
         ),
         patch(
-            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            "satyrn_evals.runtime.sandbox.LocalModelServer.start",
             new=AsyncMock(return_value=server),
         ),
     ):
@@ -305,6 +325,8 @@ def test_cli_runs_defaults_to_one_trial(
                 "nono",
                 "--host-profile",
                 str(host_profile),
+                "--model-profile",
+                str(model_profile),
                 "--run-root",
                 str(run_root),
             ]
@@ -327,6 +349,9 @@ def test_cli_runs_repeats_the_case_and_prints_every_record(
     write_case(root)
     monkeypatch.chdir(root)
     make_host_executables(host_profile)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
     runner = FakeRunner()
     provider = FakeProvider(runner)
     server = FakeServer()
@@ -339,7 +364,7 @@ def test_cli_runs_repeats_the_case_and_prints_every_record(
             return_value=provider,
         ),
         patch(
-            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            "satyrn_evals.runtime.sandbox.LocalModelServer.start",
             new=AsyncMock(return_value=server),
         ),
     ):
@@ -352,6 +377,8 @@ def test_cli_runs_repeats_the_case_and_prints_every_record(
                 "nono",
                 "--host-profile",
                 str(host_profile),
+                "--model-profile",
+                str(model_profile),
                 "--run-root",
                 str(run_root),
                 "--runs",
@@ -388,6 +415,9 @@ def test_cli_runs_rejects_a_non_positive_value(
     write_case(root)
     monkeypatch.chdir(root)
     make_host_executables(host_profile)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
     run_root = tmp_path / "out"
 
     with (
@@ -403,6 +433,8 @@ def test_cli_runs_rejects_a_non_positive_value(
                 "nono",
                 "--host-profile",
                 str(host_profile),
+                "--model-profile",
+                str(model_profile),
                 "--run-root",
                 str(run_root),
                 "--runs",
@@ -450,6 +482,40 @@ def test_cli_qualify_does_the_fixture_proof(
     assert provider.runner.requests
 
 
+def test_cli_qualify_needs_no_model_weights(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The fixture proof is model-free and passes no weights to the engine."""
+    root = tmp_path / "repo"
+    temporary_case = write_case(root)
+    _prepare_proof_case(temporary_case)
+    monkeypatch.chdir(root)
+    make_host_executables(host_profile)
+    provider = QualifyProvider(load_host_profile(host_profile))
+
+    with patch("satyrn_evals.cli.create_provider", return_value=provider):
+        exit_code = main(
+            [
+                "qualify",
+                "--case",
+                CASE_ID,
+                "--host-profile",
+                str(host_profile),
+            ]
+        )
+
+    assert exit_code == 0
+    inference = [
+        request for request in provider.profile_requests if request.phase == "inference"
+    ]
+    assert inference
+    assert all(request.model_path is None for request in inference)
+    assert json.loads(capsys.readouterr().out.strip())["passed"] is True
+
+
 def test_cli_qualify_redacts_the_canary_on_a_fault(
     tmp_path: Path,
     host_profile: Path,
@@ -491,3 +557,143 @@ def test_cli_qualify_redacts_the_canary_on_a_fault(
     assert "leaks the canary" in message
     assert "leak.txt" in message
     assert provider.runner.requests == []
+
+
+def _write_model_profile(path: Path, weights: Path) -> Path:
+    """Write one schema version 1 model profile over the given weights."""
+    if not weights.exists():
+        weights.write_bytes(b"model")
+    path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "model": {
+                    "id": "other-model",
+                    "path": str(weights),
+                    "sha256": hashlib.sha256(weights.read_bytes()).hexdigest(),
+                    "context_window": 65536,
+                    "max_output_tokens": 8192,
+                    "seed": 9,
+                    "temperature": 0.7,
+                    "top_p": 0.9,
+                },
+            }
+        )
+        + "\n"
+    )
+    return path
+
+
+def test_cli_run_uses_the_required_model_profile(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The required model profile selects the model that the trial runs."""
+    root = tmp_path / "repo"
+    write_case(root)
+    monkeypatch.chdir(root)
+    make_host_executables(host_profile)
+    weights = tmp_path / "other.gguf"
+    weights.write_bytes(b"other model weights")
+    model_profile = _write_model_profile(tmp_path / "other.json", weights)
+    provider = FakeProvider(FakeRunner())
+    server = FakeServer()
+    run_root = tmp_path / "out"
+
+    with (
+        patch(
+            "satyrn_evals.runtime.engine.create_provider",
+            return_value=provider,
+        ),
+        patch(
+            "satyrn_evals.runtime.sandbox.LocalModelServer.start",
+            new=AsyncMock(return_value=server),
+        ),
+    ):
+        exit_code = main(
+            [
+                "run",
+                "--case",
+                CASE_ID,
+                "--provider",
+                "nono",
+                "--host-profile",
+                str(host_profile),
+                "--model-profile",
+                str(model_profile),
+                "--run-root",
+                str(run_root),
+            ]
+        )
+
+    assert exit_code == 0
+    lines = capsys.readouterr().out.strip().splitlines()
+    assert len(lines) == 1
+    record_path = Path(cast("str", json.loads(lines[0])))
+    stored = cast("dict[str, object]", json.loads(record_path.read_text()))
+    assert stored["model"] == "satyrn-local/other-model"
+
+
+def test_cli_run_requires_a_model_profile(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The run command has no legacy host-profile fallback for the model."""
+    root = tmp_path / "repo"
+    write_case(root)
+    monkeypatch.chdir(root)
+    make_host_executables(host_profile)
+
+    with pytest.raises(SystemExit) as exited:
+        main(
+            [
+                "run",
+                "--case",
+                CASE_ID,
+                "--provider",
+                "nono",
+                "--host-profile",
+                str(host_profile),
+            ]
+        )
+
+    assert exited.value.code != 0
+    error = capsys.readouterr().err
+    assert "--model-profile" in error
+
+
+def test_cli_run_names_a_bad_model_profile_before_a_trial(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """An unusable model profile must stop the command before provider work."""
+    root = tmp_path / "repo"
+    write_case(root)
+    monkeypatch.chdir(root)
+    make_host_executables(host_profile)
+    missing = tmp_path / "absent-model.json"
+
+    with patch("satyrn_evals.cli.create_provider") as factory:
+        exit_code = main(
+            [
+                "run",
+                "--case",
+                CASE_ID,
+                "--provider",
+                "nono",
+                "--host-profile",
+                str(host_profile),
+                "--model-profile",
+                str(missing),
+            ]
+        )
+
+    assert exit_code == 1
+    assert "absent-model.json" in capsys.readouterr().err
+    factory.assert_not_called()

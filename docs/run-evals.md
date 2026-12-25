@@ -38,44 +38,77 @@ absent. Do not use a minimal fake grader environment as evidence.
    uv run --frozen prek install
    ```
 
-3. Supply the absolute path of the pinned model weights. The pinned model id is
-   `qwen3.8-27b`, and its digest in `SOURCE.json` is
-   `f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d`.
-   The repository does not include the weights. Supply a file with this exact
-   digest. A common `lmstudio-community` copy of
-   `Qwen3.8-27B-Q4_K_M.gguf` has digest
-   `e00082f779fa385cee8c68a3ec8833a75778cc87272240b942f74e0b8243e520`.
-   The harness rejects that file. Do not change the pin in `SOURCE.json` for an
-   evidence run.
-
-4. Generate the host profile from the devenv fragment.
+3. Generate the host profile from the devenv fragment.
 
    ```bash
    uv run --frozen satyrn-evals host-profile \
-     --model-path <absolute-path> \
      --output <host-profile.json>
    ```
 
    The command reads `SATYRN_DEVENV_TOOLCHAIN` and `SATYRN_GRADER_VENV`. It
-   makes sure that Pi reports `1.10.0`, that the grader environment is
-   complete, and that the weights digest matches `SOURCE.json`. The output
-   path must not name an input file or a symlink alias of one. The inputs are
-   the model, the fragment, the pinned `SOURCE.json`, the grader files, the
+   makes sure that Pi reports `1.10.0` and that the grader environment is
+   complete. It writes schema version 3 and it does not read the model weights.
+   The output path must not name an input file or a symlink alias of one. The
+   inputs are the fragment, the pinned `SOURCE.json`, the grader files, the
    inference executable, and the toolchain files. It writes no profile on a
    fault, prints the error to standard error, and returns exit code 1. On
    success, it prints `{"host_profile": "<absolute-output-path>"}` and returns
    exit code 0. The [host profile example](host-profile.example.json) shows the
    schema of the generated file.
 
-   The host profile holds host paths, tool revisions, and the model path and
-   digest. It does not hold sampling settings or the context size. Those values
-   are frozen in `src/satyrn_evals/SOURCE.json`: `context_window` is 32768,
+   The host profile holds host paths and tool revisions. It does not hold the
+   model path, digest, or sampling settings. The first three profile fields live
+   in the selected model profile. The rest are frozen in
+   `src/satyrn_evals/SOURCE.json`: `context_window` is 32768,
    `max_output_tokens` is 4096, `seed` is 1, `temperature` is 0, and `top_p` is
-   1. The harness uses these values for the inference server and the Pi model
-   configuration, and it refuses a Pi configuration that differs. A host
-   profile cannot override them.
+   1. The defaults for a model profile use these values.
 
-5. Use the generated profile with `qualify` and `run`.
+4. Supply the absolute path of the pinned model weights and generate the
+   default model profile. The pinned model id is `qwen3.8-27b`, and its digest
+   in `SOURCE.json` is
+   `f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d`.
+   The repository does not include the weights. A common
+   `lmstudio-community` copy of `Qwen3.8-27B-Q4_K_M.gguf` has digest
+   `e00082f779fa385cee8c68a3ec8833a75778cc87272240b942f74e0b8243e520`.
+   The harness rejects that file. Do not change the pin in `SOURCE.json` for an
+   evidence run.
+
+   ```bash
+   uv run --frozen satyrn-evals model-profile \
+     --model-path <absolute-path> \
+     --output <model-profile.json>
+   ```
+
+   With no model override, the command uses the Qwen model pin from
+   `SOURCE.json`. It hashes the weights file and compares the result with the
+   pinned digest. It writes one schema version 1 model profile. The
+   [model profile example](model-profile.example.json) shows the schema of the
+   generated file.
+
+   To generate a profile for another model, supply `--model-id`,
+   `--model-sha256`, and `--context-window` together. The remaining settings
+   default to the deterministic values, and the operator can override each one.
+
+   ```bash
+   uv run --frozen satyrn-evals model-profile \
+     --model-path /absolute/path/to/other.gguf \
+     --model-id other-model \
+     --model-sha256 <expected-digest> \
+     --context-window 32768 \
+     --max-output-tokens 4096 \
+     --seed 1 \
+     --temperature 0 \
+     --top-p 1 \
+     --output /absolute/path/to/other.json
+   ```
+
+   A partial override is an error. The command rejects it instead of mixing a
+   new model id with the Qwen digest or context window. It starts no inference
+   and uses no GPU.
+
+5. Use the generated host and model profiles with `qualify` and `run`. The
+   `qualify` command needs only the host profile. The `run` command needs both
+   profiles.
 
 Use a Linux host with cgroup v2 and a writable delegated cgroup directory, or
 use a supported macOS host. On Linux, the Nono provider puts each command in
@@ -90,9 +123,11 @@ the helper process. The preflight fails with
 no command after that fault.
 
 New runs use Pi `1.10.0`. Historical public records remain Pi `1.6.1`, so do
-not compare new agent results directly with them. The harness hashes the model
-file, and Pi runs `qwen3.8-27b` as `satyrn-local/qwen3.8-27b`. The case
-`metadata.model` must be that prefixed id.
+not compare new agent results directly with them. The model profile loader
+hashes the model file. Pi runs the selected model id with the `satyrn-local/`
+provider prefix, so the default `qwen3.8-27b` runs as
+`satyrn-local/qwen3.8-27b`. The case holds no model field. The selected model
+profile is the one model authority for a trial.
 
 Case grader dependencies stay owned by the case workspace `uv.lock`. The devenv
 shell supplies the grader environment from that lock. The operator supplies no
@@ -102,10 +137,11 @@ dependencies into Nix.
 
 ## Warning
 
-The host-profile command reads the model weights. Both commands below use the
-host and the sandbox. A trial also starts the inference server and an agent, so
-it uses the GPU and can take most of its memory. A trial writes its data under
-the run root. Do not run a qualification or a trial for a documentation task.
+The `model-profile` command reads the model weights. Both commands below use
+the host and the sandbox. A trial also starts the inference server and an
+agent, so it uses the GPU and can take most of its memory. A trial writes its
+data under the run root. Do not run a qualification or a trial for a
+documentation task.
 
 ## Trial isolation and the run root
 
@@ -138,8 +174,8 @@ for as long as you need the records.
 
 The fixture proof runs the grader against the known-good and known-broken
 baselines in the sandbox. It starts no inference server and no agent, and it
-does not use the GPU. The host profile must name the model file because the
-contract hashes it.
+does not use the GPU. It needs no model profile and no model weights. The host
+profile holds the host toolchain and no model field.
 
 Run `qualify` before `run` to prove the grader and the case wiring. `run` does
 not call `qualify` and does not require a saved qualification result.
@@ -169,18 +205,61 @@ uv run --frozen satyrn-evals run \
   --case agentclinic-01-home-page \
   --provider nono \
   --host-profile <host-profile.json> \
+  --model-profile <model-profile.json> \
   --run-root <run-root> \
   --runs <run-count>
 ```
 
-`--provider` is required and accepts only `nono`. `--run-root` defaults to
-`runs/`. Use an absolute path outside the repository for the run root. `--runs`
-defaults to 1. `--runs` gives the number of independent trials for the case.
-Each trial has its own run id, workspace, and record. The command line refuses
-0 and negative values. The command prints the absolute path of each record as
-a JSON string on one line. Exit code 0 means every trial is mechanically
-valid. A failed check is a result, not a mechanical fault, so such a trial
-also returns 0. Exit code 1 reports a mechanical fault.
+`--host-profile` and `--model-profile` are both required. `--provider` is
+required and accepts only `nono`. `--run-root` defaults to `runs/`. Use an
+absolute path outside the repository for the run root. `--runs` defaults to 1.
+`--runs` gives the number of independent trials for the case. Each trial has its
+own run id, workspace, and record. The command line refuses 0 and negative
+values. The command prints the absolute path of each record as a JSON string on
+one line. Exit code 0 means every trial is mechanically valid. A failed check is
+a result, not a mechanical fault, so such a trial also returns 0. Exit code 1
+reports a mechanical fault.
+
+## One case with two model profiles
+
+One host profile works with each model that the host holds. The case files do
+not change, and the case id and case hash stay the same. Select each model with
+its own model profile:
+
+```bash
+uv run --frozen satyrn-evals model-profile \
+  --model-path /absolute/path/to/qwen.gguf \
+  --output /absolute/path/to/qwen.json
+
+uv run --frozen satyrn-evals model-profile \
+  --model-path /absolute/path/to/other.gguf \
+  --model-id other-model \
+  --model-sha256 <expected-digest> \
+  --context-window 32768 \
+  --output /absolute/path/to/other.json
+
+uv run --frozen satyrn-evals run \
+  --case agentclinic-01-home-page \
+  --provider nono \
+  --host-profile <host-profile.json> \
+  --model-profile /absolute/path/to/qwen.json \
+  --runs 6
+
+uv run --frozen satyrn-evals run \
+  --case agentclinic-01-home-page \
+  --provider nono \
+  --host-profile <host-profile.json> \
+  --model-profile /absolute/path/to/other.json \
+  --runs 6
+```
+
+Each record names the selected model in `model`, the weights digest in
+`model_sha256`, the model profile digest in `sandbox.model_profile_sha256`, and
+the retained profile at `artifacts.model_profile`. The attempt copies the
+selected model profile to `model-profile.json` in the trial artifacts. Both
+record sets hold the same `case_sha256`. The
+[harness design](specs/2026-12-13-eval-harness-design.md#the-public-record)
+describes each field.
 
 `run` copies the case workspace, starts the inference server, runs the agent,
 and then runs every case check in the verifier sandbox. It does not call
@@ -269,6 +348,7 @@ trial writes these files with its own run id:
 | `<run-root>/runs/<run-id>/grader.json` | The grader result |
 | `<run-root>/runs/<run-id>/grader-<n>.stdout.log` | The standard output of check `n` |
 | `<run-root>/runs/<run-id>/grader-<n>.stderr.log` | The standard error of check `n` |
+| `<run-root>/runs/<run-id>/model-profile.json` | The selected model profile, copied without change |
 
 Start with `result.json`. It holds `status`, `mechanical_status`,
 `check_status`, the outcome of each check, the error block, the run capture
@@ -308,12 +388,27 @@ statistics from `result.json` and the trace.
 
 ## Model-free and sandbox tests
 
-The fixture proof uses the case in the repository. Set `SATYRN_HOST_PROFILE`
-to the generated host profile and run it:
+The fixture proof uses the case in the repository. Generate the schema version
+3 host profile from the devenv fragment with the `host-profile` command.
+Generate the schema version 1 model profile from the weights path with the
+`model-profile` command. With no custom override, the `model-profile` command
+uses the `SOURCE.json` pin and refuses a weights digest mismatch:
 
 ```bash
-SATYRN_HOST_PROFILE=<host-profile.json> uv run --frozen pytest \
-  tests/cases/test_agentclinic_case.py -v
+uv run --frozen satyrn-evals host-profile --output <host-profile.json>
+
+uv run --frozen satyrn-evals model-profile \
+  --model-path <absolute-path> \
+  --output <model-profile.json>
+```
+
+Set both `SATYRN_HOST_PROFILE` and `SATYRN_MODEL_PROFILE` to run the real
+sandbox proof:
+
+```bash
+SATYRN_HOST_PROFILE=<host-profile.json> \
+SATYRN_MODEL_PROFILE=<model-profile.json> \
+uv run --frozen pytest tests/cases/test_agentclinic_sandbox.py -v
 ```
 
 The real Nono rows are opt-in. They need the sandbox and take a few minutes:
@@ -323,9 +418,10 @@ SATYRN_HOST_PROFILE=<host-profile.json> SATYRN_REAL_NONO=1 uv run --frozen pytes
   tests/test_nono_integration.py -v
 ```
 
-Without `SATYRN_REAL_NONO=1`, the rows are skipped, and a skip is not a pass.
-Plain `uv run --frozen pytest` skips the rows and the fixture proof when the
-profile is not set.
+The fixture proof needs no inference server, no agent, and no GPU. It does not
+operate a model. Without `SATYRN_REAL_NONO=1`, the Nono rows are skipped, and a
+skip is not a pass. Plain `uv run --frozen pytest` skips the rows and the
+fixture proof when the profiles are not set.
 
 ## Current limits
 
@@ -361,8 +457,11 @@ treat a check outcome as a claim about a model.
 | `PermissionError: ... pyvenv.cfg` or `Failed to import the site module` in the verifier | The generated profile lacks the `pyvenv.cfg` file entry, or an old profile predates the fix | Generate the profile again and do not grant the `<venv>` directory |
 | `The grader environment lacks the Python site-packages directory: ...` | The grader environment is incomplete or names another Python version | Enter `devenv shell` again and check the pinned Python 3.14 interpreter |
 | `The host profile runs pi 1.6.1, and the record names pi 1.10.0` | Pi reports another version | Use the Pi executable from the devenv fragment |
-| `model_path must be absolute: ...` | The weights path is relative | Supply an absolute path |
-| `model_path must be a regular file: ...` | The weights path is absent or not a file | Supply the absolute path of the pinned weights |
+| `model.path must be absolute: ...` | The weights path in the model profile is relative | Generate the model profile again with an absolute weights path |
+| `model.path must be a regular file: ...` | The weights path is absent or not a file | Supply the absolute path of the selected weights |
+| `model.id must contain no whitespace or control characters` | The model id contains whitespace or a control character | Choose a model id with no whitespace or control character |
+| `model.sha256 must contain 64 lowercase hexadecimal digits` | The profile digest has another form | Set the digest to the 64 lowercase hexadecimal digits of the weights file |
+| `schema_version must be 1 for a model profile` | The file is not a schema version 1 model profile | Generate the model profile again with `satyrn-evals model-profile` |
 | `output must not replace the <input> file: ...` | The output path names an input file or a symlink alias of one | Choose a separate output path. All input files, including the pinned `SOURCE.json`, and any existing output stay unchanged |
 | `Safe command cleanup requires a writable cgroup v2 delegation: ...` | The host cannot create a cgroup in its current cgroup directory | Enable cgroup v2 delegation for the user session, or use a host with writable delegation. The preflight fails before it starts a command |
 | `Safe command cleanup requires cgroup v2 and /proc/self/cgroup: ...` | The host does not expose cgroup v2 | Use a Linux host with cgroup v2 |
@@ -377,8 +476,12 @@ treat a check outcome as a claim about a model.
 | `status: sandbox_failed` and `agent_exit_code: 125` after a long agent run | The agent reached its timeout or cleanup recorded a fault | Read `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log`. A timeout that also records a cleanup fault reports `sandbox_failed` |
 | `model_sha256 mismatch: expected ..., got ...` | The profile digest differs from the weights file digest | Generate the profile again from the pinned weights, or set `model_sha256` to the file digest |
 | `model_id must be the pinned model ...` | The optional `model_id` value differs from the pin | Remove `model_id`, or set the pinned id |
+| `model.sha256 mismatch: expected ..., got ...` | The expected weights digest in `model.sha256` differs from the measured weights file digest | Generate the profile again from the selected weights, or set `model.sha256` to the file digest |
+| `schema_version 2 is no longer supported; generate a schema version 3 host profile and a schema version 1 model profile` | The host profile uses the older schema version 2 | Generate a schema version 3 host profile and a schema version 1 model profile. The harness does not infer a model profile from an old host profile |
+| `schema_version must be 3 for a host profile` | The host profile uses a schema version other than 3 | Generate the host profile again with `satyrn-evals host-profile` |
+| `A schema version 3 host profile holds no model fields: ...` | The host profile holds a `model_` field | Remove the model field. It belongs in the model profile |
+| `model overrides require --model-id, --model-sha256, and --context-window together; missing: ...` | The operator supplied a partial model override | Supply the three identity values together, or supply no model override |
 | `toolchain_paths must contain pi, python, llama.cpp, and shell` | The profile lacks a required toolchain | Generate the profile again, or add the toolchain with an absolute path |
-| `The case names the model ..., and Pi runs the pinned model ...` | `metadata.model` differs from the prefixed pinned id | Change the case in a reviewed change |
 | `The host profile names no uv executable` | No `toolchain_paths.python` entry names `uv` | Enter `devenv shell` and generate the profile again |
 | A check failed and the cause is unclear | The grader logs the cause | Read `grader-<n>.stderr.log` and the error block of `result.json` |
 | The agent stopped | The agent logs the cause | Read `agent.stderr.log` and `metrics.trace` in `result.json` |

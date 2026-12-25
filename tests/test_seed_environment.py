@@ -20,7 +20,11 @@ from satyrn_evals.runtime.attempt import (
 from satyrn_evals.runtime.config import EngineConfig
 from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
 from tests import attempt_helpers
-from tests.attempt_helpers import object_value, stored_record
+from tests.attempt_helpers import (
+    fixture_model_profile,
+    object_value,
+    stored_record,
+)
 from tests.cases.conftest import write_case
 from tests.support import parse_json
 
@@ -205,6 +209,7 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             sandbox_provider="nono",
             host_profile_path=host_path,
             run_root=self.root / "failed-seed-run",
+            model_profile=fixture_model_profile(self.root),
         )
         attempt = prepare_attempt("pydantic-evals", config, self.case)
 
@@ -267,6 +272,7 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             sandbox_provider="nono",
             host_profile_path=host_path,
             run_root=self.root / run_name,
+            model_profile=fixture_model_profile(self.root),
         )
         attempt = prepare_attempt("pydantic-evals", config, self.case)
 
@@ -293,6 +299,7 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             sandbox_provider="nono",
             host_profile_path=host_path,
             run_root=self.root / "no-uv-run",
+            model_profile=fixture_model_profile(self.root),
         )
         attempt = prepare_attempt("pydantic-evals", config, self.case)
 

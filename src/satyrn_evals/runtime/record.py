@@ -146,6 +146,9 @@ class SandboxMetadata(BaseModel):
     verifier_profile_sha256: ProfileDigest
     inference_profile_sha256: ProfileDigest
     host_profile_sha256: ProfileDigest
+    # The selected model profile is required and checksummed before any start,
+    # so its digest is never empty.
+    model_profile_sha256: Sha256Hex
     platform: NonEmptyStr
     architecture: NonEmptyStr
     hardware: HardwareBlock
@@ -162,6 +165,7 @@ class ArtifactsBlock(BaseModel):
     trace: str
     stderr: str
     grader: str
+    model_profile: str
 
 
 class TimingBlock(BaseModel):
@@ -181,7 +185,7 @@ class PublicRecord(BaseModel):
         frozen=True, extra="forbid", title="Satyrn public trial record"
     )
 
-    schema_version: Literal[4]
+    schema_version: Literal[5]
     case: CaseId
     case_sha256: Sha256Hex
     engine: EngineName
@@ -191,6 +195,7 @@ class PublicRecord(BaseModel):
     check_status: CheckStatus
     agent: AgentBlock
     model: str
+    model_sha256: Sha256Hex
     agent_exit_code: int | None
     checks: Annotated[
         dict[CheckId, CheckOutcome],
@@ -206,8 +211,8 @@ class PublicRecord(BaseModel):
 
 def write_record(record: PublicRecord, path: Path) -> None:
     """Write one public record as the one JSON artifact of a trial."""
-    # The v3 artifact omits the fault key when a trial did not fault, and keeps
-    # the required agent_exit_code key, which a valid trial leaves null.
+    # The record artifact omits the fault key when a trial did not fault, and
+    # keeps the required agent_exit_code key, which a valid trial leaves null.
     excluded = {"error"} if record.error is None else None
     path.write_text(record.model_dump_json(indent=2, exclude=excluded) + "\n")
 

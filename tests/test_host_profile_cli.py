@@ -19,7 +19,7 @@ from tests.host_profile_helpers import (
 )
 
 
-def test_host_profile_command_writes_a_schema_two_profile_from_the_fragment(
+def test_host_profile_command_writes_a_schema_three_profile_from_the_fragment(
     tmp_path: Path,
     host_profile: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -30,8 +30,6 @@ def test_host_profile_command_writes_a_schema_two_profile_from_the_fragment(
     exit_code = main(
         [
             "host-profile",
-            "--model-path",
-            str(setup.model),
             "--output",
             str(setup.output),
         ]
@@ -46,12 +44,12 @@ def test_host_profile_command_writes_a_schema_two_profile_from_the_fragment(
         "host_profile": str(setup.output.resolve()),
     }
     profile = cast("dict[str, object]", json.loads(setup.output.read_text()))
-    assert profile["schema_version"] == 2
+    assert profile["schema_version"] == 3
     assert profile["providers"] == {"nono": {"package_revision": "0.16.0"}}
     assert profile["inference_executable"] == str(setup.inference_executable)
     assert profile["inference_package_revision"] == setup.revisions["inference"]
-    assert profile["model_path"] == str(setup.model)
-    assert profile["model_sha256"] == setup.model_sha256
+    assert "model_path" not in profile
+    assert "model_sha256" not in profile
     assert profile["toolchain_paths"] == {
         name: [str(path) for path in paths]
         for name, paths in setup.expected_toolchain_paths().items()
@@ -61,8 +59,6 @@ def test_host_profile_command_writes_a_schema_two_profile_from_the_fragment(
     assert loaded.providers["nono"].package_revision == "0.16.0"
     assert loaded.inference_executable == setup.inference_executable
     assert loaded.inference_package_revision == setup.revisions["inference"]
-    assert loaded.model_path == setup.model
-    assert loaded.model_sha256 == setup.model_sha256
     assert loaded.toolchain_paths == setup.expected_toolchain_paths()
 
 
@@ -77,8 +73,6 @@ def test_host_profile_command_orders_the_grader_python_paths(
     exit_code = main(
         [
             "host-profile",
-            "--model-path",
-            str(setup.model),
             "--output",
             str(setup.output),
         ]
@@ -123,8 +117,6 @@ def test_host_profile_command_requires_the_grader_venv_variable(
     exit_code = main(
         [
             "host-profile",
-            "--model-path",
-            str(setup.model),
             "--output",
             str(setup.output),
         ]
@@ -151,8 +143,6 @@ def test_host_profile_command_refuses_a_relative_grader_venv(
     exit_code = main(
         [
             "host-profile",
-            "--model-path",
-            str(setup.model),
             "--output",
             str(setup.output),
         ]
@@ -218,8 +208,6 @@ def test_host_profile_command_refuses_an_incomplete_grader_venv(
     exit_code = main(
         [
             "host-profile",
-            "--model-path",
-            str(setup.model),
             "--output",
             str(setup.output),
         ]
@@ -229,33 +217,6 @@ def test_host_profile_command_refuses_an_incomplete_grader_venv(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == f"satyrn-evals: {expected_error}: {path}\n"
-    assert not setup.output.exists()
-
-
-def test_host_profile_command_refuses_weights_other_than_the_pin(
-    tmp_path: Path,
-    host_profile: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    setup = _prepare_host_profile_command(tmp_path, host_profile, monkeypatch)
-    other_weights = tmp_path / "other-weights.gguf"
-    other_weights.write_bytes(b"other model weights\n")
-
-    exit_code = main(
-        [
-            "host-profile",
-            "--model-path",
-            str(other_weights),
-            "--output",
-            str(setup.output),
-        ]
-    )
-
-    assert exit_code == 1
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert setup.model_sha256 in captured.err
     assert not setup.output.exists()
 
 
@@ -272,8 +233,6 @@ def test_host_profile_command_refuses_a_pi_binary_with_another_version(
     exit_code = main(
         [
             "host-profile",
-            "--model-path",
-            str(setup.model),
             "--output",
             str(setup.output),
         ]
@@ -324,8 +283,6 @@ def test_host_profile_command_requires_the_devenv_fragment_variable(
     exit_code = main(
         [
             "host-profile",
-            "--model-path",
-            str(setup.model),
             "--output",
             str(setup.output),
         ]
@@ -377,8 +334,6 @@ def test_host_profile_command_refuses_an_unreadable_toolchain_fragment(
     exit_code = main(
         [
             "host-profile",
-            "--model-path",
-            str(setup.model),
             "--output",
             str(setup.output),
         ]
@@ -518,8 +473,6 @@ def test_host_profile_command_refuses_an_invalid_toolchain_fragment(
     exit_code = main(
         [
             "host-profile",
-            "--model-path",
-            str(setup.model),
             "--output",
             str(setup.output),
         ]
@@ -562,8 +515,6 @@ def test_host_profile_command_refuses_a_non_executable_fragment_executable(
     exit_code = main(
         [
             "host-profile",
-            "--model-path",
-            str(setup.model),
             "--output",
             str(setup.output),
         ]
@@ -594,8 +545,6 @@ def test_host_profile_command_refuses_a_fragment_revision_that_differs_from_the_
     exit_code = main(
         [
             "host-profile",
-            "--model-path",
-            str(setup.model),
             "--output",
             str(setup.output),
         ]
@@ -605,64 +554,4 @@ def test_host_profile_command_refuses_a_fragment_revision_that_differs_from_the_
     captured = capsys.readouterr()
     assert captured.out == ""
     assert f"revisions.{revision}" in captured.err
-    assert not setup.output.exists()
-
-
-def test_host_profile_command_refuses_a_relative_model_path(
-    tmp_path: Path,
-    host_profile: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    setup = _prepare_host_profile_command(tmp_path, host_profile, monkeypatch)
-    monkeypatch.chdir(tmp_path)
-
-    exit_code = main(
-        [
-            "host-profile",
-            "--model-path",
-            "model.gguf",
-            "--output",
-            str(setup.output),
-        ]
-    )
-
-    assert exit_code == 1
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert captured.err == "satyrn-evals: model_path must be absolute: model.gguf\n"
-    assert not setup.output.exists()
-
-
-@pytest.mark.parametrize("problem", ["missing", "non-regular"])
-def test_host_profile_command_refuses_a_missing_or_non_regular_model_path(
-    problem: str,
-    tmp_path: Path,
-    host_profile: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    setup = _prepare_host_profile_command(tmp_path, host_profile, monkeypatch)
-    if problem == "missing":
-        model_path = tmp_path / "missing-model.gguf"
-    else:
-        model_path = tmp_path / "model-directory"
-        model_path.mkdir()
-
-    exit_code = main(
-        [
-            "host-profile",
-            "--model-path",
-            str(model_path),
-            "--output",
-            str(setup.output),
-        ]
-    )
-
-    assert exit_code == 1
-    captured = capsys.readouterr()
-    assert captured.out == ""
-    assert captured.err == (
-        f"satyrn-evals: model_path must be a regular file: {model_path}\n"
-    )
     assert not setup.output.exists()
