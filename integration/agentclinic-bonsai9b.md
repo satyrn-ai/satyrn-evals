@@ -44,6 +44,16 @@ The exact commits, model digest, and ACP dependency state are in
   timeout. The second trial reached 116 turns and then stopped with a model
   parser error. Nine checks passed and four failed because the model named the
   seeded list `models_complaints` instead of `complaints`.
+- Phase 2 workshop case trial with `satyrn-agent` and Ternary Bonsai 2 9B:
+  `agent_failed` at the 200-request limit after 200 turns and 6 compactions.
+  17 of 19 checks passed. The two failed checks call `POST /complaints`, and
+  `app.py` raises `AttributeError` because it reads `request.form.get(...)`
+  without calling `request.form()`.
+- Phase 3 workshop case trial with `satyrn-agent` and Ternary Bonsai 2 9B:
+  `agent_failed` with `parser_error` after 128 turns and 8 compactions.
+  8 of 22 checks passed. `templates/base.html` has no closing `{% endblock %}`,
+  so page rendering fails, and the resolve-unknown-id check gets 422 instead
+  of 404.
 
 ## Pydantic ACP
 
