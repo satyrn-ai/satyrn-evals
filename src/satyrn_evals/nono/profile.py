@@ -224,7 +224,7 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict[str, JsonV
 
 
 def preflight(host: HostProfile) -> PreflightResult:
-    """Check the installed SDK revision and platform without starting a child."""
+    """Check the installed SDK revision and platform, and run the cleanup probe."""
     system = _system()
     provider = host.provider_config("nono")
     expected = pinned_string(pinned_block("nono-py"), "version")
