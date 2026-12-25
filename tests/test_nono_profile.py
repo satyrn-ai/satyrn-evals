@@ -14,7 +14,7 @@ from satyrn_evals.runtime.json import JsonValue
 from satyrn_evals.runtime.verifier import verifier_environment
 from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
 from satyrn_evals.sandbox.profile import ProfileRequest
-from satyrn_evals.sandbox.toolchain import toolchain_path
+from satyrn_evals.sandbox.toolchain import SEARCH_DIRECTORIES, toolchain_path
 from tests.support import as_array, as_object, field
 from tests.support import text as as_text
 
@@ -100,6 +100,18 @@ class NonoProfileTests(unittest.TestCase):
             "llama-runtime",
         ):
             self.assertNotIn(forbidden, serialized)
+
+    def test_agent_grants_the_shell_directories(self) -> None:
+        """The agent shell needs /bin and the macOS shell selector."""
+        with patch("satyrn_evals.nono.profile.Path.is_dir", return_value=True):
+            profile = build_profile(self.request("agent"), self.host)
+        grants = self.grants(profile)
+        self.assertEqual(grants["/bin"]["access"], "read")
+        self.assertEqual(grants["/private/var/select"]["access"], "read")
+        for entry in ":".join(SEARCH_DIRECTORIES).split(":"):
+            self.assertTrue(
+                any(Path(entry).is_relative_to(Path(path)) for path in grants), entry
+            )
 
     def test_agent_and_verifier_share_one_search_path(self) -> None:
         """Both phases must run with the one shared search path.
