@@ -113,13 +113,8 @@ class NonoProfileTests(unittest.TestCase):
                 any(Path(entry).is_relative_to(Path(path)) for path in grants), entry
             )
 
-    def test_agent_and_verifier_share_one_search_path(self) -> None:
-        """Both phases must run with the one shared search path.
-
-        The shared helper owns the host directories, their order, and the
-        system entries. A second builder in the provider would drift from the
-        helper that the verifier request uses.
-        """
+    def test_agent_path_prepends_scratch_bin_to_shared_path(self) -> None:
+        """The agent adds scratch/bin before the shared toolchain path."""
         host = replace(
             self.host,
             toolchain_paths={
@@ -144,14 +139,15 @@ class NonoProfileTests(unittest.TestCase):
             str(self.root / "beta-tools"),
         ]
 
-        self.assertEqual(agent_path, toolchain_path(host))
-        self.assertEqual(verifier_path, agent_path)
+        agent_entries = agent_path.split(":")
+        self.assertEqual(agent_entries[0], str(self.scratch / "bin"))
+        self.assertEqual(":".join(agent_entries[1:]), verifier_path)
         self.assertEqual(
-            agent_path.split(":")[: len(parents)],
+            agent_entries[1 : 1 + len(parents)],
             parents,
         )
         self.assertEqual(
-            agent_path.split(":")[len(parents) :],
+            agent_entries[1 + len(parents) :],
             ["/run/current-system/sw/bin", "/usr/bin", "/bin"],
         )
 
