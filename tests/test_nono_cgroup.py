@@ -12,7 +12,10 @@ import time
 import unittest
 from collections.abc import Generator
 from pathlib import Path
-from typing import override
+from typing import TYPE_CHECKING, cast, override
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 from unittest.mock import Mock, patch
 
 from satyrn_evals.nono.cgroup import (
@@ -84,6 +87,15 @@ def _linux_probe_pidfd(
     ):
         assert getattr(signal, "pidfd_send_signal", None) is send_pidfd_signal
         yield open_pidfd, close_pidfd, send_pidfd_signal
+
+
+def _open_pidfd(pid: int) -> int:
+    """Open one Linux pidfd through the platform-specific os member."""
+    open_pidfd = cast(
+        "Callable[[int], int]",
+        getattr(os, "pidfd_open"),  # noqa: B009 - Linux-only os member on Darwin
+    )
+    return open_pidfd(pid)
 
 
 def _process_running(pid: int) -> bool:
@@ -346,7 +358,7 @@ class CommandCgroupKernelTests(unittest.IsolatedAsyncioTestCase):
         spawned = int(marker.read_text())
         self.assertEqual(int(pid_file.read_text()), spawned)
         self.assertTrue(_process_running(spawned))
-        pidfd = os.pidfd_open(worker.pid)
+        pidfd = _open_pidfd(worker.pid)
         running = RunningNonoCommand(worker, self.request(), self.root, cgroup, pidfd)
 
         with (
@@ -377,7 +389,7 @@ class CommandCgroupKernelTests(unittest.IsolatedAsyncioTestCase):
             start_new_session=True,
         )
         self.processes.append(worker)
-        pidfd = os.pidfd_open(worker.pid)
+        pidfd = _open_pidfd(worker.pid)
         await _wait_for_file(marker)
         spawned = int(marker.read_text())
         self.assertEqual(await asyncio.wait_for(worker.wait(), 5), 0)
@@ -413,7 +425,7 @@ class CommandCgroupKernelTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(int(ready.read_text()), worker.pid)
         self.assertTrue(_process_running(worker.pid))
         self.assertEqual(cgroup.process_ids(), [])
-        pidfd = os.pidfd_open(worker.pid)
+        pidfd = _open_pidfd(worker.pid)
         running = RunningNonoCommand(worker, self.request(), self.root, cgroup, pidfd)
 
         with (
