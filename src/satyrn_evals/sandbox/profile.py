@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class ProfileRequest:
-    phase: Literal["agent", "verifier", "inference"]
+    phase: Literal["agent", "verifier", "application", "inference"]
     trial_root: Path
     workspace: Path
     verifier_root: Path | None
@@ -24,6 +24,7 @@ class ProfileRequest:
     inference_port: int | None
     hardware: bool
     toolchains: tuple[str, ...] = ()
+    application_port: int | None = None
 
 
 def require_toolchains(

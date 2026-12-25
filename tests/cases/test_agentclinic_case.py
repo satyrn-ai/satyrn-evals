@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import socket
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -24,10 +25,14 @@ from satyrn_evals.runtime.grade import (
 )
 from satyrn_evals.runtime.json import read_json
 from satyrn_evals.runtime.verifier import (
+    APPLICATION_TMP_NAME,
+    APPLICATION_URL_ENV,
+    APPLICATION_WORKSPACE_NAME,
     GRADER_DIRECTORY,
     VERIFIER_DIRECTORIES,
     VERIFIER_WORKSPACE_NAME,
     VerifierPaths,
+    application_argv,
     grader_target,
     verifier_paths,
 )
@@ -85,6 +90,7 @@ UVICORN_CHECK: str = (
     "::test_app_runs_uvicorn_with_reload_only_under_a_main_guard"
 )
 VERIFIER_PROFILE_NAME: str = "verifier.json"
+APPLICATION_PROFILE_NAME: str = "application.json"
 """The throwaway profile file name that the offline tree names."""
 GRADER_MODULE: str = "grader_tests/test_phase1_home.py"
 """The one grader module that every expected check names."""
@@ -322,34 +328,64 @@ def case_python(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return python
 
 
+def _free_port() -> int:
+    """Return one currently free loopback port."""
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        address = listener.getsockname()
+        return int(address[1])
+
+
 def _grader_failures(
     directory: Path, python: Path, files: Mapping[str, str]
 ) -> tuple[str, ...]:
     """Return the checks that failed for one submission in a verifier tree."""
+    case = _loaded()
     paths = _verifier_tree(directory, files)
-    config = write_pytest_config(paths.root)
-    result = subprocess.run(
-        (
-            *grader_argv(python, config, grader_target(paths.root, GRADER_MODULE)),
-            "--tb=no",
-            "-rf",
-        ),
-        cwd=paths.workspace,
-        # The environment override stays local: the proof has no host profile,
-        # so it cannot take the trusted environment that a trial gets.
+    port = _free_port()
+    application = subprocess.Popen(
+        application_argv(case.spec.interface.command, python, port),
+        cwd=paths.application_workspace,
         env={
             "PATH": os.environ.get("PATH", ""),
-            "HOME": str(paths.root / "tmp"),
-            "TMPDIR": str(paths.root / "tmp"),
-            VERIFIER_WORKSPACE_ENV: str(paths.workspace),
+            "HOME": str(paths.application_tmp),
+            "TMPDIR": str(paths.application_tmp),
             "NO_COLOR": "1",
             "PYTHONDONTWRITEBYTECODE": "1",
         },
-        capture_output=True,
-        text=True,
-        timeout=GRADER_TIMEOUT_SECONDS,
-        check=False,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
     )
+    config = write_pytest_config(paths.root)
+    try:
+        result = subprocess.run(
+            (
+                *grader_argv(python, config, grader_target(paths.root, GRADER_MODULE)),
+                "--tb=no",
+                "-rf",
+            ),
+            cwd=paths.workspace,
+            env={
+                "PATH": os.environ.get("PATH", ""),
+                "HOME": str(paths.root / "tmp"),
+                "TMPDIR": str(paths.root / "tmp"),
+                VERIFIER_WORKSPACE_ENV: str(paths.workspace),
+                APPLICATION_URL_ENV: f"http://127.0.0.1:{port}",
+                "NO_COLOR": "1",
+                "PYTHONDONTWRITEBYTECODE": "1",
+            },
+            capture_output=True,
+            text=True,
+            timeout=GRADER_TIMEOUT_SECONDS,
+            check=False,
+        )
+    finally:
+        application.terminate()
+        try:
+            application.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            application.kill()
+            application.wait()
     assert result.returncode in (0, 1), result.stdout + result.stderr
     return _failed_ids(result.stdout)
 
@@ -388,6 +424,7 @@ def _verifier_tree_from(directory: Path, source: Path) -> VerifierPaths:
         workspace_source=source,
         profile=root / VERIFIER_PROFILE_NAME,
         log_directory=root / "logs",
+        application_profile=root / APPLICATION_PROFILE_NAME,
     )
 
 
@@ -399,6 +436,10 @@ def test_the_offline_verifier_tree_matches_the_production_layout(
     assert paths.root == tmp_path / "verifier"
     assert paths.workspace == paths.root / VERIFIER_WORKSPACE_NAME
     assert paths.workspace.is_dir()
+    assert paths.application_workspace == paths.root / APPLICATION_WORKSPACE_NAME
+    assert paths.application_workspace.is_dir()
+    assert paths.application_tmp == paths.root / APPLICATION_TMP_NAME
+    assert paths.application_tmp.is_dir()
     assert (paths.root / GRADER_DIRECTORY / "test_phase1_home.py").is_file()
     for name in VERIFIER_DIRECTORIES:
         assert (paths.root / name).is_dir()
@@ -797,11 +838,12 @@ def test_the_offline_grader_rejects_a_chain_reached_without_the_guard(
     [
         (
             'if __name__ == "__main__":\n    pass\n'
-            'else:\n    uvicorn.run("app:app", reload=True)\n'
+            'else:\n    if False:\n        uvicorn.run("app:app", reload=True)\n'
         ),
         (
             'def start():\n    uvicorn.run("app:app", reload=True)\n'
-            '\n\nif __name__ == "__main__":\n    pass\nelse:\n    start()\n'
+            '\n\nif __name__ == "__main__":\n    pass\n'
+            "else:\n    if False:\n        start()\n"
         ),
     ],
     ids=["direct-call", "helper-chain"],
@@ -809,7 +851,7 @@ def test_the_offline_grader_rejects_a_chain_reached_without_the_guard(
 def test_the_offline_grader_rejects_startup_from_the_main_guard_else(
     case_python: Path, tmp_path: Path, startup: str
 ) -> None:
-    """An else branch runs on import, so no startup call there is guarded."""
+    """An else branch is outside the guard, so a startup call there is not guarded."""
     files = _known_good_text(_loaded())
     files.update(NO_OP_UVICORN)
     assert GUARDED_STARTUP in files["app.py"]
@@ -948,6 +990,22 @@ def test_the_offline_grader_rejects_a_loaded_but_unrendered_template(
     )
     failures = _grader_failures(tmp_path, case_python, files)
     assert failures == (LAYOUT_CHECK,)
+
+
+def test_the_offline_grader_fails_checks_when_the_application_exits_early(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """An application exit cannot stop pytest with a passing check."""
+    files = _known_good_text(_loaded())
+    files["app.py"] = "import os\nos._exit(0)\n"
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures
+    assert any(
+        failure.endswith("test_home_still_returns_200_and_tagline")
+        for failure in failures
+    )
 
 
 def test_the_offline_grader_rejects_a_minimal_home_page(
