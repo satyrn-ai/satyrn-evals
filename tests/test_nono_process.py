@@ -202,7 +202,6 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         self.cleanup_error: str | None = None
         self.cgroup = FakeCgroup(self.fake)
         self.real_close = os.close
-        patch("satyrn_evals.nono.process.platform.system", return_value="Linux").start()
         patch(
             "satyrn_evals.nono.process.asyncio.create_subprocess_exec",
             side_effect=self.create_worker,
