@@ -5,7 +5,8 @@ workshop work. It combines these repositories on the branch name
 `integration/agentclinic-bonsai9b`:
 
 - [satyrn-evals](../README.md): the macOS harness fixes, model profiles,
-  AgentClinic workshop Phase 2 case, and the satyrn-agent support spike.
+  AgentClinic workshop cases, the imported MIT medium and hard suites, and
+  the satyrn-agent support spike.
 - satyrn-agent: latest `main`, the Bonsai 2 9B Metal and CUDA stack, and the
   TMPDIR session payload fix. The `ds4py` pin matches the latest `ds4-py`
   commit `fb813a8`.
@@ -20,6 +21,12 @@ The exact commits, model digest, and ACP dependency state are in
   passed. The strict site build passed. The three ordered workshop cases are
   on the branch: Phase 2, Phase 3 Add Complaint, and Phase 4 Resolve a
   Complaint. `qualify` passes for all three workshop cases.
+- The MIT AgentClinic medium and hard suites are on the branch. They use
+  `inputs.prompts`: four prompts for medium and eleven prompts for hard.
+  MIT provenance is recorded in each case. `qualify` passes for both cases.
+  The hard migration idempotence check uses an offline `Migrations` shim over
+  a temporary copy of `data.db`, because the verifier workspace is read-only
+  and offline.
 - Prompt sequences are supported. A case can name `inputs.prompts`, a
   directory of ordered Markdown prompts. Pi uses one persistent session and
   `satyrn-agent` receives one prompt sequence file. Tests cover the loader,
@@ -36,8 +43,7 @@ The exact commits, model digest, and ACP dependency state are in
 - The eval command now passes `--request-limit 200` and uses a 1200 second
   timeout. The second trial reached 116 turns and then stopped with a model
   parser error. Nine checks passed and four failed because the model named the
-  seeded list `models_complaints` instead of `complaints`. The next work is the
-  ACP entrypoint and the remaining workshop phases.
+  seeded list `models_complaints` instead of `complaints`.
 
 ## Pydantic ACP
 

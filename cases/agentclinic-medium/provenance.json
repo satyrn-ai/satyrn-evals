@@ -1,0 +1,16 @@
+{
+  "source": "https://github.com/andrevanzuydam/mellum-worker",
+  "commit": "7d4576ec814335d333ce7acd38f1b10caf7726cb",
+  "license": "MIT",
+  "author": "pauleveritt",
+  "reviewer": "pauleveritt",
+  "redaction": {
+    "patterns": [
+      "credential",
+      "home-path",
+      "email",
+      "ip-address"
+    ],
+    "applied_at": "2026-12-25T18:00:00Z"
+  }
+}

@@ -19,6 +19,16 @@
       "id": "agentclinic-workshop-03-resolve-complaint",
       "sha256": "dfc68fef462529d8f137945e61862b93a47d308db259b3b13544334467bbf931",
       "approved_by": "pauleveritt"
+    },
+    {
+      "id": "agentclinic-medium",
+      "sha256": "eb0bc8a3fe932d3f8fc836189eb6e122f1f558733eaac19f1f4f9578d365fa11",
+      "approved_by": "pauleveritt"
+    },
+    {
+      "id": "agentclinic-hard",
+      "sha256": "967b44cc0974860e1983f1ee2c988a66f98cf13c5b66c69a7002cc17772fdbfd",
+      "approved_by": "pauleveritt"
     }
   ]
 }

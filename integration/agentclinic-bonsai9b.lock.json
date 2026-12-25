@@ -10,13 +10,17 @@
         "PR #66 Darwin shell grants",
         "PR #67 seeded agent environment",
         "PR #68 trace throughput and budget events",
+        "prompt sequence support for inputs.prompts",
         "prototype case agentclinic-workshop-01-complaints-board",
-        "satyrn-agent harness support spike"
+        "satyrn-agent harness support spike",
+        "imported MIT AgentClinic medium and hard suites"
       ],
       "cases": [
         "agentclinic-workshop-01-complaints-board",
         "agentclinic-workshop-02-add-complaint",
-        "agentclinic-workshop-03-resolve-complaint"
+        "agentclinic-workshop-03-resolve-complaint",
+        "agentclinic-medium",
+        "agentclinic-hard"
       ]
     },
     "satyrn-agent": {
