@@ -61,7 +61,7 @@ _CREDENTIAL_REPLACEMENTS: tuple[tuple[re.Pattern[str], str | None], ...] = (
         re.compile(
             r"""(?i)(["'])(api[_-]?key|access[_-]?token|auth[_-]?token|"""
             r"""client[_-]?secret|secret|password|passwd|token)\1"""
-            r"""(\s*:\s*)(["'])([^"']*)\4"""
+            r"""(\s*:\s*)(["'])(?!<credential>)([^"']*)\4"""
         ),
         r"\1\2\1\3\4<credential>\4",
     ),
@@ -69,14 +69,14 @@ _CREDENTIAL_REPLACEMENTS: tuple[tuple[re.Pattern[str], str | None], ...] = (
         re.compile(
             r"(?i)\b(api[_-]?key|access[_-]?token|auth[_-]?token|"
             r"client[_-]?secret|secret|password|passwd|token)\b"
-            r"(\s*[:=]\s*)(['\"]?)([^\s'\",;]+)\3"
+            r"(\s*[:=]\s*)(['\"]?)(?!<credential>)([^\s'\",;]+)\3"
         ),
         None,
     ),
     (
         re.compile(
             r"(?i)\b([A-Z0-9_]*(?:API_KEY|TOKEN|SECRET|PASSWORD|PASSWD)[A-Z0-9_]*)"
-            r"\s*=\s*[^\s'\"`]+"
+            r"\s*=\s*(?!<credential>)[^\s'\"`]+"
         ),
         None,
     ),
@@ -201,8 +201,7 @@ def _ip_matches(text: str) -> bool:
 
 
 def _has_credential(text: str) -> bool:
-    stripped = text.replace(_PLACEHOLDER_CREDENTIAL, "'")
-    return any(pattern.search(stripped) for pattern, _ in _CREDENTIAL_REPLACEMENTS)
+    return any(pattern.search(text) for pattern, _ in _CREDENTIAL_REPLACEMENTS)
 
 
 def _redact_credentials(text: str) -> str:

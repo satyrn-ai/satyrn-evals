@@ -205,6 +205,29 @@ class TestPiSessionConversion(unittest.TestCase):
             '{"password": "<credential>", "api_key": "<credential>"}\n',
         )
 
+    def test_redacts_single_quoted_credentials(self) -> None:
+        source = self.root / "session.jsonl"
+        _session(
+            source,
+            [
+                {
+                    "type": "message",
+                    "message": {
+                        "role": "user",
+                        "content": "config = {'password': 'hunter2'}",
+                    },
+                }
+            ],
+        )
+        output = self.root / "output"
+
+        convert_pi_session(source, self.fixture, self.provenance, output)
+
+        self.assertEqual(
+            (output / "instruction.md").read_text(),
+            "config = {'password': '<credential>'}\n",
+        )
+
     def test_rejects_remaining_private_pattern(self) -> None:
         cases = (
             ("credential", "Use token=secretvalue.", "credential"),
