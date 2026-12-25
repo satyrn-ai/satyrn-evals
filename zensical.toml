@@ -38,11 +38,13 @@ nav = [
     "specs/2026-12-15-llama-cpp-b9190-nix-design.md",
     "specs/2026-12-13-eval-case-format-design.md",
     "specs/2026-12-13-eval-harness-design.md",
+    "specs/2026-12-23-darwin-command-cleanup-design.md",
     "specs/2026-12-06-m1-sdd-process-design.md",
   ] },
   { "Plans" = [
     "plans/2026-12-20-devenv-host-profile.md",
     "plans/archive/2026-12-19-project-vision.md",
+    "plans/archive/2026-12-23-darwin-command-cleanup.md",
     "plans/archive/2026-12-19-publish-project-records.md",
     "plans/archive/2026-12-19-darwin-metal-llama-cpp.md",
     "plans/archive/2026-12-18-zensical-docs-site.md",

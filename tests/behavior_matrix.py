@@ -436,6 +436,7 @@ print('trial-done')
         await asyncio.sleep(3)
         self.assertFalse(escaped.exists(), "grandchild survived cancellation cleanup")
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux cgroup v2")
     async def test_a_child_cannot_select_the_host_cleanup_group(self) -> None:
         unrelated = await asyncio.create_subprocess_exec(
             sys.executable,
