@@ -78,7 +78,7 @@ def test_public_record_has_shared_json_fields(
     assert agent["version"] == "1.10.0"
     assert agent["model"] == "satyrn-local/qwen3.8-27b"
     assert stored["model"] == "satyrn-local/qwen3.8-27b"
-    assert stored["model_sha256"] == attempt.config.model_profile.pin.sha256
+    assert stored["model_sha256"] == attempt.config.model_profile.settings.sha256
     assert stored["checks"] == {CASE_CHECK: {"status": "passed", "exit_code": 0}}
     assert sandbox["provider"] == "nono"
     assert hardware["qualified"] is True

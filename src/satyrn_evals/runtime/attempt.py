@@ -134,7 +134,7 @@ def prepare_attempt(
     agent: AgentSpec = PI_AGENT,
 ) -> Attempt:
     """Copy the case workspace and write the trial inputs below the run root."""
-    effective_agent = agent_for_model(config.model_profile.pin, agent)
+    effective_agent = agent_for_model(config.model_profile.settings, agent)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     run_id = f"{engine}-{stamp}-{uuid.uuid4().hex[:6]}"
     workspace = config.run_root / "workspaces" / run_id
@@ -338,8 +338,8 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
             model=agent["model"],
             reasoning=agent["reasoning"],
         ),
-        model=pi_model_id(attempt.config.model_profile.pin),
-        model_sha256=attempt.config.model_profile.pin.sha256,
+        model=pi_model_id(attempt.config.model_profile.settings),
+        model_sha256=attempt.config.model_profile.settings.sha256,
         agent_exit_code=attempt.agent_exit_code,
         checks=attempt.grade.checks,
         layout=layout,
@@ -358,7 +358,7 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
         ),
         metrics=run_metrics(
             attempt.artifacts,
-            context_window=attempt.config.model_profile.pin.context_window,
+            context_window=attempt.config.model_profile.settings.context_window,
         ),
         error=attempt.error,
     )

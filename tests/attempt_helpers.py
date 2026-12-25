@@ -72,7 +72,7 @@ def fixture_model_profile(
         + "\n"
     )
     return ModelProfile(
-        pin=settings,
+        settings=settings,
         path=weights_path,
         source_path=source_path,
         profile_sha256=hashlib.sha256(source_path.read_bytes()).hexdigest(),
@@ -152,7 +152,7 @@ def make_attempt(
         grade=grade,
         sandbox_metadata=sandbox_metadata,
         error=error,
-        agent=agent_for_model(config.model_profile.pin, agent=temporary_agent),
+        agent=agent_for_model(config.model_profile.settings, agent=temporary_agent),
     )
 
 

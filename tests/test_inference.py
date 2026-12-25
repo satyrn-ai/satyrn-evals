@@ -23,8 +23,7 @@ from satyrn_evals.sandbox.inference import (
     _chat_payload,  # pyright: ignore[reportPrivateUsage]
     _with_driver_loader,  # pyright: ignore[reportPrivateUsage]
 )
-from satyrn_evals.sandbox.model_profile import ModelProfile
-from satyrn_evals.sandbox.pinned import ModelPin
+from satyrn_evals.sandbox.model_profile import ModelProfile, ModelSettings
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult
 from tests.model_profile_helpers import model_settings
 from tests.support import as_array, parse_json
@@ -244,10 +243,10 @@ HTTPServer((host, port), Handler).serve_forever()
             source_path=self.root / "host.json",
         )
 
-    def model_profile(self, pin: ModelPin | None = None) -> ModelProfile:
+    def model_profile(self, settings: ModelSettings | None = None) -> ModelProfile:
         """Return one model profile over the fixture weights."""
         return ModelProfile(
-            pin=model_settings() if pin is None else pin,
+            settings=model_settings() if settings is None else settings,
             path=self.model,
             source_path=self.root / "model-profile.json",
             profile_sha256="e" * 64,
@@ -258,11 +257,11 @@ HTTPServer((host, port), Handler).serve_forever()
         port: int,
         ready_timeout: float = 2,
         *,
-        pin: ModelPin | None = None,
+        settings: ModelSettings | None = None,
     ) -> LocalModelServer:
         return await LocalModelServer.start(
             self.host(),
-            self.model_profile(pin),
+            self.model_profile(settings),
             self.runner,
             self.profile,
             self.root,
@@ -291,7 +290,7 @@ HTTPServer((host, port), Handler).serve_forever()
             self.assertIn("-ngl", argv)
             self.assertIn("all", argv)
             self.assertIn(str(self.model), argv)
-            self.assertIn(str(self.model_profile().pin.context_window), argv)
+            self.assertIn(str(self.model_profile().settings.context_window), argv)
         finally:
             await server.close()
 
@@ -302,8 +301,10 @@ HTTPServer((host, port), Handler).serve_forever()
         names the model cannot describe a window the server never served.
         """
         self.fake_server()
-        pin = replace(model_settings(), id="pinned-model", context_window=1234, seed=7)
-        server = await self.start(free_port(), pin=pin)
+        settings = replace(
+            model_settings(), id="pinned-model", context_window=1234, seed=7
+        )
+        server = await self.start(free_port(), settings=settings)
         try:
             request = self.runner.request
             assert request is not None
@@ -316,7 +317,7 @@ HTTPServer((host, port), Handler).serve_forever()
 
     def test_the_chat_payload_comes_from_the_selected_model(self) -> None:
         """The chat payload must carry the selected sampling, not a copy."""
-        pin = replace(
+        settings = replace(
             model_settings(),
             id="pinned-model",
             max_output_tokens=64,
@@ -325,7 +326,7 @@ HTTPServer((host, port), Handler).serve_forever()
             top_p=0.25,
         )
 
-        payload = _chat_payload("hi", pin)
+        payload = _chat_payload("hi", settings)
 
         self.assertEqual(
             payload,

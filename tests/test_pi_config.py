@@ -34,7 +34,7 @@ class PiConfigTests(unittest.TestCase):
 
     def test_the_selected_model_values_reach_the_rendered_model(self) -> None:
         """A selected model must replace the template values."""
-        pin = replace(
+        settings = replace(
             model_settings(),
             id="other-model",
             context_window=1234,
@@ -42,7 +42,7 @@ class PiConfigTests(unittest.TestCase):
             temperature=0.5,
             top_p=0.25,
         )
-        providers = as_object(field(render_pi_models(9931, pin), "providers"))
+        providers = as_object(field(render_pi_models(9931, settings), "providers"))
         provider = as_object(providers["satyrn-local"])
         model = as_object(as_array(field(provider, "models"))[0])
 

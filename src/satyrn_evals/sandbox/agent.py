@@ -11,10 +11,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from satyrn_evals.sandbox.pi_config import pi_model_id
-from satyrn_evals.sandbox.pinned import ModelPin, pinned_block, pinned_string
+from satyrn_evals.sandbox.pinned import pinned_block, pinned_string
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from satyrn_evals.sandbox.model_profile import ModelSettings
 
 PI_VERSION_ARGUMENT: str = "--version"
 """The one argument that asks the host Pi executable for its version."""
@@ -164,7 +166,7 @@ def _unselected_pi_command(_executable: Path, _instruction: str) -> tuple[str, .
     raise ValueError("The Pi agent requires a selected model through agent_for_model")
 
 
-def pi_agent_for_model(model: ModelPin) -> AgentSpec:
+def pi_agent_for_model(model: ModelSettings) -> AgentSpec:
     """Return the Pi agent whose metadata, digest, and command name one model."""
 
     def command(executable: Path, instruction: str) -> tuple[str, ...]:
@@ -212,7 +214,7 @@ AGENTS: dict[str, AgentSpec] = {
 }
 
 
-def agent_for_model(model: ModelPin, agent: AgentSpec = PI_AGENT) -> AgentSpec:
+def agent_for_model(model: ModelSettings, agent: AgentSpec = PI_AGENT) -> AgentSpec:
     """Return a Pi agent for the selected model, and keep another agent as supplied."""
     if agent.toolchain != PI_AGENT.toolchain:
         return agent

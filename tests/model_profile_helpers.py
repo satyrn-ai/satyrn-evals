@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from satyrn_evals.sandbox.pinned import ModelPin
+from satyrn_evals.sandbox.model_profile import ModelSettings
 
 MODEL_SHA256: str = "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d"
 
 
-def model_settings() -> ModelPin:
+def model_settings() -> ModelSettings:
     """Return one complete explicit model settings value for a test."""
-    return ModelPin(
+    return ModelSettings(
         id="qwen3.8-27b",
         sha256=MODEL_SHA256,
         context_window=32768,

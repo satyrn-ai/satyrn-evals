@@ -12,10 +12,10 @@ import pytest
 
 from satyrn_evals.sandbox import model_profile as model_profile_module
 from satyrn_evals.sandbox.model_profile import (
+    ModelSettings,
     load_model_profile,
     write_generated_model_profile,
 )
-from satyrn_evals.sandbox.pinned import ModelPin
 
 
 class ModelProfileTest:
@@ -68,12 +68,12 @@ def test_load_model_profile_hashes_the_validated_profile_bytes(
     # Read the patched private hook from the module namespace, so its
     # replacement keeps the validated bytes check and the typed signature.
     original_hash = cast(
-        "Callable[[ModelPin, Path], None]",
+        "Callable[[ModelSettings, Path], None]",
         model_profile_module.__dict__["require_weights_digest"],
     )
 
-    def replace_after_weights_check(pin: ModelPin, path: Path) -> None:
-        original_hash(pin, path)
+    def replace_after_weights_check(settings: ModelSettings, path: Path) -> None:
+        original_hash(settings, path)
         fixture.profile_path.write_bytes(second_bytes)
 
     monkeypatch.setattr(
@@ -97,7 +97,7 @@ def test_load_model_profile_reads_schema_one_and_hashes_exact_bytes(
 
     profile = load_model_profile(fixture.profile_path)
 
-    assert profile.pin == ModelPin(
+    assert profile.settings == ModelSettings(
         id="custom-model",
         sha256=cast("str", model["sha256"]),
         context_window=8192,

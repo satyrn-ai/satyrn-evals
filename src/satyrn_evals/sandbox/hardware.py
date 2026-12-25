@@ -207,7 +207,7 @@ async def qualify_hardware(  # noqa: PLR0915 - one qualification records in orde
                 "content": "Reply with exactly SATYRN_CUDA_OK",
             }
             template_kwargs: dict[str, JsonValue] = {"enable_thinking": False}
-            payload: dict[str, JsonValue] = model.pin.chat_payload(
+            payload: dict[str, JsonValue] = model.settings.chat_payload(
                 [message],
                 max_tokens=MARKER_MAX_OUTPUT_TOKENS,
                 chat_template_kwargs=template_kwargs,

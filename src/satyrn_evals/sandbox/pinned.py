@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 
 from satyrn_evals.runtime.json import JsonValue, read_json
@@ -22,63 +21,3 @@ def pinned_block(name: str) -> dict[str, JsonValue]:
 def pinned_string(block: dict[str, JsonValue], key: str) -> str:
     """Return one non-empty string from a pinned block."""
     return require_string(block.get(key), f"SOURCE.json {key}")
-
-
-@dataclass(frozen=True)
-class ModelPin:
-    """The pinned model and the sampling that every phase serves."""
-
-    id: str
-    """The served model id. Pi adds its provider prefix to this id."""
-
-    sha256: str
-    """The digest of the pinned weights.
-
-    A schema version 1 model profile names it.
-    """
-
-    context_window: int
-    """The context window that the inference server serves."""
-
-    max_output_tokens: int
-    """The output limit that one chat request asks for by default."""
-
-    seed: int
-    """The sampling seed that the server and every request use."""
-
-    temperature: float
-    """The sampling temperature that every request uses."""
-
-    top_p: float
-    """The nucleus sampling value that every request uses."""
-
-    def chat_payload(
-        self,
-        messages: list[JsonValue],
-        *,
-        max_tokens: int | None = None,
-        chat_template_kwargs: dict[str, JsonValue] | None = None,
-    ) -> dict[str, JsonValue]:
-        """Return one deterministic chat completion request for this pin."""
-        payload: dict[str, JsonValue] = {
-            "model": self.id,
-            "messages": messages,
-            "temperature": self.temperature,
-            "top_p": self.top_p,
-            "max_tokens": self.max_output_tokens if max_tokens is None else max_tokens,
-            "seed": self.seed,
-        }
-        if chat_template_kwargs is not None:
-            payload["chat_template_kwargs"] = chat_template_kwargs
-        return payload
-
-    def server_arguments(self) -> tuple[str, ...]:
-        """Return the pinned model arguments of the inference server."""
-        return (
-            "--ctx-size",
-            str(self.context_window),
-            "--seed",
-            str(self.seed),
-            "--alias",
-            self.id,
-        )

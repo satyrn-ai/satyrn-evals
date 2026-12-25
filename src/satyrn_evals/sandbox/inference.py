@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, cast
 
 from pydantic import BaseModel, Field, ValidationError
 
-from satyrn_evals.sandbox.pinned import ModelPin, pinned_block, pinned_string
+from satyrn_evals.sandbox.pinned import pinned_block, pinned_string
 from satyrn_evals.sandbox.process import CommandRequest, ProcessRunner, RunningCommand
 
 HTTP_OK: int = 200
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
     from satyrn_evals.runtime.json import JsonValue
     from satyrn_evals.sandbox.contract import HostProfile
-    from satyrn_evals.sandbox.model_profile import ModelProfile
+    from satyrn_evals.sandbox.model_profile import ModelProfile, ModelSettings
 
 
 @dataclass(frozen=True)
@@ -54,8 +54,8 @@ class _ChatResponse(BaseModel):
     choices: list[_ResponseChoice] = Field(min_length=1)
 
 
-def _chat_payload(prompt: str, model: ModelPin) -> dict[str, JsonValue]:
-    """Return one deterministic chat completion request for the selected pin."""
+def _chat_payload(prompt: str, model: ModelSettings) -> dict[str, JsonValue]:
+    """Return one deterministic chat completion request for the selected model."""
     message: dict[str, JsonValue] = {"role": "user", "content": prompt}
     return model.chat_payload([message])
 
@@ -156,7 +156,7 @@ class LocalModelServer:
         trial_root: Path,
         runtime_log: Path,
         port: int,
-        model: ModelPin,
+        model: ModelSettings,
     ) -> None:
         self._running = running
         self._trial_root = trial_root
@@ -243,7 +243,7 @@ class LocalModelServer:
                     "off",
                     "--chat-template-kwargs",
                     '{"enable_thinking": false}',
-                    *model.pin.server_arguments(),
+                    *model.settings.server_arguments(),
                 ),
             ),
             cwd=trial_root,
@@ -255,7 +255,7 @@ class LocalModelServer:
             expose_ports=(port,),
         )
         running = await runner.start(request)
-        server = cls(running, trial_root, stderr_path, port, model.pin)
+        server = cls(running, trial_root, stderr_path, port, model.settings)
         try:
             await server._wait_ready(ready_timeout_seconds)
         except asyncio.CancelledError:

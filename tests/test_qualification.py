@@ -16,8 +16,7 @@ from satyrn_evals.runtime.json import read_json
 from satyrn_evals.sandbox.contract import HostProfile
 from satyrn_evals.sandbox.evidence import write_qualification
 from satyrn_evals.sandbox.hardware import qualify_hardware
-from satyrn_evals.sandbox.model_profile import ModelProfile
-from satyrn_evals.sandbox.pinned import ModelPin
+from satyrn_evals.sandbox.model_profile import ModelProfile, ModelSettings
 from satyrn_evals.sandbox.process import CommandResult
 from satyrn_evals.sandbox.profile import PreflightResult, ProfileRequest
 from tests.model_profile_helpers import model_settings
@@ -120,12 +119,12 @@ def _host(root: Path) -> tuple[HostProfile, Path]:
     return host, host_path
 
 
-def _model_profile(root: Path, pin: ModelPin | None = None) -> ModelProfile:
+def _model_profile(root: Path, settings: ModelSettings | None = None) -> ModelProfile:
     """Return one model profile over the fixture weights of a test root."""
     weights = root / "model.gguf"
     weights.write_bytes(b"model")
     return ModelProfile(
-        pin=model_settings() if pin is None else pin,
+        settings=model_settings() if settings is None else settings,
         path=weights,
         source_path=root / "model-profile.json",
         profile_sha256="e" * 64,
@@ -313,10 +312,10 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
     async def test_the_marker_payload_comes_from_the_pinned_model(self) -> None:
         """The qualification probe must ask for the pinned model and sampling.
 
-        The hardware evidence names the model that the probe served, so a pin
-        change must reach the probe payload.
+        The hardware evidence names the model that the probe served, so a
+        settings change must reach the probe payload.
         """
-        pin = replace(
+        settings = replace(
             model_settings(),
             id="pinned-model",
             seed=7,
@@ -324,7 +323,7 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
             top_p=0.25,
         )
         document, code, _server = await self._qualify(
-            close_error=None, qualified=True, pin=pin
+            close_error=None, qualified=True, settings=settings
         )
 
         payloads = [
@@ -380,7 +379,7 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
         qualified: bool = False,
         root_suffix: str = "",
         python_paths: tuple[Path, ...] | None = None,
-        pin: ModelPin | None = None,
+        settings: ModelSettings | None = None,
         system: str | None = None,
     ) -> tuple[dict[str, JsonValue], int, StubServer]:
         """Qualify one host with stubs, and without a model or a network."""
@@ -439,7 +438,7 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
                 host,
                 host_path,
                 output,
-                _model_profile(root, pin),
+                _model_profile(root, settings),
             )
 
         return _read(output), code, server
