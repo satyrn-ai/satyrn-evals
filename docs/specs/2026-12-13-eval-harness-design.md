@@ -273,8 +273,8 @@ Rules:
 6. `metadata` holds only `tags` and `source`. It does not accept a `model`
    field. The selected [model profile](../run-evals.md#one-case-with-two-model-profiles)
    is the one model authority for a trial. Pi addresses a model as
-   `provider/model`. The local provider serves the selected model, so the
-   default `qwen3.8-27b` runs as `satyrn-local/qwen3.8-27b`. A model change
+   `provider/model`. The local provider serves the selected model. For
+   example, `qwen3.8-27b` runs as `satyrn-local/qwen3.8-27b`. A model change
    selects another model profile and does not edit the case or change the
    content hash.
 7. The schema version 3 host profile holds no model field. The model profile

@@ -120,7 +120,7 @@ no command after that fault. Darwin support is deferred to issue #38.
 New runs use Pi `1.10.0`. Historical public records remain Pi `1.6.1`, so do
 not compare new agent results directly with them. The model profile loader
 hashes the model file. Pi runs the selected model id with the `satyrn-local/`
-provider prefix, so the default `qwen3.8-27b` runs as
+provider prefix. For example, `qwen3.8-27b` runs as
 `satyrn-local/qwen3.8-27b`. The case holds no model field. The selected model
 profile is the one model authority for a trial.
 
