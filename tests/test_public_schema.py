@@ -91,7 +91,7 @@ class PublicSchemaTests(unittest.TestCase):
     def test_public_schema_accepts_a_version_five_record(self) -> None:
         validate_record(public_record())
 
-    def test_a_version_four_record_without_the_trace_field_is_accepted(
+    def test_a_version_five_record_without_the_trace_field_is_accepted(
         self,
     ) -> None:
         """A v5 record that predates the trace state must still validate.

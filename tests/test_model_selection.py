@@ -84,7 +84,7 @@ def _model_profile(
 
 
 def _sandbox_host(root: Path) -> Path:
-    """Write one schema version 2 host profile with executable stubs."""
+    """Write one schema version 3 host profile with executable stubs."""
     root.mkdir(parents=True, exist_ok=True)
     return write_sandbox_host(root)
 
