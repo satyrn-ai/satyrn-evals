@@ -1,0 +1,21 @@
+[
+  "grader_tests/test_phase1_home.py::test_home_returns_200_and_tagline",
+  "grader_tests/test_phase1_home.py::test_home_has_html5_doctype",
+  "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language",
+  "grader_tests/test_phase1_home.py::test_home_navbar_has_brand_and_links",
+  "grader_tests/test_phase2_complaints.py::test_complaints_board_returns_200",
+  "grader_tests/test_phase2_complaints.py::test_complaints_board_has_heading",
+  "grader_tests/test_phase2_complaints.py::test_complaints_board_keeps_shared_layout",
+  "grader_tests/test_phase2_complaints.py::test_complaints_board_shows_one_card_per_complaint",
+  "grader_tests/test_phase2_complaints.py::test_complaints_board_cards_show_agent_name_text_and_date",
+  "grader_tests/test_phase2_complaints.py::test_complaint_constructs_positionally",
+  "grader_tests/test_phase2_complaints.py::test_complaint_gets_own_timezone_aware_timestamp",
+  "grader_tests/test_phase2_complaints.py::test_complaints_list_is_module_level_seeded_three_to_five",
+  "grader_tests/test_phase2_complaints.py::test_seeded_complaints_include_scope_creep_never_ends",
+  "grader_tests/test_phase3_add.py::test_board_ends_with_add_complaint_form",
+  "grader_tests/test_phase3_add.py::test_post_complaint_redirects_303_to_board",
+  "grader_tests/test_phase3_add.py::test_posted_complaint_appears_on_board",
+  "grader_tests/test_phase3_add.py::test_complaint_constructs_with_automatic_integer_id",
+  "grader_tests/test_phase3_add.py::test_complaint_ids_stay_stable_and_increase_after_removal",
+  "grader_tests/test_phase3_add.py::test_seeded_complaints_have_distinct_ids"
+]

@@ -17,7 +17,9 @@ The exact commits, model digest, and ACP dependency state are in
 ## Current verification
 
 - `satyrn-evals` integration branch: 571 passed, 19 skipped, 30 subtests
-  passed. The strict site build passed.
+  passed. The strict site build passed. The three ordered workshop cases are
+  on the branch: Phase 2, Phase 3 Add Complaint, and Phase 4 Resolve a
+  Complaint. `qualify` passes for all three workshop cases.
 - `satyrn-agent` integration branch: 731 passed, 35 skipped. The model-free
   suite passed after merging the Bonsai 2 9B stack onto main and updating the
   spike to model profiles.
