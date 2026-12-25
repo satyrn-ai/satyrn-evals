@@ -6,13 +6,19 @@ import asyncio
 import contextlib
 import json
 import os
+import platform
 import signal
 import sys
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
-from satyrn_evals.nono.cgroup import COMMAND_CGROUP_ENV, CommandCgroup
+from satyrn_evals.nono.cgroup import CommandCgroup
+from satyrn_evals.nono.cleanup import (
+    CommandCleanup,
+    CommandCleanupUnavailableError,
+)
+from satyrn_evals.nono.darwin import DarwinCommandTree
 from satyrn_evals.runtime.json import JsonValue, read_json
 from satyrn_evals.sandbox.process import (
     CommandErrorStage,
@@ -94,7 +100,7 @@ class RunningNonoCommand:
         process: asyncio.subprocess.Process,
         request: CommandRequest,
         control: Path,
-        cgroup: CommandCgroup,
+        cgroup: CommandCleanup,
         pidfd: int | None = None,
     ) -> None:
         self._process = process
@@ -176,8 +182,13 @@ class RunningNonoCommand:
             self._record_cleanup_error(f"worker cleanup did not finish: {error}")
 
     async def _cleanup(self) -> None:
-        self._kill_worker()
-        self._kill_cgroup()
+        if self._cgroup.owns_worker_kill:
+            self._kill_cgroup()
+            if self._cleanup_error is not None:
+                self._kill_worker()
+        else:
+            self._kill_worker()
+            self._kill_cgroup()
         await self._reap_worker()
         await self._finish_cgroup()
         self._stopped = True
@@ -297,7 +308,7 @@ def _prepare_control(request: CommandRequest) -> tuple[Path, Path]:
     return control, request_path
 
 
-async def _drain_cgroup(cgroup: CommandCgroup) -> None:
+async def _drain_cgroup(cgroup: CommandCleanup) -> None:
     """Kill, wait for, and remove one command cgroup without a new fault."""
     with contextlib.suppress(Exception):
         cgroup.kill()
@@ -311,7 +322,7 @@ async def _cleanup_failed_start(
     process: asyncio.subprocess.Process | None,
     request: CommandRequest,
     control: Path,
-    cgroup: CommandCgroup,
+    cgroup: CommandCleanup,
     pidfd: int | None,
 ) -> None:
     """Remove every resource from a failed start without a new fault."""
@@ -322,13 +333,25 @@ async def _cleanup_failed_start(
     await _await_cleanup(asyncio.create_task(_drain_cgroup(cgroup)))
 
 
+def _create_command_cleanup() -> CommandCleanup:
+    system = platform.system()
+    if system == "Linux":
+        return CommandCgroup.create()
+    if system == "Darwin":
+        return DarwinCommandTree.create()
+    raise CommandCleanupUnavailableError(
+        "Safe command cleanup requires Linux cgroup v2 or macOS process "
+        f"cleanup; unsupported platform: {system}"
+    )
+
+
 class NonoProcessRunner:
     async def start(self, request: CommandRequest) -> RunningNonoCommand:
         if not request.argv:
             raise ValueError("A command argv is required")
         if request.timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
-        cgroup = CommandCgroup.create()
+        cgroup = _create_command_cleanup()
         process: asyncio.subprocess.Process | None = None
         pidfd: int | None = None
         control = request.stdout_path.parent
@@ -338,7 +361,7 @@ class NonoProcessRunner:
                 "PATH": os.environ.get("PATH", ""),
                 "PYTHONPATH": str(PACKAGE_ROOT),
                 "PYTHONDONTWRITEBYTECODE": "1",
-                COMMAND_CGROUP_ENV: str(cgroup.path),
+                **cgroup.worker_environment(),
             }
             # The worker logs open before the subprocess starts, which is a short
             # blocking step inside the sandbox boundary.
@@ -357,7 +380,10 @@ class NonoProcessRunner:
                     stderr=stderr,
                     start_new_session=True,
                 )
-            pidfd = _open_worker_pidfd(process)
+            cgroup.attach_worker(process)
+            cgroup.start_monitoring()
+            if platform.system() == "Linux" and not cgroup.owns_worker_kill:
+                pidfd = _open_worker_pidfd(process)
         except BaseException:
             with contextlib.suppress(BaseException):
                 await _cleanup_failed_start(process, request, control, cgroup, pidfd)

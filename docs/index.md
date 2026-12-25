@@ -7,10 +7,12 @@ title: Home
 Satyrn Evals measures whether the Satyrn engine keeps a small local model on
 track better than bare Pi. It uses retained evidence for those comparisons.
 
-This project is under development. It does not yet provide an eval framework,
-package, or supported user workflow.
+This project is under development. It provides an eval harness and the first
+case, but it does not yet provide a published package or a supported user
+workflow.
 
-Read [What is Satyrn Evals?](about.md) for the project vision.
+Read [What is Satyrn Evals?](about.md) for the project vision. Read
+[Run the eval harness](run-evals.md) for the operator guide.
 
 ## Project records
 
