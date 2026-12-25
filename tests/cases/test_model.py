@@ -58,6 +58,19 @@ def test_generated_schema_matches_the_committed_case_schema() -> None:
     assert generated == committed
 
 
+def test_case_schema_expresses_interface_command_constraints() -> None:
+    schema = as_object(read_json(SCHEMA_PATH))
+    definitions = as_object(schema["$defs"])
+    interface = as_object(definitions["Interface"])
+    properties = as_object(interface["properties"])
+    command = as_object(properties["command"])
+    assert command["minItems"] == 1
+    items = as_object(command["items"])
+    assert items["minLength"] == 1
+    contains = as_object(command["contains"])
+    assert contains["pattern"] == r"\{port\}"
+
+
 def test_metadata_rejects_a_model_field() -> None:
     with pytest.raises(ValidationError, match="model"):
         Metadata.model_validate(

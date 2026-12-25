@@ -12,10 +12,6 @@ import sys
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 from satyrn_evals.nono.cgroup import CommandCgroup
 from satyrn_evals.nono.cleanup import (
@@ -23,6 +19,7 @@ from satyrn_evals.nono.cleanup import (
     CommandCleanupUnavailableError,
 )
 from satyrn_evals.nono.darwin import DarwinCommandTree
+from satyrn_evals.nono.pidfd import open_pidfd, send_pidfd_signal
 from satyrn_evals.runtime.json import JsonValue, read_json
 from satyrn_evals.sandbox.process import (
     CommandErrorStage,
@@ -71,10 +68,6 @@ def _open_worker_pidfd(process: asyncio.subprocess.Process) -> int | None:
     """Open the kernel process handle for one freshly spawned worker."""
     if process.returncode is not None:
         return None
-    open_pidfd = cast(
-        "Callable[[int], int]",
-        getattr(os, "pidfd_open"),  # noqa: B009 - Linux-only os member on Darwin
-    )
     try:
         return open_pidfd(process.pid)
     except ProcessLookupError:
@@ -132,10 +125,6 @@ class RunningNonoCommand:
     def _kill_worker(self) -> None:
         pidfd, self._pidfd = self._pidfd, None
         if pidfd is not None:
-            send_pidfd_signal = cast(
-                "Callable[[int, int], None]",
-                getattr(signal, "pidfd_send_signal"),  # noqa: B009 - Linux-only
-            )
             try:
                 send_pidfd_signal(pidfd, signal.SIGKILL)
             except ProcessLookupError:

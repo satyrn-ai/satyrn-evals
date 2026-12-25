@@ -72,9 +72,15 @@
       "description": "The HTTP test interface of one case.",
       "properties": {
         "command": {
-          "items": {
+          "contains": {
+            "pattern": "\\{port\\}",
             "type": "string"
           },
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
           "title": "Command",
           "type": "array"
         }

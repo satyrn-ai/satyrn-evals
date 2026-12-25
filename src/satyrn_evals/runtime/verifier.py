@@ -180,7 +180,11 @@ def application_request(  # noqa: PLR0913, PLR0917 - one shared request builder
     python: Path,
     application_port: int,
 ) -> CommandRequest:
-    """Return the request that runs the application test interface."""
+    """Return the request that runs the application test interface.
+
+    The harness starts this process and stops it after the check. No wait()
+    reads timeout_seconds, so the field records the lifecycle limit only.
+    """
     return CommandRequest(
         argv=application_argv(command, python, application_port),
         cwd=paths.application_workspace,
@@ -188,6 +192,7 @@ def application_request(  # noqa: PLR0913, PLR0917 - one shared request builder
         profile_path=paths.application_profile,
         stdout_path=paths.log_directory / f"application-{index}.stdout.log",
         stderr_path=paths.log_directory / f"application-{index}.stderr.log",
+        # The runner never waits on this process; stop() ends its lifetime.
         timeout_seconds=GRADER_TIMEOUT_SECONDS,
     )
 

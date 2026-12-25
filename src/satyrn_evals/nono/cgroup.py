@@ -9,13 +9,10 @@ import signal
 import time
 import uuid
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 from satyrn_evals.nono.cleanup import CommandCleanupUnavailableError
 from satyrn_evals.nono.darwin import probe_darwin_command_cleanup
+from satyrn_evals.nono.pidfd import open_pidfd
 
 COMMAND_CGROUP_ENV: str = "SATYRN_NONO_CGROUP"
 """The environment variable that names a worker's command cgroup."""
@@ -148,13 +145,9 @@ class CommandCgroup:
 
 def _probe_pidfd() -> None:
     """Prove that the host can open and close a pidfd."""
-    open_pidfd = cast(
-        "Callable[[int], int]",
-        getattr(os, "pidfd_open"),  # noqa: B009 - Linux-only os member on Darwin
-    )
     try:
         pidfd = open_pidfd(os.getpid())
-    except (AttributeError, OSError) as error:
+    except OSError as error:
         raise CgroupUnavailableError(
             "Safe command cleanup requires Linux pidfd support for the worker: "
             f"cannot open a pidfd: {error}"
