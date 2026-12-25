@@ -142,6 +142,7 @@ class AgentSpec:
     timeout_seconds: int
     command_factory: Callable[[Path, str], tuple[str, ...]]
     requires_inference: bool = True
+    agent_hardware: bool = False
 
     def metadata(self) -> dict[str, str]:
         return {
@@ -181,6 +182,16 @@ def pi_agent_for_model(model: ModelPin) -> AgentSpec:
     )
 
 
+def _satyrn_agent_command(executable: Path, instruction: str) -> tuple[str, ...]:
+    return (
+        str(executable),
+        "--non-interactive",
+        "--prompt",
+        instruction,
+        "--nothink",
+    )
+
+
 def _substitute_command(executable: Path, instruction: str) -> tuple[str, ...]:
     return (str(executable), "-c", _SUBSTITUTE_SCRIPT, instruction)
 
@@ -195,6 +206,24 @@ PI_AGENT: AgentSpec = AgentSpec(
     command_factory=_unselected_pi_command,
 )
 
+SATYRN_AGENT: AgentSpec = AgentSpec(
+    name="satyrn-agent",
+    version="0.1.0",
+    model="",
+    reasoning="off",
+    toolchain="satyrn-agent",
+    timeout_seconds=600,
+    command_factory=_satyrn_agent_command,
+    requires_inference=False,
+    agent_hardware=True,
+)
+"""The spike agent. It owns its model process and needs no harness server.
+
+The version is the package value because satyrn-agent has no version probe
+argument yet. The agent phase owns the GPU grants instead of the inference
+phase.
+"""
+
 SUBSTITUTE_AGENT: AgentSpec = AgentSpec(
     name="deterministic-substitute",
     version="1",
@@ -208,15 +237,33 @@ SUBSTITUTE_AGENT: AgentSpec = AgentSpec(
 
 AGENTS: dict[str, AgentSpec] = {
     "pi": PI_AGENT,
+    "satyrn-agent": SATYRN_AGENT,
     "deterministic-substitute": SUBSTITUTE_AGENT,
 }
 
 
+def satyrn_agent_for_model(model: ModelPin) -> AgentSpec:
+    """Return the satyrn-agent spec with the selected model id."""
+    return AgentSpec(
+        name=SATYRN_AGENT.name,
+        version=SATYRN_AGENT.version,
+        model=pi_model_id(model),
+        reasoning=SATYRN_AGENT.reasoning,
+        toolchain=SATYRN_AGENT.toolchain,
+        timeout_seconds=SATYRN_AGENT.timeout_seconds,
+        command_factory=SATYRN_AGENT.command_factory,
+        requires_inference=SATYRN_AGENT.requires_inference,
+        agent_hardware=SATYRN_AGENT.agent_hardware,
+    )
+
+
 def agent_for_model(model: ModelPin, agent: AgentSpec = PI_AGENT) -> AgentSpec:
-    """Return a Pi agent for the selected model, and keep another agent as supplied."""
-    if agent.toolchain != PI_AGENT.toolchain:
-        return agent
-    return pi_agent_for_model(model)
+    """Return an agent for the selected model, and keep another agent as supplied."""
+    if agent.toolchain == PI_AGENT.toolchain:
+        return pi_agent_for_model(model)
+    if agent.toolchain == SATYRN_AGENT.toolchain:
+        return satyrn_agent_for_model(model)
+    return agent
 
 
 def select_agent(name: str) -> AgentSpec:

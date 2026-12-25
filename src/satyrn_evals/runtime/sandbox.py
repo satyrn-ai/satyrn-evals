@@ -36,6 +36,7 @@ from satyrn_evals.sandbox.model_profile import require_weights_digest
 from satyrn_evals.sandbox.pi_config import write_pi_models
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult, ProcessRunner
 from satyrn_evals.sandbox.profile import AGENT_BIN_DIRECTORY, ProfileRequest
+from satyrn_evals.sandbox.satyrn_agent_trace import write_satyrn_agent_trace
 from satyrn_evals.sandbox.toolchain import (
     ToolchainError,
     toolchain_executable,
@@ -59,6 +60,9 @@ type InternalStage = Literal[
 
 AGENT_NETWORK_POLICY: Literal["loopback-only"] = "loopback-only"
 """The network policy that the Nono agent phase builds and serves."""
+
+SATYRN_AGENT_TOOLCHAIN: str = "satyrn-agent"
+"""The toolchain name of the satyrn-agent spike."""
 
 
 class AttemptStageError(RuntimeError):
@@ -148,11 +152,11 @@ class AttemptSandbox:
                 "preflight",
                 f"The agent phase serves {AGENT_NETWORK_POLICY}, not {declared}",
             )
-        missing = [
-            name
-            for name in self.attempt.case.spec.sandbox.toolchains
-            if name not in host.toolchain_paths
-        ]
+        required = list(self.attempt.case.spec.sandbox.toolchains)
+        agent_toolchain = self.attempt.agent.toolchain
+        if agent_toolchain not in required:
+            required.append(agent_toolchain)
+        missing = [name for name in required if name not in host.toolchain_paths]
         if missing:
             raise AttemptStageError(
                 "preflight",
@@ -200,6 +204,12 @@ class AttemptSandbox:
             self.port = loopback_port()
             self.scratch.mkdir(parents=True, exist_ok=True)
             self.pi_state.mkdir(parents=True, exist_ok=True)
+            agent_toolchain = self.attempt.agent.toolchain
+            agent_toolchains = (
+                (agent_toolchain, "python", "shell")
+                if agent_toolchain == SATYRN_AGENT_TOOLCHAIN
+                else ()
+            )
             agent_request = ProfileRequest(
                 phase="agent",
                 trial_root=self.attempt.artifacts,
@@ -208,7 +218,9 @@ class AttemptSandbox:
                 scratch_root=self.scratch,
                 pi_state=self.pi_state,
                 inference_port=self.port,
-                hardware=False,
+                hardware=self.attempt.agent.agent_hardware,
+                toolchains=agent_toolchains,
+                model_path=self.attempt.config.model_profile.path,
             )
             verifier_request = ProfileRequest(
                 phase="verifier",
@@ -220,31 +232,32 @@ class AttemptSandbox:
                 inference_port=None,
                 hardware=False,
             )
-            inference_request = ProfileRequest(
-                phase="inference",
-                trial_root=self.attempt.artifacts,
-                workspace=self.attempt.workspace,
-                verifier_root=self.verifier_root,
-                scratch_root=self.scratch,
-                pi_state=None,
-                inference_port=self.port,
-                hardware=True,
-                model_path=self.attempt.config.model_profile.path,
-            )
             self._agent_profile_sha256 = provider.write_profile(
                 agent_request, self.agent_profile_path
             )
             self._verifier_profile_sha256 = provider.write_profile(
                 verifier_request, self.verifier_profile_path
             )
-            self._inference_profile_sha256 = provider.write_profile(
-                inference_request, self.inference_profile_path
-            )
-            write_pi_models(
-                self.pi_state / "agent/models.json",
-                self.port,
-                self.attempt.config.model_profile.pin,
-            )
+            if self.attempt.agent.requires_inference:
+                inference_request = ProfileRequest(
+                    phase="inference",
+                    trial_root=self.attempt.artifacts,
+                    workspace=self.attempt.workspace,
+                    verifier_root=self.verifier_root,
+                    scratch_root=self.scratch,
+                    pi_state=None,
+                    inference_port=self.port,
+                    hardware=True,
+                    model_path=self.attempt.config.model_profile.path,
+                )
+                self._inference_profile_sha256 = provider.write_profile(
+                    inference_request, self.inference_profile_path
+                )
+                write_pi_models(
+                    self.pi_state / "agent/models.json",
+                    self.port,
+                    self.attempt.config.model_profile.pin,
+                )
             self.runner = provider.create_runner()
             self._hardware = HardwareBlock(
                 requested=False, qualified=False, offload_evidence=""
@@ -258,7 +271,9 @@ class AttemptSandbox:
         await self.start_verifier()
         if not self.attempt.agent.requires_inference:
             self._hardware = HardwareBlock(
-                requested=False, qualified=False, offload_evidence=""
+                requested=self.attempt.agent.agent_hardware,
+                qualified=False,
+                offload_evidence="",
             )
             return
         try:
@@ -349,22 +364,53 @@ class AttemptSandbox:
                 }
             )
             environment.update(self._seed_project_environment())
+            trace_path = self.attempt.artifacts / "agent.trace.jsonl"
+            argv = agent.command_factory(self._executable(agent.toolchain), instruction)
+            if agent.toolchain == SATYRN_AGENT_TOOLCHAIN:
+                argv = (
+                    *argv,
+                    "--model",
+                    str(self.attempt.config.model_profile.path),
+                    "--ctx",
+                    str(self.attempt.config.model_profile.pin.context_window),
+                )
+                environment["DS4PY_HOME"] = str(self.pi_state / "satyrn-agent")
+                library = next(
+                    (
+                        path
+                        for path in self._require_host().toolchain_paths.get(
+                            SATYRN_AGENT_TOOLCHAIN, ()
+                        )
+                        if path.name.startswith("libds4.")
+                    ),
+                    None,
+                )
+                if library is not None:
+                    environment["DS4_LIB"] = str(library)
+                environment["DS4_LOCK_FILE"] = str(self.scratch / "ds4.lock")
+                stdout_path = self.attempt.artifacts / "agent.stdout.log"
+            else:
+                stdout_path = trace_path
             request = CommandRequest(
-                argv=agent.command_factory(
-                    self._executable(agent.toolchain), instruction
-                ),
+                argv=argv,
                 cwd=self.attempt.workspace,
                 env=environment,
                 profile_path=self.agent_profile_path,
-                stdout_path=self.attempt.artifacts / "agent.trace.jsonl",
+                stdout_path=stdout_path,
                 stderr_path=self.attempt.artifacts / "agent.stderr.log",
                 timeout_seconds=agent.timeout_seconds,
             )
-            return await self._require_runner("agent").run(request)
+            result = await self._require_runner("agent").run(request)
         except Exception as error:
             if isinstance(error, AttemptStageError):
                 raise
             raise AttemptStageError("agent", str(error)) from error
+        try:
+            if agent.toolchain == SATYRN_AGENT_TOOLCHAIN:
+                write_satyrn_agent_trace(self.pi_state / "satyrn-agent", trace_path)
+        except Exception as error:
+            raise AttemptStageError("agent", str(error)) from error
+        return result
 
     def _seed_cache(self, lock: Path, interpreter: Path) -> Path:
         """Return the cache entry for one case, its lock, and its interpreter.

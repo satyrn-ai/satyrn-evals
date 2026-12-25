@@ -23,6 +23,7 @@ from satyrn_evals.runtime.attempt import (
 from satyrn_evals.runtime.config import EngineConfig
 from satyrn_evals.runtime.record import ErrorBlock, PublicRecord
 from satyrn_evals.runtime.sandbox import AttemptStageError
+from satyrn_evals.sandbox.agent import PI_AGENT
 from satyrn_evals.sandbox.provider import create_provider
 
 if TYPE_CHECKING:
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
 
     from satyrn_evals.cases.loader import LoadedCase
     from satyrn_evals.cases.model import CaseId, EngineName
+    from satyrn_evals.sandbox.agent import AgentSpec
     from satyrn_evals.sandbox.contract import HostProfile, ProviderName
     from satyrn_evals.sandbox.model_profile import ModelProfile
     from satyrn_evals.sandbox.provider import SandboxProvider
@@ -122,6 +124,7 @@ def evaluate(  # noqa: PLR0913 - the command line names every trial input
     runs: int = 1,
     *,
     model: ModelProfile,
+    agent: AgentSpec = PI_AGENT,
 ) -> tuple[PublicRecord, ...]:
     """Run the approved cases serially and return one record for each trial."""
     root = Path.cwd()
@@ -137,6 +140,7 @@ def evaluate(  # noqa: PLR0913 - the command line names every trial input
             host_profile_path=host.source_path,
             run_root=run_root,
             model_profile=model,
+            agent=agent,
         ),
         provider=sandbox_provider,
         cases=cases,
