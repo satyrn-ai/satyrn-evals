@@ -405,12 +405,18 @@ the state of the trace that gave them:
 | `tool_calls` | `Measured[int]` | Agent trace |
 | `failed_tool_calls` | `Measured[int]` | Agent trace |
 | `tokens` | `Measured[TokenCounts]` | Agent trace |
-| `tokens_per_second` | `Measured[TokenRate]` | Inference log |
-| `budget` | `Measured[BudgetPeak]` | Inference log |
+| `tokens_per_second` | `Measured[TokenRate]` | Inference log, else agent trace |
+| `budget` | `Measured[BudgetPeak]` | Inference log, else agent trace |
 | `compactions` | `Compactions` | Agent trace |
 
 A source that does not hold a value reports `missing`. No field reports `0`
 for a value that no source holds.
+
+The agent trace may hold `token_rate` (`requests`, `output_median`,
+`prompt_median`) and `budget_peak` (`peak_prompt_tokens`, `window`) JSON Lines
+events. One `token_rate` event defines the run rate. If the trace holds more
+than one `budget_peak` event, the largest `peak_prompt_tokens` wins. `window`
+must be positive. An inference log takes precedence over trace events. A `token_rate` or `budget_peak` event with a missing or invalid field is ignored and does not make the trace corrupt.
 
 The record holds `metrics.trace` as `measured`, `missing`, or `corrupt`. A
 blank or partial final trace line is allowed. A malformed terminated final
