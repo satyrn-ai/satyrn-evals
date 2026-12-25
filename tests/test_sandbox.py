@@ -44,12 +44,22 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
         await self.sandbox.run_grader(DOCTYPE_CHECK, 1)
 
         self.assertIs(self.sandbox.provider, self.provider)
-        agent, verifier = self.runner.requests[0], self.runner.requests[1]
+        agent = self.runner.requests[0]
+        application = self.runner.requests[1]
+        verifier = self.runner.requests[2]
         self.assertNotEqual(agent.profile_path, verifier.profile_path)
+        self.assertNotEqual(application.profile_path, verifier.profile_path)
         self.assertNotEqual(agent.profile_path, self.sandbox.inference_profile_path)
+        self.assertNotEqual(
+            application.profile_path, self.sandbox.inference_profile_path
+        )
         self.assertEqual(
             json.loads(agent.profile_path.read_text()),
             {"phase": "agent", "hardware": False},
+        )
+        self.assertEqual(
+            json.loads(application.profile_path.read_text()),
+            {"phase": "application", "hardware": False},
         )
         self.assertEqual(
             json.loads(verifier.profile_path.read_text()),
@@ -67,7 +77,7 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
         self.assertEqual(metadata.provider, "nono")
         self.assertEqual(metadata.package_revision, "selected+commit")
         self.assertEqual(len(metadata.inference_profile_sha256), 64)
-        for request in (agent, verifier):
+        for request in (agent, application, verifier):
             self.assertNotIn("OPENROUTER_API_KEY", request.env)
             self.assertFalse(any("docker" in argument for argument in request.argv))
         await self.sandbox.close()
@@ -83,6 +93,52 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
         self.assertIs(sandbox.provider, self.provider)
         self.assertEqual(sandbox.metadata().provider, "nono")
 
+    async def test_grader_starts_the_application_before_the_verifier_and_stops_it(
+        self,
+    ) -> None:
+        await self.sandbox.start()
+
+        await self.sandbox.run_grader(DOCTYPE_CHECK, 1)
+
+        self.assertEqual(self.runner.events, ["application", "verifier", "stop"])
+        self.assertEqual(
+            self.runner.requests[0].profile_path,
+            self.sandbox.application_profile_path,
+        )
+        self.assertEqual(
+            self.runner.requests[1].profile_path,
+            self.sandbox.verifier_profile_path,
+        )
+        await self.sandbox.close()
+
+    async def test_an_application_sandbox_fault_is_a_verifier_fault(self) -> None:
+        """A fault of the application sandbox is not a failed check.
+
+        The provider records the fault on the command, and `stop()` does not
+        raise it. The trial must read it from the application result, or the
+        checks would report a failed check for a broken sandbox.
+        """
+        await self.sandbox.start_verifier()
+        self.runner.application_error_stage = "sandbox"
+        self.runner.application_cleanup_error = "sandbox: the profile was rejected"
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await self.sandbox.run_grader(DOCTYPE_CHECK, 1)
+
+        self.assertEqual(caught.exception.stage, "verifier")
+        self.assertIn("application sandbox", str(caught.exception))
+        self.assertIn("sandbox: the profile was rejected", str(caught.exception))
+
+    async def test_an_application_cleanup_fault_is_a_cleanup_fault(self) -> None:
+        await self.sandbox.start_verifier()
+        self.runner.application_cleanup_error = "kill: operation not permitted"
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await self.sandbox.run_grader(DOCTYPE_CHECK, 1)
+
+        self.assertEqual(caught.exception.stage, "cleanup")
+        self.assertIn("application cleanup", str(caught.exception))
+
     async def test_start_verifier_starts_neither_agent_nor_inference(self) -> None:
         await self.sandbox.start_verifier()
 
@@ -90,7 +146,7 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
         self.assertEqual(self.runner.requests, [])
         self.assertFalse(self.sandbox.metadata().hardware.requested)
         await self.sandbox.run_grader(DOCTYPE_CHECK, 1)
-        request = self.runner.requests[0]
+        request = self.runner.requests[-1]
         self.assertIn("pytest", request.argv)
         self.assertIn(
             "/run/current-system/sw/bin",
@@ -319,6 +375,7 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             await self.sandbox.run_grader(DOCTYPE_CHECK, 1)
 
         self.assertEqual(caught.exception.stage, "verifier")
+        self.assertEqual(self.runner.events, ["application", "verifier", "stop"])
         await self.sandbox.close()
 
     async def test_cleanup_failure_is_distinct(self) -> None:

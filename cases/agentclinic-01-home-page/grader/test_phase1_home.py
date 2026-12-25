@@ -21,7 +21,6 @@ requirement, and a submission that omits it fails.
 
 import ast
 
-from fastapi import FastAPI
 from grader_tests._contract import (
     FAVICON_URL,
     LAYOUT_TEMPLATE,
@@ -32,12 +31,12 @@ from grader_tests._contract import (
     _bootstrap_asset_major,
     _has_html5_doctype,
     _head,
+    _layout_title_default,
     _normalized_text,
-    _render_template,
+    _openapi_document,
     _rel_tokens,
-    _served_templates,
+    _served_template_names,
     _template_chain,
-    app,
     client,
 )
 from turbohtml import Element, parse
@@ -56,7 +55,10 @@ def _home_document():
 
 
 def test_app_module_exposes_the_fastapi_application():
-    assert isinstance(app, FastAPI)
+    document = _openapi_document()
+
+    assert "openapi" in document
+    assert "info" in document
 
 
 def test_home_has_html5_doctype():
@@ -177,10 +179,10 @@ def test_home_titles_the_page_agentclinic():
     # A missing layout is the layout check's finding, so this check grades the
     # default only where a layout exists.
     if layout.is_file():
-        default = parse(_render_template(LAYOUT_TEMPLATE)).select_one("title")
+        default = _layout_title_default()
 
         assert default is not None
-        assert _normalized_text(default) == "AgentClinic"
+        assert default == "AgentClinic"
 
 
 def _navbar(document):
@@ -241,14 +243,16 @@ def test_home_renders_the_shared_layout():
     layout. A copied inline page, an unused template, a commented `extends`, and
     an included or imported layout do not extend it.
     """
-    _, rendered = _served_templates("/")
     layout = WORKSPACE_PATH / "templates" / LAYOUT_TEMPLATE
+    served = _served_template_names()
 
     assert layout.is_file()
-    assert rendered
-    entry = WORKSPACE_PATH / "templates" / rendered[0]
-    assert entry.is_file()
-    assert LAYOUT_TEMPLATE in _template_chain(rendered[0])
+    assert served
+    assert any(
+        (WORKSPACE_PATH / "templates" / name).is_file()
+        and LAYOUT_TEMPLATE in _template_chain(name)
+        for name in served
+    )
 
 
 def _is_uvicorn_run(call: ast.Call) -> bool:

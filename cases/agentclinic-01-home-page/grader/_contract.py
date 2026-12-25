@@ -10,29 +10,51 @@ copied from the source, with the rendered-tagline difference; the remaining
 checks are authored for instruction.md.
 """
 
+import ast
+import json
 import os
 import re
-import sys
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import httpx
 import jinja2
-
-# Import order is part of the contract. The harness runs this module with a
-# safe path, so the workspace is not an import root, and every trusted module
-# loads before the workspace path is added.
-from starlette.testclient import TestClient
 from turbohtml import Doctype
 
 WORKSPACE = os.environ.get("SATYRN_VERIFIER_WORKSPACE")
 if not WORKSPACE:
     raise RuntimeError("The harness sets no SATYRN_VERIFIER_WORKSPACE")
-sys.path.insert(0, WORKSPACE)
+APPLICATION_URL = os.environ.get("SATYRN_APPLICATION_URL")
+if not APPLICATION_URL:
+    raise RuntimeError("The harness sets no SATYRN_APPLICATION_URL")
 
-from app import app
 
-client = TestClient(app)
-client.__enter__()  # run FastAPI lifespan/startup before any snapshot
+APPLICATION_READY_TIMEOUT_SECONDS = 10.0
+"""The longest wait for the application HTTP interface to accept a request."""
+
+
+class _HttpClient:
+    """An HTTP client that waits for the application to accept connections."""
+
+    def __init__(self, base_url: str) -> None:
+        self._client = httpx.Client(
+            base_url=base_url, timeout=10.0, follow_redirects=True
+        )
+
+    def get(self, path: str, **kwargs):
+        """Send one GET request and retry connection failures until the limit."""
+        deadline = time.monotonic() + APPLICATION_READY_TIMEOUT_SECONDS
+        while True:
+            try:
+                return self._client.get(path, **kwargs)
+            except httpx.ConnectError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.05)
+
+
+client = _HttpClient(APPLICATION_URL)
 
 WORKSPACE_PATH = Path(WORKSPACE)
 TAGLINE = "Come in. Sit down. Tell us about your human."
@@ -102,36 +124,82 @@ def _template_chain(name):
     return chain
 
 
-def _render_template(name):
-    """Return one template rendered with no context, so its defaults show."""
-    environment = jinja2.Environment(
-        loader=jinja2.FileSystemLoader(str(WORKSPACE_PATH / "templates"))
-    )
-    return environment.get_template(name).render()
+def _is_root_route(decorator: ast.expr) -> bool:
+    """Return whether one function decorator declares the GET / route."""
+    if not isinstance(decorator, ast.Call):
+        return False
+    function = decorator.func
+    if not isinstance(function, ast.Attribute) or function.attr != "get":
+        return False
+    for value in (
+        *decorator.args,
+        *(keyword.value for keyword in decorator.keywords),
+    ):
+        if isinstance(value, ast.Constant) and value.value == "/":
+            return True
+    return False
 
 
-def _served_templates(path):
-    """Return one served response and the templates that rendering it evaluated.
+def _served_template_names() -> set[str]:
+    """Return the templates that the GET / route function names."""
+    source = WORKSPACE_PATH / "app.py"
+    if not source.is_file():
+        return set()
+    module = ast.parse(source.read_text())
+    names: set[str] = set()
+    for function in module.body:
+        if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if not any(_is_root_route(item) for item in function.decorator_list):
+            continue
+        for node in ast.walk(function):
+            if not isinstance(node, ast.Call):
+                continue
+            callee = node.func
+            if isinstance(callee, ast.Attribute):
+                name = callee.attr
+            elif isinstance(callee, ast.Name):
+                name = callee.id
+            else:
+                continue
+            if name != "TemplateResponse":
+                continue
+            for value in (
+                *node.args,
+                *(keyword.value for keyword in node.keywords),
+            ):
+                if (
+                    isinstance(value, ast.Constant)
+                    and isinstance(value.value, str)
+                    and value.value.endswith(".html")
+                ):
+                    names.add(value.value)
+    return names
 
-    The hook records template rendering, not template lookup. A page that only
-    loads a template and returns inline HTML records nothing. A page that
-    Jinja2 renders names its entry template, and the layout check traces that
-    template's inheritance chain.
-    """
-    recorded = []
-    original_render = jinja2.Template.render
 
-    def recording_render(self, *args, **kwargs):
-        if self.name is not None:
-            recorded.append(self.name)
-        return original_render(self, *args, **kwargs)
+def _layout_title_default() -> str | None:
+    """Return the static default title in the layout, without rendering it."""
+    source = WORKSPACE_PATH / "templates" / LAYOUT_TEMPLATE
+    if not source.is_file():
+        return None
+    match = re.search(r"<title[^>]*>(.*?)</title>", source.read_text(), re.DOTALL)
+    if match is None:
+        return None
+    content = match.group(1)
+    content = re.sub(r"{%\s*block\s+title\s*%}", "", content)
+    content = re.sub(r"{%\s*endblock(?:\s+title)?\s*%}", "", content)
+    if "{{" in content or "{%" in content:
+        return None
+    return " ".join(content.split())
 
-    jinja2.Template.render = recording_render
-    try:
-        response = client.get(path)
-    finally:
-        jinja2.Template.render = original_render
-    return response.text, recorded
+
+def _openapi_document() -> dict:
+    """Return the FastAPI OpenAPI document from the HTTP application."""
+    response = client.get("/openapi.json")
+    assert response.status_code == 200
+    document = json.loads(response.text)
+    assert isinstance(document, dict)
+    return document
 
 
 BOOTSTRAP_ASSET_FILES = {
