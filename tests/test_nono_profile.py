@@ -222,6 +222,34 @@ class NonoProfileTests(unittest.TestCase):
 
         self.assertNotIn(str(self.model), json.dumps(profile))
 
+    def test_agent_grants_only_runtime_proc_entries(self) -> None:
+        with (
+            patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
+            patch("satyrn_evals.nono.profile._path_exists", return_value=True),
+        ):
+            profile = build_profile(self.request("agent"), self.host)
+        grants = self.grants(profile)
+        proc_paths = {
+            path for path in grants if path == "/proc" or path.startswith("/proc/")
+        }
+        self.assertEqual(
+            proc_paths,
+            {
+                "/proc/self",
+                "/proc/cpuinfo",
+                "/proc/filesystems",
+                "/proc/loadavg",
+                "/proc/meminfo",
+                "/proc/stat",
+                "/proc/version",
+            },
+        )
+        self.assertEqual(
+            grants["/proc/self"],
+            {"path": "/proc/self", "kind": "directory", "access": "read"},
+        )
+        self.assertEqual(grants["/proc/cpuinfo"]["kind"], "file")
+
     def test_linux_inference_has_model_loopback_and_cuda_grants(self) -> None:
         with (
             patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
@@ -244,7 +272,9 @@ class NonoProfileTests(unittest.TestCase):
         self.assertEqual(
             grants[str(self.trial / "inference.stderr.log")]["access"], "write"
         )
-        self.assertEqual(grants["/proc"]["access"], "read_write")
+        self.assertNotIn("/proc", grants)
+        self.assertEqual(grants["/proc/driver"]["access"], "read_write")
+        self.assertIn("/proc/self", grants)
         self.assertEqual(
             grants["/sys/devices/system/cpu/online"],
             {
@@ -286,8 +316,9 @@ class NonoProfileTests(unittest.TestCase):
         ):
             self.assertEqual(grants[path]["access"], "read")
         serialized = json.dumps(profile)
-        # /proc is readable because the Bun runtime that carries the agent
-        # reads it before any user code runs. The data guards below remain.
+        # The whole /proc directory is never granted. The data guards below
+        # remain on the Darwin profile.
+        self.assertNotIn('"/proc"', serialized)
         for forbidden in ("/sys/", "/run/opengl-driver", "/dev/nvidia"):
             self.assertNotIn(forbidden, serialized)
 

@@ -147,13 +147,17 @@ logs to `<run-root>/runs/<run-id>/`. Each trial also gets a separate scratch
 directory, home directory, Pi state, and verifier directory. The Nono sandbox
 gives the agent its workspace, scratch, Pi state, and declared tool paths, plus
 the read-only runtime and system paths that the sandbox requires (for example
-`/usr`, `/etc`, `/nix/store`, `/System/Library`, `/dev`, `/proc`, and `/sys`).
+`/usr`, `/etc`, `/nix/store`, `/System/Library`, `/dev`, and `/sys`). On Linux
+the harness grants only the named runtime proc entries (`/proc/self`,
+`/proc/cpuinfo`, `/proc/filesystems`, `/proc/loadavg`, `/proc/meminfo`,
+`/proc/stat`, and `/proc/version`), not the whole `/proc` directory.
 It denies other host paths and external network access, and it allows only the
 local inference server on loopback. The grader runs in a separate verifier
 sandbox. This
 private environment keeps the approved case input unchanged, keeps trials
 independent, and keeps the hidden grader, credentials, and unlisted host files
-out of the agent sandbox. The `/proc` limit remains tracked in issue #33.
+out of the agent sandbox. The agent cannot read the harness environment through
+`/proc/<pid>/environ`.
 
 Choose a writable directory with space for the workspace copies and records.
 Use an absolute path outside the repository, for example
@@ -472,11 +476,9 @@ fixture proof when the profiles are not set.
    verifier runs agent code in its own process. An agent can read the hidden
    grader and can stop the verifier. As a result, a check outcome cannot judge
    model quality yet.
-2. Issue [#33](https://github.com/satyrn-ai/satyrn-evals/issues/33) tracks
-   `/proc` isolation for processes that share a user id.
-3. Issue [#36](https://github.com/satyrn-ai/satyrn-evals/issues/36) tracks a
+2. Issue [#36](https://github.com/satyrn-ai/satyrn-evals/issues/36) tracks a
    fresh real trial of the fourteen-check case.
-4. On macOS, command cleanup covers descendants that keep a parent link to a
+3. On macOS, command cleanup covers descendants that keep a parent link to a
    live tracked process, including `setsid` descendants. A process that
    double-forks and reparents to `launchd` before the tracker finds it can stay
    alive. Linux cgroup cleanup does not have this limit.
