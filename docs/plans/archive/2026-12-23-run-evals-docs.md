@@ -8,16 +8,16 @@
 **Goal:** Publish `run-evals.md` in the site navigation and close the remaining
 open run-evals documentation work in one superseding pull request.
 
-**Architecture:** Start from the PR #53 branch so the Darwin cleanup code and
-its docs remain in the pull request. Apply the PR #51 documentation commit,
-resolve the overlap, then add the remaining operator-guide updates and the
-small #52 message cleanup. Close the superseded PRs and related tickets after
-the new PR is open.
+**Architecture:** Start from the PR #51 documentation commit, reconcile it with
+the merged harness, and add the operator-guide updates and the small #52
+message cleanup. The Darwin cleanup code, its implementation plan, and its
+guide changes split into PR #70 after review. This docs PR carries the
+remaining documentation work.
 
 **Tech Stack:** Markdown, Zensical, devenv, pytest, Ruff, ty, prek, GitHub CLI.
 
-**Spec:** No new product contract; this implements issues #50, #52, and #55
-and carries the existing #49 implementation from PR #53.
+**Spec:** No new product contract; this implements issues #50, #52, and #55.
+The Darwin cleanup cycle for #49 is in PR #70.
 
 - Status: closed
 - Date: 2026-12-23
@@ -68,13 +68,13 @@ and carries the existing #49 implementation from PR #53.
 
 ## Result
 
-- `devenv shell -- uv run --frozen pytest -q`: 489 passed, 19 skipped, 26
-  subtests passed.
-- `devenv shell -- uv run --frozen zensical build --strict --clean`: passed.
+- `uv run --frozen pytest -q`: 463 passed, 18 skipped, 26 subtests passed.
+- `uv run --frozen zensical build --strict --clean`: passed.
 - The stale grader-sync message no longer contains `PR #31` in `devenv.nix`,
   `docs/run-evals.md`, or the active host-profile specification.
 - The guide now explains private trial isolation, external run roots,
   host-profile contents, `qualify` versus `run` and analysis, startup delay,
   timeout/status reporting, and the virtual-environment warning.
-- Task 5 opened PR #56 and closed PRs #51 and #53 and issues #49, #50, #52,
-  and #55 with a comment to Roche.
+- Task 5 opened PR #56, closed PRs #51 and #53, and closed issues #50, #52,
+  and #55 with a comment to Roche. The Darwin cleanup work moved to PR #70,
+  and issue #49 stays open for that PR.

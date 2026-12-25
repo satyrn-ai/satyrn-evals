@@ -38,7 +38,6 @@ nav = [
     "specs/2026-12-15-llama-cpp-b9190-nix-design.md",
     "specs/2026-12-13-eval-case-format-design.md",
     "specs/2026-12-13-eval-harness-design.md",
-    "specs/2026-12-23-darwin-command-cleanup-design.md",
     "specs/2026-12-06-m1-sdd-process-design.md",
   ] },
   { "Plans" = [
@@ -48,7 +47,6 @@ nav = [
     "plans/archive/2026-12-19-darwin-metal-llama-cpp.md",
     "plans/archive/2026-12-18-zensical-docs-site.md",
     "plans/archive/2026-12-18-sdd-process-glossary-pages.md",
-    "plans/archive/2026-12-23-darwin-command-cleanup.md",
     "plans/archive/2026-12-23-run-evals-docs.md",
     "plans/archive/2026-12-15-split-eval-harness-pr.md",
     "plans/archive/2026-12-15-llama-cpp-b9190-nix.md",
