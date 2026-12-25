@@ -7,7 +7,14 @@ from pathlib import Path  # noqa: TC003 # Pydantic resolves field annotations he
 from typing import TYPE_CHECKING, Annotated, Literal, Self, cast
 
 import yaml
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 if TYPE_CHECKING:
     from satyrn_evals.runtime.json import JsonValue
@@ -68,6 +75,25 @@ type Inputs = InstructionInputs | PromptsInputs
 """One instruction file or one ordered prompt directory, and one workspace."""
 
 
+class Interface(BaseModel):
+    """The HTTP test interface of one case."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    command: tuple[str, ...]
+
+    @field_validator("command")
+    @classmethod
+    def _command_is_complete(cls, command: tuple[str, ...]) -> tuple[str, ...]:
+        if not command:
+            raise ValueError("interface.command must not be empty")
+        if any(not token for token in command):
+            raise ValueError("interface.command must not contain an empty token")
+        if not any("{port}" in token for token in command):
+            raise ValueError("interface.command must include a {port} placeholder")
+        return command
+
+
 class Sandbox(BaseModel):
     """The sandbox declaration of one case."""
 
@@ -114,6 +140,7 @@ class CaseSpec(BaseModel):
     id: CaseId
     title: str
     inputs: Inputs
+    interface: Interface
     sandbox: Sandbox
     expected_output: ExpectedOutput
     metadata: Metadata

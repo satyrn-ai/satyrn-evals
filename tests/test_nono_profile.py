@@ -50,7 +50,10 @@ class NonoProfileTests(unittest.TestCase):
         self.temporary.cleanup()
 
     def request(
-        self, phase: Literal["agent", "verifier", "inference"], hardware: bool = False
+        self,
+        phase: Literal["agent", "verifier", "application", "inference"],
+        hardware: bool = False,
+        application_port: int | None = None,
     ) -> ProfileRequest:
         return ProfileRequest(
             phase=phase,
@@ -59,9 +62,10 @@ class NonoProfileTests(unittest.TestCase):
             verifier_root=self.verifier,
             scratch_root=self.scratch,
             pi_state=self.pi_state if phase == "agent" else None,
-            inference_port=9931 if phase != "verifier" else None,
+            inference_port=(9931 if phase in ("agent", "inference") else None),
             hardware=hardware,
             model_path=self.model if phase == "inference" else None,
+            application_port=application_port,
         )
 
     def grants(self, profile: dict[str, JsonValue]) -> dict[str, dict[str, JsonValue]]:
@@ -69,6 +73,33 @@ class NonoProfileTests(unittest.TestCase):
             as_text(grant["path"]): grant
             for grant in (as_object(value) for value in as_array(profile["filesystem"]))
         }
+
+    def test_application_grants_no_verifier_root_or_grader_path(self) -> None:
+        profile = build_profile(
+            self.request("application", application_port=9932), self.host
+        )
+        grants = self.grants(profile)
+        self.assertEqual(grants[str(self.workspace)]["access"], "read_write")
+        self.assertNotIn(str(self.verifier), grants)
+        grader = self.verifier / "grader_tests"
+        for grant_path in grants:
+            self.assertFalse(
+                grader.is_relative_to(Path(grant_path)),
+                f"The application grant covers the grader: {grant_path}",
+            )
+        self.assertEqual(
+            profile["network"],
+            {"mode": "block_network", "loopback_ports": [9932]},
+        )
+
+    def test_verifier_profile_allows_only_the_application_loopback_port(self) -> None:
+        profile = build_profile(
+            self.request("verifier", application_port=9932), self.host
+        )
+        self.assertEqual(
+            profile["network"],
+            {"mode": "block_network", "loopback_ports": [9932]},
+        )
 
     def test_agent_grants_node_for_the_pi_runtime(self) -> None:
         agent = build_profile(self.request("agent"), self.host)
@@ -124,7 +155,7 @@ class NonoProfileTests(unittest.TestCase):
 
         agent = build_profile(self.request("agent"), host)
         agent_path = as_text(as_object(agent["environment"])["PATH"])
-        verifier_path = verifier_environment(host, self.verifier, self.workspace)[
+        verifier_path = verifier_environment(host, self.verifier, self.workspace, 8111)[
             "PATH"
         ]
         parents = [

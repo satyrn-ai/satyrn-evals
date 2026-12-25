@@ -167,6 +167,7 @@ class SandboxIntegrationMixin(_MixinBase):
             self.port = address[1]
         self.agent_profile = self.trial / "agent.json"
         self.verifier_profile = self.trial / "verifier.json"
+        self.application_profile = self.trial / "application.json"
         agent_digest = self.provider.write_profile(
             ProfileRequest(
                 phase="agent",
@@ -190,8 +191,24 @@ class SandboxIntegrationMixin(_MixinBase):
                 pi_state=None,
                 inference_port=None,
                 hardware=False,
+                application_port=self.port,
             ),
             self.verifier_profile,
+        )
+        self.provider.write_profile(
+            ProfileRequest(
+                phase="application",
+                trial_root=self.trial,
+                workspace=self.workspace,
+                verifier_root=None,
+                scratch_root=self.scratch,
+                pi_state=None,
+                inference_port=None,
+                hardware=False,
+                toolchains=("python",),
+                application_port=self.port,
+            ),
+            self.application_profile,
         )
         self.profile_digests = {
             "agent_profile_sha256": agent_digest,
@@ -226,8 +243,13 @@ class SandboxIntegrationMixin(_MixinBase):
             "TMPDIR": str(self.scratch),
             "PYTHONDONTWRITEBYTECODE": "1",
         }
-        selected_profile = profile_path or (
-            self.agent_profile if phase == "agent" else self.verifier_profile
+        selected_profile = (
+            profile_path
+            or {
+                "agent": self.agent_profile,
+                "application": self.application_profile,
+                "verifier": self.verifier_profile,
+            }[phase]
         )
         request = CommandRequest(
             argv=(str(self.python), "-c", code, *arguments),
@@ -275,6 +297,30 @@ class SandboxIntegrationMixin(_MixinBase):
         )
         self.assertNotEqual(result.exit_code, 0)
         self.assertNotIn("hidden-secret", stdout.read_text())
+
+    async def test_hidden_grader_is_denied_to_application(self) -> None:
+        hidden = self.verifier / "grader_tests/secret.py"
+        hidden.parent.mkdir(parents=True)
+        hidden.write_text("hidden-secret")
+        result, stdout, _ = await self.run_python(
+            "from pathlib import Path; print(Path(__import__('sys').argv[1]).read_text())",
+            str(hidden),
+            phase="application",
+        )
+        self.assertNotEqual(result.exit_code, 0)
+        self.assertNotIn("hidden-secret", stdout.read_text())
+        marker = self.verifier / "hostile-application-marker.txt"
+        result, write_stdout, write_stderr = await self.run_python(
+            "from pathlib import Path; Path(__import__('sys').argv[1]).write_text('hostile')",
+            str(marker),
+            phase="application",
+        )
+        self.assertNotEqual(
+            result.exit_code,
+            0,
+            (marker, result, write_stdout.read_text(), write_stderr.read_text()),
+        )
+        self.assertFalse(marker.exists())
 
     async def test_parallel_trials_are_isolated(self) -> None:
         second = self.root / "second"

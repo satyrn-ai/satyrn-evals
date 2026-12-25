@@ -70,6 +70,7 @@ def _case_document(inputs: dict[str, JsonValue]) -> dict[str, JsonValue]:
         "id": "alpha",
         "title": "The alpha case",
         "inputs": inputs,
+        "interface": {"command": ["{python}", "-m", "app", "{port}"]},
         "sandbox": {
             "hardware": "local-gpu",
             "network": "loopback-only",
@@ -98,6 +99,31 @@ def test_the_case_schema_accepts_each_one_prompt_source_form() -> None:
     }
     for inputs in (instruction, prompts):
         _validate_document(_case_document(inputs))
+
+
+@pytest.mark.parametrize(
+    ("command", "message"),
+    [
+        ((), "must not be empty"),
+        (("{python}", "", "{port}"), "empty token"),
+        (("{python}", "-m", "app"), "placeholder"),
+    ],
+    ids=["no command", "empty token", "no port placeholder"],
+)
+def test_the_interface_rejects_an_incomplete_command(
+    command: tuple[str, ...], message: str
+) -> None:
+    """The model refuses an interface that no application can start.
+
+    The committed schema states the shape of the command, and the model also
+    rejects an empty list, an empty token, and a command without `{port}`.
+    """
+    document = _case_document(
+        {"instruction": "instruction.md", "workspace": "workspace"}
+    )
+    document["interface"] = {"command": list(command)}
+    with pytest.raises(ValidationError, match=message):
+        CaseSpec.model_validate(document)
 
 
 def test_the_case_schema_rejects_no_prompt_source_or_both() -> None:

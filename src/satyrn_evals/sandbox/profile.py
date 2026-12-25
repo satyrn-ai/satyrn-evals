@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class ProfileRequest:
-    phase: Literal["agent", "verifier", "inference"]
+    phase: Literal["agent", "verifier", "application", "inference"]
     trial_root: Path
     workspace: Path
     verifier_root: Path | None
@@ -33,6 +33,7 @@ class ProfileRequest:
     Real inference requires the selected weights here. A model-free
     inference-engine profile, such as the fixture proof, omits them.
     """
+    application_port: int | None = None
 
 
 def require_toolchains(

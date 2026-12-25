@@ -18,8 +18,12 @@ from satyrn_evals.runtime.record import (
     SandboxMetadata,
 )
 from satyrn_evals.runtime.verifier import (
+    APPLICATION_TMP_NAME,
+    APPLICATION_WORKSPACE_NAME,
     VERIFIER_WORKSPACE_NAME,
     VerifierPaths,
+    application_fault,
+    application_request,
     verifier_paths,
     verifier_request,
 )
@@ -33,7 +37,12 @@ from satyrn_evals.sandbox.inference import LocalModelServer
 from satyrn_evals.sandbox.loopback import loopback_port
 from satyrn_evals.sandbox.model_profile import require_weights_digest
 from satyrn_evals.sandbox.pi_config import write_pi_models
-from satyrn_evals.sandbox.process import CommandRequest, CommandResult, ProcessRunner
+from satyrn_evals.sandbox.process import (
+    CommandRequest,
+    CommandResult,
+    ProcessRunner,
+    RunningCommand,
+)
 from satyrn_evals.sandbox.profile import ProfileRequest
 from satyrn_evals.sandbox.toolchain import (
     ToolchainError,
@@ -100,12 +109,14 @@ class AttemptSandbox:
         self.server: LocalModelServer | None = None
         self.agent_profile_path = attempt.artifacts / "sandbox-agent.json"
         self.verifier_profile_path = attempt.artifacts / "sandbox-verifier.json"
+        self.application_profile_path = attempt.artifacts / "sandbox-application.json"
         self.inference_profile_path = attempt.artifacts / "sandbox-inference.json"
         self.verifier_root = attempt.artifacts / "verifier"
         self.verifier_workspace = self.verifier_root / VERIFIER_WORKSPACE_NAME
         self.scratch = attempt.artifacts / "scratch"
         self.pi_state = attempt.artifacts / "pi"
         self.port: int | None = None
+        self.application_port: int | None = None
         self._verifier_paths: VerifierPaths | None = None
         self._provider_revision = "unavailable"
         self._inference_package_revision = "unavailable"
@@ -198,6 +209,7 @@ class AttemptSandbox:
                 qualified=True, capabilities=tuple(result.capabilities)
             )
             self.port = loopback_port()
+            self.application_port = loopback_port()
             self.scratch.mkdir(parents=True, exist_ok=True)
             self.pi_state.mkdir(parents=True, exist_ok=True)
             agent_request = ProfileRequest(
@@ -219,6 +231,19 @@ class AttemptSandbox:
                 pi_state=None,
                 inference_port=None,
                 hardware=False,
+                application_port=self.application_port,
+            )
+            application_profile_request = ProfileRequest(
+                phase="application",
+                trial_root=self.attempt.artifacts,
+                workspace=self.verifier_root / APPLICATION_WORKSPACE_NAME,
+                verifier_root=None,
+                scratch_root=self.verifier_root / APPLICATION_TMP_NAME,
+                pi_state=None,
+                inference_port=None,
+                hardware=False,
+                toolchains=("python",),
+                application_port=self.application_port,
             )
             inference_request = ProfileRequest(
                 phase="inference",
@@ -236,6 +261,9 @@ class AttemptSandbox:
             )
             self._verifier_profile_sha256 = provider.write_profile(
                 verifier_request, self.verifier_profile_path
+            )
+            provider.write_profile(
+                application_profile_request, self.application_profile_path
             )
             self._inference_profile_sha256 = provider.write_profile(
                 inference_request, self.inference_profile_path
@@ -567,23 +595,81 @@ class AttemptSandbox:
             self.attempt.workspace,
             self.verifier_profile_path,
             self.attempt.artifacts,
+            self.application_profile_path,
+        )
+
+    def _require_application_port(self) -> int:
+        if self.application_port is None:
+            raise AttemptStageError(
+                "preflight", "No application loopback port was reserved"
+            )
+        return self.application_port
+
+    @staticmethod
+    async def _stop_application(running: RunningCommand) -> AttemptStageError | None:
+        """Stop the application, and return the fault of its sandbox or cleanup.
+
+        A provider records a cleanup fault on the command instead of raising
+        it, and `wait()` collects that fault and an application sandbox fault
+        into one result. `stop()` has already ended the process, so `wait()`
+        returns at once instead of waiting for the application to exit.
+        """
+        try:
+            await running.stop()
+            application = await running.wait()
+        except Exception as caught:  # noqa: BLE001 - record a cleanup fault
+            return AttemptStageError("cleanup", str(caught))
+        fault = application_fault(application)
+        if fault is None:
+            return None
+        kind, message = fault
+        return AttemptStageError(
+            "cleanup" if kind == "cleanup" else "verifier", message
         )
 
     async def run_grader(self, node_id: CheckId, index: int) -> CommandResult:
+        running: RunningCommand | None = None
+        result: CommandResult | None = None
+        error: AttemptStageError | None = None
         try:
             self._prepare_verifier_snapshot()
+            paths = self._require_verifier_paths()
+            host = self._require_host()
+            python = self._executable("python")
+            application_port = self._require_application_port()
+            runner = self._require_runner("verifier")
             request = verifier_request(
-                self._require_verifier_paths(),
+                paths,
                 node_id,
                 index,
-                self._require_host(),
-                self._executable("python"),
+                host,
+                python,
+                application_port,
             )
-            return await self._require_runner("verifier").run(request)
-        except Exception as error:
-            if isinstance(error, AttemptStageError):
-                raise
-            raise AttemptStageError("verifier", str(error)) from error
+            application = application_request(
+                paths,
+                self.attempt.case.spec.interface.command,
+                index,
+                host,
+                python,
+                application_port,
+            )
+            running = await runner.start(application)
+            result = await runner.run(request)
+        except AttemptStageError as caught:
+            error = caught
+        except Exception as caught:  # noqa: BLE001 - every fault is the verifier stage
+            error = AttemptStageError("verifier", str(caught))
+        finally:
+            if running is not None:
+                fault = await self._stop_application(running)
+                if error is None:
+                    error = fault
+        if error is not None:
+            raise error
+        if result is None:
+            raise AttemptStageError("verifier", "The verifier returned no result")
+        return result
 
     async def close(self) -> None:
         try:

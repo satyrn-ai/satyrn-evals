@@ -94,6 +94,7 @@ def test_host_profile_command_orders_the_grader_python_paths(
         loaded,
         setup.output.parent / "verifier-root",
         setup.output.parent / "verifier-workspace",
+        8111,
     )
     pythonpath = environment["PYTHONPATH"].split(os.pathsep)
     assert str(setup.grader_site_packages) in pythonpath
