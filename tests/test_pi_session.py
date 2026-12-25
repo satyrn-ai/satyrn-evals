@@ -179,6 +179,32 @@ class TestPiSessionConversion(unittest.TestCase):
         self.assertNotIn("abcdefghijklmnop", instruction)
         self.assertIn("<credential>", instruction)
 
+    def test_redacts_quoted_json_credentials(self) -> None:
+        source = self.root / "session.jsonl"
+        _session(
+            source,
+            [
+                {
+                    "type": "message",
+                    "message": {
+                        "role": "user",
+                        "content": (
+                            '{"password": "hunter2", "api_key": "not-a-known-format"}'
+                        ),
+                    },
+                }
+            ],
+        )
+        output = self.root / "output"
+
+        convert_pi_session(source, self.fixture, self.provenance, output)
+
+        instruction = (output / "instruction.md").read_text()
+        self.assertEqual(
+            instruction,
+            '{"password": "<credential>", "api_key": "<credential>"}\n',
+        )
+
     def test_rejects_remaining_private_pattern(self) -> None:
         cases = (
             ("credential", "Use token=secretvalue.", "credential"),

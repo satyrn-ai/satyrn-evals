@@ -59,6 +59,14 @@ _CREDENTIAL_REPLACEMENTS: tuple[tuple[re.Pattern[str], str | None], ...] = (
     ),
     (
         re.compile(
+            r"""(?i)(["'])(api[_-]?key|access[_-]?token|auth[_-]?token|"""
+            r"""client[_-]?secret|secret|password|passwd|token)\1"""
+            r"""(\s*:\s*)(["'])([^"']*)\4"""
+        ),
+        r"\1\2\1\3\4<credential>\4",
+    ),
+    (
+        re.compile(
             r"(?i)\b(api[_-]?key|access[_-]?token|auth[_-]?token|"
             r"client[_-]?secret|secret|password|passwd|token)\b"
             r"(\s*[:=]\s*)(['\"]?)([^\s'\",;]+)\3"
@@ -92,8 +100,8 @@ _CREDENTIAL_REPLACEMENTS: tuple[tuple[re.Pattern[str], str | None], ...] = (
     ),
 )
 
-ASSIGNMENT_PATTERN: re.Pattern[str] = _CREDENTIAL_REPLACEMENTS[2][0]
-ENV_ASSIGNMENT_PATTERN: re.Pattern[str] = _CREDENTIAL_REPLACEMENTS[3][0]
+ASSIGNMENT_PATTERN: re.Pattern[str] = _CREDENTIAL_REPLACEMENTS[3][0]
+ENV_ASSIGNMENT_PATTERN: re.Pattern[str] = _CREDENTIAL_REPLACEMENTS[4][0]
 
 
 class PiSessionError(ValueError):

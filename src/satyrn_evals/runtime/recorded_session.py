@@ -213,31 +213,14 @@ def convert_recorded_session(
     _reject_fixture_links(source, fixture)
     if _fixture_digest(fixture) != session.fixture_sha256:
         raise RecordedSessionError(f"fixture_sha256 does not match {fixture.name}")
-    _reject_output_overlaps(source, fixture, destination)
-
-    destination.mkdir(parents=True, exist_ok=True)
-    (destination / INSTRUCTION_FILE).write_text("\n\n".join(session.prompts) + "\n")
-    copied = destination / FIXTURE_DIRECTORY
-    if copied.exists():
-        shutil.rmtree(copied)
-    if fixture.is_file():
-        copied.mkdir()
-        copy_declared_file(fixture, copied / fixture.name)
-    else:
-        copy_declared_tree(fixture, copied)
-    source_name = (
-        session.source_name if session.source_name is not None else source.name
-    )
-    metadata = RecordedSessionMetadata(
+    return write_recorded_session(
+        source,
+        fixture,
+        session.prompts,
+        destination,
         schema_version=session.schema_version,
-        source_name=source_name,
-        source_sha256=_sha256(source.read_bytes()),
-        prompt_count=len(session.prompts),
-        prompt_order_sha256=_sha256(json.dumps(list(session.prompts)).encode()),
-        fixture_sha256=session.fixture_sha256,
+        source_name=session.source_name,
     )
-    (destination / METADATA_FILE).write_text(metadata.model_dump_json(indent=2) + "\n")
-    return metadata
 
 
 def write_recorded_session(  # noqa: PLR0913 - shared session writer
