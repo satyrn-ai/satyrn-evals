@@ -37,6 +37,19 @@ title: The alpha case
 inputs:
   instruction: instruction.md
   workspace: workspace
+interface:
+  command:
+    - "{{python}}"
+    - "-P"
+    - "-m"
+    - "uvicorn"
+    - "app:app"
+    - "--app-dir"
+    - "."
+    - "--host"
+    - "127.0.0.1"
+    - "--port"
+    - "{{port}}"
 sandbox:
   hardware: local-gpu
   network: loopback-only

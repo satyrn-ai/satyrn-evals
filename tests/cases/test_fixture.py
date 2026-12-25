@@ -133,6 +133,7 @@ class FakeProofRunner:
         self.broken_exits: dict[CheckId, int] = {}
 
     async def start(self, request: CommandRequest) -> FakeProofRunner:
+        self.requests.append(request)
         return self
 
     async def wait(self) -> CommandResult:
@@ -212,8 +213,10 @@ def test_known_good_passes_every_check(tmp_path: Path, loaded_case: LoadedCase) 
     assert [request.phase for request in provider.profile_requests] == [
         "inference",
         "verifier",
+        "application",
         "inference",
         "verifier",
+        "application",
     ]
     assert all(
         request.hardware is False
@@ -373,8 +376,8 @@ def test_an_absent_canary_is_an_intentional_opt_out(
 
     assert result.passed is True
     assert provider.preflight_calls == 2
-    assert len(provider.profile_requests) == 4
-    assert len(provider.runner.requests) == 2 * len(CHECKS)
+    assert len(provider.profile_requests) == 6
+    assert len(provider.runner.requests) == 4 * len(CHECKS)
     assert len(provider.runner.snapshots) == 2 * len(CHECKS)
 
 
@@ -474,6 +477,10 @@ def test_the_proof_grader_keeps_its_config_inside_the_verifier_tree(
 
     assert result.passed is True
     assert provider.runner.requests
-    for request in provider.runner.requests:
+    verifier_requests = [
+        request for request in provider.runner.requests if "-c" in request.argv
+    ]
+    assert verifier_requests
+    for request in verifier_requests:
         config = Path(request.argv[request.argv.index("-c") + 1])
         assert config == request.cwd.parent / "pytest.ini"

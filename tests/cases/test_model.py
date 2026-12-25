@@ -79,6 +79,16 @@ def test_metadata_accepts_local_gpu_hardware() -> None:
             "id": "alpha",
             "title": "The alpha case",
             "inputs": {"instruction": "instruction.md", "workspace": "workspace"},
+            "interface": {
+                "command": [
+                    "{python}",
+                    "-m",
+                    "uvicorn",
+                    "app:app",
+                    "--port",
+                    "{port}",
+                ]
+            },
             "sandbox": {
                 "hardware": "local-gpu",
                 "network": "loopback-only",
