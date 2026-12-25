@@ -18,7 +18,7 @@ The exact commits, model digest, and ACP dependency state are in
 
 - `satyrn-evals` integration branch: 571 passed, 19 skipped, 30 subtests
   passed. The strict site build passed.
-- `satyrn-agent` integration branch: 729 passed, 35 skipped. The model-free
+- `satyrn-agent` integration branch: 731 passed, 35 skipped. The model-free
   suite passed after merging the Bonsai 2 9B stack onto main and updating the
   spike to model profiles.
 - `ds4-py`: latest `main` checked out with no local changes.
@@ -35,11 +35,18 @@ The exact commits, model digest, and ACP dependency state are in
 
 ## Pydantic ACP
 
-The pinned pydantic-ai fork already includes
-`pydantic_ai_harness.experimental.acp` and `pax acp`. `satyrn-agent` has the
-Pax UI hook but no tracked ACP entrypoint yet. Add a `satyrn-agent acp`
-entrypoint that runs the Satyrn Pax extension in ACP mode, then test the
-stdio handshake with the ACP client SDK.
+The pinned pydantic-ai fork includes `pydantic_ai_harness.experimental.acp` and
+`pax acp`. The satyrn-agent integration branch adds the `satyrn-agent acp`
+entrypoint. It strips the `acp` token, launches Pax in ACP mode with the
+Satyrn extension, and removes the incompatible `--minimal` flag from the ACP
+child command.
+
+The entrypoint passes its unit tests and a smoke launch with empty stdin exits
+0. A full editor ACP handshake is the next test. Use:
+
+```bash
+satyrn-agent acp --model <weights> --lib <libds4.dylib>
+```
 
 ## Operator notes
 
