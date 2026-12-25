@@ -510,7 +510,7 @@ decides each test. The new Python behavior needs CPU tests:
 Existing tests continue to prove the schema version 3 contract, the Pi `1.10.0`
 metadata expectation, the Pi version report rules, the preflight mismatch
 fault, the `qualify` and `run` exit codes, and the atomic writer and permission
-rules. The model pin rules and the schema version 2 migration error live in the
+rules. The model profile rules and the schema version 2 migration error live in the
 [multi-model runs](2026-12-22-multi-model-runs-design.md) cycle.
 
 Static Nix configuration and documentation need direct evidence and no new

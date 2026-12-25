@@ -153,8 +153,8 @@ git commit -m "refactor(harness): name explicit model settings"
 - Modify: `docs/specs/2026-12-13-eval-harness-design.md`
 - Modify: `docs/specs/2026-12-20-devenv-host-profile-design.md`
 - Modify: `docs/glossary.md` if it names the default pin
-- Modify: `docs/plans/2026-12-22-multi-model-runs.md`
-- Modify: `docs/plans/2026-12-24-explicit-model-profile.md`
+- Modify: `docs/plans/archive/2026-12-22-multi-model-runs.md`
+- Modify: `docs/plans/archive/2026-12-24-explicit-model-profile.md`
 - Modify: `zensical.toml`
 - Modify: `README.md` only if it names default model generation
 

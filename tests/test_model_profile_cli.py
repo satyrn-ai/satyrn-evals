@@ -73,7 +73,7 @@ def test_model_profile_command_uses_documented_sampling_defaults(
     }
 
 
-def test_model_profile_command_writes_a_complete_custom_pin(
+def test_model_profile_command_writes_a_complete_custom_profile(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     weights = _weights(tmp_path)
@@ -124,7 +124,7 @@ def test_model_profile_command_writes_a_complete_custom_pin(
             "custom-model",
             "8192",
             ["--model-sha256", "not-a-digest"],
-            "model.sha256",
+            "expected_sha256",
             id="expected-digest",
         ),
     ],
@@ -283,7 +283,9 @@ def test_model_profile_command_refuses_to_overwrite_an_existing_output_on_failur
     assert output.stat().st_size > 0
 
 
-@pytest.mark.parametrize("omitted", ["model-id", "context-window"])
+@pytest.mark.parametrize(
+    "omitted", ["model-id", "model-path", "context-window", "output"]
+)
 def test_generation_requires_the_model_id_and_context_window(
     omitted: str,
     tmp_path: Path,
@@ -291,8 +293,13 @@ def test_generation_requires_the_model_id_and_context_window(
 ) -> None:
     weights = _weights(tmp_path)
     output = tmp_path / "custom.json"
-    options = {"model-id": "custom-model", "context-window": "8192"}
-    argv = ["model-profile", "--model-path", str(weights), "--output", str(output)]
+    options = {
+        "model-id": "custom-model",
+        "model-path": str(weights),
+        "context-window": "8192",
+        "output": str(output),
+    }
+    argv = ["model-profile"]
     for option, value in options.items():
         if option != omitted:
             argv.extend([f"--{option}", value])

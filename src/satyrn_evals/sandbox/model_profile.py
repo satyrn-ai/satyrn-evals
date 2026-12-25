@@ -146,10 +146,10 @@ def _model_path(value: JsonValue) -> Path:
     return path
 
 
-def _digest(value: JsonValue) -> str:
-    digest = require_string(value, "model.sha256")
+def _digest(value: JsonValue, field: str = "model.sha256") -> str:
+    digest = require_string(value, field)
     if not _DIGEST_RE.fullmatch(digest):
-        raise ValueError("model.sha256 must contain 64 lowercase hexadecimal digits")
+        raise ValueError(f"{field} must contain 64 lowercase hexadecimal digits")
     return digest
 
 
@@ -268,7 +268,7 @@ def write_generated_model_profile(  # noqa: PLR0913 - one profile names every se
     )
     measured = file_sha256(path)
     if expected_sha256 is not None:
-        expected = _digest(expected_sha256)
+        expected = _digest(expected_sha256, "expected_sha256")
         if measured != expected:
             raise ValueError(
                 f"model.sha256 mismatch: expected {expected}, got {measured}"
