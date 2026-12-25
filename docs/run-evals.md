@@ -59,43 +59,51 @@ functional grader evidence.
    exit code 0. The [host profile example](host-profile.example.json) shows the
    schema of the generated file.
 
-4. Supply the absolute path of the pinned model weights and generate the
-   default model profile. The pinned model id is `qwen3.8-27b`, and its digest
-   in `SOURCE.json` is
-   `f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d`.
+4. Supply the absolute weights path, the model id, and the context window.
+   Generate one model profile for each model.
 
    ```bash
    uv run --frozen satyrn-evals model-profile \
-     --model-path <absolute-path> \
-     --output <model-profile.json>
+     --model-id qwen3.8-27b \
+     --model-path /absolute/path/to/qwen.gguf \
+     --context-window 32768 \
+     --output /absolute/path/to/qwen.json
    ```
 
-   With no model override, the command uses the Qwen model pin from
-   `SOURCE.json`. It hashes the weights file and compares the result with the
-   pinned digest. It writes one schema version 1 model profile. The
-   [model profile example](model-profile.example.json) shows the schema of the
-   generated file.
+   The command requires `--model-id`, `--model-path`, `--context-window`, and
+   `--output`. It measures the SHA-256 digest of the supplied weights file and
+   writes that digest in the profile. Qwen is one example model. The package
+   supplies no default model id, weights digest, or context window.
 
-   To generate a profile for another model, supply `--model-id`,
-   `--model-sha256`, and `--context-window` together. The remaining settings
-   default to the deterministic values, and the operator can override each one.
+   The command has four generic sampling defaults. The operator can override
+   each one with its option.
+
+   | Setting | Option | Default |
+   | --- | --- | --- |
+   | Maximum output tokens | `--max-output-tokens` | 4096 |
+   | Seed | `--seed` | 1 |
+   | Temperature | `--temperature` | 0 |
+   | Top-p | `--top-p` | 1 |
+
+   `--model-sha256` is an optional expected digest. Use it to make sure that
+   the weights file is the intended one. When the measured digest differs from
+   the expected digest, the command stops and writes no output. The error
+   names both digests.
 
    ```bash
    uv run --frozen satyrn-evals model-profile \
-     --model-path /absolute/path/to/other.gguf \
-     --model-id other-model \
+     --model-id qwen3.8-27b \
+     --model-path /absolute/path/to/qwen.gguf \
      --model-sha256 <expected-digest> \
      --context-window 32768 \
-     --max-output-tokens 4096 \
-     --seed 1 \
-     --temperature 0 \
-     --top-p 1 \
-     --output /absolute/path/to/other.json
+     --output /absolute/path/to/qwen.json
    ```
 
-   A partial override is an error. The command rejects it instead of mixing a
-   new model id with the Qwen digest or context window. It starts no inference
-   and uses no GPU.
+   The command writes one schema version 1 model profile. It starts no
+   inference and uses no GPU. The
+   [model profile example](model-profile.example.json) shows the schema of the
+   generated file. To generate a profile for another model, supply that model
+   id, weights path, and context window.
 
 5. Use the generated host and model profiles with `qualify` and `run`. The
    `qualify` command needs only the host profile. The `run` command needs both
@@ -186,13 +194,14 @@ with its own model profile:
 
 ```bash
 uv run --frozen satyrn-evals model-profile \
+  --model-id qwen3.8-27b \
   --model-path /absolute/path/to/qwen.gguf \
+  --context-window 32768 \
   --output /absolute/path/to/qwen.json
 
 uv run --frozen satyrn-evals model-profile \
-  --model-path /absolute/path/to/other.gguf \
   --model-id other-model \
-  --model-sha256 <expected-digest> \
+  --model-path /absolute/path/to/other.gguf \
   --context-window 32768 \
   --output /absolute/path/to/other.json
 
@@ -257,15 +266,18 @@ test is absent. The offline case tests live in
 `tests/cases/test_agentclinic_sandbox.py`. Generate the schema version 3 host
 profile from the devenv fragment with the `host-profile` command. The
 `host-profile` command takes no model weights input. Generate the schema
-version 1 model profile from the weights path with the `model-profile`
-command. With no custom override, the `model-profile` command uses the
-`SOURCE.json` pin and refuses a weights digest mismatch:
+version 1 model profile with the `model-profile` command. Supply the model
+id, the weights path, and the context window. The command measures the weights
+digest:
 
 ```bash
-uv run --frozen satyrn-evals host-profile --output <host-profile.json>
+uv run --frozen satyrn-evals host-profile \
+  --output <host-profile.json>
 
 uv run --frozen satyrn-evals model-profile \
+  --model-id qwen3.8-27b \
   --model-path <absolute-path> \
+  --context-window 32768 \
   --output <model-profile.json>
 ```
 
@@ -327,16 +339,16 @@ treat a check outcome as a claim about a model.
 | `model.id must contain no whitespace or control characters` | The model id contains whitespace or a control character | Choose a model id with no whitespace or control character |
 | `model.sha256 must contain 64 lowercase hexadecimal digits` | The profile digest has another form | Set the digest to the 64 lowercase hexadecimal digits of the weights file |
 | `schema_version must be 1 for a model profile` | The file is not a schema version 1 model profile | Generate the model profile again with `satyrn-evals model-profile` |
-| `output must not replace the <input> file: ...` | The output path names an input file or a symlink alias of one | Choose a separate output path. All input files, including the pinned `SOURCE.json`, and any existing output stay unchanged |
+| `output must not replace the <input> file: ...` | The output path names an input file, a symlink alias, or the weights file | Choose a separate output path. All input files and any existing output stay unchanged |
 | `Safe command cleanup requires a writable cgroup v2 delegation: ...` | The host cannot create a cgroup in its current cgroup directory | Enable cgroup v2 delegation for the user session, or use a host with writable delegation. The preflight fails before it starts a command |
 | `Safe command cleanup requires cgroup v2 and /proc/self/cgroup: ...` | The host does not expose cgroup v2 | Use a Linux host with cgroup v2 |
 | `Safe command cleanup requires Linux pidfd support for the worker: ...` | The host cannot open or close a pidfd | Use a Linux host with pidfd support. The preflight fails before it starts a command |
 | `satyrn-evals: skipped grader sync: the PR #31 case workspace is absent` | The PR #31 case workspace is not in this worktree | Use the PR #31 case layer for the real grader environment. Do not use a minimal fake grader environment as evidence |
-| `model.sha256 mismatch: expected ..., got ...` | The expected weights digest in `model.sha256` differs from the measured weights file digest | Generate the profile again from the selected weights, or set `model.sha256` to the file digest |
+| `model.sha256 mismatch: expected ..., got ...` | The `--model-sha256` expected digest or the `model.sha256` value differs from the measured weights file digest | Supply the digest of the selected weights file, or generate the profile again without `--model-sha256` |
+| `the following arguments are required: ...` | A required command option is absent, for example `--model-id` or `--context-window` | Supply the named option with the selected value |
 | `schema_version 2 is no longer supported; generate a schema version 3 host profile and a schema version 1 model profile` | The host profile uses the older schema version 2 | Generate a schema version 3 host profile and a schema version 1 model profile. The harness does not infer a model profile from an old host profile |
 | `schema_version must be 3 for a host profile` | The host profile uses a schema version other than 3 | Generate the host profile again with `satyrn-evals host-profile` |
 | `A schema version 3 host profile holds no model fields: ...` | The host profile holds a `model_` field | Remove the model field. It belongs in the model profile |
-| `model overrides require --model-id, --model-sha256, and --context-window together; missing: ...` | The operator supplied a partial model override | Supply the three identity values together, or supply no model override |
 | `toolchain_paths must contain pi, python, llama.cpp, and shell` | The profile lacks a required toolchain | Generate the profile again, or add the toolchain with an absolute path |
 | `The host profile names no uv executable` | No `toolchain_paths.python` entry names `uv` | Enter `devenv shell` and generate the profile again |
 | A check failed and the cause is unclear | The grader logs the cause | Read `grader-<n>.stderr.log` and the error block of `result.json` |

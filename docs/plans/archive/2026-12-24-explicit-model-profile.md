@@ -8,11 +8,11 @@
 
 **Tech Stack:** Python 3.14, argparse, dataclasses, pathlib, hashlib, pytest, Ruff, ty, basedpyright, Zensical.
 
-**Spec:** `docs/specs/2026-12-24-explicit-model-profile-design.md`
+**Spec:** [docs/specs/2026-12-24-explicit-model-profile-design.md](../../specs/2026-12-24-explicit-model-profile-design.md)
 
-- Status: active
+- Status: closed
 - Issue: [#47](https://github.com/satyrn-ai/satyrn-evals/issues/47)
-- Related design: [Multiple model profiles for one case](../specs/2026-12-22-multi-model-runs-design.md)
+- Related design: [Multiple model profiles for one case](../../specs/2026-12-22-multi-model-runs-design.md)
 
 ## Global Constraints
 
@@ -58,7 +58,7 @@
 - Produces: required CLI options `--model-id`, `--model-path`, `--context-window`, and `--output`; optional `--model-sha256` and the four sampling overrides.
 - Removes: `model_pin()` and every implicit `pin=None` fallback.
 
-- [ ] **Step 1: Write the failing generator and CLI tests**
+- [x] **Step 1: Write the failing generator and CLI tests**
 
 Add tests with these names and assertions:
 
@@ -71,19 +71,19 @@ Add tests with these names and assertions:
 
 Run the new tests against the current CLI and writer. Expect failures that show the current `SOURCE.json` fallback and required-digest override behavior.
 
-- [ ] **Step 2: Implement the explicit writer**
+- [x] **Step 2: Implement the explicit writer**
 
 In `model_profile.py`, use the exact public signature above. Measure the digest with `file_sha256(model_path)`. When `expected_sha256` is present, require equality before writing. Construct the internal model settings from the measured digest and supplied values, validate every field, retain the output-alias guard, and use the existing atomic writer.
 
 Remove the default argument and `model_pin()` call. In `pinned.py`, remove `model_pin()` and any pinned numeric helpers that become unused. Keep `ModelPin` temporarily for the runtime; Task 2 owns its rename. Remove the `model` object from `SOURCE.json`.
 
-- [ ] **Step 3: Make the CLI explicit**
+- [x] **Step 3: Make the CLI explicit**
 
 Mark `--model-id` and `--context-window` as required argparse options, alongside the existing required paths. Replace `_model_pin` with direct argument collection for the writer. `--model-sha256` maps to `expected_sha256`. Sampling options use the four generic defaults from the interface. Delete partial-override combination errors because the required options now define the contract.
 
 Update test fixtures to construct explicit model settings. Test-only defaults are allowed, but no fixture may call production `model_pin()`.
 
-- [ ] **Step 4: Run focused tests and fallback checks**
+- [x] **Step 4: Run focused tests and fallback checks**
 
 Run:
 
@@ -93,7 +93,7 @@ devenv shell -- uv run --frozen pytest tests/test_model_profile.py tests/test_mo
 
 Expect all tests to pass. Also run `rg 'model_pin\(' src tests` and expect no matches. Check that `SOURCE.json` parses and has no `model` key.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src tests
@@ -120,13 +120,13 @@ git commit -m "feat(harness): generate profiles from explicit model settings"
 - Removes: `ModelPin`, `ModelProfile.pin`, and model-settings variables named `pin` where the rename is mechanical.
 - Keeps: JSON keys, CLI options, runtime values, and record fields unchanged.
 
-- [ ] **Step 1: Rename the type and fields without changing behavior**
+- [x] **Step 1: Rename the type and fields without changing behavior**
 
 Move the settings dataclass to `model_profile.py` and rename it `ModelSettings`. Rename `ModelProfile.pin` to `ModelProfile.settings`. Update construction, imports, and call sites across runtime, sandbox, and tests. Keep `pinned.py` for tool revisions only. Do not change function behavior or public JSON.
 
 This is a mechanical refactor covered by the existing behavior tests. Do not add tests that only restate the new symbol names.
 
-- [ ] **Step 2: Run behavior and vocabulary checks**
+- [x] **Step 2: Run behavior and vocabulary checks**
 
 Run:
 
@@ -137,7 +137,7 @@ devenv shell -- uv run --frozen basedpyright
 
 Expect all tests and the type check to pass. Run `rg 'ModelPin|model_pin|\.pin\b' src tests` and expect no model-settings matches. Use `git diff --check` for whitespace verification.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add src tests
@@ -163,15 +163,15 @@ git commit -m "refactor(harness): name explicit model settings"
 - Produces: one consistent operator procedure with no default-model authority.
 - Produces: closed plans in `docs/plans/archive/` and links that resolve after the moves.
 
-- [ ] **Step 1: Update current documentation**
+- [x] **Step 1: Update current documentation**
 
 Use the required command from the spec. Present Qwen as an example only. State that the command measures the digest, that `--model-sha256` is an optional expected-digest check, and list the four generic sampling defaults. Remove default-pin and partial-override guidance from current documents and troubleshooting text. Link the original multi-model design to the new design and update sections that the new behavior supersedes. Do not change historical research bytes or transcripts.
 
-- [ ] **Step 2: Verify examples, links, and the site**
+- [x] **Step 2: Verify examples, links, and the site**
 
 Parse both JSON examples and compare their fields with the production contracts. Run the local Markdown link checker and strict site build. Expect no unresolved current links and no site errors. Keep absolute GitHub URLs for links from public pages to source files outside `docs/`.
 
-- [ ] **Step 3: Regenerate the local profile and rerun the real model-free proof**
+- [x] **Step 3: Regenerate the local profile and rerun the real model-free proof**
 
 Generate a schema 3 host profile and an explicit schema 1 model profile under `/tmp/satyrn-explicit-model-proof/`. Use the local Qwen weights as the example input, with no default model settings and no expected-digest option. Assert that the measured digest equals `f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d`. Run:
 
@@ -183,7 +183,7 @@ devenv shell -- uv run --frozen pytest tests/cases/test_agentclinic_sandbox.py -
 
 Expect one real proof to pass. No GPU or inference is permitted.
 
-- [ ] **Step 4: Run the complete local gate**
+- [x] **Step 4: Run the complete local gate**
 
 ```bash
 devenv shell -- uv sync --frozen
@@ -198,11 +198,11 @@ devenv shell -- uv run --frozen zensical build --strict --clean
 
 Expect every command to pass. Record the test counts and opt-in skips.
 
-- [ ] **Step 5: Close both implementation plans**
+- [x] **Step 5: Close both implementation plans**
 
 Mark every completed step in both active plans. Change their statuses to `closed`, add short `## Result` sections with the final behavior and evidence, and move them to `docs/plans/archive/`. Update `zensical.toml` and every current link that points to either moved plan. Keep the new spec approved. Rerun the strict site build and link checker after the moves.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add docs zensical.toml README.md
@@ -212,3 +212,31 @@ git commit -m "docs(harness): explain explicit model generation"
 ## Execution Notes
 
 Implement tasks in order. Task 1 intentionally keeps the internal `ModelPin` name until its behavior is gone; Task 2 removes that vocabulary in a separate mechanical commit. Push the resulting commits to PR #57 and run the PR review loop again because the PR was already reviewed. Record every new finding and its outcome in the existing evidence section. Do not create a second pull request for this correction.
+
+## Result
+
+Closed on 2026-12-24. The `model-profile` command requires `--model-id`,
+`--model-path`, `--context-window`, and `--output`. It measures the weights
+digest, checks an optional `--model-sha256` expected value, and writes schema
+version 1. The four generic sampling defaults are 4096 output tokens, seed 1,
+temperature 0, and top-p 1. `SOURCE.json` keeps its tool revision pins and
+holds no model block. `ModelSettings` replaces `ModelPin`, and
+`ModelProfile.settings` replaces `ModelProfile.pin`.
+
+Direct evidence:
+
+- The operator guide, specifications, glossary, and model profile example
+  explain explicit generation with Qwen as one example model.
+- `/tmp/satyrn-explicit-model-proof/` holds a generated schema version 3 host
+  profile and a generated schema version 1 model profile. The measured digest
+  is `f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d`.
+- `SATYRN_HOST_PROFILE` and `SATYRN_MODEL_PROFILE` with
+  `uv run --frozen pytest tests/cases/test_agentclinic_sandbox.py -v` passed
+  one real model-free proof.
+- `uv run --frozen pytest -q` passed 535 tests, 14 skipped, and 32 subtests.
+  `uv run --frozen pytest --collect-only -q` collected 549 tests.
+- `uv run --frozen prek run --all-files --show-diff-on-failure`,
+  `uv run --frozen basedpyright`, both `uv lock --check` commands, and
+  `uv run --frozen zensical build --strict --clean` passed.
+
+Pull request: [satyrn-evals#57](https://github.com/satyrn-ai/satyrn-evals/pull/57).

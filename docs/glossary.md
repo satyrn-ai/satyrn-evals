@@ -70,15 +70,11 @@ Related: [model profile](#model-profile).
 The approved list of [case](#case) ids, content hashes, and approver names in
 `cases/manifest.json`. A case that is not in the manifest does not run.
 
-## Model pin
-
-The model id, weights digest, context window, output limit, and sampling values
-that a [model profile](#model-profile) fixes for a trial.
-
 ## Model profile
 
-The run input that selects one [model pin](#model-pin) and its local weights.
-It is separate from a [case](#case) and a [host profile](#host-profile).
+The run input that fixes the model id, weights digest, context window, output
+limit, and sampling values for a trial. It is separate from a [case](#case)
+and a [host profile](#host-profile).
 
 Related: [public record](#public-record).
 

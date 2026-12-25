@@ -419,10 +419,10 @@ trace `corrupt` and every trace-derived metric `missing`. The record still
 writes, and an independent inference-log reader is not hidden.
 
 `budget.window` is the context window of the selected model. The selected model
-profile owns it, and the context window of the default Qwen pin is 32768. The
-code holds no second copy of the window, so the fraction names the real
-headroom. A historical record holds the 32000 value that a constant named at
-that time. Such a record stays as the run wrote it.
+profile owns it, and the example Qwen profile uses 32768. The code holds no
+second copy of the window, so the fraction names the real headroom. A
+historical record holds the 32000 value that a constant named at that time.
+Such a record stays as the run wrote it.
 
 The version 4 note above and these five items are the full list of the version
 4 public changes:
@@ -511,16 +511,18 @@ One entry point, `satyrn-evals`, with four subcommands:
 | Command | Effect | Exit code |
 | --- | --- | --- |
 | `satyrn-evals host-profile --output <path>` | Writes a schema version 3 host profile from the devenv toolchain fragment. It does not read model weights | 0 on success, 1 on a fault |
-| `satyrn-evals model-profile --model-path <path> --output <path> [overrides]` | Writes a schema version 1 model profile from local weights and a model pin | 0 on success, 1 on a fault |
+| `satyrn-evals model-profile --model-id <id> --model-path <path> --context-window <n> --output <path> [sampling options] [--model-sha256 <digest>]` | Measures the local weights and writes a schema version 1 model profile | 0 on success, 1 on a fault |
 | `satyrn-evals qualify --case agentclinic-01-home-page --host-profile <path>` | Does the fixture proof and the grader check in the sandbox | 0 on pass, 1 on a fault |
 | `satyrn-evals run --case agentclinic-01-home-page --provider nono --host-profile <path> --model-profile <path> [--runs N]` | Builds the dataset and calls `Dataset.evaluate` for each trial | 0 only when every trial is mechanically valid, 1 on a mechanical fault |
 
 `qualify` requires `--host-profile` and stays model-free. `run` requires both
-`--host-profile` and `--model-profile`. If the operator supplies a model
-override to `model-profile`, the command requires `--model-id`,
-`--model-sha256`, and `--context-window` together. The
-[multi-model design](2026-12-22-multi-model-runs-design.md#commands) states
-each command form.
+`--host-profile` and `--model-profile`. The `model-profile` command requires
+`--model-id`, `--model-path`, `--context-window`, and `--output`.
+`--model-sha256` is an optional expected digest. The four generic sampling
+defaults are 4096 output tokens, seed 1, temperature 0, and top-p 1. The
+[multi-model design](2026-12-22-multi-model-runs-design.md#commands) and the
+[explicit model profile design](2026-12-24-explicit-model-profile-design.md)
+state each command form.
 
 The `run` subcommand writes one or more public records, one for each trial,
 below the run root. It prints the path of each record as one JSON line on
