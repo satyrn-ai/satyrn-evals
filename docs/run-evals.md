@@ -469,9 +469,10 @@ profile digest, host profile digest, and agent metadata) and by case. Each
 case reports repeat counts, valid and invalid trials, pass and fail counts,
 pass rates, mean valid duration, per-check pass rates, a ranking, and a
 `leader`, `tie`, or `inconclusive` decision. Arms rank by pass rate, then fewer
-invalid trials, then mean duration. The report is descriptive and makes no
-comparative claim without a preregistered decision rule. A missing or invalid
-record exits 1.
+invalid trials, then mean duration. The decision names the arm or arms with the
+best pass rate, and it uses no lower ranking key. The report is descriptive and
+makes no comparative claim without a preregistered decision rule. A missing or
+invalid record exits 1.
 
 ## Model-free and sandbox tests
 

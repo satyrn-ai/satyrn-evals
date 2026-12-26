@@ -24,9 +24,9 @@ mixed case hashes because those records measured different case content.
 
 ## Arm identity
 
-An arm is the exact model, model weights digest, model profile digest, host
-profile digest, and agent metadata (`name`, `version`, `model`, `reasoning`).
-The report derives one stable `arm_id` from those fields.
+An [arm](../glossary.md#arm) is the exact model, model weights digest, model
+profile digest, host profile digest, and agent metadata (`name`, `version`,
+`model`, `reasoning`). The report derives one stable `arm_id` from those fields.
 
 ## Report shape
 
