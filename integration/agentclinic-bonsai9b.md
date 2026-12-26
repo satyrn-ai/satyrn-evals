@@ -35,11 +35,23 @@ The exact commits, model digest, and ACP dependency state are in
   directory of ordered Markdown prompts. Pi uses one persistent session and
   `satyrn-agent` receives one prompt sequence file. Tests cover the loader,
   both agent commands, trace combination, and the satyrn-agent prompt file.
-- `satyrn-agent` integration branch at `def6d35`: the model-free suite
+- `satyrn-agent` integration branch at `2cf74a3` (one local test-driver commit
+  above `def6d35`): the model-free suite
   passed at `c24c392` with 734 passed and 35 skipped. The three later commits
-  add the version probe, model usage events, and offload evidence. Their
-  tests passed (117 passed). A full model-free run at `def6d35` did not
-  complete on this host.
+  add the version probe, model usage events, and offload evidence.
+  A full model-free run at `def6d35` stopped in
+  `tests/e2e/model_free/test_harness_pax.py::test_real_pax_child_interactive_shows_satyrn_banner`.
+  `PaxTerminal.close()` blocked in `os.waitpid` after it killed only the pty
+  child, and the pax child it started kept writing to the pty. With the
+  process-group kill and the bounded wait in
+  `tests/e2e/model_free/_pax_terminal.py`, the run completes on this host:
+  646 passed in 25 seconds. The coverage gate still fails at 98.09 percent.
+  `src/satyrn_agent/cli.py` lines 180 to 195 hold the `--prompt-sequence-file`
+  runner, and no model-free test calls it. `src/satyrn_agent/eval_events.py`
+  lines 56 to 68 hold the CUDA GPU name read from `/proc/driver/nvidia/gpus`,
+  and no macOS test can enter it. Upstream PR #110 makes the CUDA path
+  injectable, so that gap closes when #110 merges. The `_pax_terminal.py`
+  change is local to this branch and is not on upstream `main`.
 - `ds4-py`: the integration branch is at `fb813a8`, which matches
   `origin/main`.
 - First AgentClinic workshop trial with `satyrn-agent` and Ternary Bonsai 2 9B
@@ -61,6 +73,39 @@ The exact commits, model digest, and ACP dependency state are in
   8 of 22 checks passed. `templates/base.html` has no closing `{% endblock %}`,
   so page rendering fails, and the resolve-unknown-id check gets 422 instead
   of 404.
+
+## Pending upstream merges
+
+Four upstream changes touch files in this branch. Merge `origin/main` into this
+branch when each one merges. Do not rebase this branch.
+
+- PR #68 `feat/trace-throughput-budget-metrics`: open. This branch holds that
+  branch through `4a07649`. The five later commits (`11eba62`, `00508f8`,
+  `3b21623`, `5d12d07`, `1d9e5e4`) are not in this branch. They harden trace
+  metric events and correct two documentation sentences. No workshop case
+  depends on them.
+- PR #78 `feat/prompt-sequences`: open, closing #60. Its review loop finished
+  clean after three rounds at head `55494c6`. This branch holds the earlier
+  local prompt-sequence work (`8107982` and `9ebb4c6`, with documents in
+  `ec60e48` and `a79a5a8`). That code adds the satyrn-agent contract with
+  `--prompt-sequence-file`, which #78 does not have: #78 covers Pi and the
+  deterministic substitute only. When #78 merges, take the upstream version for
+  the shared parts: the `InstructionInputs` and `PromptsInputs` union and the
+  regenerated `case.schema.json`, the loader variant match, the trace
+  combination in `finally`, `_pi_arguments(model, state_dir=None)`, and the
+  spec, ADR, glossary, guide, and case-format text. Re-apply only the local
+  satyrn-agent delta: the `SATYRN_AGENT` sequence commands with
+  `--prompt-sequence-file` and its test.
+- PR #85 `upstream/verifier-isolation`: open at `a239ab9`. This branch holds
+  the original commit `da2a443`. Take the upstream version when #85 merges.
+- satyrn-agent PR #110 `upstream/eval-metadata`: open. It sends `f9d13fb`,
+  `ff88b27`, and `def6d35` upstream. Merge `origin/main` in the satyrn-agent
+  integration worktree when #110 merges.
+
+After each merge, update this record and
+[`agentclinic-bonsai9b.lock.json`](agentclinic-bonsai9b.lock.json). Run the unit
+tests and the strict site build after each merge. Run the six AgentClinic
+`qualify` proofs when the local LP.3 host profile is at hand.
 
 ## Case series permission and qualification
 
