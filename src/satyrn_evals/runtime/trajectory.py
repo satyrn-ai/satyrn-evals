@@ -205,6 +205,8 @@ def _event(line: str) -> TraceEvent:  # noqa: PLR0911 - one branch per trace eve
         if (
             peak is not None
             and peak >= 0
+            # Reject a peak that cannot divide as a float, so the fraction
+            # calculation cannot raise OverflowError.
             and _number(peak) is not None
             and window is not None
             and window > 0
