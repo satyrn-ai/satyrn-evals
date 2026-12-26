@@ -144,7 +144,9 @@ def _validate(request: ProfileRequest) -> None:
         raise ValueError("The application requires an application port")
 
 
-def build_profile(request: ProfileRequest, host: HostProfile) -> dict[str, JsonValue]:
+def build_profile(  # noqa: PLR0912 - the phase branches are one ordered table
+    request: ProfileRequest, host: HostProfile
+) -> dict[str, JsonValue]:
     """Build one declaration with no engine-specific permissions."""
     _validate(request)
     system = _system()
