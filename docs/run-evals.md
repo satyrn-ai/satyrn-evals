@@ -108,14 +108,14 @@ absent. Do not use a minimal fake grader environment as evidence.
 
 Use a Linux host with cgroup v2 and a writable delegated cgroup directory, or
 use a supported macOS host. A Linux container host must also meet the
-[container host requirements](#linux-container-hosts). On Linux, the Nono provider puts each command in
-its own cgroup, moves the worker into that cgroup before it starts a child, and
-stops the command tree through the kernel cgroup and a pidfd. The preflight
-opens and closes a pidfd for its own process. It also creates, kills, and
-removes a probe cgroup. On macOS, the Nono provider tracks the worker process
-tree with Mach task-name ports and audit tokens. The preflight starts one short
-helper process. It makes sure that the host can find, stop, kill, and wait for
-the helper process. The preflight fails with
+[container host requirements](#linux-container-hosts). On Linux, the Nono
+provider puts each command in its own cgroup, moves the worker into that
+cgroup before it starts a child, and stops the command tree through the kernel
+cgroup and a pidfd. The preflight opens and closes a pidfd for its own process.
+It also creates, kills, and removes a probe cgroup. On macOS, the Nono provider
+tracks the worker process tree with Mach task-name ports and audit tokens. The
+preflight starts one short helper process. It makes sure that the host can
+find, stop, kill, and wait for the helper process. The preflight fails with
 `Safe command cleanup requires ...` when the host lacks that support. It starts
 no command after that fault.
 
@@ -134,14 +134,14 @@ dependencies into Nix.
 
 ## Linux container hosts
 
-The requirements in this section apply to any suitable GPU on a Linux
-container host.
+These requirements apply to a Linux container host with a GPU that meets
+requirement 2.
 
 ### Linux container host requirements
 
-1. The host kernel must use cgroup v2. The container must have a writable
-delegated cgroup directory for the user session. The Nono provider creates one
-cgroup for each command. The host must not block cgroup creation or removal.
+1. The host kernel must use cgroup v2. The host must delegate a writable cgroup
+directory to the user session. The Nono provider creates one cgroup for each
+command. The host must not block cgroup creation or removal.
 2. The GPU must have at least 24 GB of VRAM. The pinned `llama-server` builds
 with `CMAKE_CUDA_ARCHITECTURES=86` in `nix/llama-cpp-b9190.nix`, so the host
 GPU must support that CUDA architecture.
@@ -151,11 +151,12 @@ container.
 4. The inference sandbox grants `/dev/nvidia0`, `/dev/nvidiactl`,
 `/dev/nvidia-uvm`, `/dev/nvidia-uvm-tools`, and `/dev/nvidia-caps`. Expose
 these nodes in the container. The harness uses `/dev/nvidia0` and does not
-discover another GPU device index. A container that exposes the GPU at another
-device index does not run the inference sandbox.
-5. A container without user namespaces needs a `nixbld` group and Nix build
-users. Create them as root before you enter the development shell. The command
-syntax depends on the distribution. For a Debian-based container:
+find another GPU device index. If a container exposes the GPU at another device
+index, the inference sandbox does not run.
+5. A container without user namespaces must have a `nixbld` group and Nix build
+users. Before you enter the development shell, create them as root. Each
+distribution has a different command syntax. In a Debian-based container, use
+these commands:
 
    ```bash
    groupadd --system nixbld
@@ -165,9 +166,9 @@ syntax depends on the distribution. For a Debian-based container:
    done
    ```
 
-6. A container volume can lack permission bits. If the image points its caches
-at such a volume, set writable local cache paths before you run `uv`, `pip`,
-Hugging Face, or virtual environment commands:
+6. A container volume can have no permission bits. If the image points its
+caches at that volume, set writable local cache paths. Do this before you use
+`uv`, `pip`, Hugging Face, or virtual environment commands:
 
    ```bash
    export UV_CACHE_DIR=/root/.cache/uv
@@ -176,10 +177,9 @@ Hugging Face, or virtual environment commands:
    export VIRTUALENV_OVERRIDE_APP_DATA=/root/.cache/virtualenv
    ```
 
-7. To generate the model profile for the weights file in the container, follow
-[prerequisites](#prerequisites) step 4. The `model-profile` command measures
-the digest of the supplied weights file. Do not change
-`src/satyrn_evals/SOURCE.json` for a model weights file.
+7. Use [prerequisites](#prerequisites) step 4 to generate the model profile for
+the weights file in the container. The `model-profile` command measures the
+digest of the supplied weights file.
 
 ## Warning
 
@@ -539,6 +539,6 @@ treat a check outcome as a claim about a model.
 | `status: sandbox_failed` and `agent_exit_code: 125` after a long agent run | The agent reached its timeout or cleanup recorded a fault | Read `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log`. A timeout that also records a cleanup fault reports `sandbox_failed` |
 | `toolchain_paths must contain pi, python, llama.cpp, and shell` | The profile lacks a required toolchain | Generate the profile again, or add the toolchain with an absolute path |
 | `The host profile names no uv executable` | No `toolchain_paths.python` entry names `uv` | Enter `devenv shell` and generate the profile again |
-| `status: sandbox_failed`, `mechanical_status: invalid`, `error.stage: cleanup`, and `Cannot remove the command cgroup ... Device or resource busy` | The Linux cgroup teardown race. Cgroup removal can fail when the cgroup is briefly still populated after it stops the command tree. | Treat the trial as invalid. Do not use its check result as evidence |
+| `status: sandbox_failed`, `mechanical_status: invalid`, `error.stage: cleanup`, and `Cannot remove the command cgroup ... Device or resource busy` | This is the Linux cgroup teardown race. Cgroup removal can fail during the short time when the cgroup is still populated after the command tree stops. | Treat the trial as invalid. Do not use its check result as evidence |
 | A check failed and the cause is unclear | The grader logs the cause | Read `grader-<n>.stderr.log` and the error block of `result.json` |
 | The agent stopped | The agent logs the cause | Read `agent.stderr.log` and `metrics.trace` in `result.json` |
