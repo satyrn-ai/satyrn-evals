@@ -234,6 +234,51 @@ def test_report_marks_tie_and_inconclusive(tmp_path: Path) -> None:
     assert cases["beta"].decision.leaders == ()
 
 
+def test_report_marks_a_single_arm_as_the_leader(tmp_path: Path) -> None:
+    root = tmp_path / "run-root"
+    _write(root, _record("run-one", model="satyrn-local/only"))
+
+    case = build_report(root).cases[0]
+
+    arm_id = case.arms[0].arm_id
+    assert len(case.arms) == 1
+    assert case.ranking == (arm_id,)
+    assert case.decision.status == "leader"
+    assert case.decision.leaders == (arm_id,)
+
+
+def test_report_decides_a_tie_when_the_lower_ranking_keys_differ(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "run-root"
+    steady = _record(
+        "run-steady",
+        model="satyrn-local/steady",
+        model_sha256="a" * 64,
+        profile_sha256="b" * 64,
+        duration=1.0,
+    )
+    slower = _record(
+        "run-slower",
+        model="satyrn-local/slower",
+        model_sha256="c" * 64,
+        profile_sha256="d" * 64,
+        duration=4.0,
+    )
+    _write(root, steady)
+    _write(root, slower)
+
+    case = build_report(root).cases[0]
+
+    arms = {arm.model: arm for arm in case.arms}
+    assert case.decision.status == "tie"
+    assert len(case.decision.leaders) == 2
+    assert case.ranking == (
+        arms["satyrn-local/steady"].arm_id,
+        arms["satyrn-local/slower"].arm_id,
+    )
+
+
 def test_cli_report_prints_the_report_and_refuses_a_missing_or_invalid_record(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
