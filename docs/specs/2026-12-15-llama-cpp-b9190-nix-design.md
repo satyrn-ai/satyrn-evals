@@ -25,8 +25,9 @@ On Darwin, the derivation evaluates CUDA packages that do not support the host.
 The devenv shell fails before it can supply the server.
 
 The [historical Metal record](../research/2026-12-13-macos-metal-gate.md) used
-model weights with a different digest. The current harness requires the pinned
-digest, so that record is not an operator recipe.
+model weights with a different digest. The selected model profile owns the
+model weights path and the measured digest. The historical record keeps its
+digest as history and is not an operator recipe.
 
 ## Goals and limits
 
@@ -43,8 +44,9 @@ The build must:
 
 This cycle does not change the model, the case, or the harness pins. It keeps
 the Linux CUDA configuration unchanged. The Darwin follow-up proves the package
-and the operator path, not a real macOS trial. An operator must qualify the case
-with the pinned model before a trial.
+and the operator path, not a real macOS trial. An operator must qualify the
+case with a host profile before a trial. The `qualify` command is model-free.
+A selected model profile owns the model weights and digest.
 
 ## Approaches
 
@@ -151,12 +153,12 @@ For the Darwin follow-up:
 6. Compare the Linux-only inputs and flags with the base revision. A Darwin
    host does not prove a Linux build.
 7. Operate the complete static gate, the unit tests, and `git diff --check`.
-8. Do not operate a qualification or trial without the pinned model and a local
-   host profile.
+8. Do not operate a qualification or trial without a local host profile. A
+   trial also needs a selected model profile.
 
-The operator guide must name the pinned model digest and the qualification
-step. The historical Metal record must point to the guide and state its model
-mismatch.
+The operator guide must name the qualification step and the model profile
+generation step. The historical Metal record must point to the guide and state
+its model mismatch.
 
 The original Linux evidence used these additional steps:
 

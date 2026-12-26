@@ -41,8 +41,9 @@ a Linux CUDA path and a Darwin Apple Silicon Metal path.
 4. The command writes the schema version 3 host profile. It reads no model
    weights.
 5. The operator generates a schema version 1 model profile with
-   `uv run --frozen satyrn-evals model-profile --model-path <absolute-path> --output <path>`.
-   The [operator guide](../run-evals.md) states the generation steps.
+   `uv run --frozen satyrn-evals model-profile --model-id <id> --model-path <absolute-path> --context-window <n> --output <path>`.
+   The [operator guide](../run-evals.md) states the generation steps and the
+   generic sampling defaults.
 6. The operator uses the host profile with `satyrn-evals qualify` and uses both
    profiles with `satyrn-evals run`.
 
@@ -93,12 +94,12 @@ guide does not describe macOS setup.
 
 ## Non-goals
 
-1. This design does not change the host-profile schema. The host profile is
-   schema version 3, and it holds no model field. The
-   [multi-model design](2026-12-22-multi-model-runs-design.md) states the
+1. This design does not add the model weights path or digest to the host
+   profile. The host profile is schema version 3, and it holds no model field.
+   The [multi-model design](2026-12-22-multi-model-runs-design.md) states the
    model profile contract.
-2. This design does not change the model pin, the case, or the inference
-   revision.
+2. This design does not change the model profile contract, the case, or the
+   inference revision.
 3. This design does not change historical public records. They remain Pi
    `1.6.1`. New runs use Pi `1.10.0` and are not directly comparable with
    historical agent results.
@@ -230,9 +231,9 @@ values are:
 | `toolchain_paths.node` | The Node 22 `bin/node` path from locked nixpkgs |
 
 The fragment does not hold the model path or the model digest. The operator
-supplies both through the `model-profile` command, which writes a schema
-version 1 model profile. The `host-profile` command does not accept either
-input.
+supplies the model id, weights path, and context window through the
+`model-profile` command, which measures the digest and writes a schema version
+1 model profile. The `host-profile` command does not accept these inputs.
 
 The fragment names the pinned devenv Python interpreter and `uv`. It does not
 hold the grader environment path, because that path is below the worktree
@@ -461,8 +462,8 @@ and the Pi package.
    MCP.
 9. A fault writes no output file. A failed generation cannot leave a profile
    that names partial or stale values. An output that aliases an input file is
-   a fault before hashing or writing, so the weights, the pinned `SOURCE.json`,
-   and other inputs stay whole.
+   a fault before writing, so the pinned `SOURCE.json` and other inputs stay
+   whole.
 10. The `llm-agents` input uses an exact commit in `devenv.yaml`, and
     `devenv.lock` records its locked revision and hash. No moving branch is
     used.
@@ -509,7 +510,7 @@ decides each test. The new Python behavior needs CPU tests:
 Existing tests continue to prove the schema version 3 contract, the Pi `1.10.0`
 metadata expectation, the Pi version report rules, the preflight mismatch
 fault, the `qualify` and `run` exit codes, and the atomic writer and permission
-rules. The model pin rules and the schema version 2 migration error live in the
+rules. The model profile rules and the schema version 2 migration error live in the
 [multi-model runs](2026-12-22-multi-model-runs-design.md) cycle.
 
 Static Nix configuration and documentation need direct evidence and no new
@@ -542,8 +543,8 @@ automated test:
 10. On the pull request #31 case layer, generate a temporary schema version 3
     host profile from the fragment and the grader environment with the
     `host-profile` command. The `host-profile` command takes no model weights
-    input. Then generate a schema version 1 model profile from the pinned
-    model weights path with the `model-profile` command. Operate
+    input. Then generate a schema version 1 model profile from the local model
+    weights with the `model-profile` command. Operate
     `SATYRN_HOST_PROFILE=<temporary-host-profile.json> SATYRN_MODEL_PROFILE=<temporary-model-profile.json> uv run --frozen pytest tests/cases/test_agentclinic_sandbox.py -q`.
     This end-to-end CPU proof needs pull request #31 and its case workspace
     `uv.lock`. Do not run it on PR30 alone, and do not treat a minimal fake

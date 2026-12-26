@@ -10,7 +10,7 @@ from satyrn_evals.runtime.json import JsonValue, read_json
 from satyrn_evals.sandbox.fields import require_object, require_string
 
 if TYPE_CHECKING:
-    from satyrn_evals.sandbox.pinned import ModelPin
+    from satyrn_evals.sandbox.model_profile import ModelSettings
 
 TEMPLATE_PATH: Path = Path(__file__).resolve().parents[1] / "pi-models.template.json"
 LOCAL_PROVIDER: str = "satyrn-local"
@@ -18,7 +18,7 @@ PORT_PLACEHOLDER: str = "__PORT__"
 MAX_PORT: int = 65535
 
 
-def pi_model_id(model: ModelPin) -> str:
+def pi_model_id(model: ModelSettings) -> str:
     """Return the provider-prefixed model id that Pi is asked to run.
 
     Pi addresses a model as `provider/model`, and the local provider serves
@@ -28,8 +28,10 @@ def pi_model_id(model: ModelPin) -> str:
     return f"{LOCAL_PROVIDER}/{model.id}"
 
 
-def _served_model(local: dict[str, JsonValue], pin: ModelPin) -> dict[str, JsonValue]:
-    """Return the served model block for the selected pin."""
+def _served_model(
+    local: dict[str, JsonValue], settings: ModelSettings
+) -> dict[str, JsonValue]:
+    """Return the served model block for the selected settings."""
     models = local.get("models")
     if not isinstance(models, list) or not models:
         raise ValueError(f"providers.{LOCAL_PROVIDER}.models must hold one model")
@@ -39,22 +41,22 @@ def _served_model(local: dict[str, JsonValue], pin: ModelPin) -> dict[str, JsonV
     )
     model.update(
         {
-            "id": pin.id,
-            "name": pin.id,
-            "contextWindow": pin.context_window,
-            "maxTokens": pin.max_output_tokens,
+            "id": settings.id,
+            "name": settings.id,
+            "contextWindow": settings.context_window,
+            "maxTokens": settings.max_output_tokens,
         }
     )
     sampling.update(
         {
-            "temperature": pin.temperature,
-            "top_p": pin.top_p,
+            "temperature": settings.temperature,
+            "top_p": settings.top_p,
         }
     )
     return model
 
 
-def render_pi_models(port: int, model: ModelPin) -> dict[str, JsonValue]:
+def render_pi_models(port: int, model: ModelSettings) -> dict[str, JsonValue]:
     """Return the Pi model configuration with the loopback port applied."""
     if not 1 <= port <= MAX_PORT:
         raise ValueError(f"Invalid loopback port: {port}")
@@ -73,7 +75,7 @@ def render_pi_models(port: int, model: ModelPin) -> dict[str, JsonValue]:
     return models
 
 
-def write_pi_models(destination: Path, port: int, model: ModelPin) -> None:
+def write_pi_models(destination: Path, port: int, model: ModelSettings) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(
         json.dumps(render_pi_models(port, model), indent=2, sort_keys=True) + "\n"

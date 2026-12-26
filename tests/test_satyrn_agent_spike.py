@@ -14,13 +14,13 @@ from satyrn_evals.runtime.metrics import TokenCounts, run_metrics
 from satyrn_evals.runtime.sandbox import AttemptSandbox
 from satyrn_evals.runtime.trajectory import parse_trace
 from satyrn_evals.sandbox.agent import SATYRN_AGENT, SATYRN_AGENT_VERSION
-from satyrn_evals.sandbox.pinned import model_pin
 from satyrn_evals.sandbox.satyrn_agent_trace import (
     read_satyrn_agent_offload_evidence,
     write_satyrn_agent_trace,
 )
 from tests import attempt_helpers
 from tests.cases.conftest import write_case
+from tests.model_profile_helpers import model_settings
 
 
 def _event(kind: str, **payload: object) -> str:
@@ -65,7 +65,7 @@ def test_trace_adapter_maps_satyrn_agent_events(tmp_path: Path) -> None:
     assert event_types.count("turn_end") == 2
     assert event_types.count("tool_execution_end") == 2
     assert event_types.count("compaction_end") == 1
-    metrics = run_metrics(tmp_path, context_window=model_pin().context_window)
+    metrics = run_metrics(tmp_path, context_window=model_settings().context_window)
     assert metrics.turns == 2
     assert metrics.tool_calls == 2
     assert metrics.failed_tool_calls == 1
@@ -105,7 +105,7 @@ def test_trace_adapter_maps_usage_and_offload_evidence(tmp_path: Path) -> None:
     event_types = [event.type for event in parse_trace(destination)]
     assert event_types.count("turn_end") == 1
     assert event_types.count("message_end") == 1
-    metrics = run_metrics(tmp_path, context_window=model_pin().context_window)
+    metrics = run_metrics(tmp_path, context_window=model_settings().context_window)
     assert isinstance(metrics.tokens, TokenCounts)
     assert metrics.tokens.input == 12
     assert metrics.tokens.output == 4

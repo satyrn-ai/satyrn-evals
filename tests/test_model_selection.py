@@ -84,7 +84,7 @@ def _model_profile(
 
 
 def _sandbox_host(root: Path) -> Path:
-    """Write one schema version 2 host profile with executable stubs."""
+    """Write one schema version 3 host profile with executable stubs."""
     root.mkdir(parents=True, exist_ok=True)
     return write_sandbox_host(root)
 
@@ -181,8 +181,8 @@ def test_two_model_profiles_run_one_unchanged_case(tmp_path: Path) -> None:
     )
     assert first_record.model == "satyrn-local/qwen3.8-27b"
     assert second_record.model == "satyrn-local/llama-3.3-70b"
-    assert first_record.model_sha256 == first.pin.sha256
-    assert second_record.model_sha256 == second.pin.sha256
+    assert first_record.model_sha256 == first.settings.sha256
+    assert second_record.model_sha256 == second.settings.sha256
     assert first_record.model_sha256 != second_record.model_sha256
     assert (
         first_record.sandbox.model_profile_sha256

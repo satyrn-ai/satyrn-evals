@@ -312,8 +312,9 @@ def run_metrics(trial: Path, *, context_window: int) -> RunMetrics:
     """Return the run capture metrics for one trial directory.
 
     The token budget measures the peak prompt against the selected model
-    context window. The caller names that window; metrics read no global pin.
-    Inference logs take precedence over trace events when both are present.
+    context window. The caller names that window; metrics read no package model
+    setting. Inference logs take precedence over trace events when both are
+    present.
     """
     trace_metrics = _trace_metrics(trial)
     rate, budget = _metrics_from_inference(_find_inference_logs(trial), context_window)

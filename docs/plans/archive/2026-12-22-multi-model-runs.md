@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-- Status: active
+- Status: closed
 
 **Goal:** Let an evaluator operate one unchanged case with independent host and model profiles while retaining the selected model as trial evidence.
 
@@ -10,7 +10,7 @@
 
 **Tech Stack:** Python 3.14, Pydantic 2, Pydantic Evals, pytest, Nono, llama.cpp, Pi, uv, devenv, JSON Schema, Zensical.
 
-**Spec:** [Multiple model profiles for one case](../specs/2026-12-22-multi-model-runs-design.md)
+**Spec:** [Multiple model profiles for one case](../../specs/2026-12-22-multi-model-runs-design.md)
 
 ## Global Constraints
 
@@ -326,3 +326,23 @@ git commit -m "docs(harness): explain multiple model runs"
 ## Execution Notes
 
 Implement tasks in order. Tasks 2 and 3 intentionally use a temporary schema version 2 adapter to keep each commit testable. Remove that adapter in Task 3 rather than leaving a second runtime model authority. Do not archive this plan until implementation, the PR review loop, and final evidence are complete.
+
+## Result
+
+Closed on 2026-12-24. One unchanged case operates with separate host and model
+profiles. The public record schema is version 5 and retains the selected model
+profile as evidence. The follow-up [explicit model profile design](../../specs/2026-12-24-explicit-model-profile-design.md)
+supersedes the default Qwen pin and the partial-override rule.
+
+Direct evidence:
+
+- The full local gate passed: `uv run --frozen pytest -q` ran 535 tests with
+  14 skipped and 32 subtests, `pytest --collect-only -q` collected 549 tests,
+  and `prek`, `basedpyright`, both lock checks, and the strict site build
+  passed.
+- The real model-free AgentClinic proof passed with the generated host and
+  model profiles under `/tmp/satyrn-explicit-model-proof/`.
+- The strict site build and the Markdown link check pass after this plan moved
+  to `docs/plans/archive/`.
+
+Pull request: [satyrn-evals#57](https://github.com/satyrn-ai/satyrn-evals/pull/57).

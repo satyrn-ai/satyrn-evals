@@ -97,7 +97,7 @@ def test_the_selected_model_drives_the_pi_command_metadata_and_record(
                 "model": {
                     "id": "other-model",
                     "path": str(base.path),
-                    "sha256": base.pin.sha256,
+                    "sha256": base.settings.sha256,
                 },
             }
         )
@@ -105,7 +105,7 @@ def test_the_selected_model_drives_the_pi_command_metadata_and_record(
     )
     selected = replace(
         base,
-        pin=replace(base.pin, id="other-model"),
+        settings=replace(base.settings, id="other-model"),
         profile_sha256=hashlib.sha256(profile_path.read_bytes()).hexdigest(),
     )
     config = EngineConfig(

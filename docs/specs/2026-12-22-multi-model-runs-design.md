@@ -3,6 +3,13 @@
 - Status: approved
 - Issue: [#47](https://github.com/satyrn-ai/satyrn-evals/issues/47)
 - Date: 2026-12-22
+- Superseded in part: [Explicit model profile generation](2026-12-24-explicit-model-profile-design.md)
+
+The [explicit model profile design](2026-12-24-explicit-model-profile-design.md)
+removes the default Qwen model pin from `SOURCE.json` and from the
+`model-profile` command. Where this document names a default Qwen pin, a
+partial override, or a required `--model-sha256` value, the explicit model
+profile design states the current contract.
 
 ## Intent
 
@@ -39,7 +46,7 @@ select the weights, context window, output limit, and sampling values.
 
 1. Keep one case id and one case hash across model selections.
 2. Separate the host toolchain from the model configuration.
-3. Add a command that generates a model profile from pinned values and local
+3. Add a command that generates a model profile from explicit values and local
    weights.
 4. Keep deterministic sampling and pinned weights for every model selection.
 5. Record the selected model and retain its profile with each trial.
@@ -174,41 +181,27 @@ The command reads the same devenv fragment as the current command. It no
 longer takes `--model-path`. It validates the toolchain and writes a schema
 version 3 host profile. It does not read model weights.
 
-### Generate the default Qwen model profile
+### Generate a model profile
+
+The [explicit model profile design](2026-12-24-explicit-model-profile-design.md)
+supersedes the default Qwen model profile. The command requires `--model-id`,
+`--model-path`, `--context-window`, and `--output`. The package supplies no
+default model id, weights digest, or context window.
 
 ```bash
 satyrn-evals model-profile \
+  --model-id qwen3.8-27b \
   --model-path /absolute/path/to/qwen.gguf \
+  --context-window 32768 \
   --output /absolute/path/to/qwen.json
 ```
 
-If the operator supplies no model override, the command uses the packaged
-Qwen model pin from `SOURCE.json`. This preserves the current pinned Qwen
-configuration as a convenience. The runtime does not read this default.
+`qwen3.8-27b` is an example model, not a default. The command measures the
+weights digest. `--model-sha256` is an optional expected digest. A mismatch
+writes no output. The four generic sampling defaults are 4096 output tokens,
+seed 1, temperature 0, and top-p 1. The operator can override each one.
 
-### Generate another model profile
-
-```bash
-satyrn-evals model-profile \
-  --model-path /absolute/path/to/other.gguf \
-  --model-id other-model \
-  --model-sha256 <expected-digest> \
-  --context-window 32768 \
-  --max-output-tokens 4096 \
-  --seed 1 \
-  --temperature 0 \
-  --top-p 1 \
-  --output /absolute/path/to/other.json
-```
-
-If the operator supplies any model override, `--model-id`, `--model-sha256`,
-and `--context-window` are required together. The other settings default to
-the current deterministic values. The operator can override each setting. The
-command rejects a partial override instead of mixing a new model id with the
-Qwen digest or context window.
-
-The command computes the weights digest and compares it with the expected
-digest. It writes the profile atomically and preserves the mode of an existing
+The command writes the profile atomically and preserves the mode of an existing
 output file. It rejects an output path that aliases the weights, `SOURCE.json`,
 or another input. It does not start inference or use a GPU.
 
@@ -280,8 +273,9 @@ weights digest.
 ## Migration
 
 An operator must generate a schema version 3 host profile and a schema version
-1 model profile before a new `run`. The default Qwen model-profile command
-preserves the current model values. The operator does not edit the case.
+1 model profile before a new `run`. The `model-profile` command requires the
+model id, weights path, and context window. The operator does not edit the
+case.
 
 The command line gives a migration error for a schema version 2 host profile.
 It does not infer a model profile from an old host profile because that would
@@ -299,8 +293,7 @@ have one owner when both modules need them.
 
 The selected `ModelProfile` value crosses the engine and sandbox interfaces.
 The provider receives this typed value rather than reading `SOURCE.json`.
-`SOURCE.json` retains the default Qwen pin only for model-profile generation
-and its tests.
+`SOURCE.json` keeps its tool revision pins and holds no model block.
 
 The case loader removes the model field without gaining model-selection
 logic. The record writer receives the selected model evidence from the
@@ -310,14 +303,15 @@ attempt rather than reading the case.
 
 Automated tests must prove:
 
-1. Default and custom model-profile generation, including digest mismatch,
-   partial override, non-absolute path, output alias, and atomic-write cases.
+1. Explicit model-profile generation, including a required model id and
+   context window, measured digest, optional expected-digest mismatch,
+   non-absolute path, output alias, and atomic-write cases.
 2. Schema version 1 model-profile and schema version 3 host-profile parsing,
    unknown fields, missing fields, and migration errors.
 3. Two model profiles with different ids, weights, and settings produce two
    attempts for one loaded case without a case hash change.
 4. Pi commands, inference server arguments, chat payloads, and context budgets
-   use the selected model pin rather than the packaged default.
+   use the selected model profile rather than a packaged model value.
 5. A substitute-agent trial records the selected model target. Two selections
    produce different model evidence and identical case hashes without real
    inference.

@@ -201,7 +201,7 @@ class AttemptSandbox:
     def _check_weights(self) -> None:
         """Refuse weights that no longer match the digest selected at load."""
         model = self.attempt.config.model_profile
-        require_weights_digest(model.pin, model.path)
+        require_weights_digest(model.settings, model.path)
 
     def _check_inference_revision(self, host: HostProfile) -> None:
         """Refuse a host profile with an inference revision that differs from the pin."""
@@ -302,7 +302,7 @@ class AttemptSandbox:
                 write_pi_models(
                     self.pi_state / "agent/models.json",
                     self.port,
-                    self.attempt.config.model_profile.pin,
+                    self.attempt.config.model_profile.settings,
                 )
             self.runner = provider.create_runner()
             self._hardware = HardwareBlock(
@@ -479,7 +479,7 @@ class AttemptSandbox:
                     "--model",
                     str(model.path),
                     "--ctx",
-                    str(model.pin.context_window),
+                    str(model.settings.context_window),
                 ]
             )
         return argv

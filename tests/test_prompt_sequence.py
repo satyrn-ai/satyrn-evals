@@ -18,7 +18,6 @@ from satyrn_evals.runtime.config import EngineConfig
 from satyrn_evals.runtime.metrics import run_metrics
 from satyrn_evals.runtime.sandbox import AttemptSandbox
 from satyrn_evals.sandbox.agent import SATYRN_AGENT, agent_for_model
-from satyrn_evals.sandbox.pinned import model_pin
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult
 from tests import attempt_helpers
 from tests.attempt_helpers import (
@@ -29,6 +28,7 @@ from tests.attempt_helpers import (
     make_host_executables,
 )
 from tests.cases.conftest import write_case
+from tests.model_profile_helpers import model_settings
 
 
 def _sequence_case(tmp_path: Path) -> LoadedCase:
@@ -112,7 +112,7 @@ def test_loader_rejects_an_empty_prompt_directory(tmp_path: Path) -> None:
 
 
 def test_pi_sequence_uses_one_persistent_session() -> None:
-    selected = agent_for_model(model_pin())
+    selected = agent_for_model(model_settings())
     state = Path("/state")
     commands = selected.commands_for(Path("/toolchain/pi"), ("one", "two"), state)
     assert len(commands) == 2
@@ -125,7 +125,7 @@ def test_pi_sequence_uses_one_persistent_session() -> None:
 
 
 def test_satyrn_agent_sequence_uses_one_process(tmp_path: Path) -> None:
-    selected = agent_for_model(model_pin(), SATYRN_AGENT)
+    selected = agent_for_model(model_settings(), SATYRN_AGENT)
     state = tmp_path / "state"
     commands = selected.commands_for(
         Path("/toolchain/satyrn-agent"), ("one", "two"), state
@@ -199,7 +199,7 @@ def test_pi_sequence_runs_prompts_and_combines_the_trace(
     assert trace.read_text().count("turn_end") == 2
     metrics = run_metrics(
         attempt.artifacts,
-        context_window=config.model_profile.pin.context_window,
+        context_window=config.model_profile.settings.context_window,
     )
     assert metrics.turns == 2
     assert (attempt.artifacts / "prompts" / "01.md").read_text() == ("First prompt.\n")

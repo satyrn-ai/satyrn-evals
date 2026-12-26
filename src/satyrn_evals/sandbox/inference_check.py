@@ -72,7 +72,7 @@ async def check_inference(
         )
         try:
             return InferenceCheckResult(
-                model=model.pin.id,
+                model=model.settings.id,
                 inference_package_revision=host.inference_package_revision,
             )
         finally:

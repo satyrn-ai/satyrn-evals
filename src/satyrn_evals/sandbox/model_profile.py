@@ -17,7 +17,7 @@ from satyrn_evals.sandbox.fields import (
     require_object,
     require_string,
 )
-from satyrn_evals.sandbox.pinned import SOURCE_PATH, ModelPin, model_pin
+from satyrn_evals.sandbox.pinned import SOURCE_PATH
 from satyrn_evals.sandbox.profile import (
     require_profile_output_alias_free,
     write_profile_atomically,
@@ -44,10 +44,70 @@ _DIGEST_RE = re.compile(r"[0-9a-f]{64}")
 
 
 @dataclass(frozen=True)
+class ModelSettings:
+    """The model and the sampling that every phase serves."""
+
+    id: str
+    """The served model id. Pi adds its provider prefix to this id."""
+
+    sha256: str
+    """The digest of the selected weights.
+
+    A schema version 1 model profile names it.
+    """
+
+    context_window: int
+    """The context window that the inference server serves."""
+
+    max_output_tokens: int
+    """The output limit that one chat request asks for by default."""
+
+    seed: int
+    """The sampling seed that the server and every request use."""
+
+    temperature: float
+    """The sampling temperature that every request uses."""
+
+    top_p: float
+    """The nucleus sampling value that every request uses."""
+
+    def chat_payload(
+        self,
+        messages: list[JsonValue],
+        *,
+        max_tokens: int | None = None,
+        chat_template_kwargs: dict[str, JsonValue] | None = None,
+    ) -> dict[str, JsonValue]:
+        """Return one deterministic chat completion request for these settings."""
+        payload: dict[str, JsonValue] = {
+            "model": self.id,
+            "messages": messages,
+            "temperature": self.temperature,
+            "top_p": self.top_p,
+            "max_tokens": self.max_output_tokens if max_tokens is None else max_tokens,
+            "seed": self.seed,
+        }
+        if chat_template_kwargs is not None:
+            payload["chat_template_kwargs"] = chat_template_kwargs
+        return payload
+
+    def server_arguments(self) -> tuple[str, ...]:
+        """Return the model arguments of the inference server."""
+        return (
+            "--ctx-size",
+            str(self.context_window),
+            "--seed",
+            str(self.seed),
+            "--alias",
+            self.id,
+        )
+
+
+@dataclass(frozen=True)
 class ModelProfile:
     """One validated model profile with its exact source bytes identified."""
 
-    pin: ModelPin
+    settings: ModelSettings
     path: Path
     source_path: Path
     profile_sha256: str
@@ -86,10 +146,10 @@ def _model_path(value: JsonValue) -> Path:
     return path
 
 
-def _digest(value: JsonValue) -> str:
-    digest = require_string(value, "model.sha256")
+def _digest(value: JsonValue, field: str = "model.sha256") -> str:
+    digest = require_string(value, field)
     if not _DIGEST_RE.fullmatch(digest):
-        raise ValueError("model.sha256 must contain 64 lowercase hexadecimal digits")
+        raise ValueError(f"{field} must contain 64 lowercase hexadecimal digits")
     return digest
 
 
@@ -121,10 +181,10 @@ def _top_p(value: JsonValue) -> float:
     return number
 
 
-def _parse_model(raw: JsonValue) -> ModelPin:
+def _parse_model(raw: JsonValue) -> ModelSettings:
     model = require_object(raw, "model")
     _exact_fields(model, "model", required=_MODEL_FIELDS)
-    return ModelPin(
+    return ModelSettings(
         id=_model_id(model["id"]),
         sha256=_digest(model["sha256"]),
         context_window=_positive_int(model["context_window"], "model.context_window"),
@@ -137,25 +197,27 @@ def _parse_model(raw: JsonValue) -> ModelPin:
     )
 
 
-def require_weights_digest(pin: ModelPin, path: Path) -> None:
-    """Refuse weights whose SHA-256 differs from the pinned digest."""
+def require_weights_digest(settings: ModelSettings, path: Path) -> None:
+    """Refuse weights whose SHA-256 differs from the selected digest."""
     actual = file_sha256(path)
-    if actual != pin.sha256:
-        raise ValueError(f"model.sha256 mismatch: expected {pin.sha256}, got {actual}")
+    if actual != settings.sha256:
+        raise ValueError(
+            f"model.sha256 mismatch: expected {settings.sha256}, got {actual}"
+        )
 
 
-def _profile_payload(pin: ModelPin, path: Path) -> dict[str, JsonValue]:
+def _profile_payload(settings: ModelSettings, path: Path) -> dict[str, JsonValue]:
     return {
         "schema_version": PROFILE_SCHEMA_VERSION,
         "model": {
-            "id": pin.id,
+            "id": settings.id,
             "path": str(path),
-            "sha256": pin.sha256,
-            "context_window": pin.context_window,
-            "max_output_tokens": pin.max_output_tokens,
-            "seed": pin.seed,
-            "temperature": pin.temperature,
-            "top_p": pin.top_p,
+            "sha256": settings.sha256,
+            "context_window": settings.context_window,
+            "max_output_tokens": settings.max_output_tokens,
+            "seed": settings.seed,
+            "temperature": settings.temperature,
+            "top_p": settings.top_p,
         },
     }
 
@@ -170,33 +232,55 @@ def load_model_profile(path: Path) -> ModelProfile:
     _exact_fields(raw, "model profile", required=_PROFILE_FIELDS)
     if require_int(raw["schema_version"], "schema_version") != PROFILE_SCHEMA_VERSION:
         raise ValueError("schema_version must be 1 for a model profile")
-    pin = _parse_model(raw["model"])
+    settings = _parse_model(raw["model"])
     model_path = _model_path(require_object(raw["model"], "model")["path"])
-    require_weights_digest(pin, model_path)
+    require_weights_digest(settings, model_path)
     return ModelProfile(
-        pin=pin,
+        settings=settings,
         path=model_path,
         source_path=path,
         profile_sha256=hashlib.sha256(profile_bytes).hexdigest(),
     )
 
 
-def write_generated_model_profile(
-    model_path: Path, output: Path, *, pin: ModelPin | None = None
+def write_generated_model_profile(  # noqa: PLR0913 - one profile names every setting
+    model_path: Path,
+    output: Path,
+    *,
+    model_id: str,
+    context_window: int,
+    max_output_tokens: int = 4096,
+    seed: int = 1,
+    temperature: float = 0.0,
+    top_p: float = 1.0,
+    expected_sha256: str | None = None,
 ) -> Path:
-    """Validate one complete pin and atomically write its model profile."""
-    selected = model_pin() if pin is None else pin
-    _model_id(selected.id)
-    _digest(selected.sha256)
-    _positive_int(selected.context_window, "model.context_window")
-    _positive_int(selected.max_output_tokens, "model.max_output_tokens")
-    _non_negative_int(selected.seed, "model.seed")
-    _temperature(selected.temperature)
-    _top_p(selected.top_p)
+    """Measure the supplied weights and atomically write their model profile."""
+    valid_id = _model_id(model_id)
+    context = _positive_int(context_window, "model.context_window")
+    output_limit = _positive_int(max_output_tokens, "model.max_output_tokens")
+    sampling_seed = _non_negative_int(seed, "model.seed")
+    sampling_temperature = _temperature(temperature)
+    sampling_top_p = _top_p(top_p)
     path = _model_path(str(model_path))
     require_profile_output_alias_free(
         output, [("model_path", path), ("SOURCE.json", SOURCE_PATH)]
     )
-    require_weights_digest(selected, path)
+    measured = file_sha256(path)
+    if expected_sha256 is not None:
+        expected = _digest(expected_sha256, "expected_sha256")
+        if measured != expected:
+            raise ValueError(
+                f"model.sha256 mismatch: expected {expected}, got {measured}"
+            )
+    selected = ModelSettings(
+        id=valid_id,
+        sha256=measured,
+        context_window=context,
+        max_output_tokens=output_limit,
+        seed=sampling_seed,
+        temperature=sampling_temperature,
+        top_p=sampling_top_p,
+    )
     write_profile_atomically(_profile_payload(selected, path), output)
     return output
