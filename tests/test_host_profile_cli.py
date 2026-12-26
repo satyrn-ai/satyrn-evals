@@ -118,6 +118,67 @@ def test_host_profile_command_rejects_a_wrong_satyrn_agent_revision(
     assert not setup.output.exists()
 
 
+def test_host_profile_command_accepts_a_prism_inference_executable(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    setup = _prepare_host_profile_command(tmp_path, host_profile, monkeypatch)
+    prism = setup.fragment.parent / "prism-llama-server"
+    prism.write_text(
+        '#!/bin/sh\nprintf "version: 0.7.0-dev (build 12335, commit 2a9effa08)\\n"\n'
+    )
+    prism.chmod(0o755)
+
+    exit_code = main(
+        [
+            "host-profile",
+            "--output",
+            str(setup.output),
+            "--inference-executable",
+            str(prism),
+        ]
+    )
+
+    assert exit_code == 0
+    assert capsys.readouterr().err == ""
+    profile = cast("dict[str, object]", json.loads(setup.output.read_text()))
+    assert profile["inference_executable"] == str(prism)
+    assert profile["inference_package_revision"] == "prism-b12335-2a9effa+2a9effa08"
+    toolchain_paths = cast("dict[str, list[str]]", profile["toolchain_paths"])
+    assert str(prism) in toolchain_paths["llama.cpp"]
+    assert str(prism.parent) in toolchain_paths["llama.cpp"]
+
+
+def test_host_profile_command_rejects_a_wrong_inference_executable(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    setup = _prepare_host_profile_command(tmp_path, host_profile, monkeypatch)
+    wrong = setup.fragment.parent / "wrong-llama-server"
+    wrong.write_text("#!/bin/sh\nprintf 'wrong version\\n'\n")
+    wrong.chmod(0o755)
+
+    exit_code = main(
+        [
+            "host-profile",
+            "--output",
+            str(setup.output),
+            "--inference-executable",
+            str(wrong),
+        ]
+    )
+
+    assert exit_code == 1
+    assert (
+        "inference version or source commit does not match" in capsys.readouterr().err
+    )
+    assert not setup.output.exists()
+
+
 def test_host_profile_command_orders_the_grader_python_paths(
     tmp_path: Path,
     host_profile: Path,

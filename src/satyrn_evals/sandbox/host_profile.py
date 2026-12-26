@@ -20,6 +20,7 @@ from satyrn_evals.sandbox.fields import (
     require_object,
     require_string,
 )
+from satyrn_evals.sandbox.inference import identify_inference_package
 from satyrn_evals.sandbox.profile import (
     require_profile_output_alias_free,
     write_profile_atomically,
@@ -226,17 +227,42 @@ def _grader_python_paths() -> tuple[Path, Path, Path]:
     return python, pyvenv_cfg, site_packages
 
 
-def write_generated_host_profile(fragment_path: Path, output: Path) -> Path:
+def _select_inference_executable(
+    fragment: ToolchainFragment, override: Path | None
+) -> tuple[Path, str, tuple[Path, ...]]:
+    if override is None:
+        return (
+            fragment.inference_executable,
+            fragment.revisions["inference"],
+            fragment.toolchain_paths["llama.cpp"],
+        )
+    if not override.is_absolute():
+        raise ToolchainFragmentError(
+            f"inference_executable must be absolute: {override}"
+        )
+    _executable_file(override, "inference_executable")
+    package = identify_inference_package(override)
+    extra = (override, override.parent)
+    llama_paths = tuple(dict.fromkeys((*fragment.toolchain_paths["llama.cpp"], *extra)))
+    return override, package.revision, llama_paths
+
+
+def write_generated_host_profile(
+    fragment_path: Path, output: Path, *, inference_executable: Path | None = None
+) -> Path:
     """Validate the fragment and grader environment, then write the host profile."""
     fragment = load_toolchain_fragment(fragment_path)
     require_pi_version(fragment.toolchain_paths["pi"][0])
     grader_python, pyvenv_cfg, site_packages = _grader_python_paths()
+    selected_executable, inference_revision, llama_paths = _select_inference_executable(
+        fragment, inference_executable
+    )
     inputs: list[tuple[str, Path]] = [
         ("fragment", fragment_path),
         ("SOURCE.json", pinned.SOURCE_PATH),
         ("grader python", grader_python),
         ("grader pyvenv.cfg", pyvenv_cfg),
-        ("inference_executable", fragment.inference_executable),
+        ("inference_executable", selected_executable),
     ]
     for name, paths in fragment.toolchain_paths.items():
         inputs.extend(
@@ -254,11 +280,12 @@ def write_generated_host_profile(fragment_path: Path, output: Path) -> Path:
         for name, paths in fragment.toolchain_paths.items()
     }
     toolchain_paths["python"] = python_paths
+    toolchain_paths["llama.cpp"] = [str(path) for path in llama_paths]
     profile: dict[str, JsonValue] = {
         "schema_version": HOST_PROFILE_SCHEMA_VERSION,
         "providers": {"nono": {"package_revision": fragment.revisions["nono"]}},
-        "inference_executable": str(fragment.inference_executable),
-        "inference_package_revision": fragment.revisions["inference"],
+        "inference_executable": str(selected_executable),
+        "inference_package_revision": inference_revision,
         "toolchain_paths": toolchain_paths,
     }
     write_profile_atomically(profile, output)

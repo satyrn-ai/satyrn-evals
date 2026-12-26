@@ -141,6 +141,7 @@ class InferenceTests(unittest.IsolatedAsyncioTestCase):
         evidence: str = "auto",
         startup_delay: float = 0,
         version: str = "9190",
+        version_line: str | None = None,
     ) -> None:
         script = """#!/usr/bin/env python3
 import json
@@ -153,11 +154,11 @@ from pathlib import Path
 MODE = "__MODE__"
 EVIDENCE = "__EVIDENCE__"
 STARTUP_DELAY = __STARTUP_DELAY__
-VERSION = "__VERSION__"
+VERSION_LINE = "__VERSION_LINE__"
 CHILD_PID_FILE = Path("__CHILD_PID_FILE__")
 ARGV_FILE = Path("__ARGV_FILE__")
 if "--version" in sys.argv:
-    print("version: " + VERSION + " (b64739ea393b3c9d07cc9907e0a611f707838051)")
+    print(VERSION_LINE)
     raise SystemExit(0)
 ARGV_FILE.write_text(json.dumps(sys.argv))
 port = int(sys.argv[sys.argv.index("--port") + 1])
@@ -218,11 +219,16 @@ HTTPServer((host, port), Handler).serve_forever()
 """
         script = script.replace("#!/usr/bin/env python3", "#!" + sys.executable, 1)
         default_evidence = "metal" if sys.platform == "darwin" else "cuda"
+        selected_line = (
+            version_line
+            if version_line is not None
+            else f"version: {version} (b64739ea393b3c9d07cc9907e0a611f707838051)"
+        )
         replacements = {
             "__MODE__": mode,
             "__EVIDENCE__": default_evidence if evidence == "auto" else evidence,
             "__STARTUP_DELAY__": repr(startup_delay),
-            "__VERSION__": version,
+            "__VERSION_LINE__": selected_line,
             "__CHILD_PID_FILE__": str(self.root / "child.pid"),
             "__ARGV_FILE__": str(self.root / "argv.json"),
         }
@@ -294,6 +300,30 @@ HTTPServer((host, port), Handler).serve_forever()
             self.assertIn("all", argv)
             self.assertIn(str(self.model), argv)
             self.assertIn(str(self.model_profile().pin.context_window), argv)
+        finally:
+            await server.close()
+
+    async def test_the_prism_server_revision_and_version_are_accepted(self) -> None:
+        self.fake_server(
+            version_line="version: 0.7.0-dev (build 12335, commit 2a9effa08)"
+        )
+        host = replace(
+            self.host(),
+            inference_package_revision="prism-b12335-2a9effa+2a9effa08",
+        )
+        port = free_port()
+        server = await LocalModelServer.start(
+            host,
+            self.model_profile(),
+            self.runner,
+            self.profile,
+            self.root,
+            port,
+            ready_timeout_seconds=2,
+        )
+        try:
+            result = await server.generate("Return SATYRN_LOCAL_OK", 2)
+            self.assertEqual(result.response_text, "SATYRN_LOCAL_OK")
         finally:
             await server.close()
 

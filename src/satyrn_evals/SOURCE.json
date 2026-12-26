@@ -26,6 +26,13 @@
       ]
     }
   },
+  "prism_llama_cpp": {
+    "version": "prism-b12335-2a9effa",
+    "build": "12335",
+    "source_repository": "https://github.com/PrismML-Eng/llama.cpp",
+    "source_commit": "2a9effa08",
+    "release_url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12335-2a9effa/llama-prism-b12335-2a9effa-bin-macos-arm64.tar.gz"
+  },
   "satyrn-agent": {
     "version": "0.1.0",
     "package": "satyrn-agent"
