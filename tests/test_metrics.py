@@ -179,22 +179,45 @@ class EngineLayoutTests(unittest.TestCase):
         (self.trial / "agent.trace.jsonl").write_text(
             trace_text(turns=1)
             + '{"type": "token_rate"}\n'
+            + event("token_rate", requests=1, output_median=40.0)
+            + event("token_rate", requests=1, prompt_median=1000.0)
+            + event("token_rate", requests=-1, output_median=40.0, prompt_median=1000.0)
+            + event("token_rate", requests=1, output_median=-40.0, prompt_median=1000.0)
+            + event("token_rate", requests=1, output_median=float("nan"))
+            + '{"type": "token_rate", "requests": 1, "output_median": '
+            + "1"
+            + "0" * 400
+            + ', "prompt_median": 1000.0}\n'
             + '{"type": "budget_peak", "peak_prompt_tokens": 10, "window": 0}\n'
+            + '{"type": "budget_peak", "peak_prompt_tokens": 10}\n'
+            + event("budget_peak", peak_prompt_tokens=-10, window=32768)
             + '{"type": "budget_peak", "peak_prompt_tokens": '
             + "1"
             + "0" * 400
             + ', "window": 32768}\n'
-            + '{"type": "token_rate", "requests": 1, "output_median": '
-            + "1"
-            + "0" * 400
-            + "}\n"
-            + event("token_rate", requests=1, output_median=float("nan"))
         )
         metrics = run_metrics(self.trial)
         self.assertEqual(metrics.turns, 1)
+        self.assertEqual(metrics.trace, "measured")
+        self.assertEqual(metrics.tokens_per_second, "missing")
+        self.assertEqual(metrics.budget, "missing")
+
+    def test_an_invalid_trace_metric_event_does_not_shadow_a_valid_one(self) -> None:
+        (self.trial / "agent.trace.jsonl").write_text(
+            trace_text(turns=1)
+            + event("token_rate", requests=1, output_median=float("nan"))
+            + event("budget_peak", peak_prompt_tokens=10, window=0)
+            + event("token_rate", requests=3, output_median=12.5, prompt_median=200.0)
+            + event("budget_peak", peak_prompt_tokens=4096, window=8192)
+        )
+        metrics = run_metrics(self.trial)
         self.assertEqual(
             metrics.tokens_per_second,
-            TokenRate(requests=1, output_median="missing", prompt_median="missing"),
+            TokenRate(requests=3, output_median=12.5, prompt_median=200.0),
+        )
+        self.assertEqual(
+            metrics.budget,
+            BudgetPeak(peak_prompt_tokens=4096, window=8192, fraction=0.5),
         )
 
     def test_a_malformed_non_final_line_reports_missing_trace_metrics(

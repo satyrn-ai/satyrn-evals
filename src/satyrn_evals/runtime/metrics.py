@@ -231,12 +231,8 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:  # noqa: PLR0912 - one bra
             if rate == "missing":
                 rate = TokenRate(
                     requests=event.requests,
-                    output_median=event.output_median
-                    if event.output_median is not None
-                    else "missing",
-                    prompt_median=event.prompt_median
-                    if event.prompt_median is not None
-                    else "missing",
+                    output_median=event.output_median,
+                    prompt_median=event.prompt_median,
                 )
         elif isinstance(event, BudgetPeakEvent) and (
             budget == "missing" or event.peak_prompt_tokens > budget.peak_prompt_tokens

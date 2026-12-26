@@ -78,8 +78,8 @@ class TokenRateEvent:
 
     type: Literal["token_rate"]
     requests: int
-    output_median: float | None
-    prompt_median: float | None
+    output_median: float
+    prompt_median: float
 
 
 @dataclass(frozen=True)
@@ -183,18 +183,28 @@ def _event(line: str) -> TraceEvent:  # noqa: PLR0911 - one branch per trace eve
         return MessageEnd(type="message_end", message=_message(event))
     if name == "token_rate":
         requests = _int(event.get("requests"))
-        if requests is not None:
+        output_median = _number(event.get("output_median"))
+        prompt_median = _number(event.get("prompt_median"))
+        if (
+            requests is not None
+            and requests >= 0
+            and output_median is not None
+            and output_median >= 0
+            and prompt_median is not None
+            and prompt_median >= 0
+        ):
             return TokenRateEvent(
                 type="token_rate",
                 requests=requests,
-                output_median=_number(event.get("output_median")),
-                prompt_median=_number(event.get("prompt_median")),
+                output_median=output_median,
+                prompt_median=prompt_median,
             )
     if name == "budget_peak":
         peak = _int(event.get("peak_prompt_tokens"))
         window = _int(event.get("window"))
         if (
             peak is not None
+            and peak >= 0
             and _number(peak) is not None
             and window is not None
             and window > 0
