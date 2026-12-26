@@ -23,6 +23,7 @@ nav = [
   { "Contributing" = "contributing.md" },
   { "Architecture decisions" = [
     "adr/README.md",
+    "adr/0008-store-raw-evidence-outside-git-with-a-hash-index.md",
     "adr/0007-keep-sequence-runs-extension-free-and-non-interactive.md",
     "adr/0006-put-suite-and-prerequisite-metadata-in-manifest.md",
     "adr/0005-record-license-and-permission-state.md",
@@ -33,6 +34,7 @@ nav = [
     "adr/template.md",
   ] },
   { "Specifications" = [
+    "specs/2026-12-25-raw-evidence-index-design.md",
     "specs/2026-12-25-arm-comparison-report-design.md",
     "specs/2026-12-25-prompt-sequence-policy-design.md",
     "specs/2026-12-25-satyrn-agent-eval-support-design.md",

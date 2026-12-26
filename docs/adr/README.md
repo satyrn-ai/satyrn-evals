@@ -17,6 +17,7 @@ proposal that is under review. Update the existing record instead.
 | [0005 - Record license and permission state](0005-record-license-and-permission-state.md) | 2026-12-25 | Every case records its license evidence and publication state in provenance and the manifest. |
 | [0006 - Put suite and prerequisite metadata in the manifest](0006-put-suite-and-prerequisite-metadata-in-manifest.md) | 2026-12-25 | The manifest owns suite membership and prerequisite case ids. |
 | [0007 - Keep sequence runs extension-free and non-interactive](0007-keep-sequence-runs-extension-free-and-non-interactive.md) | 2026-12-25 | All sandboxed trials disable skills, extensions, and approvals, and keep timeouts in AgentSpec. |
+| [0008 - Store raw evidence outside Git with a hash index](0008-store-raw-evidence-outside-git-with-a-hash-index.md) | 2026-12-25 | Raw evidence stays local with a JSON Lines hash manifest and a shared retention rule. |
 
 ## File rules
 

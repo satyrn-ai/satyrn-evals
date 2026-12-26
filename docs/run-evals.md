@@ -527,6 +527,30 @@ Read `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log` for an
 agent or inference fault. There is no separate `analyze` command: read the
 statistics from `result.json` and the trace.
 
+## Raw evidence index and retention
+
+Raw trial artifacts stay outside Git. Write a local manifest for a raw evidence
+root with this command:
+
+```bash
+uv run --frozen satyrn-evals evidence-index \
+  --root <raw-evidence-root> \
+  --output <manifest.jsonl>
+```
+
+Each JSON Lines entry holds `path`, `size`, and the SHA-256 `sha256` of one
+regular file. The manifest is sorted by relative POSIX path. Symbolic links are
+skipped. The output must stay outside the indexed root. Without `--output`, the
+manifest lines print to stdout.
+
+Keep the raw run root while its research record is open. Record its retention
+location and the manifest path or hash in the research record. When the record
+is published or superseded, keep the record and selected sanitized hashed
+excerpts, and remove a raw root that no other record names. The harness does
+not delete raw evidence automatically. Never put raw traces, full prompts, or
+large trial output in Git. The Localpowers raw evidence policy states the same
+rule.
+
 ## Compare arms and repeats
 
 Use the `report` command to compare the trial records below a run root:

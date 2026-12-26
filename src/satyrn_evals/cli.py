@@ -17,6 +17,7 @@ from satyrn_evals.cases.fixture import ProofFault, prove
 from satyrn_evals.cases.loader import load_case
 from satyrn_evals.cases.registry import Registry
 from satyrn_evals.runtime.engine import evaluate
+from satyrn_evals.runtime.evidence import index_evidence, manifest_text
 from satyrn_evals.runtime.pi_session import PiSessionError, convert_pi_session
 from satyrn_evals.runtime.report import build_report
 from satyrn_evals.sandbox.agent import select_agent
@@ -117,6 +118,16 @@ def _parser() -> argparse.ArgumentParser:
         required=True,
         type=Path,
         help="The output directory for the sanitized recorded-session input.",
+    )
+    evidence = commands.add_parser(
+        "evidence-index",
+        help="Write a hash manifest for local raw evidence below a root.",
+    )
+    evidence.add_argument(
+        "--root", required=True, type=Path, help="The local raw evidence root."
+    )
+    evidence.add_argument(
+        "--output", type=Path, help="Write the manifest to this file."
     )
     report = commands.add_parser(
         "report",
@@ -331,6 +342,26 @@ def _model_profile(values: dict[str, object]) -> int:
     return 0
 
 
+def _evidence_index(values: dict[str, object]) -> int:
+    root = _path(values, "root")
+    entries = index_evidence(root)
+    text = manifest_text(entries)
+    output_value = values.get("output")
+    if output_value is None:
+        print(text, end="")
+        return 0
+    output = _path(values, "output")
+    resolved = output.resolve()
+    if resolved.is_relative_to(root.resolve()):
+        raise ValueError(
+            f"Evidence index output must not be inside the indexed root: {output}"
+        )
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(text, encoding="utf-8")
+    _print_json({"evidence_index": str(resolved), "files": len(entries)})
+    return 0
+
+
 def _report(values: dict[str, object]) -> int:
     report = build_report(_path(values, "run_root"))
     print(json.dumps(report.model_dump(mode="json"), sort_keys=True))
@@ -392,6 +423,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "pi-session": _pi_session,
         "list-cases": _list_cases,
         "report": _report,
+        "evidence-index": _evidence_index,
     }
     try:
         handler = handlers.get(_text(values, "command"), _run)
