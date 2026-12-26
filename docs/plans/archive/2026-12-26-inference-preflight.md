@@ -20,7 +20,7 @@ model-free.
 
 - Status: closed
 - Date: 2026-12-26
-- Issue: [satyrn-evals#77](https://github.com/satyrn-ai/satyrn-evals/issues/77)
+- Issue: deferred until later filing
 
 ## Global Constraints
 

@@ -19,6 +19,8 @@ proposal that is under review. Update the existing record instead.
 | [0007 - Keep sequence runs extension-free and non-interactive](0007-keep-sequence-runs-extension-free-and-non-interactive.md) | 2026-12-25 | All sandboxed trials disable skills, extensions, and approvals, and keep timeouts in AgentSpec. |
 | [0008 - Store raw evidence outside Git with a hash index](0008-store-raw-evidence-outside-git-with-a-hash-index.md) | 2026-12-25 | Raw evidence stays local with a JSON Lines hash manifest and a shared retention rule. |
 | [0009 - Accept the PrismML llama.cpp server](0009-accept-the-prismml-llama-cpp-server.md) | 2026-12-25 | Pin the PrismML llama.cpp server as an alternative inference engine for PQ2_0 weights. |
+| [0010 - Write user documentation between spec and plan](0010-write-user-documentation-between-spec-and-plan.md) | 2026-12-26 | Every feature cycle writes user documentation between the spec and the plan and updates it after implementation. |
+| [0011 - Defer GitHub issue filing until the user asks](0011-defer-github-issue-filing.md) | 2026-12-26 | Proposed cycles and follow-ups stay in the local report until the user asks to file issues. |
 
 ## File rules
 

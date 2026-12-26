@@ -145,6 +145,13 @@ application on the reserved loopback port. Hidden tests connect through
 
 Related: [verifier isolation design](specs/2026-12-25-verifier-isolation-design.md) and [application sandbox](#application-sandbox).
 
+## User documentation
+
+The public material in `docs/` that explains how to use Satyrn Evals. It is
+not a spec, plan, research note, or ADR.
+
+Related: [development process](sdd.md#user-documentation).
+
 ## Trace state
 
 The `metrics.trace` value of one [public record](#public-record). It is

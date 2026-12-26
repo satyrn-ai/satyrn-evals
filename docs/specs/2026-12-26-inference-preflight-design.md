@@ -2,7 +2,7 @@
 
 - Status: implemented
 - Date: 2026-12-26
-- Issue: [satyrn-evals#77](https://github.com/satyrn-ai/satyrn-evals/issues/77)
+- Issue: deferred until later filing
 - Related: [harness design](2026-12-13-eval-harness-design.md),
   [PrismML inference support](2026-12-25-prism-inference-support-design.md),
   [ADR 0009](../adr/0009-accept-the-prismml-llama-cpp-server.md), and the

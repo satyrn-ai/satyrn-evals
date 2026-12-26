@@ -28,7 +28,7 @@ class InferenceCheckResult:
     inference_package_revision: str
 
 
-async def check_inference(  # noqa: PLR0913, PLR0917 - one check names its inputs
+async def check_inference(
     provider_name: ProviderName,
     host: HostProfile,
     model: ModelProfile,
