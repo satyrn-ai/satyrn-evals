@@ -109,13 +109,23 @@ print(json.dumps({
 """
 
 
-def _pi_arguments(model: str) -> tuple[str, ...]:
-    """Return the frozen Pi arguments that name one model."""
-    return (
-        "--print",
-        "--mode",
-        "json",
-        "--no-session",
+def _pi_arguments(
+    model: str,
+    state_dir: Path | None = None,
+) -> tuple[str, ...]:
+    """Return the frozen Pi arguments that name one model.
+
+    A sequence gives one state directory, so Pi uses the named session ``eval``
+    in that directory for each prompt. Without a state directory, Pi writes no
+    session.
+    """
+    head: tuple[str, ...] = (
+        ("--print", "--mode", "json")
+        if state_dir is not None
+        else ("--print", "--mode", "json", "--no-session")
+    )
+    arguments: tuple[str, ...] = (
+        *head,
         "--model",
         model,
         "--no-extensions",
@@ -130,6 +140,9 @@ def _pi_arguments(model: str) -> tuple[str, ...]:
         "--thinking",
         "off",
     )
+    if state_dir is None:
+        return arguments
+    return (*arguments, "--session-dir", str(state_dir), "--session-id", "eval")
 
 
 type SequenceCommandFactory = Callable[
@@ -202,20 +215,8 @@ def _pi_sequence_commands(model: ModelSettings) -> SequenceCommandFactory:
         prompts: tuple[str, ...],
         state_dir: Path,
     ) -> tuple[tuple[str, ...], ...]:
-        result: list[tuple[str, ...]] = []
-        for prompt in prompts:
-            arguments = list(_pi_arguments(pi_model_id(model)))
-            arguments.remove("--no-session")
-            arguments.extend(
-                [
-                    "--session-dir",
-                    str(state_dir),
-                    "--session-id",
-                    "eval",
-                ]
-            )
-            result.append((str(executable), *arguments, prompt))
-        return tuple(result)
+        arguments = _pi_arguments(pi_model_id(model), state_dir)
+        return tuple((str(executable), *arguments, prompt) for prompt in prompts)
 
     return commands
 
