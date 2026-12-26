@@ -271,7 +271,8 @@ its toolchain paths, and the GPU; the harness starts no inference server and
 the verifier gets no model or GPU grant.
 
 `satyrn-agent` records session events below `$DS4PY_HOME/sessions/`. The
-harness writes `agent.trace.jsonl` from those events. `satyrn-agent` emits
+harness writes the output of the agent command to `agent.stdout.log` in the
+trial artifacts, and it writes `agent.trace.jsonl` from those events. `satyrn-agent` emits
 `model_usage` events with integer `input`, `output`, and `totalTokens` usage.
 An `offload_evidence` event carries `backend`, `gpu`, `model`, and
 `offload_state`; a complete event supplies the trial hardware offload
