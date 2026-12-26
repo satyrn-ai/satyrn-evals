@@ -1,0 +1,62 @@
+# Arm comparison decision report
+
+- Status: implemented
+- Date: 2026-12-25
+- Issue: [satyrn-evals#72](https://github.com/satyrn-ai/satyrn-evals/issues/72)
+- Related: [harness design](2026-12-13-eval-harness-design.md) and
+  [operator guide](../run-evals.md).
+
+## Purpose
+
+An operator needs one read-only report over trial records. The report groups
+records into arms and cases, compares repeated trials within an arm, shows the
+per-check results, and ranks the arms for each case. The report is descriptive.
+It makes no comparative product claim without a preregistered decision rule.
+
+## Inputs
+
+The report reads only `<run-root>/runs/*/result.json`. Each file must be a
+current schema version 5 public trial record. A missing run directory, an
+empty record set, or an invalid record fails with exit code 1 and no report.
+
+Records for one case id must have the same `case_sha256`. The report refuses
+mixed case hashes because those records measured different case content.
+
+## Arm identity
+
+An arm is the exact model, model weights digest, model profile digest, host
+profile digest, and agent metadata (`name`, `version`, `model`, `reasoning`).
+The report derives one stable `arm_id` from those fields.
+
+## Report shape
+
+`satyrn-evals report --run-root <run-root>` prints one JSON object:
+
+- `schema_version`: `1`
+- `run_root`: the input path text
+- `record_count`: the number of records read
+- `cases`: an array sorted by case id, each with:
+  - `case`, `case_sha256`
+  - `arms`: summaries sorted by `arm_id`, each with the arm identity, trial
+    counts, valid and invalid trial counts, passed and failed valid trials,
+    pass rate, mean duration of valid trials, and per-check pass rates
+  - `ranking`: arm ids in rank order
+  - `decision`: `leader` when one arm has the best pass rate, `tie` when
+    multiple arms share it, or `inconclusive` when no arm has a valid trial
+
+The check summary counts only mechanically valid trials. A missing check
+outcome in a valid trial counts as failed. The pass rate is `null` when an arm
+has no valid trial.
+
+## Ranking rule
+
+For each case, rank arms by:
+
+1. Higher pass rate of mechanically valid trials.
+2. Fewer mechanically invalid trials.
+3. Lower mean duration of valid trials.
+4. Lower `arm_id` as a stable final tie-break.
+
+The decision names the top pass-rate arm or all tied top arms. A later
+preregistered comparison can use this report as input, but the report does not
+turn a descriptive rank into a quality claim.

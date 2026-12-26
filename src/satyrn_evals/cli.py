@@ -17,6 +17,7 @@ from satyrn_evals.cases.fixture import ProofFault, prove
 from satyrn_evals.cases.loader import load_case
 from satyrn_evals.cases.registry import Registry
 from satyrn_evals.runtime.engine import evaluate
+from satyrn_evals.runtime.report import build_report
 from satyrn_evals.sandbox.agent import select_agent
 from satyrn_evals.sandbox.contract import load_host_profile
 from satyrn_evals.sandbox.host_profile import (
@@ -104,6 +105,16 @@ def _parser() -> argparse.ArgumentParser:
     )
     model_profile.add_argument(
         "--output", required=True, type=Path, help="The model profile output path."
+    )
+    report = commands.add_parser(
+        "report",
+        help="Compare trial records below a run root into a decision report.",
+    )
+    report.add_argument(
+        "--run-root",
+        type=Path,
+        default=DEFAULT_RUN_ROOT,
+        help="The run root that holds records (default: runs/).",
     )
     run = commands.add_parser(
         "run",
@@ -275,6 +286,12 @@ def _model_profile(values: dict[str, object]) -> int:
     return 0
 
 
+def _report(values: dict[str, object]) -> int:
+    report = build_report(_path(values, "run_root"))
+    print(json.dumps(report.model_dump(mode="json"), sort_keys=True))
+    return 0
+
+
 def _run(values: dict[str, object]) -> int:
     case_id = _case_id(values)
     provider = _provider(values)
@@ -303,6 +320,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _host_profile(values)
         if command == "model-profile":
             return _model_profile(values)
+        if command == "report":
+            return _report(values)
         return _run(values)
     except Exception as error:  # noqa: BLE001 - the process boundary reports any fault
         print(f"satyrn-evals: {error}", file=sys.stderr)
