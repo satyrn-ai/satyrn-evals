@@ -228,6 +228,57 @@ class TestPiSessionConversion(unittest.TestCase):
             "config = {'password': '<credential>'}\n",
         )
 
+    def test_redacts_quoted_credentials_with_embedded_quotes(self) -> None:
+        source = self.root / "session.jsonl"
+        _session(
+            source,
+            [
+                {
+                    "type": "message",
+                    "message": {
+                        "role": "user",
+                        "content": (
+                            '{"password": "don\'t tell"} '
+                            '{"password": "pa\'ss"} '
+                            "'secret': 'pa\\'ss'"
+                        ),
+                    },
+                }
+            ],
+        )
+        output = self.root / "output"
+
+        convert_pi_session(source, self.fixture, self.provenance, output)
+
+        self.assertEqual(
+            (output / "instruction.md").read_text(),
+            '{"password": "<credential>"} '
+            '{"password": "<credential>"} '
+            "'secret': '<credential>'\n",
+        )
+
+    def test_rejects_unmatched_quoted_credentials(self) -> None:
+        source = self.root / "session.jsonl"
+        _session(
+            source,
+            [
+                {
+                    "type": "message",
+                    "message": {
+                        "role": "user",
+                        "content": "config = {'password': \"hunter2\"}",
+                    },
+                }
+            ],
+        )
+        with self.assertRaisesRegex(PiSessionError, "credential"):
+            convert_pi_session(
+                source,
+                self.fixture,
+                self.provenance,
+                self.root / "output",
+            )
+
     def test_rejects_remaining_private_pattern(self) -> None:
         cases = (
             ("credential", "Use token=secretvalue.", "credential"),

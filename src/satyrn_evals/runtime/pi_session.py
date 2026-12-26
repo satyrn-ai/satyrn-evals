@@ -44,42 +44,42 @@ _IPV6_CANDIDATE_RE = re.compile(
     r"(?<![\w:])(?=[0-9A-Fa-f:]*:)[0-9A-Fa-f:]{2,}(?![\w:])"
 )
 
+_CREDENTIAL_KEY = (
+    r"api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret|"
+    r"secret|password|passwd|token"
+)
+
+_PEM_PATTERN = re.compile(
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?"
+    r"-----END [A-Z0-9 ]*PRIVATE KEY-----",
+    re.DOTALL,
+)
+_BEARER_PATTERN = re.compile(r"(?i)\b(Bearer)\s+[A-Za-z0-9._~+/=-]{10,}")
+_QUOTED_DOUBLE_PATTERN = re.compile(
+    rf'(?i)("(?:{_CREDENTIAL_KEY})"\s*:\s*")(?!{_PLACEHOLDER_CREDENTIAL})'
+    r'((?:\\.|[^"\\])*)(")'
+)
+_QUOTED_SINGLE_PATTERN = re.compile(
+    rf"(?i)('(?:{_CREDENTIAL_KEY})'\s*:\s*')(?!{_PLACEHOLDER_CREDENTIAL})"
+    r"((?:\\.|[^'\\])*)(')"
+)
+_QUOTED_KEY_PATTERN = re.compile(rf"(?i)([\"'])(?:{_CREDENTIAL_KEY})\1\s*:\s*([\"']?)")
+_ASSIGNMENT_PATTERN = re.compile(
+    rf"(?i)\b(?:{_CREDENTIAL_KEY})\b"
+    r"(\s*[:=]\s*)(['\"]?)(?!<credential>)([^\s'\",;]+)\3"
+)
+_ENV_ASSIGNMENT_PATTERN = re.compile(
+    r"(?i)\b([A-Z0-9_]*(?:API_KEY|TOKEN|SECRET|PASSWORD|PASSWD)[A-Z0-9_]*)"
+    r"\s*=\s*(?!<credential>)[^\s'\"`]+"
+)
+
 _CREDENTIAL_REPLACEMENTS: tuple[tuple[re.Pattern[str], str | None], ...] = (
-    (
-        re.compile(
-            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?"
-            r"-----END [A-Z0-9 ]*PRIVATE KEY-----",
-            re.DOTALL,
-        ),
-        _PLACEHOLDER_CREDENTIAL,
-    ),
-    (
-        re.compile(r"(?i)\b(Bearer)\s+[A-Za-z0-9._~+/=-]{10,}"),
-        rf"\1 {_PLACEHOLDER_CREDENTIAL}",
-    ),
-    (
-        re.compile(
-            r"""(?i)(["'])(api[_-]?key|access[_-]?token|auth[_-]?token|"""
-            r"""client[_-]?secret|secret|password|passwd|token)\1"""
-            r"""(\s*:\s*)(["'])(?!<credential>)([^"']*)\4"""
-        ),
-        r"\1\2\1\3\4<credential>\4",
-    ),
-    (
-        re.compile(
-            r"(?i)\b(api[_-]?key|access[_-]?token|auth[_-]?token|"
-            r"client[_-]?secret|secret|password|passwd|token)\b"
-            r"(\s*[:=]\s*)(['\"]?)(?!<credential>)([^\s'\",;]+)\3"
-        ),
-        None,
-    ),
-    (
-        re.compile(
-            r"(?i)\b([A-Z0-9_]*(?:API_KEY|TOKEN|SECRET|PASSWORD|PASSWD)[A-Z0-9_]*)"
-            r"\s*=\s*(?!<credential>)[^\s'\"`]+"
-        ),
-        None,
-    ),
+    (_PEM_PATTERN, _PLACEHOLDER_CREDENTIAL),
+    (_BEARER_PATTERN, rf"\1 {_PLACEHOLDER_CREDENTIAL}"),
+    (_QUOTED_DOUBLE_PATTERN, rf"\1{_PLACEHOLDER_CREDENTIAL}\3"),
+    (_QUOTED_SINGLE_PATTERN, rf"\1{_PLACEHOLDER_CREDENTIAL}\3"),
+    (_ASSIGNMENT_PATTERN, None),
+    (_ENV_ASSIGNMENT_PATTERN, None),
     (re.compile(r"\b(?:sk|rk)-[A-Za-z0-9_-]{16,}\b"), _PLACEHOLDER_CREDENTIAL),
     (
         re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b"),
@@ -100,8 +100,8 @@ _CREDENTIAL_REPLACEMENTS: tuple[tuple[re.Pattern[str], str | None], ...] = (
     ),
 )
 
-ASSIGNMENT_PATTERN: re.Pattern[str] = _CREDENTIAL_REPLACEMENTS[3][0]
-ENV_ASSIGNMENT_PATTERN: re.Pattern[str] = _CREDENTIAL_REPLACEMENTS[4][0]
+ASSIGNMENT_PATTERN: re.Pattern[str] = _ASSIGNMENT_PATTERN
+ENV_ASSIGNMENT_PATTERN: re.Pattern[str] = _ENV_ASSIGNMENT_PATTERN
 
 
 class PiSessionError(ValueError):
@@ -201,13 +201,17 @@ def _ip_matches(text: str) -> bool:
 
 
 def _has_credential(text: str) -> bool:
-    return any(pattern.search(text) for pattern, _ in _CREDENTIAL_REPLACEMENTS)
+    if any(pattern.search(text) for pattern, _ in _CREDENTIAL_REPLACEMENTS):
+        return True
+    return any(
+        not text.startswith(_PLACEHOLDER_CREDENTIAL, match.end())
+        for match in _QUOTED_KEY_PATTERN.finditer(text)
+    )
 
 
 def _redact_credentials(text: str) -> str:
-    result = text
     result = ENV_ASSIGNMENT_PATTERN.sub(
-        lambda match: f"{match.group(1)}=<credential>", result
+        lambda match: f"{match.group(1)}=<credential>", text
     )
     result = ASSIGNMENT_PATTERN.sub(
         lambda match: (
