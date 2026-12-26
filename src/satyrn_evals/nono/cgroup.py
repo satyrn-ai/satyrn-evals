@@ -19,6 +19,7 @@ COMMAND_CGROUP_ENV: str = "SATYRN_NONO_CGROUP"
 _CGROUP_ROOT: Path = Path("/sys/fs/cgroup")
 _PROC_CGROUP: Path = Path("/proc/self/cgroup")
 _CGROUP_LINE_FIELDS: int = 3
+_CGROUP_EVENT_FIELDS: int = 2
 _POLL_SECONDS: float = 0.01
 
 
@@ -101,6 +102,11 @@ class CommandCgroup:
         """The kernel file that kills every process in this cgroup."""
         return self.path / "cgroup.kill"
 
+    @property
+    def events_path(self) -> Path:
+        """The kernel file that reports whether this cgroup is populated."""
+        return self.path / "cgroup.events"
+
     def process_ids(self) -> list[int]:
         """Return the process ids that the kernel reports in this cgroup."""
         try:
@@ -118,14 +124,32 @@ class CommandCgroup:
                 f"Cannot kill the command cgroup {self.path}: {error}"
             ) from error
 
+    def _populated(self) -> bool | None:
+        """Return the kernel population state, or None without cgroup.events."""
+        try:
+            text = self.events_path.read_text()
+        except OSError:
+            return None
+        for line in text.splitlines():
+            fields = line.split()
+            if len(fields) == _CGROUP_EVENT_FIELDS and fields[0] == "populated":
+                if fields[1] == "1":
+                    return True
+                if fields[1] == "0":
+                    return False
+        return None
+
     async def wait_empty(self, timeout_seconds: float) -> None:
-        """Wait until the kernel reports no process in the cgroup."""
+        """Wait until the kernel reports an unpopulated cgroup with no processes."""
         deadline = time.monotonic() + timeout_seconds
         while True:
             remaining = self.process_ids()
-            if not remaining:
+            populated = self._populated()
+            if not remaining and populated is not True:
                 return
             if time.monotonic() >= deadline:
+                if populated is True:
+                    raise OSError(f"The command cgroup {self.path} is still populated")
                 raise OSError(
                     f"The command cgroup {self.path} still has processes: "
                     f"{sorted(remaining)}"
