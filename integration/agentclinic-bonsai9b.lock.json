@@ -6,7 +6,7 @@
       "url": "https://github.com/satyrn-ai/satyrn-evals.git",
       "branch": "integration/agentclinic-bonsai9b",
       "includes": [
-        "PR #57 multi-model runs",
+        "PR #57 multi-model runs (explicit model profiles, merged from 777b97c in 29da70b)",
         "PR #66 Darwin shell grants",
         "PR #67 seeded agent environment",
         "PR #68 trace throughput and budget events",
@@ -26,7 +26,7 @@
     "satyrn-agent": {
       "url": "https://github.com/satyrn-ai/satyrn-agent.git",
       "branch": "integration/agentclinic-bonsai9b",
-      "commit": "c24c392",
+      "commit": "def6d35",
       "ds4py_commit": "fb813a8eef1d5f2c444bedc84b5bc289e81eb7be",
       "pydantic_ai_harness": "0.82.1.dev113+396e93f27",
       "pydantic_ai_pax": "0.82.1.dev113+396e93f27",
@@ -34,7 +34,10 @@
         "latest main",
         "Bonsai 2.5 Metal stack PRs #51, #52, #90",
         "Bonsai 2 9B Metal and CUDA PRs #106, #107",
-        "PR #108 TMPDIR session payload staging, renumbered patch 0122"
+        "PR #108 TMPDIR session payload staging, renumbered patch 0122",
+        "version probe for the harness CLI (f9d13fb)",
+        "model usage events for eval traces (ff88b27)",
+        "offload evidence for accelerator backends (def6d35)"
       ]
     },
     "ds4-py": {

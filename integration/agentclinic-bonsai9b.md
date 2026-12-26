@@ -4,9 +4,9 @@ This is the long-running integration record for the macOS AgentClinic
 workshop work. It combines these repositories on the branch name
 `integration/agentclinic-bonsai9b`:
 
-- [satyrn-evals](../README.md): the macOS harness fixes, model profiles,
-  AgentClinic workshop cases, the imported MIT medium and hard suites, and
-  the satyrn-agent support spike.
+- [satyrn-evals](../README.md): the macOS harness fixes, the explicit model
+  profiles from PR #57 with no default model, AgentClinic workshop cases, the
+  imported MIT medium and hard suites, and the satyrn-agent support spike.
 - satyrn-agent: latest `main`, the Bonsai 2 9B Metal and CUDA stack, and the
   TMPDIR session payload fix. The `ds4py` pin matches the latest `ds4-py`
   commit `fb813a8`.
@@ -17,10 +17,12 @@ The exact commits, model digest, and ACP dependency state are in
 
 ## Current verification
 
-- `satyrn-evals` integration branch: 578 passed, 19 skipped, 30 subtests
-  passed. The strict site build passed. The three ordered workshop cases are
-  on the branch: Phase 2, Phase 3 Add Complaint, and Phase 4 Resolve a
-  Complaint. `qualify` passes for all three workshop cases.
+- `satyrn-evals` integration branch after the PR #57 merge (`29da70b`): 654
+  passed, 21 skipped, 34 subtests passed. The strict site build passed. The
+  three ordered workshop cases are on the branch: Phase 2, Phase 3 Add
+  Complaint, and Phase 4 Resolve a Complaint. `qualify` passes for all three
+  workshop cases. New records use schema 5. Trial records from earlier runs
+  keep schema 4 and stay valid against the archived version 4 schema.
 - The MIT AgentClinic medium and hard suites are on the branch. They use
   `inputs.prompts`: four prompts for medium and eleven prompts for hard.
   MIT provenance is recorded in each case. `qualify` passes for both cases.
@@ -31,10 +33,13 @@ The exact commits, model digest, and ACP dependency state are in
   directory of ordered Markdown prompts. Pi uses one persistent session and
   `satyrn-agent` receives one prompt sequence file. Tests cover the loader,
   both agent commands, trace combination, and the satyrn-agent prompt file.
-- `satyrn-agent` integration branch: 734 passed, 35 skipped. The model-free
-  suite passed after merging the Bonsai 2 9B stack onto main and updating the
-  spike to model profiles.
-- `ds4-py`: latest `main` checked out with no local changes.
+- `satyrn-agent` integration branch at `def6d35`: the model-free suite
+  passed at `c24c392` with 734 passed and 35 skipped. The three later commits
+  add the version probe, model usage events, and offload evidence. Their
+  tests passed (117 passed). A full model-free run at `def6d35` did not
+  complete on this host.
+- `ds4-py`: the integration branch is at `fb813a8`, which matches
+  `origin/main`.
 - First AgentClinic workshop trial with `satyrn-agent` and Ternary Bonsai 2 9B
   ran through the macOS Nono sandbox, loaded the model on Metal, produced an
   agent trace, and ran all 13 grader checks. The trial stopped at the
@@ -74,6 +79,15 @@ satyrn-agent acp --model <weights> --lib <libds4.dylib>
 
 - Use the generated schema version 3 host profile plus a schema version 1
   model profile. The host profile holds no model fields.
+- Generate the host profile in the devenv shell with
+  `uv run --frozen satyrn-evals host-profile --output <host-profile.json>`.
+- Generate the model profile with
+  `uv run --frozen satyrn-evals model-profile --model-id ternary-bonsai-2-9b
+  --model-path <absolute-weights-path> --model-sha256
+  7a89ab48f5038c704480f60781f9b8d4035351f5f6beb7d11fad80001fde23f9
+  --context-window 20480 --output <model-profile.json>`. The command measures
+  the weights digest, and the expected digest stops a mismatch before it
+  writes the profile.
 - The local operator supplies the host profile and model profile paths. Do
   not commit host paths.
 - The model profile uses the local PQ2_0 artifact digest
