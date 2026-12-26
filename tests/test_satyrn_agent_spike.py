@@ -6,6 +6,8 @@ import asyncio
 import json
 from pathlib import Path
 
+import pytest
+
 from satyrn_evals.cases.loader import load_case
 from satyrn_evals.cases.registry import Registry
 from satyrn_evals.runtime.attempt import prepare_attempt
@@ -15,6 +17,7 @@ from satyrn_evals.runtime.sandbox import AttemptSandbox
 from satyrn_evals.runtime.trajectory import parse_trace
 from satyrn_evals.sandbox.agent import SATYRN_AGENT, SATYRN_AGENT_VERSION
 from satyrn_evals.sandbox.satyrn_agent_trace import (
+    SatyrnAgentEventError,
     read_satyrn_agent_offload_evidence,
     write_satyrn_agent_trace,
 )
@@ -227,3 +230,49 @@ def test_satyrn_agent_offload_event_qualifies_hardware(tmp_path: Path) -> None:
     assert hardware.qualified is True
     assert "offload full" in hardware.offload_evidence
     asyncio.run(sandbox.close())
+
+
+def _events_path(tmp_path: Path, content: str) -> Path:
+    state_root = tmp_path / "state"
+    events = state_root / "sessions" / "session-one" / "events.jsonl"
+    events.parent.mkdir(parents=True)
+    events.write_text(content, encoding="utf-8")
+    return state_root
+
+
+def test_trace_adapter_rejects_a_malformed_middle_event_line(tmp_path: Path) -> None:
+    """A damaged session log must not become a trace that reads as measured."""
+    state_root = _events_path(
+        tmp_path,
+        _event("run_start") + '{"kind": "model_step"\n' + _event("run_end"),
+    )
+    with pytest.raises(SatyrnAgentEventError, match="line 2"):
+        write_satyrn_agent_trace(state_root, tmp_path / "agent.trace.jsonl")
+    with pytest.raises(SatyrnAgentEventError, match="line 2"):
+        read_satyrn_agent_offload_evidence(state_root)
+
+
+def test_trace_adapter_rejects_a_malformed_terminated_final_event_line(
+    tmp_path: Path,
+) -> None:
+    state_root = _events_path(tmp_path, _event("run_start") + '{"kind": "run_end"\n')
+    with pytest.raises(SatyrnAgentEventError, match="line 2"):
+        write_satyrn_agent_trace(state_root, tmp_path / "agent.trace.jsonl")
+
+
+def test_trace_adapter_rejects_a_blank_middle_event_line(tmp_path: Path) -> None:
+    state_root = _events_path(tmp_path, _event("run_start") + "\n" + _event("run_end"))
+    with pytest.raises(SatyrnAgentEventError, match="line 2"):
+        write_satyrn_agent_trace(state_root, tmp_path / "agent.trace.jsonl")
+
+
+def test_trace_adapter_skips_only_an_unterminated_final_event_line(
+    tmp_path: Path,
+) -> None:
+    state_root = _events_path(tmp_path, _event("run_start") + '{"kind": "run_end"')
+    destination = tmp_path / "agent.trace.jsonl"
+
+    assert write_satyrn_agent_trace(state_root, destination) is True
+
+    assert [event.type for event in parse_trace(destination)] == ["agent_start"]
+    assert read_satyrn_agent_offload_evidence(state_root) == ""

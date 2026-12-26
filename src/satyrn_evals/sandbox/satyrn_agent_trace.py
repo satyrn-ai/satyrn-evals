@@ -16,9 +16,14 @@ import json
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
     from satyrn_evals.runtime.json import JsonValue
+
+
+class SatyrnAgentEventError(ValueError):
+    """A satyrn-agent session event log holds a line that is not one event."""
 
 
 def _object(value: JsonValue) -> dict[str, JsonValue]:
@@ -66,18 +71,48 @@ def _newest_session_events(state_root: Path) -> Path | None:
     return max(candidates, key=lambda path: path.stat().st_mtime)
 
 
-def _lines(events_path: Path) -> list[str]:  # noqa: PLR0912 - one branch per event kind.
+def _line_body(line: str) -> tuple[str, bool]:
+    """Return one line without its terminator and whether it was terminated."""
+    if line.endswith("\r\n"):
+        return line[:-2], True
+    if line.endswith(("\n", "\r")):
+        return line[:-1], True
+    return line, False
+
+
+def _records(events_path: Path) -> Iterator[dict[str, JsonValue]]:
+    """Yield one session event for each complete line of one event log.
+
+    A stopped process can leave an unterminated partial final line. That line
+    is skipped, as the trace reader skips one too. Every other line must hold
+    one JSON object, so a damaged session log stops the trial instead of
+    becoming a trace that the metrics read as measured.
+    """
+    lines = events_path.read_text(encoding="utf-8").splitlines(keepends=True)
+    for index, raw in enumerate(lines, start=1):
+        body, terminated = _line_body(raw)
+        last = index == len(lines)
+        if not body.strip():
+            if last:
+                continue
+            raise SatyrnAgentEventError(
+                f"Session event line {index} of {len(lines)} is blank: {events_path}"
+            )
+        try:
+            loaded = cast("JsonValue", json.loads(body))
+        except json.JSONDecodeError as error:
+            if last and not terminated:
+                continue
+            raise SatyrnAgentEventError(
+                f"Session event line {index} of {len(lines)} is not JSON: {events_path}"
+            ) from error
+        yield _object(loaded)
+
+
+def _lines(events_path: Path) -> list[str]:
     """Return Pi trace lines for one satyrn-agent session event log."""
     lines: list[str] = []
-    for raw in events_path.read_text(encoding="utf-8").splitlines():
-        if not raw.strip():
-            continue
-        try:
-            loaded = cast("JsonValue", json.loads(raw))
-        except json.JSONDecodeError:
-            # A stopped process can leave a partial final line.
-            continue
-        record = _object(loaded)
+    for record in _records(events_path):
         kind = _string(record.get("kind"))
         payload = _object(record.get("payload"))
         if kind == "run_start":
@@ -140,14 +175,7 @@ def read_satyrn_agent_offload_evidence(state_root: Path) -> str:
     if events_path is None:
         return ""
     evidence = ""
-    for raw in events_path.read_text(encoding="utf-8").splitlines():
-        if not raw.strip():
-            continue
-        try:
-            loaded = cast("JsonValue", json.loads(raw))
-        except json.JSONDecodeError:
-            continue
-        record = _object(loaded)
+    for record in _records(events_path):
         if _string(record.get("kind")) != "offload_evidence":
             continue
         payload = _object(record.get("payload"))
