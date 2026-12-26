@@ -1,10 +1,6 @@
-"""Mediated acceptance test for Phase 6 (Reporting over the database), from the
-full spec. A superset of the hidden oracle. Placed by `run_ladder --acceptance-test`."""
-from starlette.testclient import TestClient
+"""Mediated acceptance test for Phase 6 (Reporting over the database)."""
 
-from app import app
-
-client = TestClient(app)
+from grader_tests._contract import client
 
 
 def test_report_exact_sums():
@@ -16,7 +12,6 @@ def test_report_exact_sums():
 
 def test_archived_defined_by_archived_at():
     data = client.get("/report").json()
-    # the archived-but-status-open row counts as archived, never open
     assert data["open_total_cents"] == 500
     assert data["archived_total_cents"] == 1000
 

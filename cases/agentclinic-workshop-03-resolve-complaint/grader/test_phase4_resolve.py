@@ -1,13 +1,11 @@
 """Phase 4 acceptance checks for resolving a complaint."""
 
-import importlib
+import re
 
 from grader_tests._contract import _normalized_text, client
 from turbohtml import parse
 
-
-def _models():
-    return importlib.import_module("models")
+RESOLVE_ACTION = re.compile(r"^/complaints/(\d+)/resolve$")
 
 
 def _cards(document):
@@ -21,13 +19,24 @@ def _create_complaint(agent_name, text):
         follow_redirects=False,
     )
     assert response.status_code == 303
-    models = _models()
-    complaint = next(item for item in models.complaints if item.text == text)
-    return complaint
+    document = parse(client.get("/complaints").text)
+    matches = [
+        card
+        for text_value, card in _cards(document)
+        if agent_name in text_value and text in text_value
+    ]
+    assert len(matches) == 1
+    for form in matches[0].select("form"):
+        match = RESOLVE_ACTION.match(form.attr("action") or "")
+        if (form.attr("method") or "").casefold() == "post" and match:
+            return int(match.group(1))
+    raise AssertionError("The new card has no resolve form")
 
 
 def test_new_complaint_card_has_resolve_form_for_assigned_id():
-    complaint = _create_complaint("Resolve Agent", "A complaint ready to resolve.")
+    complaint_id = _create_complaint(
+        "Resolve Agent", "A complaint ready to resolve."
+    )
     response = client.get("/complaints")
     assert response.status_code == 200
     document = parse(response.text)
@@ -40,7 +49,7 @@ def test_new_complaint_card_has_resolve_form_for_assigned_id():
     assert len(matches) == 1
     text, card = matches[0]
     assert "Closed" not in text
-    action = f"/complaints/{complaint.id}/resolve"
+    action = f"/complaints/{complaint_id}/resolve"
     forms = [
         form
         for form in card.select("form")
@@ -55,8 +64,8 @@ def test_new_complaint_card_has_resolve_form_for_assigned_id():
 
 
 def test_resolve_redirects_303_to_board_and_card_shows_closed():
-    complaint = _create_complaint("Close Agent", "A complaint to close.")
-    action = f"/complaints/{complaint.id}/resolve"
+    complaint_id = _create_complaint("Close Agent", "A complaint to close.")
+    action = f"/complaints/{complaint_id}/resolve"
     response = client.post(action, follow_redirects=False)
     assert response.status_code == 303
     assert response.headers["location"] == "/complaints"
