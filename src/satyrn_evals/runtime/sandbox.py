@@ -25,6 +25,7 @@ from satyrn_evals.runtime.verifier import (
 )
 from satyrn_evals.sandbox.agent import (
     PI_AGENT,
+    SATYRN_AGENT,
     AgentVersionError,
     require_pi_version,
     require_satyrn_agent_version,
@@ -65,7 +66,7 @@ type InternalStage = Literal[
 AGENT_NETWORK_POLICY: Literal["loopback-only"] = "loopback-only"
 """The network policy that the Nono agent phase builds and serves."""
 
-SATYRN_AGENT_TOOLCHAIN: str = "satyrn-agent"
+SATYRN_AGENT_TOOLCHAIN: str = SATYRN_AGENT.toolchain
 """The toolchain name of the satyrn-agent spike."""
 
 
