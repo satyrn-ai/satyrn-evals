@@ -45,10 +45,26 @@ a later addition until `satyrn-agent` supplies a package digest probe.
 
 The `satyrn-agent` agent phase owns the GPU and model grants. It grants the
 selected model weights read-only, the declared `satyrn-agent` toolchain paths
-read-only, the workspace and scratch space read-write, the private state
-directory read-write, and the Linux NVIDIA device nodes or macOS Metal
-directories. The verifier and application sandboxes keep their restricted
-grants and do not receive the model path or GPU grants.
+read-only, the workspace and scratch space read-write, and the private state
+directory read-write.
+
+On Linux, the hardware grant adds write access to `/proc`, read access to
+`/sys/devices/system/cpu/online`, write access to the NVIDIA device files, read
+access to `/dev/nvidia-caps`, and read access to `/run/opengl-driver` when that
+path exists.
+
+On macOS, the hardware grant adds read access to the Metal directories, read
+access to `/bin` and `/private/var/select` for the agent shell, and read and
+write access to `/tmp` and `/private/tmp`. The ds4 native code stages the
+session payload in `/tmp`, and `DS4_LOCK_FILE` moves only the lock file.
+
+The `/tmp` grant is wider than the other agent grants. The agent phase can read
+and write shared temporary paths, so one trial is not isolated from the
+temporary files of the host. A narrower staging path needs a configurable
+temporary payload directory in ds4. Issue #59 records this limit.
+
+The verifier and application sandboxes keep their restricted grants and do not
+receive the model path or the GPU grants.
 
 ## Trace contract
 
