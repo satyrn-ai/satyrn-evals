@@ -22,8 +22,9 @@ GitHub CLI.
 
 - Keep Pi as the default agent. A trial without `--agent` runs as it runs now.
 - Keep the event names and the payload shapes that the Satyrn Evals harness
-  reads: `model_usage` with `input`, `output`, and `totalTokens`, and
-  `offload_evidence` with `backend`, `gpu`, `model`, and `offload_state`.
+  reads. A `model_usage` event holds a `usage` object with `input`, `output`,
+  and `totalTokens`. An `offload_evidence` event holds `backend`, `gpu`,
+  `model`, and `offload_state` at the top of the payload.
 - Change no file below `cases/`. This cycle needs no case-hash approval.
 - Use simple-english Strict for all documentation.
 - Use the Testing Value Gate. Prove the selection, the sandbox wiring, the
