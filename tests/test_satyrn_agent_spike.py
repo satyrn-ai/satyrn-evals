@@ -80,8 +80,10 @@ def test_trace_adapter_maps_usage_and_offload_evidence(tmp_path: Path) -> None:
     events.parent.mkdir(parents=True)
     events.write_text(
         _event("run_start")
+        + _event("model_step", step_index=1)
         + _event(
-            "model_step",
+            "model_usage",
+            run_id="run-1",
             step_index=1,
             usage={"input": 12, "output": 4, "totalTokens": 16},
         )
