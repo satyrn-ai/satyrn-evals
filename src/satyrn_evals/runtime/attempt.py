@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from dataclasses import dataclass
@@ -33,7 +34,8 @@ from satyrn_evals.runtime.record import (
     write_record,
 )
 from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
-from satyrn_evals.sandbox.agent import PI_AGENT, AgentSpec, agent_for_case
+from satyrn_evals.sandbox.agent import PI_AGENT, AgentSpec, agent_for_model
+from satyrn_evals.sandbox.pi_config import pi_model_id
 from satyrn_evals.sandbox.transfer import copy_declared_tree
 
 if TYPE_CHECKING:
@@ -53,6 +55,7 @@ if TYPE_CHECKING:
         Status,
     )
     from satyrn_evals.runtime.sandbox import InternalStage
+    from satyrn_evals.sandbox.model_profile import ModelProfile
     from satyrn_evals.sandbox.provider import SandboxProvider
 
 
@@ -112,6 +115,18 @@ def error_block_for(error: AttemptStageError) -> ErrorBlock:
     return ErrorBlock(stage=_PUBLIC_STAGES[error.stage], message=str(error))
 
 
+def _validated_profile_bytes(model_profile: ModelProfile) -> bytes:
+    """Return the profile bytes, refusing a source change after the load."""
+    source_bytes = model_profile.source_path.read_bytes()
+    actual = hashlib.sha256(source_bytes).hexdigest()
+    if actual != model_profile.profile_sha256:
+        raise ValueError(
+            "model profile changed after load: "
+            f"expected {model_profile.profile_sha256}, got {actual}"
+        )
+    return source_bytes
+
+
 def prepare_attempt(
     engine: EngineName,
     config: EngineConfig,
@@ -119,7 +134,7 @@ def prepare_attempt(
     agent: AgentSpec = PI_AGENT,
 ) -> Attempt:
     """Copy the case workspace and write the trial inputs below the run root."""
-    effective_agent = agent_for_case(case.spec.metadata.model, agent)
+    effective_agent = agent_for_model(config.model_profile.settings, agent)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     run_id = f"{engine}-{stamp}-{uuid.uuid4().hex[:6]}"
     workspace = config.run_root / "workspaces" / run_id
@@ -129,6 +144,9 @@ def prepare_attempt(
     pristine = pristine_map(workspace)
     (artifacts / "instruction.md").write_text(case.instruction + "\n")
     (artifacts / "pristine.json").write_text(json.dumps(pristine, indent=2) + "\n")
+    (artifacts / "model-profile.json").write_bytes(
+        _validated_profile_bytes(config.model_profile)
+    )
     (artifacts / "agent-config.json").write_text(
         json.dumps(
             {
@@ -300,7 +318,7 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
     )
     agent = attempt.agent.metadata()
     record = PublicRecord(
-        schema_version=4,
+        schema_version=5,
         case=attempt.case.spec.id,
         case_sha256=attempt.case.sha256,
         engine=attempt.engine,
@@ -320,7 +338,8 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
             model=agent["model"],
             reasoning=agent["reasoning"],
         ),
-        model=attempt.case.spec.metadata.model,
+        model=pi_model_id(attempt.config.model_profile.settings),
+        model_sha256=attempt.config.model_profile.settings.sha256,
         agent_exit_code=attempt.agent_exit_code,
         checks=attempt.grade.checks,
         layout=layout,
@@ -330,13 +349,17 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
             trace="agent.trace.jsonl",
             stderr="agent.stderr.log",
             grader="grader.json",
+            model_profile="model-profile.json",
         ),
         timing=TimingBlock(
             started_at=started.isoformat(),
             finished_at=finished_at.isoformat(),
             duration_seconds=(finished_at - started).total_seconds(),
         ),
-        metrics=run_metrics(attempt.artifacts),
+        metrics=run_metrics(
+            attempt.artifacts,
+            context_window=attempt.config.model_profile.settings.context_window,
+        ),
         error=attempt.error,
     )
     write_record(record, attempt.artifacts / "result.json")

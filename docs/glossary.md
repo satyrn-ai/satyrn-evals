@@ -56,12 +56,27 @@ when every expected check passes on the known-good copy, and the known-broken
 copy fails exactly one check.
 
 Related: [case](#case), [public record](#public-record), and the
-[case schema](../src/satyrn_evals/cases/case.schema.json).
+[case schema](https://github.com/satyrn-ai/satyrn-evals/blob/main/src/satyrn_evals/cases/case.schema.json).
+
+## Host profile
+
+The absolute paths and revisions for the host toolchain, sandbox provider, and
+inference executable used for an eval. It does not select a model.
+
+Related: [model profile](#model-profile).
 
 ## Manifest
 
 The approved list of [case](#case) ids, content hashes, and approver names in
 `cases/manifest.json`. A case that is not in the manifest does not run.
+
+## Model profile
+
+The run input that fixes the model id, weights digest, context window, output
+limit, and sampling values for a trial. It is separate from a [case](#case)
+and a [host profile](#host-profile).
+
+Related: [public record](#public-record).
 
 ## Pathology
 
@@ -85,7 +100,7 @@ result. It holds the [run capture metrics](#run-capture-metrics), and public
 trial record is an older name for it.
 
 Related: [case](#case) and the
-[record schema](../src/satyrn_evals/runtime/record.schema.json).
+[record schema](https://github.com/satyrn-ai/satyrn-evals/blob/main/src/satyrn_evals/runtime/record.schema.json).
 
 ## Retained evidence
 

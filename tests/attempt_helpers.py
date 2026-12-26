@@ -27,14 +27,58 @@ from satyrn_evals.runtime.record import (
     SandboxMetadata,
 )
 from satyrn_evals.runtime.sandbox import AttemptSandbox
-from satyrn_evals.sandbox.agent import PI_AGENT, AgentSpec
-from satyrn_evals.sandbox.pinned import model_pin
+from satyrn_evals.sandbox.agent import PI_AGENT, AgentSpec, agent_for_model
+from satyrn_evals.sandbox.model_profile import ModelProfile
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult
 from satyrn_evals.sandbox.profile import PreflightResult, ProfileRequest
 from tests.cases.conftest import TemporaryCase, write_case
+from tests.model_profile_helpers import model_settings
 
 CASE_CHECK: CheckId = "grader_tests/test_home.py::test_home_has_html5_doctype"
 DOCTYPE_CHECK: str = CASE_CHECK
+FIXTURE_WEIGHTS: bytes = b"model"
+
+
+def fixture_model_profile(
+    root: Path, *, sha256: str | None = None, weights: bytes | None = None
+) -> ModelProfile:
+    """Return one model profile whose weights live below a temporary root.
+
+    Without `weights`, the profile names the fixture weights file that a test
+    wrote, or writes the fixture weights when it does not exist yet. The same
+    root serves one host profile and its model profile.
+    """
+    root.mkdir(parents=True, exist_ok=True)
+    weights_path = root / "model.gguf"
+    if weights is not None:
+        weights_path.write_bytes(weights)
+    elif not weights_path.exists():
+        weights_path.write_bytes(FIXTURE_WEIGHTS)
+    content = weights_path.read_bytes()
+    digest = hashlib.sha256(content).hexdigest() if sha256 is None else sha256
+    settings = replace(model_settings(), sha256=digest)
+    source_path = root / "model-profile.json"
+    source_path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "model": {
+                    "id": settings.id,
+                    "path": str(weights_path),
+                    "sha256": digest,
+                },
+            }
+        )
+        + "\n"
+    )
+    return ModelProfile(
+        settings=settings,
+        path=weights_path,
+        source_path=source_path,
+        profile_sha256=hashlib.sha256(source_path.read_bytes()).hexdigest(),
+    )
+
+
 EMPTY_GRADE: GradeBlock = GradeBlock(checks={}, all_passed=False)
 
 
@@ -48,6 +92,7 @@ def sandbox_block() -> SandboxMetadata:
         verifier_profile_sha256="b" * 64,
         inference_profile_sha256="d" * 64,
         host_profile_sha256="c" * 64,
+        model_profile_sha256="e" * 64,
         platform="Linux",
         architecture="x86_64",
         hardware=HardwareBlock(
@@ -82,10 +127,12 @@ def make_attempt(
     sandbox_metadata: SandboxMetadata | None = None,
 ) -> Attempt:
     """Return one attempt with its directories, for a record or status test."""
+    temporary_agent = agent
     config = EngineConfig(
         sandbox_provider="nono",
         host_profile_path=root / "host.json",
         run_root=root / "run",
+        model_profile=fixture_model_profile(root),
     )
     workspace = config.run_root / "workspaces" / run_id
     artifacts = config.run_root / "runs" / run_id
@@ -105,7 +152,7 @@ def make_attempt(
         grade=grade,
         sandbox_metadata=sandbox_metadata,
         error=error,
-        agent=agent,
+        agent=agent_for_model(config.model_profile.settings, agent=temporary_agent),
     )
 
 
@@ -145,13 +192,6 @@ def case_with_toolchains(
         temporary_case,
         "toolchains: [pi, python, llama.cpp]",
         f"toolchains: [{', '.join(toolchains)}]",
-    )
-
-
-def case_with_model(temporary_case: TemporaryCase, model: str) -> LoadedCase:
-    """Return the temporary case with another metadata model."""
-    return _edited_case(
-        temporary_case, "model: satyrn-local/qwen3.8-27b", f"model: {model}"
     )
 
 
@@ -198,20 +238,16 @@ def write_sandbox_host(
     else:
         uv = root / "absent" / "uv"
     executables["uv"] = uv
-    model = root / "model.gguf"
-    model.write_bytes(b"model")
     host_path = root / "host.json"
     host_path.write_text(
         json.dumps(
             {
-                "schema_version": 2,
+                "schema_version": 3,
                 "providers": {"nono": {"package_revision": "0.16.0"}},
                 "inference_executable": str(executables["llama-server"]),
                 "inference_package_revision": (
                     "b9190+b64739ea393b3c9d07cc9907e0a611f707838051"
                 ),
-                "model_path": str(model),
-                "model_sha256": hashlib.sha256(b"model").hexdigest(),
                 "toolchain_paths": {
                     "pi": [str(executables["pi"])],
                     "python": [
@@ -241,14 +277,8 @@ class SandboxTestCase(unittest.IsolatedAsyncioTestCase):
         self.provider = FakeProvider(self.runner)
         self.server = FakeServer()
         self.inference_start = patch(
-            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            "satyrn_evals.runtime.sandbox.LocalModelServer.start",
             new=AsyncMock(return_value=self.server),
-        ).start()
-        patch(
-            "satyrn_evals.sandbox.contract.model_pin",
-            return_value=replace(
-                model_pin(), sha256=hashlib.sha256(b"model").hexdigest()
-            ),
         ).start()
         self.attempt = self.make_attempt(self.case)
         self.sandbox = AttemptSandbox(self.attempt, self.provider)
@@ -281,6 +311,7 @@ class SandboxTestCase(unittest.IsolatedAsyncioTestCase):
             sandbox_provider="nono",
             host_profile_path=self.host_path,
             run_root=self.root / "run",
+            model_profile=fixture_model_profile(self.root),
         )
         return prepare_attempt("pydantic-evals", config, case)
 
@@ -370,6 +401,7 @@ class FakeProvider:
         self.runner = runner
         self.preflight_error: str | None = None
         self.preflight_calls: int = 0
+        self.profile_writes: list[ProfileRequest] = []
 
     def preflight(self) -> PreflightResult:
         self.preflight_calls += 1
@@ -378,6 +410,7 @@ class FakeProvider:
         return PreflightResult("1", "selected+commit", ("qualified",))
 
     def write_profile(self, request: ProfileRequest, destination: Path) -> str:
+        self.profile_writes.append(request)
         content = (
             json.dumps(
                 {"phase": request.phase, "hardware": request.hardware},

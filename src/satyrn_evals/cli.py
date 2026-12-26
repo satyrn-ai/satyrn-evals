@@ -22,6 +22,10 @@ from satyrn_evals.sandbox.host_profile import (
     FRAGMENT_ENV,
     write_generated_host_profile,
 )
+from satyrn_evals.sandbox.model_profile import (
+    load_model_profile,
+    write_generated_model_profile,
+)
 from satyrn_evals.sandbox.provider import create_provider
 
 if TYPE_CHECKING:
@@ -56,16 +60,49 @@ def _parser() -> argparse.ArgumentParser:
     )
     host_profile = commands.add_parser(
         "host-profile",
-        help="Write a schema version 2 host profile from the devenv fragment.",
-    )
-    host_profile.add_argument(
-        "--model-path",
-        required=True,
-        type=Path,
-        help="The absolute path of the pinned model weights.",
+        help="Write a schema version 3 host profile from the devenv fragment.",
     )
     host_profile.add_argument(
         "--output", required=True, type=Path, help="The host profile output path."
+    )
+    model_profile = commands.add_parser(
+        "model-profile",
+        help="Write a schema version 1 model profile from local weights.",
+    )
+    model_profile.add_argument(
+        "--model-path",
+        required=True,
+        type=Path,
+        help="The absolute path of the model weights.",
+    )
+    model_profile.add_argument("--model-id", required=True, help="The served model id.")
+    model_profile.add_argument("--model-sha256", help="The expected weights digest.")
+    model_profile.add_argument(
+        "--context-window",
+        required=True,
+        type=int,
+        help="The served context window.",
+    )
+    model_profile.add_argument(
+        "--max-output-tokens",
+        type=int,
+        default=4096,
+        help="The default output limit (default: 4096).",
+    )
+    model_profile.add_argument(
+        "--seed", type=int, default=1, help="The sampling seed (default: 1)."
+    )
+    model_profile.add_argument(
+        "--temperature",
+        type=float,
+        default=0.0,
+        help="The temperature (default: 0).",
+    )
+    model_profile.add_argument(
+        "--top-p", type=float, default=1.0, help="The top-p value (default: 1)."
+    )
+    model_profile.add_argument(
+        "--output", required=True, type=Path, help="The model profile output path."
     )
     run = commands.add_parser(
         "run",
@@ -86,6 +123,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     run.add_argument(
         "--host-profile", required=True, type=Path, help="The host profile path."
+    )
+    run.add_argument(
+        "--model-profile",
+        required=True,
+        type=Path,
+        help="The schema version 1 model profile path.",
     )
     run.add_argument(
         "--run-root",
@@ -185,10 +228,43 @@ def _host_profile(values: dict[str, object]) -> int:
     fragment_path = Path(fragment_value)
     if not fragment_path.is_absolute():
         raise ValueError(f"{FRAGMENT_ENV} must be an absolute path: {fragment_path}")
+    output = _path(values, "output").resolve()
+    written = write_generated_host_profile(fragment_path, output)
+    _print_json({"host_profile": str(written)})
+    return 0
+
+
+def _optional_text(values: dict[str, object], key: str) -> str | None:
+    value = values.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise TypeError(f"{key} must be a string")
+    return value
+
+
+def _float(values: dict[str, object], key: str) -> float:
+    value = values.get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{key} must be a number")
+    return float(value)
+
+
+def _model_profile(values: dict[str, object]) -> int:
     model_path = _path(values, "model_path")
     output = _path(values, "output").resolve()
-    written = write_generated_host_profile(fragment_path, model_path, output)
-    _print_json({"host_profile": str(written)})
+    written = write_generated_model_profile(
+        model_path,
+        output,
+        model_id=_text(values, "model_id"),
+        context_window=_int(values, "context_window"),
+        max_output_tokens=_int(values, "max_output_tokens"),
+        seed=_int(values, "seed"),
+        temperature=_float(values, "temperature"),
+        top_p=_float(values, "top_p"),
+        expected_sha256=_optional_text(values, "model_sha256"),
+    )
+    _print_json({"model_profile": str(written.resolve())})
     return 0
 
 
@@ -198,7 +274,8 @@ def _run(values: dict[str, object]) -> int:
     host = load_host_profile(_path(values, "host_profile"))
     run_root = _path(values, "run_root").resolve()
     runs = _int(values, "runs")
-    records = evaluate([case_id], run_root, host, provider, runs=runs)
+    model = load_model_profile(_path(values, "model_profile"))
+    records = evaluate([case_id], run_root, host, provider, runs=runs, model=model)
     for record in records:
         record_path = run_root / record.artifacts.root / RECORD_FILE
         print(json.dumps(str(record_path)))
@@ -214,6 +291,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _qualify(values)
         if command == "host-profile":
             return _host_profile(values)
+        if command == "model-profile":
+            return _model_profile(values)
         return _run(values)
     except Exception as error:  # noqa: BLE001 - the process boundary reports any fault
         print(f"satyrn-evals: {error}", file=sys.stderr)

@@ -85,13 +85,12 @@ class ExpectedOutput(BaseModel):
 
 
 class Metadata(BaseModel):
-    """The tags, the provenance file, and the model of one case."""
+    """The tags and the provenance file of one case."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     tags: tuple[str, ...]
     source: RelativePosixPath
-    model: str
 
 
 class CaseSpec(BaseModel):

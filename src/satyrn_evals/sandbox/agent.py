@@ -16,8 +16,7 @@ from satyrn_evals.sandbox.pinned import pinned_block, pinned_string
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-LOCAL_MODEL: str = pi_model_id()
-"""The provider-prefixed model id that the local provider serves."""
+    from satyrn_evals.sandbox.model_profile import ModelSettings
 
 PI_VERSION_ARGUMENT: str = "--version"
 """The one argument that asks the host Pi executable for its version."""
@@ -163,20 +162,20 @@ class AgentSpec:
         return hashlib.sha256(content).hexdigest()
 
 
-def _pi_command(executable: Path, instruction: str) -> tuple[str, ...]:
-    return (str(executable), *_pi_arguments(LOCAL_MODEL), instruction)
+def _unselected_pi_command(_executable: Path, _instruction: str) -> tuple[str, ...]:
+    raise ValueError("The Pi agent requires a selected model through agent_for_model")
 
 
-def pi_agent_for_model(model: str) -> AgentSpec:
+def pi_agent_for_model(model: ModelSettings) -> AgentSpec:
     """Return the Pi agent whose metadata, digest, and command name one model."""
 
     def command(executable: Path, instruction: str) -> tuple[str, ...]:
-        return (str(executable), *_pi_arguments(model), instruction)
+        return (str(executable), *_pi_arguments(pi_model_id(model)), instruction)
 
     return AgentSpec(
         name=PI_AGENT.name,
         version=PI_AGENT.version,
-        model=model,
+        model=pi_model_id(model),
         reasoning=PI_AGENT.reasoning,
         toolchain=PI_AGENT.toolchain,
         timeout_seconds=PI_AGENT.timeout_seconds,
@@ -191,11 +190,11 @@ def _substitute_command(executable: Path, instruction: str) -> tuple[str, ...]:
 PI_AGENT: AgentSpec = AgentSpec(
     name="pi",
     version=pinned_string(pinned_block("pi"), "version"),
-    model=LOCAL_MODEL,
+    model="",
     reasoning="off",
     toolchain="pi",
     timeout_seconds=600,
-    command_factory=_pi_command,
+    command_factory=_unselected_pi_command,
 )
 
 SUBSTITUTE_AGENT: AgentSpec = AgentSpec(
@@ -215,8 +214,8 @@ AGENTS: dict[str, AgentSpec] = {
 }
 
 
-def agent_for_case(model: str, agent: AgentSpec = PI_AGENT) -> AgentSpec:
-    """Return a case-driven Pi agent, and keep any other agent as supplied."""
+def agent_for_model(model: ModelSettings, agent: AgentSpec = PI_AGENT) -> AgentSpec:
+    """Return a Pi agent for the selected model, and keep another agent as supplied."""
     if agent.toolchain != PI_AGENT.toolchain:
         return agent
     return pi_agent_for_model(model)

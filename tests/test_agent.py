@@ -8,23 +8,35 @@ import unittest
 from pathlib import Path
 from typing import override
 
-from satyrn_evals.sandbox.agent import PI_AGENT, SUBSTITUTE_AGENT, AgentSpec
+from satyrn_evals.sandbox.agent import (
+    PI_AGENT,
+    SUBSTITUTE_AGENT,
+    AgentSpec,
+    agent_for_model,
+)
+from tests.model_profile_helpers import model_settings
 from tests.support import as_object, parse_json
 
 
 class PiAgentTests(unittest.TestCase):
-    def test_pinned_command_uses_the_local_model(self) -> None:
+    def test_selected_model_command_uses_the_local_model(self) -> None:
+        selected = agent_for_model(model_settings())
         executable = Path("/toolchain/pi")
-        command = PI_AGENT.command_factory(executable, "fix the page")
+        command = selected.command_factory(executable, "fix the page")
         self.assertEqual(command[0], str(executable))
         self.assertIn("satyrn-local/qwen3.8-27b", command)
         self.assertIn("--no-approve", command)
         self.assertEqual(command[-1], "fix the page")
         self.assertFalse(any("docker" in argument for argument in command))
 
+    def test_unselected_template_refuses_direct_use(self) -> None:
+        with self.assertRaisesRegex(ValueError, "selected model"):
+            PI_AGENT.command_factory(Path("/toolchain/pi"), "fix the page")
+
     def test_metadata_preserves_name_version_and_reasoning(self) -> None:
+        selected = agent_for_model(model_settings())
         self.assertEqual(
-            PI_AGENT.metadata(),
+            selected.metadata(),
             {
                 "name": "pi",
                 "version": "1.10.0",
@@ -32,13 +44,13 @@ class PiAgentTests(unittest.TestCase):
                 "reasoning": "off",
             },
         )
-        self.assertTrue(PI_AGENT.requires_inference)
-        self.assertEqual(PI_AGENT.toolchain, "pi")
-        self.assertEqual(PI_AGENT.timeout_seconds, 600)
+        self.assertTrue(selected.requires_inference)
+        self.assertEqual(selected.toolchain, "pi")
+        self.assertEqual(selected.timeout_seconds, 600)
 
     def test_digest_changes_only_with_the_command(self) -> None:
-        first = PI_AGENT.digest()
-        self.assertEqual(first, PI_AGENT.digest())
+        first = agent_for_model(model_settings()).digest()
+        self.assertEqual(first, agent_for_model(model_settings()).digest())
         other = AgentSpec(
             name="pi",
             version="1.10.0",

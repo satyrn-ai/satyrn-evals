@@ -35,8 +35,6 @@ class NonoProfileTests(unittest.TestCase):
             providers={"nono": NonoProviderConfig("0.16.0")},
             inference_executable=self.root / "llama-server",
             inference_package_revision="b9190+commit",
-            model_path=self.model,
-            model_sha256="0" * 64,
             toolchain_paths={
                 "pi": (self.root / "pi-runtime",),
                 "python": (self.root / "python-runtime",),
@@ -63,6 +61,7 @@ class NonoProfileTests(unittest.TestCase):
             pi_state=self.pi_state if phase == "agent" else None,
             inference_port=9931 if phase != "verifier" else None,
             hardware=hardware,
+            model_path=self.model if phase == "inference" else None,
         )
 
     def grants(self, profile: dict[str, JsonValue]) -> dict[str, dict[str, JsonValue]]:
@@ -186,6 +185,43 @@ class NonoProfileTests(unittest.TestCase):
             ):
                 build_profile(self.request(phase, hardware=True), self.host)
 
+    def test_a_model_free_inference_phase_omits_the_weights_grant(self) -> None:
+        """The fixture proof builds an inference profile with no model weights."""
+        request = replace(self.request("inference"), model_path=None)
+
+        with patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"):
+            profile = build_profile(request, self.host)
+        grants = self.grants(profile)
+
+        self.assertNotIn(str(self.model), grants)
+        self.assertNotIn("model_path", json.dumps(profile))
+        self.assertEqual(profile["phase"], "inference")
+
+    def test_an_inference_profile_grants_the_selected_weights(self) -> None:
+        """The inference grant names the selected model, not the host weights."""
+        selected = self.root / "selected-model.gguf"
+        selected.write_bytes(b"other model")
+        request = replace(self.request("inference", True), model_path=selected)
+
+        with (
+            patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
+            patch("satyrn_evals.nono.profile._path_exists", return_value=True),
+        ):
+            profile = build_profile(request, self.host)
+        grants = self.grants(profile)
+
+        self.assertEqual(grants[str(selected)]["access"], "read")
+        self.assertEqual(grants[str(selected)]["kind"], "file")
+        self.assertNotIn(str(self.model), grants)
+
+    def test_a_verifier_profile_needs_no_weights_path(self) -> None:
+        """The verifier never runs inference, so it grants no weights."""
+        request = replace(self.request("verifier"), model_path=None)
+
+        profile = build_profile(request, self.host)
+
+        self.assertNotIn(str(self.model), json.dumps(profile))
+
     def test_linux_inference_has_model_loopback_and_cuda_grants(self) -> None:
         with (
             patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
@@ -263,8 +299,6 @@ class NonoPreflightTests(unittest.TestCase):
             providers={"nono": NonoProviderConfig("0.16.0")},
             inference_executable=Path("/llama-server"),
             inference_package_revision="b9190+commit",
-            model_path=Path("/model.gguf"),
-            model_sha256="0" * 64,
             toolchain_paths={
                 "pi": (),
                 "python": (),

@@ -217,7 +217,7 @@ inputs:
   instruction: instruction.md
   workspace: workspace
 sandbox:
-  hardware: local-qwen
+  hardware: local-gpu
   network: loopback-only
   artifacts: [workspace]
   toolchains: [pi, python, llama.cpp]
@@ -229,7 +229,6 @@ expected_output:
 metadata:
   tags: [web, templating]
   source: provenance.json
-  model: satyrn-local/qwen3.8-27b
 ```
 
 The example holds two of the fourteen checks of the current case. The
@@ -271,16 +270,21 @@ Rules:
    always holds the same value adds no information. The grader test modules sit
    in `grader/` itself. The grader copies them into `grader_tests/`, one level
    below, so the node ids in `expected.json` keep their form.
-6. `metadata.model` is the provider-prefixed model id that Pi is asked to run,
-   and `pi_model_id` is its one owner. Pi addresses a model as
-   `provider/model`, and the local provider serves the pinned model. The value
-   is `satyrn-local/qwen3.8-27b` for the pinned `qwen3.8-27b`. The preflight
-   compares the case value with the pin, and a different value stops the trial.
-7. The host profile must name the same pin. `model_sha256` must equal the
-   weights digest in `SOURCE.json`, and the harness refuses a profile that
-   names other weights. A profile may also declare `model_id`, and then it must
-   equal the pinned id. The harness computes the file digest itself, so a
-   profile cannot claim weights that it does not hold.
+6. `metadata` holds only `tags` and `source`. It does not accept a `model`
+   field. The selected [model profile](../run-evals.md#one-case-with-two-model-profiles)
+   is the one model authority for a trial. Pi addresses a model as
+   `provider/model`. The local provider serves the selected model. For
+   example, `qwen3.8-27b` runs as `satyrn-local/qwen3.8-27b`. A model change
+   selects another model profile and does not edit the case or change the
+   content hash.
+7. The schema version 3 host profile holds no model field. The model profile
+   names the weights, the expected weights digest, the context window, the
+   output limit, and the sampling values. The model profile loader computes the
+   weights digest itself and compares it with the expected digest before an
+   agent or an inference server starts. A profile cannot claim weights that it
+   does not hold. The
+   [multi-model design](2026-12-22-multi-model-runs-design.md) states the
+   model profile contract.
 
 ### The registry
 
@@ -365,7 +369,25 @@ The record is the authority. The Pydantic Evals report is derived from it.
 generated from the model, and a test compares the committed file with the
 generated value.
 
-The record changes from version 3 to version 4 in three ways:
+The current schema version is 5. A new trial holds the selected provider
+prefixed model id in `model` and adds three fields:
+
+1. `model_sha256` holds the expected and measured weights digest.
+2. `sandbox.model_profile_sha256` holds the SHA-256 digest of the selected
+   model profile bytes.
+3. `artifacts.model_profile` holds the relative path `model-profile.json`.
+
+The attempt copies the selected model profile without change to
+`model-profile.json` in the trial artifacts. The file retains the context
+window, the output limit, and the sampling values with the record. A new record
+must hold a non-empty model profile digest and a non-empty weights digest. The
+[multi-model design](2026-12-22-multi-model-runs-design.md#public-record-schema-version-5)
+states the change. Historical version 4 records keep their bytes. A complete
+version 4 record validates against
+[`record.v4.schema.json`](https://github.com/satyrn-ai/satyrn-evals/blob/main/src/satyrn_evals/runtime/record.v4.schema.json).
+A reduced excerpt that omits a required field does not validate.
+
+Version 4 differs from version 3 in three ways:
 
 | Change | Before | After |
 | --- | --- | --- |
@@ -396,14 +418,14 @@ line, a blank non-final line, an undecodable trace, and a read fault make the
 trace `corrupt` and every trace-derived metric `missing`. The record still
 writes, and an independent inference-log reader is not hidden.
 
-`budget.window` is the context window of the pinned model, and
-`model_context_window` reads it from `SOURCE.json`. The pinned value is 32768.
-The code holds no second copy of the window, so the fraction names the real
-headroom. A record that an earlier harness wrote holds the 32000 value that the
-constant named at that time. Such a record stays as the run wrote it.
+`budget.window` is the context window of the selected model. The selected model
+profile owns it, and the example Qwen profile uses 32768. The code holds no
+second copy of the window, so the fraction names the real headroom. A
+historical record holds the 32000 value that a constant named at that time.
+Such a record stays as the run wrote it.
 
-The version note above and these five items are the full list of public
-changes:
+The version 4 note above and these five items are the full list of the version
+4 public changes:
 
 1. `checks` stays an object keyed by the check node id, and each value holds a
    `status` and an `exit_code`. The internal `CheckResult` tuple serializes to
@@ -424,20 +446,33 @@ changes:
 `runtime/attempt.py` becomes a case consumer:
 
 1. `TASK_ID` and `MODEL` are removed. The case id comes from the registry, and
-   the model comes from the case metadata.
+   the model comes from the selected model profile.
 2. `prepare_attempt` takes a `LoadedCase`.
 3. The record writer moves to `runtime/record.py`.
 4. The workspace and the artifacts go below one run root. The caller supplies
    the run root as an argument, and the command line gives it a default of
    `runs/`. The package holds no module constant for it.
 
+Command cleanup uses one platform backend. Linux owns the cgroup v2 and pidfd
+path. macOS owns the Darwin process cleanup path, which tracks the worker
+process tree with Mach task-name ports and audit tokens. The
+[Darwin command cleanup design](2026-12-23-darwin-command-cleanup-design.md)
+defines the macOS backend, its preflight, and its `launchd` reparent limit.
+
+The selected `ModelProfile` crosses the engine and sandbox interfaces. The
+engine, the attempt, the sandbox, and the provider hold no second read of the
+model selection from the case or from global settings.
+
 `runtime/config.py` holds `EngineConfig` and reads no host profile. The host
-profile arrives as an argument to `evaluate`, and the command line requires it
-through `--host-profile`. The [host profile example](../host-profile.example.json)
-shows the fields that a profile holds. The default path that pointed at
-`spikes/shared` is gone. `load_host_profile` refuses a profile whose
-`model_sha256` differs from the pinned weights digest, and it hashes the model
-file itself. The rule is in the case layer section above.
+profile and the model profile arrive as arguments to `evaluate`, and the
+command line requires them through `--host-profile` and `--model-profile`. The
+[host profile example](../host-profile.example.json) and the
+[model profile example](../model-profile.example.json) show the fields that
+each profile holds. The default path that pointed at `spikes/shared` is gone.
+`load_model_profile` computes the weights digest and compares it with the
+digest in the model profile. `load_host_profile` reads no model field and
+refuses a schema version 2 host profile. The rules are in the case layer
+section above.
 
 The agent phase copies one prepared Python environment into the trial when the
 workspace holds a `uv.lock`. The sandbox has no package index, so the host
@@ -453,39 +488,59 @@ The provider set narrows. `ProviderName` becomes `Literal["nono"]`, and
 `create_provider` loses the Fence branch. The `SandboxProvider` protocol stays,
 so a second provider is an addition and not a change.
 
-Each Nono command has one host-owned cgroup v2 directory below the runner's
-current cgroup directory. The worker joins that cgroup before it starts a
-child. On normal completion, timeout, and cancellation, the runner stops the
-command tree with the kernel cgroup `cgroup.kill` file, waits until the cgroup
-is empty, and removes the directory. A descendant that calls `setsid` stays in
-the cgroup and receives the kill. The runner signals the worker through a
-pidfd that it opened for that worker. If a start fails before the pidfd is
-open, cleanup signals the live subprocess handle before the kernel can reuse
-its numeric process ID. It does not scan `/proc` and it does not signal a
-recorded numeric process group or session. Cleanup runs through one shielded
-finalizer, so a cancellation during cleanup does not skip the kill, wait, or
-removal. A failed start removes the partial cgroup and stops any worker that
-started.
+The command cleanup backend selects the platform. On Linux, each Nono command
+has one host-owned cgroup v2 directory below the runner's current cgroup
+directory. The worker joins that cgroup before it starts a child. On normal
+completion, timeout, and cancellation, the runner stops the command tree with
+the kernel cgroup `cgroup.kill` file, waits until the cgroup is empty, and
+removes the directory. A descendant that calls `setsid` stays in the cgroup and
+receives the kill. The runner signals the worker through a pidfd that it opened
+for that worker. If a start fails before the pidfd is open, cleanup signals the
+live subprocess handle before the kernel can reuse its numeric process ID. It
+does not scan `/proc` and it does not signal a recorded numeric process group or
+session. Cleanup runs through one shielded finalizer, so a cancellation during
+cleanup does not skip the kill, wait, or removal. A failed start removes the
+partial cgroup and stops any worker that started.
 
-The Linux preflight requires cgroup v2 with `cgroup.kill`, a writable delegated
-cgroup directory, and pidfd support. The preflight opens and closes a pidfd for
-its own process. It creates a probe cgroup, kills it, and removes it. It
-removes the probe cgroup even when the kill fails. If a requirement is absent,
-the preflight fails with `Safe command cleanup requires ...` before it starts a
-command. The runner also fails with the same error when it cannot create or own
-the command cgroup.
+On macOS, the runner tracks the worker process tree with Mach task-name ports
+and audit tokens. It stops the worker and its descendants through the token
+signal, waits until every tracked task-name port is dead, and releases the
+ports. The macOS tracker finds a `setsid` descendant that keeps a parent link
+to a live tracked process. It cannot find a process that double-forks and
+reparents to `launchd` before the tracker finds it. The Linux cgroup path does
+not have this limit because the kernel keeps the process in the cgroup. The
+[Darwin command cleanup design](2026-12-23-darwin-command-cleanup-design.md)
+states the macOS stop sequence and the limit.
+
+The preflight selects the same platform split. The Linux preflight requires
+cgroup v2 with `cgroup.kill`, a writable delegated cgroup directory, and pidfd
+support. It opens and closes a pidfd for its own process. It creates a probe
+cgroup, kills it, and removes it. It removes the probe cgroup even when the kill
+fails. The macOS preflight starts one short helper process and makes sure that
+the host can find it, stop it, kill it, wait for its task-name port, and release
+the port. If a requirement is absent, the preflight fails with `Safe command
+cleanup requires ...` before it starts a command. The runner also fails with
+the same error when it cannot create or own the command cleanup backend.
 
 ## Command line
 
-One entry point, `satyrn-evals`, with three subcommands:
+One entry point, `satyrn-evals`, with four subcommands:
 
 | Command | Effect | Exit code |
 | --- | --- | --- |
-| `satyrn-evals host-profile --model-path <path> --output <path>` | Writes a schema version 2 host profile from the devenv toolchain fragment and the pinned model | 0 on success, 1 on a fault |
+| `satyrn-evals host-profile --output <path>` | Writes a schema version 3 host profile from the devenv toolchain fragment. It does not read model weights | 0 on success, 1 on a fault |
+| `satyrn-evals model-profile --model-id <id> --model-path <path> --context-window <n> --output <path> [sampling options] [--model-sha256 <digest>]` | Measures the local weights and writes a schema version 1 model profile | 0 on success, 1 on a fault |
 | `satyrn-evals qualify --case agentclinic-01-home-page --host-profile <path>` | Does the fixture proof and the grader check in the sandbox | 0 on pass, 1 on a fault |
-| `satyrn-evals run --case agentclinic-01-home-page --provider nono --host-profile <path> [--runs N]` | Builds the dataset and calls `Dataset.evaluate` for each trial | 0 only when every trial is mechanically valid, 1 on a mechanical fault |
+| `satyrn-evals run --case agentclinic-01-home-page --provider nono --host-profile <path> --model-profile <path> [--runs N]` | Builds the dataset and calls `Dataset.evaluate` for each trial | 0 only when every trial is mechanically valid, 1 on a mechanical fault |
 
-`qualify` and `run` require `--host-profile`.
+`qualify` requires `--host-profile` and stays model-free. `run` requires both
+`--host-profile` and `--model-profile`. The `model-profile` command requires
+`--model-id`, `--model-path`, `--context-window`, and `--output`.
+`--model-sha256` is an optional expected digest. The four generic sampling
+defaults are 4096 output tokens, seed 1, temperature 0, and top-p 1. The
+[multi-model design](2026-12-22-multi-model-runs-design.md#commands) and the
+[explicit model profile design](2026-12-24-explicit-model-profile-design.md)
+state each command form.
 
 The `run` subcommand writes one or more public records, one for each trial,
 below the run root. It prints the path of each record as one JSON line on
@@ -556,9 +611,15 @@ These items need direct verification, and they get no new test:
 1. Fence. It is not the decision, and it fails the macOS network row.
 2. Harbor, the record conversion, and the custom runner.
 3. A second coding agent. Pi is the only agent in this slice.
-4. macOS provider constraints. The records `docs/research/2026-12-13-macos-metal-gate.md`
-   and `docs/research/2026-12-11-nono-sandbox-qualification.md` move into this
-   repository in Task 11, and they hold that evidence.
+4. macOS host qualification evidence. The records
+   `docs/research/2026-12-13-macos-metal-gate.md` and
+   `docs/research/2026-12-11-nono-sandbox-qualification.md` move into this
+   repository in Task 11, and they hold that evidence. The macOS provider
+   constraints that ship are not out of scope: the
+   [Darwin command cleanup design](2026-12-23-darwin-command-cleanup-design.md)
+   and the
+   [operator guide](../run-evals.md#prerequisites) state the macOS cleanup
+   path, its `launchd` reparent limit, and the Linux and macOS platform split.
 5. A report over several cases. One case ships.
 
 ## Consequences

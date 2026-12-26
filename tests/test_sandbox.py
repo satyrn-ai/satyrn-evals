@@ -20,53 +20,23 @@ from satyrn_evals.sandbox.agent import SUBSTITUTE_AGENT
 from tests import attempt_helpers
 from tests.attempt_helpers import (
     DOCTYPE_CHECK,
-    case_with_model,
     case_with_network,
     case_with_toolchains,
+    fixture_model_profile,
     object_value,
     stored_record,
 )
 
 
 class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
-    async def test_a_case_model_that_is_not_the_pinned_one_is_a_preflight_fault(
-        self,
-    ) -> None:
-        """A bare or foreign model id must fail before inference.
-
-        Pi is asked to run the provider-prefixed pinned model, so a case that
-        names another string would make every trial an agent fault.
-        """
-        case = case_with_model(self.temporary_case, "qwen3.8-27b")
-        attempt = self.make_attempt(case)
-
-        with self.assertRaises(AttemptStageError) as caught:
-            await AttemptSandbox(attempt, self.provider).start()
-
-        self.assertEqual(caught.exception.stage, "preflight")
-        self.assertIn("satyrn-local/qwen3.8-27b", str(caught.exception))
-        self.assertIn("qwen3.8-27b", str(caught.exception))
-
-    async def test_a_case_model_from_another_provider_is_a_preflight_fault(
-        self,
-    ) -> None:
-        """Another provider prefix names a model that this host does not serve."""
-        case = case_with_model(self.temporary_case, "openrouter/qwen3.8-27b")
-        attempt = self.make_attempt(case)
-
-        with self.assertRaises(AttemptStageError) as caught:
-            await AttemptSandbox(attempt, self.provider).start()
-
-        self.assertEqual(caught.exception.stage, "preflight")
-        self.assertIn("openrouter/qwen3.8-27b", str(caught.exception))
-
-    async def test_the_pinned_pi_model_starts_the_sandbox(self) -> None:
-        """The pinned provider-prefixed id is the one that the case must name."""
+    async def test_the_selected_model_starts_the_sandbox(self) -> None:
+        """The selected model profile is the one that the trial serves."""
         sandbox = AttemptSandbox(self.attempt, self.provider)
 
         await sandbox.start()
 
         self.assertIsNotNone(sandbox.host)
+        await sandbox.close()
 
     async def test_agent_verifier_and_inference_use_separate_profiles(self) -> None:
         await self.sandbox.start()
@@ -91,8 +61,8 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
         )
         await_call = self.inference_start.await_args
         assert await_call is not None
-        inference_args = cast("tuple[object, object, object]", await_call.args)
-        self.assertEqual(inference_args[2], self.sandbox.inference_profile_path)
+        inference_args = cast("tuple[object, object, object, object]", await_call.args)
+        self.assertEqual(inference_args[3], self.sandbox.inference_profile_path)
         metadata = self.sandbox.metadata()
         self.assertEqual(metadata.provider, "nono")
         self.assertEqual(metadata.package_revision, "selected+commit")
@@ -137,6 +107,7 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             sandbox_provider="nono",
             host_profile_path=self.host_path,
             run_root=self.root / "substitute-run",
+            model_profile=fixture_model_profile(self.root),
         )
         attempt = prepare_attempt(
             "pydantic-evals", config, self.case, agent=SUBSTITUTE_AGENT
@@ -160,6 +131,7 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             sandbox_provider="nono",
             host_profile_path=host_path,
             run_root=self.root / "substitute-run-version",
+            model_profile=fixture_model_profile(self.root),
         )
         attempt = prepare_attempt(
             "pydantic-evals", config, self.case, agent=SUBSTITUTE_AGENT
@@ -181,6 +153,7 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             sandbox_provider="nono",
             host_profile_path=host_path,
             run_root=self.root / "silent-pi-run",
+            model_profile=fixture_model_profile(self.root),
         )
         attempt = prepare_attempt("pydantic-evals", config, self.case)
         sandbox = AttemptSandbox(attempt, self.provider)
@@ -232,6 +205,7 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             sandbox_provider="nono",
             host_profile_path=host_path,
             run_root=self.root / "split-stream-run",
+            model_profile=fixture_model_profile(self.root),
         )
         attempt = prepare_attempt("pydantic-evals", config, self.case)
         sandbox = AttemptSandbox(attempt, self.provider)
@@ -252,6 +226,7 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             sandbox_provider="nono",
             host_profile_path=host_path,
             run_root=self.root / f"version-run-{reported.replace(' ', '-')}",
+            model_profile=fixture_model_profile(self.root),
         )
         attempt = prepare_attempt("pydantic-evals", config, self.case)
         sandbox = AttemptSandbox(attempt, self.provider)

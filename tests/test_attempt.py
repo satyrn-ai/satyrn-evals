@@ -7,6 +7,7 @@ from pathlib import Path
 from satyrn_evals.cases.loader import LoadedCase
 from satyrn_evals.runtime.attempt import prepare_attempt
 from satyrn_evals.runtime.config import EngineConfig
+from tests.attempt_helpers import fixture_model_profile
 from tests.cases.conftest import INSTRUCTION
 
 GRADER_MARKER: str = "grader-only-marker"
@@ -17,6 +18,7 @@ def _config(root: Path) -> EngineConfig:
         sandbox_provider="nono",
         host_profile_path=root / "host.json",
         run_root=root / "run",
+        model_profile=fixture_model_profile(root),
     )
 
 

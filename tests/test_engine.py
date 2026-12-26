@@ -27,6 +27,7 @@ from tests.attempt_helpers import (
     FakeProvider,
     FakeRunner,
     FakeServer,
+    fixture_model_profile,
     grade_with,
     make_attempt,
     make_host_executables,
@@ -75,6 +76,7 @@ def _evaluator(root: Path, host_profile: Path, case: LoadedCase) -> TrialEvaluat
             sandbox_provider="nono",
             host_profile_path=host_profile,
             run_root=root / "run",
+            model_profile=fixture_model_profile(root),
         ),
         provider=FakeProvider(FakeRunner()),
         cases=(case,),
@@ -139,11 +141,17 @@ def test_engine_builds_one_trial_per_case(
             return_value=provider,
         ) as factory,
         patch(
-            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            "satyrn_evals.runtime.sandbox.LocalModelServer.start",
             new=AsyncMock(return_value=server),
         ),
     ):
-        records = evaluate(list(CASE_IDS), run_root, host, "nono")
+        records = evaluate(
+            list(CASE_IDS),
+            run_root,
+            host,
+            "nono",
+            model=fixture_model_profile(tmp_path),
+        )
 
     factory.assert_called_once_with("nono", host)
     assert [record.case for record in records] == list(CASE_IDS)
@@ -182,11 +190,18 @@ def test_engine_repeats_each_case_as_independent_trials(
             return_value=provider,
         ),
         patch(
-            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            "satyrn_evals.runtime.sandbox.LocalModelServer.start",
             new=AsyncMock(return_value=server),
         ),
     ):
-        records = evaluate(list(CASE_IDS), run_root, host, "nono", runs=runs)
+        records = evaluate(
+            list(CASE_IDS),
+            run_root,
+            host,
+            "nono",
+            runs=runs,
+            model=fixture_model_profile(tmp_path),
+        )
 
     assert len(records) == len(CASE_IDS) * runs
     assert [record.case for record in records] == [
@@ -221,7 +236,13 @@ def test_engine_refuses_an_unapproved_case_before_provider_work(
         ) as factory,
         pytest.raises(UnapprovedCaseError, match="ghost"),
     ):
-        evaluate(["ghost"], run_root, host, "nono")
+        evaluate(
+            ["ghost"],
+            run_root,
+            host,
+            "nono",
+            model=fixture_model_profile(tmp_path),
+        )
 
     factory.assert_not_called()
     assert not run_root.exists()
@@ -247,11 +268,17 @@ def test_engine_records_the_primary_fault_before_cleanup(
             return_value=provider,
         ),
         patch(
-            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            "satyrn_evals.runtime.sandbox.LocalModelServer.start",
             new=AsyncMock(return_value=server),
         ),
     ):
-        records = evaluate(["alpha"], run_root, host, "nono")
+        records = evaluate(
+            ["alpha"],
+            run_root,
+            host,
+            "nono",
+            model=fixture_model_profile(tmp_path),
+        )
 
     record = records[0]
     assert record.error is not None
@@ -294,6 +321,7 @@ def test_a_configured_substitute_agent_is_the_agent_that_runs(
         sandbox_provider="nono",
         host_profile_path=_host(host_profile).source_path,
         run_root=tmp_path / "runs",
+        model_profile=fixture_model_profile(tmp_path),
         agent=SUBSTITUTE_AGENT,
     )
 
@@ -319,16 +347,17 @@ def test_the_default_agent_stays_the_pi_agent(
         sandbox_provider="nono",
         host_profile_path=host.source_path,
         run_root=tmp_path / "runs",
+        model_profile=fixture_model_profile(tmp_path),
     )
 
     with patch(
-        "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+        "satyrn_evals.runtime.sandbox.LocalModelServer.start",
         new=AsyncMock(return_value=FakeServer()),
     ):
         record = _run_one_trial(root, case, config, FakeProvider(FakeRunner()))
 
     assert record.agent.name == PI_AGENT.name
-    assert record.agent.model == case.spec.metadata.model
+    assert record.agent.model == "satyrn-local/qwen3.8-27b"
 
 
 def test_metadata_alone_resolves_the_loaded_case(
@@ -346,6 +375,7 @@ def test_metadata_alone_resolves_the_loaded_case(
             sandbox_provider="nono",
             host_profile_path=host_profile,
             run_root=tmp_path / "runs",
+            model_profile=fixture_model_profile(tmp_path),
         ),
         provider=FakeProvider(FakeRunner()),
         cases=(case,),
@@ -448,11 +478,17 @@ def test_engine_registers_the_trial_evaluator(
             return_value=provider,
         ),
         patch(
-            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+            "satyrn_evals.runtime.sandbox.LocalModelServer.start",
             new=AsyncMock(return_value=server),
         ),
     ):
-        records = evaluate(["alpha"], tmp_path / "runs", host, "nono")
+        records = evaluate(
+            ["alpha"],
+            tmp_path / "runs",
+            host,
+            "nono",
+            model=fixture_model_profile(tmp_path),
+        )
 
     assert len(contexts) == len(records) == 1
     assert contexts[0].output == records[0]

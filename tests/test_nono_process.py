@@ -142,8 +142,6 @@ class NonoRuntimeDeclarationTests(unittest.TestCase):
                 providers={"nono": NonoProviderConfig("0.16.0")},
                 inference_executable=root / "llama-server",
                 inference_package_revision="b9190+commit",
-                model_path=root / "model.gguf",
-                model_sha256="0" * 64,
                 toolchain_paths={
                     "pi": (root / "pi-runtime",),
                     "python": (root / "python-runtime",),
@@ -161,6 +159,7 @@ class NonoRuntimeDeclarationTests(unittest.TestCase):
                 pi_state=None,
                 inference_port=9931,
                 hardware=False,
+                model_path=root / "model.gguf",
             )
             profile = build_profile(request, host)
         grants = {

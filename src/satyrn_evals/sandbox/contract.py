@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -13,11 +12,11 @@ from satyrn_evals.sandbox.fields import (
     require_object,
     require_string,
 )
-from satyrn_evals.sandbox.pinned import model_pin
 
 ProviderName = Literal["nono"]
 
-HOST_PROFILE_SCHEMA_VERSION: int = 2
+HOST_PROFILE_SCHEMA_VERSION: int = 3
+_LEGACY_HOST_PROFILE_SCHEMA_VERSION: int = 2
 
 
 @dataclass(frozen=True)
@@ -34,8 +33,6 @@ class HostProfile:
     providers: dict[str, NonoProviderConfig]
     inference_executable: Path
     inference_package_revision: str
-    model_path: Path
-    model_sha256: str
     toolchain_paths: dict[str, tuple[Path, ...]]
     source_path: Path
     """The file that the profile was read from. The trial hashes its bytes."""
@@ -87,36 +84,32 @@ def _load_providers(profile: dict[str, JsonValue]) -> dict[str, NonoProviderConf
     return providers
 
 
+def _reject_model_fields(profile: dict[str, JsonValue]) -> None:
+    """Refuse model fields that belong to a model profile, not a host profile."""
+    model_fields = sorted(field for field in profile if field.startswith("model_"))
+    if model_fields:
+        raise ValueError(
+            "A schema version 3 host profile holds no model fields: "
+            + ", ".join(model_fields)
+        )
+
+
 def load_host_profile(profile_path: Path) -> HostProfile:
-    """Load absolute host paths and reject model-content drift."""
+    """Load absolute host paths and keep model selection out of the host profile."""
     profile = _read_object(profile_path)
-    if profile.get("schema_version") != HOST_PROFILE_SCHEMA_VERSION:
-        raise ValueError("schema_version must be 2 for a host profile")
+    version = profile.get("schema_version")
+    if version == _LEGACY_HOST_PROFILE_SCHEMA_VERSION:
+        raise ValueError(
+            "schema_version 2 is no longer supported; generate a schema version 3 "
+            "host profile and a schema version 1 model profile"
+        )
+    if version != HOST_PROFILE_SCHEMA_VERSION:
+        raise ValueError("schema_version must be 3 for a host profile")
+    _reject_model_fields(profile)
     providers = _load_providers(profile)
     inference = _absolute_path(
         profile.get("inference_executable"), "inference_executable"
     )
-    model = _absolute_path(profile.get("model_path"), "model_path")
-    expected_digest = require_string(profile.get("model_sha256"), "model_sha256")
-    if not re.fullmatch(r"[0-9a-f]{64}", expected_digest):
-        raise ValueError("model_sha256 must contain 64 lowercase hexadecimal digits")
-    actual_digest = file_sha256(model)
-    if actual_digest != expected_digest:
-        raise ValueError(
-            f"model_sha256 mismatch: expected {expected_digest}, got {actual_digest}"
-        )
-    pin = model_pin()
-    declared_id = profile.get("model_id")
-    if declared_id is not None and declared_id != pin.id:
-        raise ValueError(
-            f"model_id must be the pinned model {pin.id}, not {declared_id!r}"
-        )
-    if expected_digest != pin.sha256:
-        raise ValueError(
-            f"model_sha256 names weights other than the pinned model {pin.id}: "
-            f"expected {pin.sha256}, got {expected_digest}. Change SOURCE.json "
-            "to pin other weights."
-        )
     raw_toolchains = require_object(profile.get("toolchain_paths"), "toolchain_paths")
     required = {"pi", "python", "llama.cpp", "shell"}
     supported = required | {"node"}
@@ -138,8 +131,6 @@ def load_host_profile(profile_path: Path) -> HostProfile:
         inference_package_revision=require_string(
             profile.get("inference_package_revision"), "inference_package_revision"
         ),
-        model_path=model,
-        model_sha256=expected_digest,
         toolchain_paths=toolchains,
         source_path=profile_path,
     )

@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
 
 import pytest
-
-from satyrn_evals.sandbox.pinned import model_pin
 
 INFERENCE_REVISION: str = "b9190+b64739ea393b3c9d07cc9907e0a611f707838051"
 
@@ -19,7 +16,6 @@ class HostProfileCommand:
     """The paths and values of one temporary toolchain fragment."""
 
     fragment: Path
-    model: Path
     output: Path
     pi_executable: Path
     inference_executable: Path
@@ -28,7 +24,6 @@ class HostProfileCommand:
     grader_site_packages: Path
     toolchain_paths: dict[str, tuple[Path, ...]]
     revisions: dict[str, str]
-    model_sha256: str
 
     def expected_toolchain_paths(self) -> dict[str, tuple[Path, ...]]:
         """Return the profile paths with the grader paths before the fragment paths."""
@@ -52,7 +47,6 @@ def prepare_host_profile_command(
     host_profile: Path,
     monkeypatch: pytest.MonkeyPatch,
     *,
-    model_path: Path | None = None,
     pi_version: str = "1.10.0",
     revision_overrides: dict[str, str] | None = None,
 ) -> HostProfileCommand:
@@ -115,16 +109,8 @@ def prepare_host_profile_command(
     )
     monkeypatch.setenv("SATYRN_DEVENV_TOOLCHAIN", str(fragment_path))
     monkeypatch.setenv("SATYRN_GRADER_VENV", str(grader_venv))
-    fixture_profile = cast("dict[str, object]", json.loads(host_profile.read_text()))
-    fixture_sha256 = cast("str", fixture_profile["model_sha256"])
-    fixture_model = Path(cast("str", fixture_profile["model_path"]))
-    monkeypatch.setattr(
-        "satyrn_evals.sandbox.pinned.model_pin",
-        lambda: replace(model_pin(), sha256=fixture_sha256),
-    )
     return HostProfileCommand(
         fragment=fragment_path,
-        model=fixture_model if model_path is None else model_path,
         output=work / "generated-host-profile.json",
         pi_executable=pi_executable,
         inference_executable=inference_executable,
@@ -133,5 +119,4 @@ def prepare_host_profile_command(
         grader_site_packages=grader_site_packages,
         toolchain_paths=toolchain_paths,
         revisions=revisions,
-        model_sha256=fixture_sha256,
     )
