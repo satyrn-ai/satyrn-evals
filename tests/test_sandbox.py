@@ -84,6 +84,20 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
         self.assertEqual(self.server.closed, 1)
         self.assertTrue(self.sandbox.metadata().cleanup.complete)
 
+    async def test_an_inference_revision_mismatch_fails_preflight(self) -> None:
+        profile = json.loads(self.host_path.read_text())
+        profile["inference_package_revision"] = "b9190+wrong"
+        self.host_path.write_text(json.dumps(profile))
+
+        with self.assertRaisesRegex(
+            AttemptStageError, "inference package revision mismatch"
+        ) as caught:
+            await self.sandbox.start_verifier()
+
+        self.assertEqual(caught.exception.stage, "preflight")
+        self.assertEqual(self.provider.preflight_calls, 0)
+        self.assertEqual(self.provider.profile_writes, [])
+
     async def test_the_selected_provider_serves_the_sandbox(self) -> None:
         attempt = self.make_attempt(self.case)
         sandbox = AttemptSandbox(attempt, self.provider)
