@@ -298,23 +298,42 @@ def test_trace_adapter_ignores_a_linked_or_non_regular_event_log(
     tmp_path: Path,
 ) -> None:
     """The agent phase writes the state root, so the reader trusts no link."""
+    content = _event("run_start")
     outside = tmp_path / "outside.jsonl"
-    outside.write_text(_event("run_start"), encoding="utf-8")
-    state_root = tmp_path / "state"
-    events = state_root / "sessions" / "session-one" / "events.jsonl"
+    outside.write_text(content, encoding="utf-8")
+
+    linked_log = tmp_path / "linked-log"
+    events = linked_log / "sessions" / "session-one" / "events.jsonl"
     events.parent.mkdir(parents=True)
     events.symlink_to(outside)
-
-    assert write_satyrn_agent_trace(state_root, tmp_path / "trace.jsonl") is False
-    assert read_satyrn_agent_offload_evidence(state_root) == ""
+    assert write_satyrn_agent_trace(linked_log, tmp_path / "a.jsonl") is False
+    assert read_satyrn_agent_offload_evidence(linked_log) == ""
 
     events.unlink()
     events.mkdir()
-    assert write_satyrn_agent_trace(state_root, tmp_path / "trace.jsonl") is False
+    assert write_satyrn_agent_trace(linked_log, tmp_path / "b.jsonl") is False
 
-    linked_root = tmp_path / "linked-state"
-    linked_root.symlink_to(state_root)
-    assert write_satyrn_agent_trace(linked_root, tmp_path / "trace.jsonl") is False
+    session_target = tmp_path / "session-target"
+    session_target.mkdir()
+    (session_target / "events.jsonl").write_text(content, encoding="utf-8")
+    linked_session = tmp_path / "linked-session"
+    (linked_session / "sessions").mkdir(parents=True)
+    (linked_session / "sessions" / "session-one").symlink_to(session_target)
+    assert write_satyrn_agent_trace(linked_session, tmp_path / "c.jsonl") is False
+
+    sessions_target = tmp_path / "sessions-target"
+    (sessions_target / "session-one").mkdir(parents=True)
+    (sessions_target / "session-one" / "events.jsonl").write_text(
+        content, encoding="utf-8"
+    )
+    linked_sessions = tmp_path / "linked-sessions"
+    linked_sessions.mkdir()
+    (linked_sessions / "sessions").symlink_to(sessions_target)
+    assert write_satyrn_agent_trace(linked_sessions, tmp_path / "d.jsonl") is False
+
+    linked_root = tmp_path / "linked-root"
+    linked_root.symlink_to(session_target.parent)
+    assert write_satyrn_agent_trace(linked_root, tmp_path / "e.jsonl") is False
 
 
 def test_trace_adapter_maps_legacy_model_step_usage(tmp_path: Path) -> None:
@@ -363,5 +382,32 @@ def test_satyrn_agent_needs_a_session_event_log(tmp_path: Path) -> None:
         asyncio.run(sandbox.run_agent("fix the page"))
 
     assert caught.value.stage == "agent"
+    assert not (attempt.artifacts / "agent.trace.jsonl").exists()
+    asyncio.run(sandbox.close())
+
+
+def test_satyrn_agent_keeps_the_fault_of_a_failed_command(tmp_path: Path) -> None:
+    """A failed agent command keeps its own exit code without an event log."""
+    host_path = attempt_helpers.write_sandbox_host(tmp_path)
+    temporary_case = write_case(tmp_path / "repo")
+    registry = Registry.load(temporary_case.root)
+    case = load_case(registry.entry(temporary_case.entry.id), temporary_case.root)
+    config = EngineConfig(
+        sandbox_provider="nono",
+        host_profile_path=host_path,
+        run_root=tmp_path / "run",
+        model_profile=attempt_helpers.fixture_model_profile(tmp_path),
+        agent=SATYRN_AGENT,
+    )
+    attempt = prepare_attempt("pydantic-evals", config, case, agent=SATYRN_AGENT)
+    runner = attempt_helpers.FakeRunner()
+    runner.exit_code = 2
+    provider = attempt_helpers.FakeProvider(runner)
+    sandbox = AttemptSandbox(attempt, provider)
+
+    asyncio.run(sandbox.start())
+    result = asyncio.run(sandbox.run_agent("fix the page"))
+
+    assert result.exit_code == 2
     assert not (attempt.artifacts / "agent.trace.jsonl").exists()
     asyncio.run(sandbox.close())
