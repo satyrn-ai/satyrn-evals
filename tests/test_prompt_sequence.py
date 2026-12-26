@@ -183,6 +183,18 @@ def test_pi_sequence_runs_prompts_and_combines_the_trace(
     )
     assert first.argv[-1] == "First prompt."
     assert second.argv[-1] == "Second prompt."
+    for prompt_index, request in enumerate((first, second), start=1):
+        assert request.timeout_seconds == 600
+        for flag in (
+            "--no-extensions",
+            "--no-skills",
+            "--no-prompt-templates",
+            "--no-approve",
+            "--no-mcp",
+        ):
+            assert flag in request.argv
+        trace_part = attempt.artifacts / f"agent.trace.{prompt_index}.jsonl"
+        assert trace_part.read_text().count("turn_end") == 1
     trace = attempt.artifacts / "agent.trace.jsonl"
     assert trace.read_text().count("turn_end") == 2
     metrics = run_metrics(
@@ -238,5 +250,8 @@ def test_satyrn_agent_sequence_writes_the_prompt_file_and_trace(
         "First prompt.",
         "Second prompt.",
     ]
+    assert request.timeout_seconds == 1200
+    assert (attempt.artifacts / "prompts" / "01.md").read_text() == ("First prompt.\n")
+    assert (attempt.artifacts / "prompts" / "02.md").read_text() == ("Second prompt.\n")
     assert (attempt.artifacts / "agent.trace.jsonl").is_file()
     asyncio.run(sandbox.close())

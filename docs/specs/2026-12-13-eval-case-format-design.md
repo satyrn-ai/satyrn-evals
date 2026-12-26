@@ -280,8 +280,17 @@ The loader sorts the files by name and keeps their text in order.
 A trial with a prompt sequence runs every prompt in order in one agent
 session. The trial writes the joined text to `instruction.md` and keeps each
 prompt at `prompts/NN.md`. Pi uses one session directory and session id for
-the sequence. `satyrn-agent` receives the sequence through its prompt sequence
-file. The first prompt that fails stops the trial.
+the sequence and writes one response trace at `agent.trace.NN.jsonl` for each
+prompt. The trial combines those files into `agent.trace.jsonl`. `satyrn-agent`
+receives the sequence through its prompt sequence file and keeps its session
+events in the trial artifacts. The first prompt that fails stops the trial.
+
+Every sandboxed trial disables skills, extensions, prompt templates, context
+files, themes, approvals, and MCP. The tool list is `read`, `bash`, `edit`, and
+`write`. The timeout stays in `AgentSpec`: each Pi prompt command has 600
+seconds, and the single `satyrn-agent` sequence command has 1200 seconds. The
+[prompt sequence policy](2026-12-25-prompt-sequence-policy-design.md) states
+the full rule.
 
 ## Trial artifacts
 
