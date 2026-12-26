@@ -94,9 +94,9 @@ guide does not describe macOS setup.
 
 ## Non-goals
 
-1. This design does not change the host-profile schema. The host profile is
-   schema version 3, and it holds no model field. The
-   [multi-model design](2026-12-22-multi-model-runs-design.md) states the
+1. This design does not add the model weights path or digest to the host
+   profile. The host profile is schema version 3, and it holds no model field.
+   The [multi-model design](2026-12-22-multi-model-runs-design.md) states the
    model profile contract.
 2. This design does not change the model profile contract, the case, or the
    inference revision.
@@ -462,8 +462,8 @@ and the Pi package.
    MCP.
 9. A fault writes no output file. A failed generation cannot leave a profile
    that names partial or stale values. An output that aliases an input file is
-   a fault before hashing or writing, so the weights, the pinned `SOURCE.json`,
-   and other inputs stay whole.
+   a fault before writing, so the pinned `SOURCE.json` and other inputs stay
+   whole.
 10. The `llm-agents` input uses an exact commit in `devenv.yaml`, and
     `devenv.lock` records its locked revision and hash. No moving branch is
     used.
