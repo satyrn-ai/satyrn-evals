@@ -260,8 +260,8 @@ a 1200-second timeout and a request limit of 200. The trial records each prompt
 at `prompts/NN.md`, each Pi response trace at `agent.trace.NN.jsonl`, and the
 combined trace at `agent.trace.jsonl`. The sandbox keeps skills, extensions,
 prompt templates, context files, themes, approvals, and MCP disabled for every
-trial. The agent uses only `read`, `bash`, `edit`, and `write` with thinking
-off.
+trial. Pi uses only `read`, `bash`, `edit`, and `write` with thinking off. A
+case cannot add another tool to either agent.
 
 ## List the cases in a suite
 

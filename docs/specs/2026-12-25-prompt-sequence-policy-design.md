@@ -41,9 +41,9 @@ turns thinking off. A case has no field for skills, extensions, or approvals.
 
 1. Every sandboxed sequence run disables skills, extensions, prompt templates,
    context files, themes, approvals, and MCP. A case cannot enable them.
-2. The agent uses the fixed tool list `read`, `bash`, `edit`, and `write`.
-   The sandbox limits file access to the copied workspace, scratch space, and
-   declared tool paths.
+2. Pi uses the fixed tool list `read`, `bash`, `edit`, and `write`. The
+   sandbox limits file access to the copied workspace, scratch space, and
+   declared tool paths. A case cannot add another tool to either agent.
 3. A run is non-interactive. A tool or action that needs approval is not
    available. A future cycle can add an explicit selection policy and sandbox
    review after it records the evidence for that change.

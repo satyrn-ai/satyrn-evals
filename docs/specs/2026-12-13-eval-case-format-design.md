@@ -286,8 +286,8 @@ receives the sequence through its prompt sequence file and keeps its session
 events in the trial artifacts. The first prompt that fails stops the trial.
 
 Every sandboxed trial disables skills, extensions, prompt templates, context
-files, themes, approvals, and MCP. The tool list is `read`, `bash`, `edit`, and
-`write`. The timeout stays in `AgentSpec`: each Pi prompt command has 600
+files, themes, approvals, and MCP. Pi uses the tool list `read`, `bash`, `edit`,
+and `write`. The timeout stays in `AgentSpec`: each Pi prompt command has 600
 seconds, and the single `satyrn-agent` sequence command has 1200 seconds. The
 [prompt sequence policy](2026-12-25-prompt-sequence-policy-design.md) states
 the full rule.

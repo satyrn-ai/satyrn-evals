@@ -5,7 +5,8 @@
 All sandboxed trials, including prompt sequence trials, run with skills,
 extensions, prompt templates, context files, themes, approvals, and MCP
 disabled. A case cannot enable them. Pi uses only `read`, `bash`, `edit`, and
-`write` with thinking off. Timeouts stay in `AgentSpec`: 600 seconds for each
+`write` with thinking off, and a case cannot add another tool to either
+agent. Timeouts stay in `AgentSpec`: 600 seconds for each
 Pi prompt command and 1200 seconds for the single `satyrn-agent` sequence
 command.
 
