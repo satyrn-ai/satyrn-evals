@@ -270,9 +270,9 @@ startup, model load, agent work, and grading run.
 The Darwin package uses Metal and Apple SDK 27.0 from the locked nixpkgs. Use an
 Apple silicon Mac with a Metal-capable GPU. The shell builds one pinned server.
 Do not use a different llama.cpp executable. The `host-profile`, `qualify`, and
-`run` commands operate on the Mac when the pinned weights are on the Mac. If
-the pinned weights are on a Linux host, use that Linux host with cgroup v2 for
-steps 4 to 6 and generate the host profile there.
+`run` commands operate on the Mac when the selected weights are on the Mac. If
+the selected weights are on a Linux host, use that Linux host with cgroup v2
+for steps 4 to 6 and generate the profiles there.
 
 1. On the Mac, complete prerequisites steps 1 and 2.
 2. From the repository root on the Mac, make sure that the server has the pinned
