@@ -5,8 +5,9 @@ workshop work. It combines these repositories on the branch name
 `integration/agentclinic-bonsai9b`:
 
 - [satyrn-evals](../README.md): the macOS harness fixes, the explicit model
-  profiles from PR #57 with no default model, AgentClinic workshop cases, the
-  imported MIT medium and hard suites, and the satyrn-agent support spike.
+  profiles from PR #57 (squash-merged to `main` as `51a94d5`) with no default
+  model, AgentClinic workshop cases, the imported MIT medium and hard suites,
+  and the satyrn-agent support spike.
 - satyrn-agent: latest `main`, the Bonsai 2 9B Metal and CUDA stack, and the
   TMPDIR session payload fix. The `ds4py` pin matches the latest `ds4-py`
   commit `fb813a8`.
@@ -17,7 +18,8 @@ The exact commits, model digest, and ACP dependency state are in
 
 ## Current verification
 
-- `satyrn-evals` integration branch after the PR #57 merge (`29da70b`): 654
+- `satyrn-evals` integration branch after the PR #57 merge (`29da70b`) and the
+  `origin/main` merge (`1e9b350`, base `51a94d5`): 654
   passed, 21 skipped, 34 subtests passed. The strict site build passed. The
   three ordered workshop cases are on the branch: Phase 2, Phase 3 Add
   Complaint, and Phase 4 Resolve a Complaint. `qualify` passes for all three

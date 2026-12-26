@@ -5,8 +5,9 @@
     "satyrn-evals": {
       "url": "https://github.com/satyrn-ai/satyrn-evals.git",
       "branch": "integration/agentclinic-bonsai9b",
+      "base_commit": "51a94d5d8edc252708318a58cbced2882b04576b",
       "includes": [
-        "PR #57 multi-model runs (explicit model profiles, merged from 777b97c in 29da70b)",
+        "PR #57 multi-model runs (explicit model profiles; squash-merged to main as 51a94d5, merged from branch 777b97c in 29da70b, origin/main merged in 1e9b350)",
         "PR #66 Darwin shell grants",
         "PR #67 seeded agent environment",
         "PR #68 trace throughput and budget events",
