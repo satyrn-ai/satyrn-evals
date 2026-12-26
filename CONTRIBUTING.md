@@ -97,6 +97,17 @@ the pull request to the issue with `Closes #N`.
 If you change the Python dependencies in `pyproject.toml`, run
 `devenv shell -- uv lock`.
 
+### Grader authoring
+
+A hidden test module must not import a workspace module at module scope. Import
+a workspace module inside the test, or inside a helper that the test calls. A
+later-phase case starts without the module that the phase adds. A module-scope
+import makes pytest exit with collection code 2, which reports a case fault. A
+lazy import makes the check fail with code 1, which reports the missing
+requirement. The
+[case format design](https://github.com/satyrn-ai/satyrn-evals/blob/main/docs/specs/2026-12-13-eval-case-format-design.md#hidden-grader-imports)
+states the rule.
+
 ## Policies
 
 ### AI-assisted contributions
