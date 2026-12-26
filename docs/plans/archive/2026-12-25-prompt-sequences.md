@@ -64,4 +64,11 @@ and [ADR 0005](../../adr/0005-keep-sequence-runs-extension-free-and-non-interact
   `src/satyrn_evals/nono/cgroup.py`, `src/satyrn_evals/nono/process.py`, and
   `tests/test_nono_cgroup.py`. The same 7 diagnostics occur on `main` without
   this change.
+- Direct check on a real Pi: two Pi 1.12.0 invocations in one workspace with
+  `--session-dir`, `--session-id eval`, and the local `deepseek/deepseek-flash`
+  model. The first prompt gave the number `4173`. The second prompt answered
+  `4173`, and one session file held both turns. The pinned Pi 1.10.0 source
+  opens an existing session with the exact id, the session directory, and the
+  workspace. This cycle proves the sequence command contract with model-free
+  tests, so it holds no opt-in real-Pi test.
 - The plan closed with the cycle pull request for issue #60.
