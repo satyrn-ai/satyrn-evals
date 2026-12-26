@@ -32,6 +32,7 @@ from satyrn_evals.sandbox.agent import (
     PI_AGENT,
     AgentVersionError,
     require_pi_version,
+    require_satyrn_agent_version,
 )
 from satyrn_evals.sandbox.contract import HostProfile, load_host_profile
 from satyrn_evals.sandbox.inference import (
@@ -48,7 +49,10 @@ from satyrn_evals.sandbox.process import (
     RunningCommand,
 )
 from satyrn_evals.sandbox.profile import AGENT_BIN_DIRECTORY, ProfileRequest
-from satyrn_evals.sandbox.satyrn_agent_trace import write_satyrn_agent_trace
+from satyrn_evals.sandbox.satyrn_agent_trace import (
+    read_satyrn_agent_offload_evidence,
+    write_satyrn_agent_trace,
+)
 from satyrn_evals.sandbox.toolchain import (
     ToolchainError,
     toolchain_executable,
@@ -186,10 +190,11 @@ class AttemptSandbox:
         stops before inference or agent startup.
         """
         agent = self.attempt.agent
-        if agent.toolchain != PI_AGENT.toolchain:
-            return
         try:
-            require_pi_version(self._executable(agent.toolchain))
+            if agent.toolchain == PI_AGENT.toolchain:
+                require_pi_version(self._executable(agent.toolchain))
+            elif agent.toolchain == SATYRN_AGENT_TOOLCHAIN:
+                require_satyrn_agent_version(self._executable(agent.toolchain))
         except AgentVersionError as error:
             raise AttemptStageError("preflight", str(error)) from error
 
@@ -529,7 +534,15 @@ class AttemptSandbox:
     ) -> None:
         try:
             if agent.toolchain == SATYRN_AGENT_TOOLCHAIN:
-                write_satyrn_agent_trace(self.pi_state / "satyrn-agent", trace_path)
+                state_root = self.pi_state / "satyrn-agent"
+                write_satyrn_agent_trace(state_root, trace_path)
+                if agent.agent_hardware:
+                    evidence = read_satyrn_agent_offload_evidence(state_root)
+                    self._hardware = HardwareBlock(
+                        requested=True,
+                        qualified=bool(evidence),
+                        offload_evidence=evidence,
+                    )
             elif trace_parts:
                 with trace_path.open("wb") as output:
                     for part in trace_parts:

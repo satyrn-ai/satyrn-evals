@@ -9,7 +9,11 @@ from typing import TYPE_CHECKING
 
 from satyrn_evals.runtime.json import read_json
 from satyrn_evals.sandbox import pinned
-from satyrn_evals.sandbox.agent import PI_AGENT, require_pi_version
+from satyrn_evals.sandbox.agent import (
+    PI_AGENT,
+    SATYRN_AGENT_VERSION,
+    require_pi_version,
+)
 from satyrn_evals.sandbox.contract import HOST_PROFILE_SCHEMA_VERSION
 from satyrn_evals.sandbox.fields import (
     require_int,
@@ -41,8 +45,12 @@ _FRAGMENT_FIELDS: frozenset[str] = frozenset(
     }
 )
 _REVISION_FIELDS: frozenset[str] = frozenset({"pi", "nono", "inference"})
+_SUPPORTED_REVISION_FIELDS: frozenset[str] = _REVISION_FIELDS | {"satyrn-agent"}
 _REQUIRED_TOOLCHAINS: frozenset[str] = frozenset({"pi", "python", "llama.cpp", "shell"})
-_SUPPORTED_TOOLCHAINS: frozenset[str] = _REQUIRED_TOOLCHAINS | {"node"}
+_SUPPORTED_TOOLCHAINS: frozenset[str] = _REQUIRED_TOOLCHAINS | {
+    "node",
+    "satyrn-agent",
+}
 
 
 class ToolchainFragmentError(ValueError):
@@ -107,7 +115,7 @@ def _parse_revisions(value: JsonValue) -> dict[str, str]:
         raw,
         "revisions",
         required=_REVISION_FIELDS,
-        supported=_REVISION_FIELDS,
+        supported=_SUPPORTED_REVISION_FIELDS,
     )
     return {
         name: require_string(field, f"revisions.{name}") for name, field in raw.items()
@@ -127,8 +135,10 @@ def _require_pinned_revisions(revisions: dict[str, str]) -> None:
         "nono": pinned.pinned_string(pinned.pinned_block("nono-py"), "version"),
         "inference": _llama_cpp_revision(),
     }
+    if "satyrn-agent" in revisions:
+        expected["satyrn-agent"] = SATYRN_AGENT_VERSION
     for name, pinned_value in expected.items():
-        actual = revisions[name]
+        actual = revisions.get(name)
         if actual != pinned_value:
             raise ToolchainFragmentError(
                 f"Toolchain fragment revisions.{name} must be "
@@ -178,6 +188,10 @@ def load_toolchain_fragment(path: Path) -> ToolchainFragment:
     _executable_file(inference_executable, "inference_executable")
     toolchain_paths = _parse_toolchain_paths(raw["toolchain_paths"])
     _executable_file(toolchain_paths["pi"][0], "toolchain_paths.pi")
+    if "satyrn-agent" in toolchain_paths:
+        _executable_file(
+            toolchain_paths["satyrn-agent"][0], "toolchain_paths.satyrn-agent"
+        )
     return ToolchainFragment(
         platform=platform,
         revisions=revisions,

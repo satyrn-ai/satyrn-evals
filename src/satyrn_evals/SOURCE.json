@@ -26,6 +26,10 @@
       ]
     }
   },
+  "satyrn-agent": {
+    "version": "0.1.0",
+    "package": "satyrn-agent"
+  },
   "model": {
     "id": "qwen3.8-27b",
     "path": null,
