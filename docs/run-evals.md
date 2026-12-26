@@ -271,12 +271,13 @@ its toolchain paths, and the GPU; the harness starts no inference server and
 the verifier gets no model or GPU grant.
 
 `satyrn-agent` records session events below `$DS4PY_HOME/sessions/`. The
-harness writes `agent.trace.jsonl` from those events. A `model_step` event can
-carry `usage` with integer `input`, `output`, and `totalTokens` values. An
-`offload_evidence` event carries `backend`, `gpu`, `model`, and
+harness writes `agent.trace.jsonl` from those events. `satyrn-agent` emits
+`model_usage` events with integer `input`, `output`, and `totalTokens` usage.
+An `offload_evidence` event carries `backend`, `gpu`, `model`, and
 `offload_state`; a complete event supplies the trial hardware offload
-evidence. A live Linux CUDA trial needs the
-`satyrn-agent#101` version probe and event fields, and it is still pending.
+evidence. The version probe, usage events, and accelerator offload evidence
+event come from Satyrn Agent pull request 110, so this harness needs that
+release. A live Linux CUDA trial is still pending.
 
 ## One case with two model profiles
 

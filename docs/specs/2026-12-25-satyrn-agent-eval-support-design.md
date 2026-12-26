@@ -38,9 +38,8 @@ exists, and `DS4_LOCK_FILE` to a file in the trial scratch directory.
 first and its native library paths after it.
 
 Preflight runs `satyrn-agent --version` and requires one semantic version line
-on stdout with empty stderr that equals the pin. The executable digest will be
-recorded with the host profile when `satyrn-agent` supplies its version and
-package digest probe in `satyrn-agent#101`.
+on stdout with empty stderr that equals the pin. The executable digest remains
+a later addition until `satyrn-agent` supplies a package digest probe.
 
 ## Sandbox grants
 
@@ -74,7 +73,9 @@ session to the Pi trace contract:
 
 ## Live acceptance limit
 
-The CPU-side contract and fake-provider tests run on this repository. A live
-trial needs a Linux CUDA host with the pinned model and the `satyrn-agent`
-version probe and event fields from `satyrn-agent#101`. That live trial remains
-pending and must not be replaced by a fake-provider result.
+The CPU-side contract and fake-provider tests run on this repository. The
+version probe, `model_usage` event, and offload evidence event come from
+[satyrn-agent#110](https://github.com/satyrn-ai/satyrn-agent/pull/110), so this
+pull request must merge after that one. A live trial needs a Linux CUDA host
+with the pinned model. That live trial remains pending and must not be
+replaced by a fake-provider result.
