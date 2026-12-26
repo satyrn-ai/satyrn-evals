@@ -170,9 +170,9 @@ for as long as you need the records.
 
 A case can use one `inputs.instruction` file or an ordered `inputs.prompts`
 directory of Markdown files. To author a sequence case, put the prompts in a
-directory such as `cases/<case-id>/prompts/` and name the files in order with
-numeric prefixes, for example `01.md`, `02.md`, and `03.md`. Set exactly one
-of the two prompt inputs. For a sequence, set `inputs.prompts`:
+directory such as `cases/<case-id>/prompts/` and name the files with
+zero-padded numeric prefixes, for example `01.md`, `02.md`, and `03.md`. Set
+exactly one of the two prompt inputs. For a sequence, set `inputs.prompts`:
 
 ```yaml
 inputs:
@@ -180,8 +180,10 @@ inputs:
   workspace: workspace
 ```
 
-The loader sorts the prompt files by name and joins their text for
-`instruction.md`. The grader and the workspace do not change. Run `qualify`
+The loader sorts the prompt files by file name and joins their text for
+`instruction.md` in that order. The sort compares names as text, so zero-pad
+the numeric prefixes. For example, `10.md` sorts before `2.md`, and `02.md`
+sorts before `10.md`. The grader and the workspace do not change. Run `qualify`
 and `run` with the same host profile, model profile, and commands as a
 single-prompt case.
 
