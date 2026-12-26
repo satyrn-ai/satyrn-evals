@@ -124,7 +124,7 @@ def _present(value: Path | None, field: str) -> Path:
 
 def _validate(request: ProfileRequest) -> None:
     """Reject a request that names a capability its phase cannot have."""
-    if request.phase not in ("agent", "verifier", "inference"):
+    if request.phase not in ("agent", "verifier", "application", "inference"):
         raise ValueError(f"Unsupported phase: {request.phase}")
     if request.hardware and request.phase != "inference":
         raise ValueError("Hardware grants are restricted to inference")
@@ -136,6 +136,8 @@ def _validate(request: ProfileRequest) -> None:
         raise ValueError("Inference requires an inference port")
     if request.phase == "verifier" and request.verifier_root is None:
         raise ValueError("The verifier requires a verifier root")
+    if request.phase == "application" and request.application_port is None:
+        raise ValueError("The application requires an application port")
 
 
 def build_profile(request: ProfileRequest, host: HostProfile) -> dict[str, JsonValue]:
@@ -183,6 +185,24 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict[str, JsonV
             ),
         ]
         network = {"mode": "block_network"}
+        if request.application_port is not None:
+            network["loopback_ports"] = [request.application_port]
+    elif request.phase == "application":
+        if request.application_port is None:
+            raise ValueError("The application requires an application port")
+        filesystem = [
+            *_base_grants(),
+            _grant(request.workspace, "read_write"),
+            _grant(request.scratch_root, "read_write"),
+            *_toolchain_grants(
+                host,
+                require_toolchains(request, ("python",), host.toolchain_paths),
+            ),
+        ]
+        network = {
+            "mode": "block_network",
+            "loopback_ports": [request.application_port],
+        }
     else:
         filesystem = [
             *_base_grants(),

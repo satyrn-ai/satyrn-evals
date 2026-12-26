@@ -150,7 +150,11 @@ the read-only runtime and system paths that the sandbox requires (for example
 `/usr`, `/etc`, `/nix/store`, `/System/Library`, `/dev`, `/proc`, and `/sys`).
 It denies other host paths and external network access, and it allows only the
 local inference server on loopback. The grader runs in a separate verifier
-sandbox. This
+sandbox. The agent application runs in a third application sandbox. That
+sandbox gets a copy of the workspace, a temporary directory, the Python
+toolchain, and one loopback HTTP port. The verifier sandbox connects to that
+port and runs the hidden tests over HTTP. It does not import application code
+and does not render agent templates. This
 private environment keeps the approved case input unchanged, keeps trials
 independent, and keeps the hidden grader, credentials, and unlisted host files
 out of the agent sandbox. The `/proc` limit remains tracked in issue #33.
@@ -382,6 +386,8 @@ trial writes these files with its own run id:
 | `<run-root>/runs/<run-id>/agent.stderr.log` | The agent standard error |
 | `<run-root>/runs/<run-id>/inference.stdout.log` | The inference server standard output |
 | `<run-root>/runs/<run-id>/inference.stderr.log` | The inference server standard error |
+| `<run-root>/runs/<run-id>/application-<n>.stdout.log` | The application standard output for check `n` |
+| `<run-root>/runs/<run-id>/application-<n>.stderr.log` | The application standard error for check `n` |
 | `<run-root>/runs/<run-id>/grader.json` | The grader result |
 | `<run-root>/runs/<run-id>/grader-<n>.stdout.log` | The standard output of check `n` |
 | `<run-root>/runs/<run-id>/grader-<n>.stderr.log` | The standard error of check `n` |
@@ -468,15 +474,11 @@ fixture proof when the profiles are not set.
 
 ## Current limits
 
-1. Issue [#29](https://github.com/satyrn-ai/satyrn-evals/issues/29): the
-   verifier runs agent code in its own process. An agent can read the hidden
-   grader and can stop the verifier. As a result, a check outcome cannot judge
-   model quality yet.
-2. Issue [#33](https://github.com/satyrn-ai/satyrn-evals/issues/33) tracks
+1. Issue [#33](https://github.com/satyrn-ai/satyrn-evals/issues/33) tracks
    `/proc` isolation for processes that share a user id.
-3. Issue [#36](https://github.com/satyrn-ai/satyrn-evals/issues/36) tracks a
+2. Issue [#36](https://github.com/satyrn-ai/satyrn-evals/issues/36) tracks a
    fresh real trial of the fourteen-check case.
-4. On macOS, command cleanup covers descendants that keep a parent link to a
+3. On macOS, command cleanup covers descendants that keep a parent link to a
    live tracked process, including `setsid` descendants. A process that
    double-forks and reparents to `launchd` before the tracker finds it can stay
    alive. Linux cgroup cleanup does not have this limit.

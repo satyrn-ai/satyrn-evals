@@ -156,7 +156,7 @@ def test_engine_builds_one_trial_per_case(
     factory.assert_called_once_with("nono", host)
     assert [record.case for record in records] == list(CASE_IDS)
     assert provider.preflight_calls == len(CASE_IDS)
-    assert len(runner.requests) == 2 * len(CASE_IDS)
+    assert len(runner.requests) == 3 * len(CASE_IDS)
     for record in records:
         assert record.mechanical_status == "valid"
         assert record.status == "passed"
@@ -208,7 +208,7 @@ def test_engine_repeats_each_case_as_independent_trials(
         case_id for case_id in CASE_IDS for _ in range(runs)
     ]
     assert provider.preflight_calls == len(CASE_IDS) * runs
-    assert len(runner.requests) == 2 * len(CASE_IDS) * runs
+    assert len(runner.requests) == 3 * len(CASE_IDS) * runs
     assert len({record.run_id for record in records}) == len(records)
     assert len({record.artifacts.root for record in records}) == len(records)
     for record in records:

@@ -356,27 +356,46 @@ class FakeRunner:
 
     def __init__(self) -> None:
         self.requests: list[CommandRequest] = []
+        self.events: list[str] = []
         self.fail_phase: Literal["agent", "verifier"] | None = None
         self.proxy_error: bool = False
         self.proxy_empty_error: bool = False
         self.sandbox_empty_error: bool = False
         self.agent_cleanup_error: str | None = None
+        self.application_cleanup_error: str | None = None
+        self.application_error_stage: Literal["proxy", "sandbox", "worker"] | None = (
+            None
+        )
         self.exit_code: int = 0
 
     async def start(self, request: CommandRequest) -> FakeRunner:
+        self.requests.append(request)
+        self.events.append("application")
         return self
 
     async def wait(self) -> CommandResult:
-        raise NotImplementedError
+        """Return the result that the provider records for the application.
+
+        A provider records a cleanup fault instead of raising it, and `wait()`
+        collects that fault and a worker fault into the one result.
+        """
+        return CommandResult(
+            0,
+            "start",
+            "stop",
+            self.application_cleanup_error,
+            error_stage=self.application_error_stage,
+        )
 
     async def stop(self) -> None:
-        return
+        self.events.append("stop")
 
     async def run(self, request: CommandRequest) -> CommandResult:
         self.requests.append(request)
         phase: Literal["agent", "verifier"] = (
             "verifier" if "pytest" in request.argv else "agent"
         )
+        self.events.append(phase)
         if self.fail_phase == phase:
             raise RuntimeError(f"{phase} failed")
         if self.proxy_error and phase == "agent":

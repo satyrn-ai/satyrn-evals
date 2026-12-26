@@ -16,8 +16,12 @@ from satyrn_evals.runtime.grade import (
     check_exit_owner,
 )
 from satyrn_evals.runtime.verifier import (
+    APPLICATION_TMP_NAME,
+    APPLICATION_WORKSPACE_NAME,
     VerifierPaths,
     VerifierRequestError,
+    application_fault,
+    application_request,
     verifier_paths,
     verifier_request,
 )
@@ -35,11 +39,13 @@ if TYPE_CHECKING:
         CommandRequest,
         CommandResult,
         ProcessRunner,
+        RunningCommand,
     )
 
 CANARY_FILE: str = "canary"
 ENGINE_PROFILE_FILE: str = "engine.json"
 VERIFIER_PROFILE_FILE: str = "verifier.json"
+APPLICATION_PROFILE_FILE: str = "application.json"
 
 ProofStage = Literal["case", "provider"]
 """The two owners of one proof fault. A provider fault is not a case fault."""
@@ -168,8 +174,9 @@ def _write_profiles(  # noqa: PLR0913, PLR0917 - one proof names its phase value
     root: Path,
     workspace: Path,
     hardware: bool,  # noqa: FBT001 - the approved proof interface names it
-) -> Path:
-    """Build the inference-engine profile and the verifier profile."""
+    application_port: int,
+) -> tuple[Path, Path]:
+    """Build the inference, verifier, and application profiles."""
     try:
         provider.preflight()
     except Exception as error:
@@ -183,6 +190,7 @@ def _write_profiles(  # noqa: PLR0913, PLR0917 - one proof names its phase value
     scratch.mkdir()
     verifier_root = root / "verifier"
     verifier_profile = root / VERIFIER_PROFILE_FILE
+    application_profile = root / APPLICATION_PROFILE_FILE
     try:
         provider.write_profile(
             ProfileRequest(
@@ -209,26 +217,43 @@ def _write_profiles(  # noqa: PLR0913, PLR0917 - one proof names its phase value
                 inference_port=None,
                 hardware=False,
                 toolchains=("python",),
+                application_port=application_port,
             ),
             verifier_profile,
+        )
+        provider.write_profile(
+            ProfileRequest(
+                phase="application",
+                trial_root=root,
+                workspace=verifier_root / APPLICATION_WORKSPACE_NAME,
+                verifier_root=None,
+                scratch_root=verifier_root / APPLICATION_TMP_NAME,
+                pi_state=None,
+                inference_port=None,
+                hardware=False,
+                toolchains=("python",),
+                application_port=application_port,
+            ),
+            application_profile,
         )
     except Exception as error:
         raise ProofFault(
             "provider", f"The provider failed to build the profiles: {error}"
         ) from error
-    return verifier_profile
+    return verifier_profile, application_profile
 
 
-def _grader_request(
+def _grader_request(  # noqa: PLR0913, PLR0917 - one shared request builder
     paths: VerifierPaths,
     node_id: CheckId,
     index: int,
     host: HostProfile,
     python: Path,
+    application_port: int,
 ) -> CommandRequest:
     """Return the shared verifier request, or a case fault for a bad check."""
     try:
-        return verifier_request(paths, node_id, index, host, python)
+        return verifier_request(paths, node_id, index, host, python, application_port)
     except VerifierRequestError as error:
         raise ProofFault("case", str(error)) from error
 
@@ -240,6 +265,64 @@ async def _run(runner: ProcessRunner, request: CommandRequest) -> CommandResult:
         raise ProofFault(
             "provider", f"The provider failed to run the grader: {error}"
         ) from error
+
+
+async def _start_application(
+    runner: ProcessRunner, request: CommandRequest
+) -> RunningCommand:
+    try:
+        return await runner.start(request)
+    except Exception as error:
+        raise ProofFault(
+            "provider", f"The provider failed to start the application: {error}"
+        ) from error
+
+
+async def _stop_application(running: RunningCommand) -> ProofFault | None:
+    """Stop the application, and return the fault of its sandbox or its cleanup.
+
+    A provider records a cleanup fault on the command instead of raising it,
+    and `wait()` collects that fault and an application sandbox fault into one
+    result. `stop()` has already ended the process, so `wait()` returns at
+    once instead of waiting for the application to exit.
+    """
+    try:
+        await running.stop()
+        result = await running.wait()
+    except Exception as error:  # noqa: BLE001 - record a cleanup fault
+        return ProofFault(
+            "provider", f"The provider failed to stop the application: {error}"
+        )
+    fault = application_fault(result)
+    return None if fault is None else ProofFault("provider", fault[1])
+
+
+async def _run_check(
+    runner: ProcessRunner,
+    request: CommandRequest,
+    application: CommandRequest,
+) -> CommandResult:
+    """Run one check with the application up, and stop the application after it.
+
+    A fault of the application or of its stop must not replace the fault of
+    the check, because the check fault names the party that owns the failure.
+    """
+    running = await _start_application(runner, application)
+    result: CommandResult | None = None
+    error: ProofFault | None = None
+    try:
+        result = await _run(runner, request)
+    except ProofFault as caught:
+        error = caught
+    finally:
+        fault = await _stop_application(running)
+        if error is None:
+            error = fault
+    if error is not None:
+        raise error
+    if result is None:
+        raise ProofFault("provider", "The provider returned no grader result")
+    return result
 
 
 async def _prove_fixture_async(
@@ -256,7 +339,10 @@ async def _prove_fixture_async(
         _overlay(baseline, workspace)
         _assert_canary_absent(workspace, _canary(case), baseline)
         verifier_root = root / "verifier"
-        profile = _write_profiles(provider, host, case, root, workspace, hardware)
+        application_port = loopback_port()
+        profile, application_profile = _write_profiles(
+            provider, host, case, root, workspace, hardware, application_port
+        )
         try:
             paths = verifier_paths(
                 verifier_root,
@@ -264,6 +350,7 @@ async def _prove_fixture_async(
                 workspace,
                 profile,
                 verifier_root / "logs",
+                application_profile,
             )
         except (OSError, ValueError) as error:
             raise ProofFault(
@@ -273,8 +360,18 @@ async def _prove_fixture_async(
         runner = _create_runner(provider)
         exit_codes: dict[CheckId, int | None] = {}
         for index, node_id in enumerate(case.expected_checks, start=1):
-            request = _grader_request(paths, node_id, index, host, python)
-            result = await _run(runner, request)
+            request = _grader_request(
+                paths, node_id, index, host, python, application_port
+            )
+            application = application_request(
+                paths,
+                case.spec.interface.command,
+                index,
+                host,
+                python,
+                application_port,
+            )
+            result = await _run_check(runner, request, application)
             _require_check_exit(node_id, result.exit_code)
             exit_codes[node_id] = result.exit_code
         return build_check_results(case.expected_checks, exit_codes)

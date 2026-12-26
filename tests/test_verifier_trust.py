@@ -13,7 +13,12 @@ from unittest.mock import patch
 from satyrn_evals.cases.fixture import prove_fixture
 from satyrn_evals.runtime.grade import GRADER_TIMEOUT_SECONDS
 from satyrn_evals.runtime.sandbox import AttemptStageError
-from satyrn_evals.runtime.verifier import VERIFIER_WORKSPACE_NAME, VerifierPaths
+from satyrn_evals.runtime.verifier import (
+    APPLICATION_URL_ENV,
+    APPLICATION_WORKSPACE_NAME,
+    VERIFIER_WORKSPACE_NAME,
+    VerifierPaths,
+)
 from satyrn_evals.runtime.verifier import verifier_paths as real_verifier_paths
 from satyrn_evals.sandbox.contract import load_host_profile
 from satyrn_evals.sandbox.process import CommandRequest
@@ -67,16 +72,27 @@ def _verifier_shape(root: Path) -> tuple[list[str], dict[str, str]]:
     for path in sorted(root.rglob("*")):
         relative = path.relative_to(root)
         paths.append(str(relative))
-        if relative.parts[0] != VERIFIER_WORKSPACE_NAME and path.is_file():
+        workspace_roots = {VERIFIER_WORKSPACE_NAME, APPLICATION_WORKSPACE_NAME}
+        if relative.parts[0] not in workspace_roots and path.is_file():
             trusted[str(relative)] = path.read_text(encoding="utf-8", errors="replace")
     return paths, trusted
 
 
 def _without_root(environment: dict[str, str], root: Path) -> dict[str, str]:
     """Return one environment with the caller's own root replaced by a name."""
-    return {
+    normalized = {
         key: value.replace(str(root), "{root}") for key, value in environment.items()
     }
+    if APPLICATION_URL_ENV in normalized:
+        normalized[APPLICATION_URL_ENV] = "http://127.0.0.1:{port}"
+    return normalized
+
+
+def _application_port(request: CommandRequest) -> str:
+    """Return the loopback port that the request argv carries."""
+    port = request.argv[-1]
+    assert port.isdigit(), request.argv
+    return port
 
 
 class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
@@ -127,13 +143,41 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             self.case.known_good,
             hardware=False,
         )
+        proof_application = self.runner.requests[-2]
         proof = self.runner.requests[-1]
         asyncio.run(self.sandbox.start_verifier())
         asyncio.run(self.sandbox.run_grader(DOCTYPE_CHECK, 1))
+        trial_application = self.runner.requests[-2]
         trial = self.runner.requests[-1]
 
         proof_root = _verifier_owner(proof)
         trial_root = _verifier_owner(trial)
+        proof_port = _application_port(proof_application)
+        trial_port = _application_port(trial_application)
+        self.assertEqual(
+            tuple(
+                argument.replace(str(proof_root), "{root}").replace(
+                    proof_port, "{port}"
+                )
+                for argument in proof_application.argv
+            ),
+            tuple(
+                argument.replace(str(trial_root), "{root}").replace(
+                    trial_port, "{port}"
+                )
+                for argument in trial_application.argv
+            ),
+        )
+        self.assertEqual(
+            _without_root(proof_application.env, proof_root),
+            _without_root(trial_application.env, trial_root),
+        )
+        self.assertEqual(
+            proof_application.timeout_seconds,
+            trial_application.timeout_seconds,
+        )
+        self.assertEqual(proof_application.profile_path.parent, proof_root)
+        self.assertEqual(trial_application.profile_path.parent, trial_root)
         self.assertNotEqual(proof_root, trial_root)
         self.assertEqual(
             tuple(
@@ -178,9 +222,15 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             workspace_source: Path,
             profile: Path,
             log_directory: Path,
+            application_profile: Path,
         ) -> VerifierPaths:
             paths = real_verifier_paths(
-                root, grader_source, workspace_source, profile, log_directory
+                root,
+                grader_source,
+                workspace_source,
+                profile,
+                log_directory,
+                application_profile,
             )
             trees.append(_verifier_shape(root))
             return paths
@@ -203,7 +253,13 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
         self.assertEqual(trees[0], trees[1])
         paths, trusted = trees[0]
         self.assertIn("grader_tests/test_home.py", trusted)
-        for name in ("logs", "results", "tmp", VERIFIER_WORKSPACE_NAME):
+        for name in (
+            "logs",
+            "results",
+            "tmp",
+            VERIFIER_WORKSPACE_NAME,
+            APPLICATION_WORKSPACE_NAME,
+        ):
             self.assertIn(name, paths)
 
     def run_captured_command(
