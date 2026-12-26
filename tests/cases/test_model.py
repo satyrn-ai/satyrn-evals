@@ -11,6 +11,7 @@ from pydantic import TypeAdapter, ValidationError
 from satyrn_evals.cases.model import (
     CaseSpec,
     ExpectedOutput,
+    Interface,
     Metadata,
     RelativePosixPath,
 )
@@ -69,6 +70,16 @@ def test_case_schema_expresses_interface_command_constraints() -> None:
     assert items["minLength"] == 1
     contains = as_object(command["contains"])
     assert contains["pattern"] == r"\{port\}"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [(), ("python", ""), ("python", "-m", "uvicorn", "app:app")],
+    ids=["empty-command", "empty-token", "missing-port"],
+)
+def test_interface_rejects_invalid_command(command: tuple[str, ...]) -> None:
+    with pytest.raises(ValidationError):
+        Interface.model_validate({"command": list(command)})
 
 
 def test_metadata_rejects_a_model_field() -> None:
