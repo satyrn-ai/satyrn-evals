@@ -326,8 +326,12 @@ for steps 4 to 6 and generate the profiles there.
 The [historical Metal record](research/2026-12-13-macos-metal-gate.md) used
 weights with digest
 `e00082f779fa385cee8c68a3ec8833a75778cc87272240b942f74e0b8243e520`.
-The current harness rejects those weights. Read that record for historical
-evidence, not for the current operator procedure.
+The package holds no rejecting model pin. `model-profile` measures the actual
+weights digest and writes it in the model profile. The optional
+`--model-sha256 f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d`
+checks the intended example Qwen bytes. When the measured digest differs from
+that expected digest, generation stops and writes no profile. Read that record
+for historical evidence, not for the current operator procedure.
 
 ## Outputs
 
