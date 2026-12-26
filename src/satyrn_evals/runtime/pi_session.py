@@ -36,9 +36,10 @@ _HOME_PATH_RE = re.compile(
     r")"
 )
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_IPV4_OCTET = r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
 _IPV4_RE = re.compile(
-    r"(?<![\d.])(?:25[0-5]|2[0-4]\d|1?\d?\d)"
-    r"(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?!\d|\.\d)"
+    rf"(?<![\d.])(?:{_IPV4_OCTET})"
+    rf"(?:\.{_IPV4_OCTET}){{3}}(?!\d|\.\d)"
 )
 _IPV6_CANDIDATE_RE = re.compile(
     r"(?<![\w:])(?=[0-9A-Fa-f:]*:)[0-9A-Fa-f:]{2,}(?![\w:])"

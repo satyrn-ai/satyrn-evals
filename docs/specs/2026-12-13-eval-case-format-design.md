@@ -363,6 +363,12 @@ of the fixture below `fixture/`, and `recorded-session.json` in the output
 directory. The metadata holds the source name, the SHA-256 of the Pi session
 file, the prompt count, the prompt-order SHA-256, and the fixture SHA-256.
 
+The IP address redaction replaces any four-part dotted number that passes the
+octet validation. A version string such as `1.2.3.4` therefore also becomes
+`<ip-address>`. A prompt with such a version needs a manual review or a
+narrower future pattern. A dotted form with a leading zero in an octet, such
+as `001.2.3.4`, does not match.
+
 The output is a sanitized input only. The converter does not add the case to
 the manifest or approve it. A reviewer adds the case record and approval in
 the normal review path. The existing `convert_recorded_session` converter

@@ -279,6 +279,29 @@ class TestPiSessionConversion(unittest.TestCase):
                 self.root / "output",
             )
 
+    def test_redacts_ipv4_and_skips_leading_zero_forms(self) -> None:
+        source = self.root / "session.jsonl"
+        _session(
+            source,
+            [
+                {
+                    "type": "message",
+                    "message": {
+                        "role": "user",
+                        "content": "Bind 0.0.0.0, version 1.2.3.4, octal 001.2.3.4.",
+                    },
+                }
+            ],
+        )
+        output = self.root / "output"
+
+        convert_pi_session(source, self.fixture, self.provenance, output)
+
+        self.assertEqual(
+            (output / "instruction.md").read_text(),
+            "Bind <ip-address>, version <ip-address>, octal 001.2.3.4.\n",
+        )
+
     def test_rejects_remaining_private_pattern(self) -> None:
         cases = (
             ("credential", "Use token=secretvalue.", "credential"),

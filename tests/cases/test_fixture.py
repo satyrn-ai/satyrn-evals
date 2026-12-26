@@ -131,6 +131,7 @@ class FakeProofRunner:
         self.broken_failures: frozenset[CheckId] = frozenset({LANGUAGE_CHECK})
         self.good_exits: dict[CheckId, int] = {}
         self.broken_exits: dict[CheckId, int] = {}
+        self.stop_error: Exception | None = None
 
     async def start(self, request: CommandRequest) -> FakeProofRunner:
         self.requests.append(request)
@@ -140,7 +141,8 @@ class FakeProofRunner:
         raise NotImplementedError
 
     async def stop(self) -> None:
-        return
+        if self.stop_error is not None:
+            raise self.stop_error
 
     async def run(self, request: CommandRequest) -> CommandResult:
         target = request.argv[-1]
@@ -411,6 +413,19 @@ def test_a_non_regular_canary_stops_the_proof_before_any_work(
     assert provider.preflight_calls == 0
     assert provider.profile_requests == []
     assert provider.runner.requests == []
+
+
+def test_a_provider_stop_failure_is_a_provider_fault(
+    tmp_path: Path, loaded_case: LoadedCase
+) -> None:
+    case, provider = _proof(tmp_path, loaded_case)
+    provider.runner.stop_error = RuntimeError("stop failed")
+
+    with pytest.raises(ProofFault) as caught:
+        prove(case, provider)
+
+    assert caught.value.stage == "provider"
+    assert "failed to stop the application" in str(caught.value)
 
 
 def test_a_missing_expected_grader_file_is_a_case_fault(

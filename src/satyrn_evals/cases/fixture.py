@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import shutil
 import tempfile
 from dataclasses import dataclass
@@ -277,6 +278,15 @@ async def _start_application(
         ) from error
 
 
+async def _stop_application(running: RunningCommand) -> None:
+    try:
+        await running.stop()
+    except Exception as error:
+        raise ProofFault(
+            "provider", f"The provider failed to stop the application: {error}"
+        ) from error
+
+
 async def _prove_fixture_async(
     provider: SandboxProvider,
     host: HostProfile,
@@ -326,8 +336,11 @@ async def _prove_fixture_async(
             running = await _start_application(runner, application)
             try:
                 result = await _run(runner, request)
-            finally:
-                await running.stop()
+            except BaseException:
+                with contextlib.suppress(ProofFault):
+                    await _stop_application(running)
+                raise
+            await _stop_application(running)
             _require_check_exit(node_id, result.exit_code)
             exit_codes[node_id] = result.exit_code
         return build_check_results(case.expected_checks, exit_codes)
