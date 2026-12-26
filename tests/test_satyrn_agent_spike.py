@@ -276,3 +276,65 @@ def test_trace_adapter_skips_only_an_unterminated_final_event_line(
 
     assert [event.type for event in parse_trace(destination)] == ["agent_start"]
     assert read_satyrn_agent_offload_evidence(state_root) == ""
+
+
+def test_trace_adapter_rejects_a_non_object_event_line(tmp_path: Path) -> None:
+    state_root = _events_path(
+        tmp_path, _event("run_start") + "[1, 2]\n" + _event("run_end")
+    )
+    with pytest.raises(SatyrnAgentEventError, match="line 2"):
+        write_satyrn_agent_trace(state_root, tmp_path / "agent.trace.jsonl")
+    with pytest.raises(SatyrnAgentEventError, match="line 2"):
+        read_satyrn_agent_offload_evidence(state_root)
+
+
+def test_trace_adapter_rejects_a_non_object_final_event_line(tmp_path: Path) -> None:
+    state_root = _events_path(tmp_path, _event("run_start") + '"text"\n')
+    with pytest.raises(SatyrnAgentEventError, match="line 2"):
+        write_satyrn_agent_trace(state_root, tmp_path / "agent.trace.jsonl")
+
+
+def test_trace_adapter_ignores_a_linked_or_non_regular_event_log(
+    tmp_path: Path,
+) -> None:
+    """The agent phase writes the state root, so the reader trusts no link."""
+    outside = tmp_path / "outside.jsonl"
+    outside.write_text(_event("run_start"), encoding="utf-8")
+    state_root = tmp_path / "state"
+    events = state_root / "sessions" / "session-one" / "events.jsonl"
+    events.parent.mkdir(parents=True)
+    events.symlink_to(outside)
+
+    assert write_satyrn_agent_trace(state_root, tmp_path / "trace.jsonl") is False
+    assert read_satyrn_agent_offload_evidence(state_root) == ""
+
+    events.unlink()
+    events.mkdir()
+    assert write_satyrn_agent_trace(state_root, tmp_path / "trace.jsonl") is False
+
+    linked_root = tmp_path / "linked-state"
+    linked_root.symlink_to(state_root)
+    assert write_satyrn_agent_trace(linked_root, tmp_path / "trace.jsonl") is False
+
+
+def test_trace_adapter_maps_legacy_model_step_usage(tmp_path: Path) -> None:
+    """An older log carries the usage inside the model_step payload."""
+    state_root = _events_path(
+        tmp_path,
+        _event(
+            "model_step",
+            step_index=1,
+            usage={"input": 7, "output": 3, "totalTokens": 10},
+        ),
+    )
+    destination = tmp_path / "agent.trace.jsonl"
+
+    assert write_satyrn_agent_trace(state_root, destination) is True
+
+    event_types = [event.type for event in parse_trace(destination)]
+    assert event_types == ["turn_end", "message_end"]
+    metrics = run_metrics(tmp_path, context_window=model_settings().context_window)
+    assert isinstance(metrics.tokens, TokenCounts)
+    assert metrics.tokens.input == 7
+    assert metrics.tokens.output == 3
+    assert metrics.tokens.total == 10

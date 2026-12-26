@@ -64,8 +64,23 @@ def _usage_event(payload: dict[str, JsonValue]) -> str | None:
 
 
 def _newest_session_events(state_root: Path) -> Path | None:
-    """Return the newest session event log below one satyrn-agent home."""
-    candidates = tuple(state_root.glob("sessions/*/events.jsonl"))
+    """Return the newest trusted session event log below one satyrn-agent home.
+
+    The agent phase writes the state root, so a session directory or an event
+    log can be a symbolic link, a directory, or a device. The reader accepts
+    one regular file below regular directories only, as the metrics reader
+    does for the trace.
+    """
+    if state_root.is_symlink() or not state_root.is_dir():
+        return None
+    candidates = [
+        path
+        for path in state_root.glob("sessions/*/events.jsonl")
+        if not path.is_symlink()
+        and path.is_file()
+        and not path.parent.is_symlink()
+        and not path.parent.parent.is_symlink()
+    ]
     if not candidates:
         return None
     return max(candidates, key=lambda path: path.stat().st_mtime)
@@ -106,7 +121,12 @@ def _records(events_path: Path) -> Iterator[dict[str, JsonValue]]:
             raise SatyrnAgentEventError(
                 f"Session event line {index} of {len(lines)} is not JSON: {events_path}"
             ) from error
-        yield _object(loaded)
+        if not isinstance(loaded, dict):
+            raise SatyrnAgentEventError(
+                f"Session event line {index} of {len(lines)} is not an object: "
+                f"{events_path}"
+            )
+        yield loaded
 
 
 def _lines(events_path: Path) -> list[str]:
