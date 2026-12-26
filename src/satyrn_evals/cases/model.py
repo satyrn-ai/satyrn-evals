@@ -157,6 +157,46 @@ class Redaction(BaseModel):
     applied_at: str
 
 
+LicenseStatus = Literal[
+    "licensed",
+    "unlicensed",
+    "permission-pending",
+    "permission-granted",
+    "permission-denied",
+]
+"""The allowed license and permission states of one case."""
+
+LicenseValue = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+"""A non-empty license identifier or permission reference."""
+
+
+class License(BaseModel):
+    """The license state and the evidence for one case source."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    status: LicenseStatus
+    identifier: LicenseValue | None = None
+    text: RelativePosixPath | None = None
+    reference: LicenseValue | None = None
+
+    @model_validator(mode="after")
+    def _evidence_matches_status(self) -> Self:
+        if self.status == "licensed":
+            if self.identifier is None:
+                raise ValueError("licensed status requires a license identifier")
+            if self.text is None:
+                raise ValueError("licensed status requires a license text file")
+        elif self.status == "unlicensed":
+            if self.identifier is not None or self.text is not None:
+                raise ValueError(
+                    "unlicensed status must not name a license identifier or text file"
+                )
+        elif self.reference is None:
+            raise ValueError(f"{self.status} status requires a permission reference")
+        return self
+
+
 class Provenance(BaseModel):
     """The source, the license, the author, the reviewer, and the redaction."""
 
@@ -164,10 +204,14 @@ class Provenance(BaseModel):
 
     source: str
     commit: str
-    license: str
+    license: License
     author: str
     reviewer: str
     redaction: Redaction
+
+
+Publication = Literal["published", "local-only"]
+"""Whether a manifest entry is approved for publication or only local use."""
 
 
 class ManifestEntry(BaseModel):
@@ -178,6 +222,7 @@ class ManifestEntry(BaseModel):
     id: CaseId
     sha256: Sha256Hex
     approved_by: str
+    publication: Publication = "published"
 
 
 class Manifest(BaseModel):

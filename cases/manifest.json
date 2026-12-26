@@ -2,33 +2,39 @@
   "cases": [
     {
       "id": "agentclinic-01-home-page",
-      "sha256": "2195a9612492a304c6133468406357d59f4b9e6b3c4df0cd430d8de66aa7d86a",
-      "approved_by": "rochecompaan"
+      "sha256": "78c51fd8ce843eba221ea77f549f8c78d6b0bf417b450751ecf1edb750fcfef3",
+      "approved_by": "rochecompaan",
+      "publication": "published"
     },
     {
       "id": "agentclinic-workshop-01-complaints-board",
-      "sha256": "52228d354044cacefc3d05a68a774d5b41e0467c5baff78f7cdf26a53a4a1653",
-      "approved_by": "pauleveritt"
+      "sha256": "24482a9ad2453b4eaa335371246fdc43465907e0bd3a5a152cf7a8f3de711318",
+      "approved_by": "pauleveritt",
+      "publication": "local-only"
     },
     {
       "id": "agentclinic-workshop-02-add-complaint",
-      "sha256": "26622249811c3662f918d61e57fbff1b317ccb2f2ed34d41b43124add16a546f",
-      "approved_by": "pauleveritt"
+      "sha256": "7e6e6ffa99b72a5f7d8e9defc9d2b680ecaca60280475d07cd86bed75f91994b",
+      "approved_by": "pauleveritt",
+      "publication": "local-only"
     },
     {
       "id": "agentclinic-workshop-03-resolve-complaint",
-      "sha256": "967b175199abc2a102aa07b37029d909a75dcdb013572e1378c44916c4901852",
-      "approved_by": "pauleveritt"
+      "sha256": "e5eb8c6676f591ad81f93f76ba6662f109860b30526acbc2206967fb59e8a82f",
+      "approved_by": "pauleveritt",
+      "publication": "local-only"
     },
     {
       "id": "agentclinic-medium",
-      "sha256": "7eaf0607c8ee9c56587391356173d722ec31a8aaf0237b2e46de554ad3c25042",
-      "approved_by": "pauleveritt"
+      "sha256": "7390b729acf2a7c1c2001dc9818d1c237e560e2da3f39d5ecf1a2fcb120aab5a",
+      "approved_by": "pauleveritt",
+      "publication": "published"
     },
     {
       "id": "agentclinic-hard",
-      "sha256": "ac7b680bc8c1b30a0a4dbb8661c50a33e18d22cf1704b2be171ce6ad084cac04",
-      "approved_by": "pauleveritt"
+      "sha256": "66566015de0c8989547660dcb0c2da91fa4a45cef8f44887203eabd54e7fa82e",
+      "approved_by": "pauleveritt",
+      "publication": "published"
     }
   ]
 }

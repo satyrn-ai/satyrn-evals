@@ -17,9 +17,10 @@ commit `a744bcca582747fc33fc0ad4e13de7d7d5048de1`. Local branches that are ahead
 of the published commit are not part of the case.
 
 The workshop repository has no license file. The case carries no license text.
-The provenance records the license as unlicensed. The author and the reviewer
-must get permission before publication. The case stays a local prototype until
-that permission exists.
+The provenance records `license.status: permission-pending` with a permission
+reference, and the manifest records `publication: local-only`. The author and
+the reviewer must get permission before publication. The case stays a local
+prototype until that permission exists.
 
 ## Goals
 
@@ -82,7 +83,8 @@ a naive timestamp in `models.py`. That change fails only the timezone check.
 
 ### Provenance and approval
 
-`provenance.json` cites the published workshop commit, the unlicensed status,
-the author, the reviewer, and the redaction record. The manifest approves the
-case for local prototype use. A reviewer must approve the case again before
-publication.
+`provenance.json` cites the published workshop commit, the pending permission
+state and its reference, the author, the reviewer, and the redaction record.
+The manifest approves the case as `local-only` with a pending permission. A
+reviewer must approve the case again and change the license record to
+`licensed` or `permission-granted` before publication.

@@ -74,6 +74,93 @@ def test_loader_reads_the_provenance_file(tmp_path: Path) -> None:
     )
 
 
+def test_loader_allows_a_local_only_case_with_pending_permission(
+    tmp_path: Path,
+) -> None:
+    temporary_case = write_case(
+        tmp_path / "repo",
+        license_data={
+            "status": "permission-pending",
+            "reference": "https://example.test/permission",
+        },
+        publication="local-only",
+    )
+
+    case = load_case(temporary_case.entry, temporary_case.root)
+
+    assert case.provenance.license.status == "permission-pending"
+    assert case.provenance.license.reference == "https://example.test/permission"
+
+
+def test_loader_allows_a_published_case_with_granted_permission(
+    tmp_path: Path,
+) -> None:
+    temporary_case = write_case(
+        tmp_path / "repo",
+        license_data={
+            "status": "permission-granted",
+            "reference": "https://example.test/permission",
+        },
+    )
+
+    case = load_case(temporary_case.entry, temporary_case.root)
+
+    assert case.provenance.license.status == "permission-granted"
+
+
+@pytest.mark.parametrize(
+    "license_data",
+    [
+        {"status": "unlicensed"},
+        {
+            "status": "permission-pending",
+            "reference": "https://example.test/permission",
+        },
+        {
+            "status": "permission-denied",
+            "reference": "https://example.test/permission",
+        },
+    ],
+    ids=["unlicensed", "permission-pending", "permission-denied"],
+)
+def test_loader_rejects_a_published_case_without_license_evidence(
+    tmp_path: Path, license_data: dict[str, object]
+) -> None:
+    temporary_case = write_case(
+        tmp_path / "repo", license_data=license_data, publication="published"
+    )
+
+    with pytest.raises(
+        ValueError, match="Published case lacks license or permission evidence"
+    ):
+        load_case(temporary_case.entry, temporary_case.root)
+
+
+def test_loader_rejects_a_missing_license_text_file(tmp_path: Path) -> None:
+    temporary_case = write_case(
+        tmp_path / "repo",
+        license_data={
+            "status": "licensed",
+            "identifier": "MIT",
+            "text": "MISSING-LICENSE",
+        },
+    )
+
+    with pytest.raises(FileNotFoundError, match="License text file is missing"):
+        load_case(temporary_case.entry, temporary_case.root)
+
+
+def test_real_workshop_case_is_local_only_with_pending_permission() -> None:
+    root = Path(__file__).parents[2]
+    registry = Registry.load(root)
+    entry = registry.entry("agentclinic-workshop-01-complaints-board")
+
+    case = load_case(entry, root)
+
+    assert entry.publication == "local-only"
+    assert case.provenance.license.status == "permission-pending"
+
+
 def test_loader_rejects_a_case_record_whose_id_differs_from_the_manifest(
     tmp_path: Path,
 ) -> None:

@@ -12,6 +12,7 @@ from satyrn_evals.cases.model import (
     CaseSpec,
     ExpectedOutput,
     Interface,
+    License,
     Metadata,
     RelativePosixPath,
 )
@@ -80,6 +81,60 @@ def test_case_schema_expresses_interface_command_constraints() -> None:
 def test_interface_rejects_invalid_command(command: tuple[str, ...]) -> None:
     with pytest.raises(ValidationError):
         Interface.model_validate({"command": list(command)})
+
+
+@pytest.mark.parametrize(
+    ("data", "message"),
+    [
+        (
+            {"status": "licensed", "identifier": "MIT"},
+            "license text file",
+        ),
+        (
+            {"status": "licensed", "text": "SUITE-LICENSE"},
+            "license identifier",
+        ),
+        (
+            {"status": "permission-pending"},
+            "permission reference",
+        ),
+        (
+            {"status": "permission-granted"},
+            "permission reference",
+        ),
+        (
+            {"status": "permission-denied"},
+            "permission reference",
+        ),
+        (
+            {"status": "unlicensed", "identifier": "MIT"},
+            "unlicensed status",
+        ),
+        (
+            {"status": "unlicensed", "text": "SUITE-LICENSE"},
+            "unlicensed status",
+        ),
+    ],
+    ids=[
+        "licensed-no-text",
+        "licensed-no-identifier",
+        "pending-no-reference",
+        "granted-no-reference",
+        "denied-no-reference",
+        "unlicensed-with-identifier",
+        "unlicensed-with-text",
+    ],
+)
+def test_license_requires_evidence_for_its_status(
+    data: dict[str, object], message: str
+) -> None:
+    with pytest.raises(ValidationError, match=message):
+        License.model_validate(data)
+
+
+def test_license_rejects_an_unknown_status() -> None:
+    with pytest.raises(ValidationError, match="status"):
+        License.model_validate({"status": "unknown"})
 
 
 def test_metadata_rejects_a_model_field() -> None:

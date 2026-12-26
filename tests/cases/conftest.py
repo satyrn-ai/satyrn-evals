@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from satyrn_evals.cases.loader import LoadedCase, load_case
-from satyrn_evals.cases.model import ManifestEntry, content_hash
+from satyrn_evals.cases.model import ManifestEntry, Publication, content_hash
 from satyrn_evals.cases.registry import Registry
 
 CASE_ID: str = "alpha"
@@ -20,7 +20,11 @@ LAYOUT_ALLOW: tuple[str, ...] = ("app.py", "templates/**", "specs/**")
 LAYOUT_IGNORE: tuple[str, ...] = (".venv/**", "__pycache__/**")
 PROVENANCE_SOURCE: str = "https://example.test/suite"
 PROVENANCE_COMMIT: str = "0123456789abcdef"
-PROVENANCE_LICENSE: str = "MIT"
+PROVENANCE_LICENSE: dict[str, object] = {
+    "status": "licensed",
+    "identifier": "MIT",
+    "text": "SUITE-LICENSE",
+}
 PROVENANCE_AUTHOR: str = "case-author"
 PROVENANCE_REVIEWER: str = "case-reviewer"
 REDACTION_PATTERNS: tuple[str, ...] = ("credential", "home-path")
@@ -79,6 +83,8 @@ def write_case(
     *,
     case_id: str = CASE_ID,
     provenance_name: str = "provenance.json",
+    license_data: dict[str, object] | None = None,
+    publication: Publication = "published",
 ) -> TemporaryCase:
     """Write a complete case directory and its manifest entry below a root."""
     case_dir = root / "cases" / case_id
@@ -93,12 +99,15 @@ def write_case(
     for baseline in ("known-good", "known-broken"):
         (case_dir / "baseline" / baseline).mkdir(parents=True)
     (case_dir / "instruction.md").write_text(INSTRUCTION)
+    (case_dir / "SUITE-LICENSE").write_text("MIT License\n")
     (case_dir / provenance_name).write_text(
         json.dumps(
             {
                 "source": PROVENANCE_SOURCE,
                 "commit": PROVENANCE_COMMIT,
-                "license": PROVENANCE_LICENSE,
+                "license": (
+                    PROVENANCE_LICENSE if license_data is None else license_data
+                ),
                 "author": PROVENANCE_AUTHOR,
                 "reviewer": PROVENANCE_REVIEWER,
                 "redaction": {
@@ -113,7 +122,10 @@ def write_case(
         CASE_YAML.format(case_id=case_id, source=provenance_name)
     )
     entry = ManifestEntry(
-        id=case_id, sha256=content_hash(case_dir), approved_by="review"
+        id=case_id,
+        sha256=content_hash(case_dir),
+        approved_by="review",
+        publication=publication,
     )
     (root / "cases" / "manifest.json").write_text(
         json.dumps(
@@ -123,6 +135,7 @@ def write_case(
                         "id": entry.id,
                         "sha256": entry.sha256,
                         "approved_by": entry.approved_by,
+                        "publication": entry.publication,
                     }
                 ]
             }

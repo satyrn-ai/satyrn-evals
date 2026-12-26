@@ -1,7 +1,10 @@
 {
   "source": "https://github.com/jetbrains-academy/ai-dev-workshop",
   "commit": "a744bcca582747fc33fc0ad4e13de7d7d5048de1",
-  "license": "Unlicensed",
+  "license": {
+    "status": "permission-pending",
+    "reference": "https://github.com/satyrn-ai/satyrn-evals/issues/63"
+  },
   "author": "pauleveritt",
   "reviewer": "pauleveritt",
   "redaction": {

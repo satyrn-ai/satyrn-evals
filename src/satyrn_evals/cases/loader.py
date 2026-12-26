@@ -25,6 +25,9 @@ if TYPE_CHECKING:
     from satyrn_evals.cases.model import CheckId, ManifestEntry, Sha256Hex
     from satyrn_evals.runtime.record import PublicRecord as CaseOutput
 
+_PUBLICATION_LICENSE_STATUSES: frozenset[str] = frozenset(
+    {"licensed", "permission-granted"}
+)
 CASE_FILE: str = "case.yaml"
 GRADER_DIRECTORY: str = "grader"
 LAYOUT_FILE: str = "grader/layout.json"
@@ -98,6 +101,27 @@ def _load_prompts(case_dir: Path, relative: str) -> tuple[str, ...]:
     return tuple(prompts)
 
 
+def _check_license(
+    case_dir: Path, entry: ManifestEntry, provenance: Provenance
+) -> None:
+    """Refuse missing license evidence and a published case without permission."""
+    license_state = provenance.license
+    if license_state.text is not None:
+        text_path = _resolve_inside(case_dir, license_state.text)
+        if not text_path.is_file():
+            raise FileNotFoundError(
+                f"License text file is missing: {license_state.text}"
+            )
+    if (
+        entry.publication == "published"
+        and license_state.status not in _PUBLICATION_LICENSE_STATUSES
+    ):
+        raise ValueError(
+            "Published case lacks license or permission evidence: "
+            f"{entry.id}: {license_state.status}"
+        )
+
+
 def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
     """Read one approved case directory into a resolved value."""
     case_dir = _case_directory(entry, root)
@@ -119,6 +143,7 @@ def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
     provenance = Provenance.model_validate(
         read_json(_resolve_inside(case_dir, spec.metadata.source))
     )
+    _check_license(case_dir, entry, provenance)
     grader = _resolve_inside(case_dir, GRADER_DIRECTORY)
     layout = Layout.model_validate(read_json(_resolve_inside(case_dir, LAYOUT_FILE)))
     known_good = _resolve_inside(

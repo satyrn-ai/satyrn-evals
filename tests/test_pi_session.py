@@ -18,7 +18,11 @@ def _provenance(patterns: tuple[str, ...] = PATTERNS) -> dict[str, object]:
     return {
         "source": "https://example.test/source",
         "commit": "0" * 40,
-        "license": "MIT",
+        "license": {
+            "status": "licensed",
+            "identifier": "MIT",
+            "text": "SUITE-LICENSE",
+        },
         "author": "author",
         "reviewer": "reviewer",
         "redaction": {"patterns": list(patterns), "applied_at": "2026-12-25T00:00:00Z"},

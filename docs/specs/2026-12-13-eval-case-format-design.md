@@ -321,12 +321,29 @@ A case without both patches is not a case. Remove it or finish it.
 
 `provenance.json` holds the source of the case:
 
-1. For a copy of a published suite, the suite URL, the commit, and the license.
-   The `agentclinic-01-home-page` case is a copy of a published MIT suite. The
-   case holds the license text in `SUITE-LICENSE`, at the case root, so a
-   reader of the case can check the redistribution term.
+1. For a copy of a published suite, the suite URL, the commit, and the license
+   record. The `agentclinic-01-home-page` case is a copy of a published MIT
+   suite. Its license record has `status: licensed`, `identifier: MIT`, and
+   `text: SUITE-LICENSE`. The case holds the license text in `SUITE-LICENSE`,
+   at the case root, so a reader of the case can check the redistribution term.
 2. The author and the reviewer.
 3. The redaction record: the pattern names applied and the time.
+
+The `license` record is an object with a `status` and the evidence for that
+status. These are the allowed statuses:
+
+| Status | Evidence | Publication |
+| --- | --- | --- |
+| `licensed` | A nonempty `identifier` and a `text` path to a license file below the case | Allowed |
+| `unlicensed` | No `identifier` and no `text` | Refused |
+| `permission-pending` | A nonempty `reference` to the permission request or its record | Refused |
+| `permission-granted` | A nonempty `reference` to the permission record | Allowed |
+| `permission-denied` | A nonempty `reference` to the permission record | Refused |
+
+The `reference` is a link or a file reference that a reviewer can examine. The
+loader checks that any named `text` file exists below the case directory. A
+local prototype can use `permission-pending` with a manifest `local-only`
+entry.
 
 A case that comes from a recorded session also keeps the sanitized session
 metadata in `recorded-session.json`. That file holds the source name and the
@@ -395,11 +412,26 @@ content.
     {
       "id": "agentclinic-01-home-page",
       "sha256": "<content hash>",
-      "approved_by": "name"
+      "approved_by": "name",
+      "publication": "published"
+    },
+    {
+      "id": "agentclinic-workshop-01-complaints-board",
+      "sha256": "<content hash>",
+      "approved_by": "name",
+      "publication": "local-only"
     }
   ]
 }
 ```
+
+The `publication` field is `published` or `local-only`. It defaults to
+`published` when it is omitted. A `published` case must have a `licensed` or
+`permission-granted` license record. A `local-only` case can run on a local
+host for prototype work, but it is not approved for publication. A
+`permission-pending`, `permission-denied`, or `unlicensed` case cannot be
+`published`. The loader enforces this rule and the rule that any named license
+text file exists.
 
 A change to any file in a case directory changes its hash and returns the case
 to review. A case that is not in the manifest does not run.
@@ -416,6 +448,7 @@ request, before approval:
 | Shape | The directory holds every required file |
 | Schema | `case.yaml` and `provenance.json` parse and hold the required fields, and `CaseSpec` equals the generated `case.schema.json` |
 | Redaction scan | No credential pattern, home path, email, or IP address |
+| License and permission | The reviewer examined `provenance.license`: for `licensed`, the `identifier` and the `text` license file; for a permission state, the `reference`. The reviewer checked the manifest `publication` state. A published case is `licensed` or `permission-granted` |
 | Fixture proof | `known-good` passes and `known-broken` fails only the named check |
 | Hash | An edited case is absent from the manifest until approval again |
 

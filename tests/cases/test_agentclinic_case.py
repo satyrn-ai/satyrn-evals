@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from satyrn_evals.cases.loader import LoadedCase, load_case
-from satyrn_evals.cases.model import Provenance, Redaction
+from satyrn_evals.cases.model import License, Provenance, Redaction
 from satyrn_evals.cases.registry import Registry
 from satyrn_evals.runtime.grade import (
     VERIFIER_WORKSPACE_ENV,
@@ -113,7 +113,11 @@ LAYOUT: Layout = Layout(
 PROVENANCE: Provenance = Provenance(
     source="https://github.com/andrevanzuydam/mellum-worker",
     commit="f6e5f48a706b8e98e74d82e526c1934f022e169a",
-    license="MIT",
+    license=License(
+        status="licensed",
+        identifier="MIT",
+        text="SUITE-LICENSE",
+    ),
     author="rochecompaan",
     reviewer="rochecompaan",
     redaction=Redaction(
@@ -473,6 +477,7 @@ def test_the_agentclinic_case_loads_without_a_model() -> None:
     assert case.spec.sandbox.toolchains == ("pi", "python", "llama.cpp")
     assert case.layout == LAYOUT
     assert case.provenance == PROVENANCE
+    assert (case.root / "SUITE-LICENSE").is_file()
     expected = as_array(read_json(case.grader / "expected.json"))
     assert tuple(text(node) for node in expected) == EXPECTED_CHECKS
     assert case.expected_checks == EXPECTED_CHECKS

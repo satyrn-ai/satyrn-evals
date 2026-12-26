@@ -1,7 +1,11 @@
 {
   "source": "https://github.com/andrevanzuydam/mellum-worker",
   "commit": "7d4576ec814335d333ce7acd38f1b10caf7726cb",
-  "license": "MIT",
+  "license": {
+    "status": "licensed",
+    "identifier": "MIT",
+    "text": "SUITE-LICENSE"
+  },
   "author": "pauleveritt",
   "reviewer": "pauleveritt",
   "redaction": {
