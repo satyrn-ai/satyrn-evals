@@ -160,6 +160,28 @@ class CommandCgroupProtocolTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(OSError, "123"):
             await CommandCgroup(self.root).wait_empty(0.05)
 
+    async def test_wait_empty_reports_a_populated_cgroup(self) -> None:
+        (self.root / "cgroup.procs").write_text("")
+        (self.root / "cgroup.events").write_text("populated 1\nfrozen 0\n")
+
+        with self.assertRaisesRegex(OSError, "still populated"):
+            await CommandCgroup(self.root).wait_empty(0.05)
+
+    async def test_wait_empty_waits_for_unpopulated_events_after_procs_clear(
+        self,
+    ) -> None:
+        (self.root / "cgroup.procs").write_text("")
+        events = self.root / "cgroup.events"
+        events.write_text("populated 1\nfrozen 0\n")
+
+        async def clear_events() -> None:
+            await asyncio.sleep(0.02)
+            events.write_text("populated 0\nfrozen 0\n")
+
+        clearer = asyncio.create_task(clear_events())
+        await CommandCgroup(self.root).wait_empty(2)
+        await clearer
+
     async def test_wait_empty_polls_without_blocking_the_event_loop(self) -> None:
         procs = self.root / "cgroup.procs"
         procs.write_text("123\n")

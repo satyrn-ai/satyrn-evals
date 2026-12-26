@@ -27,7 +27,7 @@ from satyrn_evals.sandbox.process import (
 )
 
 WORKER_EXIT_TIMEOUT_SECONDS: float = 5.0
-_CGROUP_CLEANUP_TIMEOUT_SECONDS: float = 2.0
+_CLEANUP_TIMEOUT_SECONDS: float = 2.0
 
 PACKAGE_ROOT: Path = Path(__file__).resolve().parents[2]
 
@@ -93,20 +93,20 @@ async def _await_cleanup(task: asyncio.Task[None]) -> None:
 
 
 class RunningNonoCommand:
-    """One worker in its host-owned command cgroup."""
+    """One worker with its host-owned command cleanup."""
 
     def __init__(
         self,
         process: asyncio.subprocess.Process,
         request: CommandRequest,
         control: Path,
-        cgroup: CommandCleanup,
+        cleanup: CommandCleanup,
         pidfd: int | None = None,
     ) -> None:
         self._process = process
         self._request = request
         self._control = control
-        self._cgroup = cgroup
+        self._command_cleanup = cleanup
         self._pidfd = pidfd
         self._started_at = _utc_now()
         self._result: CommandResult | None = None
@@ -144,21 +144,21 @@ class RunningNonoCommand:
             except OSError as error:
                 self._record_cleanup_error(f"worker kill failed: {error}")
 
-    def _kill_cgroup(self) -> None:
+    def _kill_cleanup(self) -> None:
         try:
-            self._cgroup.kill()
+            self._command_cleanup.kill()
         except Exception as error:  # noqa: BLE001 - cleanup records every fault
             self._record_cleanup_error(error)
 
-    async def _finish_cgroup(self) -> None:
-        self._kill_cgroup()
+    async def _finish_cleanup(self) -> None:
+        self._kill_cleanup()
         try:
-            await self._cgroup.wait_empty(_CGROUP_CLEANUP_TIMEOUT_SECONDS)
+            await self._command_cleanup.wait_empty(_CLEANUP_TIMEOUT_SECONDS)
         except Exception as error:  # noqa: BLE001 - cleanup records every fault
             self._record_cleanup_error(error)
             return
         try:
-            self._cgroup.remove()
+            self._command_cleanup.remove()
         except Exception as error:  # noqa: BLE001 - cleanup records every fault
             self._record_cleanup_error(error)
 
@@ -182,19 +182,19 @@ class RunningNonoCommand:
             self._record_cleanup_error(f"worker cleanup did not finish: {error}")
 
     async def _cleanup(self) -> None:
-        if self._cgroup.owns_worker_kill:
-            self._kill_cgroup()
+        if self._command_cleanup.owns_worker_kill:
+            self._kill_cleanup()
             if self._cleanup_error is not None:
                 self._kill_worker()
         else:
             self._kill_worker()
-            self._kill_cgroup()
+            self._kill_cleanup()
         await self._reap_worker()
-        await self._finish_cgroup()
+        await self._finish_cleanup()
         self._stopped = True
 
     async def stop(self) -> None:
-        """Stop the worker and every process in its host-owned cgroup."""
+        """Stop the worker and every process that its command cleanup owns."""
         async with self._stop_lock:
             if self._stopped:
                 return
@@ -308,29 +308,29 @@ def _prepare_control(request: CommandRequest) -> tuple[Path, Path]:
     return control, request_path
 
 
-async def _drain_cgroup(cgroup: CommandCleanup) -> None:
-    """Kill, wait for, and remove one command cgroup without a new fault."""
+async def _drain_cleanup(cleanup: CommandCleanup) -> None:
+    """Kill, wait for, and remove one command cleanup without a new fault."""
     with contextlib.suppress(Exception):
-        cgroup.kill()
+        cleanup.kill()
     with contextlib.suppress(Exception):
-        await cgroup.wait_empty(_CGROUP_CLEANUP_TIMEOUT_SECONDS)
+        await cleanup.wait_empty(_CLEANUP_TIMEOUT_SECONDS)
     with contextlib.suppress(Exception):
-        cgroup.remove()
+        cleanup.remove()
 
 
 async def _cleanup_failed_start(
     process: asyncio.subprocess.Process | None,
     request: CommandRequest,
     control: Path,
-    cgroup: CommandCleanup,
+    cleanup: CommandCleanup,
     pidfd: int | None,
 ) -> None:
     """Remove every resource from a failed start without a new fault."""
     if process is not None:
-        running = RunningNonoCommand(process, request, control, cgroup, pidfd)
+        running = RunningNonoCommand(process, request, control, cleanup, pidfd)
         await running.stop()
         return
-    await _await_cleanup(asyncio.create_task(_drain_cgroup(cgroup)))
+    await _await_cleanup(asyncio.create_task(_drain_cleanup(cleanup)))
 
 
 def _create_command_cleanup() -> CommandCleanup:
@@ -351,7 +351,7 @@ class NonoProcessRunner:
             raise ValueError("A command argv is required")
         if request.timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
-        cgroup = _create_command_cleanup()
+        cleanup = _create_command_cleanup()
         process: asyncio.subprocess.Process | None = None
         pidfd: int | None = None
         control = request.stdout_path.parent
@@ -361,7 +361,7 @@ class NonoProcessRunner:
                 "PATH": os.environ.get("PATH", ""),
                 "PYTHONPATH": str(PACKAGE_ROOT),
                 "PYTHONDONTWRITEBYTECODE": "1",
-                **cgroup.worker_environment(),
+                **cleanup.worker_environment(),
             }
             # The worker logs open before the subprocess starts, which is a short
             # blocking step inside the sandbox boundary.
@@ -380,15 +380,15 @@ class NonoProcessRunner:
                     stderr=stderr,
                     start_new_session=True,
                 )
-            cgroup.attach_worker(process)
-            cgroup.start_monitoring()
-            if platform.system() == "Linux" and not cgroup.owns_worker_kill:
+            cleanup.attach_worker(process)
+            cleanup.start_monitoring()
+            if platform.system() == "Linux" and not cleanup.owns_worker_kill:
                 pidfd = _open_worker_pidfd(process)
         except BaseException:
             with contextlib.suppress(BaseException):
-                await _cleanup_failed_start(process, request, control, cgroup, pidfd)
+                await _cleanup_failed_start(process, request, control, cleanup, pidfd)
             raise
-        return RunningNonoCommand(process, request, control, cgroup, pidfd)
+        return RunningNonoCommand(process, request, control, cleanup, pidfd)
 
     async def run(self, request: CommandRequest) -> CommandResult:
         running = await self.start(request)
