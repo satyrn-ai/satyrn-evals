@@ -64,6 +64,7 @@ nav = [
     "plans/archive/2026-12-06-m1-sdd-process.md",
   ] },
   { "Research" = [
+    "research/2026-12-23-runpod-operator-note.md",
     "research/2026-12-23-agentclinic-workshop-case-options.md",
     "research/2026-12-13-eval-framework-verdict.md",
     "research/2026-12-13-m3.3-harness-verification.md",
