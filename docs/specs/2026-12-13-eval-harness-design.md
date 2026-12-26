@@ -453,6 +453,12 @@ The version 4 note above and these five items are the full list of the version
    the run root as an argument, and the command line gives it a default of
    `runs/`. The package holds no module constant for it.
 
+Command cleanup uses one platform backend. Linux owns the cgroup v2 and pidfd
+path. macOS owns the Darwin process cleanup path, which tracks the worker
+process tree with Mach task-name ports and audit tokens. The
+[Darwin command cleanup design](2026-12-23-darwin-command-cleanup-design.md)
+defines the macOS backend, its preflight, and its `launchd` reparent limit.
+
 The selected `ModelProfile` crosses the engine and sandbox interfaces. The
 engine, the attempt, the sandbox, and the provider hold no second read of the
 model selection from the case or from global settings.
@@ -482,27 +488,39 @@ The provider set narrows. `ProviderName` becomes `Literal["nono"]`, and
 `create_provider` loses the Fence branch. The `SandboxProvider` protocol stays,
 so a second provider is an addition and not a change.
 
-Each Nono command has one host-owned cgroup v2 directory below the runner's
-current cgroup directory. The worker joins that cgroup before it starts a
-child. On normal completion, timeout, and cancellation, the runner stops the
-command tree with the kernel cgroup `cgroup.kill` file, waits until the cgroup
-is empty, and removes the directory. A descendant that calls `setsid` stays in
-the cgroup and receives the kill. The runner signals the worker through a
-pidfd that it opened for that worker. If a start fails before the pidfd is
-open, cleanup signals the live subprocess handle before the kernel can reuse
-its numeric process ID. It does not scan `/proc` and it does not signal a
-recorded numeric process group or session. Cleanup runs through one shielded
-finalizer, so a cancellation during cleanup does not skip the kill, wait, or
-removal. A failed start removes the partial cgroup and stops any worker that
-started.
+The command cleanup backend selects the platform. On Linux, each Nono command
+has one host-owned cgroup v2 directory below the runner's current cgroup
+directory. The worker joins that cgroup before it starts a child. On normal
+completion, timeout, and cancellation, the runner stops the command tree with
+the kernel cgroup `cgroup.kill` file, waits until the cgroup is empty, and
+removes the directory. A descendant that calls `setsid` stays in the cgroup and
+receives the kill. The runner signals the worker through a pidfd that it opened
+for that worker. If a start fails before the pidfd is open, cleanup signals the
+live subprocess handle before the kernel can reuse its numeric process ID. It
+does not scan `/proc` and it does not signal a recorded numeric process group or
+session. Cleanup runs through one shielded finalizer, so a cancellation during
+cleanup does not skip the kill, wait, or removal. A failed start removes the
+partial cgroup and stops any worker that started.
 
-The Linux preflight requires cgroup v2 with `cgroup.kill`, a writable delegated
-cgroup directory, and pidfd support. The preflight opens and closes a pidfd for
-its own process. It creates a probe cgroup, kills it, and removes it. It
-removes the probe cgroup even when the kill fails. If a requirement is absent,
-the preflight fails with `Safe command cleanup requires ...` before it starts a
-command. The runner also fails with the same error when it cannot create or own
-the command cgroup.
+On macOS, the runner tracks the worker process tree with Mach task-name ports
+and audit tokens. It stops the worker and its descendants through the token
+signal, waits until every tracked task-name port is dead, and releases the
+ports. The macOS tracker finds a `setsid` descendant that keeps a parent link
+to a live tracked process. It cannot find a process that double-forks and
+reparents to `launchd` before the tracker finds it. The Linux cgroup path does
+not have this limit because the kernel keeps the process in the cgroup. The
+[Darwin command cleanup design](2026-12-23-darwin-command-cleanup-design.md)
+states the macOS stop sequence and the limit.
+
+The preflight selects the same platform split. The Linux preflight requires
+cgroup v2 with `cgroup.kill`, a writable delegated cgroup directory, and pidfd
+support. It opens and closes a pidfd for its own process. It creates a probe
+cgroup, kills it, and removes it. It removes the probe cgroup even when the kill
+fails. The macOS preflight starts one short helper process and makes sure that
+the host can find it, stop it, kill it, wait for its task-name port, and release
+the port. If a requirement is absent, the preflight fails with `Safe command
+cleanup requires ...` before it starts a command. The runner also fails with
+the same error when it cannot create or own the command cleanup backend.
 
 ## Command line
 
@@ -593,9 +611,15 @@ These items need direct verification, and they get no new test:
 1. Fence. It is not the decision, and it fails the macOS network row.
 2. Harbor, the record conversion, and the custom runner.
 3. A second coding agent. Pi is the only agent in this slice.
-4. macOS provider constraints. The records `docs/research/2026-12-13-macos-metal-gate.md`
-   and `docs/research/2026-12-11-nono-sandbox-qualification.md` move into this
-   repository in Task 11, and they hold that evidence.
+4. macOS host qualification evidence. The records
+   `docs/research/2026-12-13-macos-metal-gate.md` and
+   `docs/research/2026-12-11-nono-sandbox-qualification.md` move into this
+   repository in Task 11, and they hold that evidence. The macOS provider
+   constraints that ship are not out of scope: the
+   [Darwin command cleanup design](2026-12-23-darwin-command-cleanup-design.md)
+   and the
+   [operator guide](../run-evals.md#prerequisites) state the macOS cleanup
+   path, its `launchd` reparent limit, and the Linux and macOS platform split.
 5. A report over several cases. One case ships.
 
 ## Consequences
