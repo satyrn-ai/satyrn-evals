@@ -56,7 +56,7 @@ and [ADR 0005](../../adr/0005-keep-sequence-runs-extension-free-and-non-interact
 
 ## Result
 
-- `uv run --frozen pytest -q`: 572 passed, 19 skipped, 32 subtests passed.
+- `uv run --frozen pytest -q`: 573 passed, 19 skipped, 32 subtests passed.
 - `uv run --frozen zensical build --strict --clean`: passed.
 - `uv run --frozen prek run --all-files --show-diff-on-failure`: every hook
   passed except `ty check`. `ty check` reports 7 diagnostics on the macOS host
