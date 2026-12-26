@@ -352,10 +352,11 @@ the verifier gets no model or GPU grant.
 `satyrn-agent` records session events below `$DS4PY_HOME/sessions/`. The
 harness writes `agent.trace.jsonl` from those events. `satyrn-agent` emits
 `model_usage` events with integer `input`, `output`, and `totalTokens` usage.
-An `offload_evidence` event carries `backend`, `gpu`, `model`,
-`offloaded_layers`, and `total_layers`; a complete event supplies the trial
-hardware offload evidence. The version probe and usage events are implemented.
-The GPU offload evidence event and a live Linux CUDA trial are still pending.
+An `offload_evidence` event carries `backend`, `gpu`, and `model`, with
+either `offload_state` or `offloaded_layers` and `total_layers`; a complete
+event supplies the trial hardware offload evidence. The version probe, usage
+events, and accelerator offload evidence event are implemented. A live Linux
+CUDA trial is still pending.
 
 ## One case with two model profiles
 

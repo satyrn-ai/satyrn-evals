@@ -67,15 +67,15 @@ session to the Pi trace contract:
   preserved.
 - `before_compact` maps to `compaction_start`, and a `compaction_finished`
   event with outcome `compacted` maps to `compaction_end`.
-- `offload_evidence` holds string `backend`, `gpu`, and `model`, and integer
-  `offloaded_layers` and `total_layers`. The harness records the formatted
-  evidence on the trial hardware block and marks hardware qualified only when
-  a complete event exists.
+- `offload_evidence` holds string `backend`, `gpu`, and `model`, with either
+  string `offload_state` or integer `offloaded_layers` and `total_layers`. The
+  harness records the formatted evidence on the trial hardware block and marks
+  hardware qualified only when a complete event exists.
 
 ## Live acceptance limit
 
 The CPU-side contract and fake-provider tests run on this repository. The
-version probe and `model_usage` event exist in the Satyrn Agent integration
-branch. GPU offload evidence still needs a native engine metadata contract, and
-a live trial needs a Linux CUDA host with the pinned model. That live trial
-remains pending and must not be replaced by a fake-provider result.
+version probe, `model_usage` event, and offload evidence event exist in the
+Satyrn Agent integration branch. A live trial needs a Linux CUDA host with the
+pinned model. That live trial remains pending and must not be replaced by a
+fake-provider result.

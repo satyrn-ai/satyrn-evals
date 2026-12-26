@@ -115,6 +115,26 @@ def test_trace_adapter_maps_usage_and_offload_evidence(tmp_path: Path) -> None:
     assert SATYRN_AGENT_VERSION == "0.1.0"
 
 
+def test_trace_adapter_maps_offload_state_evidence(tmp_path: Path) -> None:
+    state_root = tmp_path / "state"
+    events = state_root / "sessions" / "session-one" / "events.jsonl"
+    events.parent.mkdir(parents=True)
+    events.write_text(
+        _event(
+            "offload_evidence",
+            backend="metal",
+            gpu="Apple Metal GPU",
+            model="qwen.gguf",
+            offload_state="full",
+        ),
+        encoding="utf-8",
+    )
+
+    assert read_satyrn_agent_offload_evidence(state_root) == (
+        "metal; Apple Metal GPU; offload full; model qwen.gguf"
+    )
+
+
 def test_satyrn_agent_sandbox_wiring(tmp_path: Path) -> None:
     host_path = attempt_helpers.write_sandbox_host(tmp_path)
     temporary_case = write_case(tmp_path / "repo")

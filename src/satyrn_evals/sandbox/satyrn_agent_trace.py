@@ -154,20 +154,22 @@ def read_satyrn_agent_offload_evidence(state_root: Path) -> str:
         backend = _string(payload.get("backend"))
         gpu = _string(payload.get("gpu"))
         model = _string(payload.get("model"))
+        offload_state = _string(payload.get("offload_state"))
         offloaded = _int(payload.get("offloaded_layers"))
         total = _int(payload.get("total_layers"))
-        if (
-            not backend
-            or not gpu
-            or not model
-            or offloaded is None
-            or total is None
-            or total <= 0
-            or offloaded < 0
-            or offloaded > total
-        ):
+        if not backend or not gpu or not model:
             continue
-        evidence = (
-            f"{backend}; {gpu}; offload {offloaded}/{total} layers; model {model}"
-        )
+        if (
+            offloaded is not None
+            and total is not None
+            and total > 0
+            and 0 <= offloaded <= total
+        ):
+            evidence = (
+                f"{backend}; {gpu}; offload {offloaded}/{total} layers; model {model}"
+            )
+        elif offload_state:
+            evidence = f"{backend}; {gpu}; offload {offload_state}; model {model}"
+        else:
+            continue
     return evidence
