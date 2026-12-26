@@ -18,6 +18,7 @@ from satyrn_evals.cases.loader import load_case
 from satyrn_evals.cases.registry import Registry
 from satyrn_evals.runtime.engine import evaluate
 from satyrn_evals.runtime.pi_session import PiSessionError, convert_pi_session
+from satyrn_evals.runtime.report import build_report
 from satyrn_evals.sandbox.agent import select_agent
 from satyrn_evals.sandbox.contract import load_host_profile
 from satyrn_evals.sandbox.host_profile import (
@@ -116,6 +117,16 @@ def _parser() -> argparse.ArgumentParser:
         required=True,
         type=Path,
         help="The output directory for the sanitized recorded-session input.",
+    )
+    report = commands.add_parser(
+        "report",
+        help="Compare trial records below a run root into a decision report.",
+    )
+    report.add_argument(
+        "--run-root",
+        type=Path,
+        default=DEFAULT_RUN_ROOT,
+        help="The run root that holds records (default: runs/).",
     )
     list_cases = commands.add_parser(
         "list-cases",
@@ -320,6 +331,12 @@ def _model_profile(values: dict[str, object]) -> int:
     return 0
 
 
+def _report(values: dict[str, object]) -> int:
+    report = build_report(_path(values, "run_root"))
+    print(json.dumps(report.model_dump(mode="json"), sort_keys=True))
+    return 0
+
+
 def _list_cases(values: dict[str, object]) -> int:
     registry = Registry.load(Path.cwd())
     suite = values.get("suite")
@@ -374,6 +391,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "model-profile": _model_profile,
         "pi-session": _pi_session,
         "list-cases": _list_cases,
+        "report": _report,
     }
     try:
         handler = handlers.get(_text(values, "command"), _run)

@@ -33,6 +33,7 @@ nav = [
     "adr/template.md",
   ] },
   { "Specifications" = [
+    "specs/2026-12-25-arm-comparison-report-design.md",
     "specs/2026-12-25-prompt-sequence-policy-design.md",
     "specs/2026-12-25-satyrn-agent-eval-support-design.md",
     "specs/2026-12-25-proc-isolation-design.md",

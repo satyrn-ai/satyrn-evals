@@ -527,6 +527,24 @@ Read `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log` for an
 agent or inference fault. There is no separate `analyze` command: read the
 statistics from `result.json` and the trace.
 
+## Compare arms and repeats
+
+Use the `report` command to compare the trial records below a run root:
+
+```bash
+uv run --frozen satyrn-evals report --run-root <run-root>
+```
+
+The command reads only `<run-root>/runs/*/result.json` and writes one JSON
+decision report to stdout. It groups records by arm (model, model digest, model
+profile digest, host profile digest, and agent metadata) and by case. Each
+case reports repeat counts, valid and invalid trials, pass and fail counts,
+pass rates, mean valid duration, per-check pass rates, a ranking, and a
+`leader`, `tie`, or `inconclusive` decision. Arms rank by pass rate, then fewer
+invalid trials, then mean duration. The report is descriptive and makes no
+comparative claim without a preregistered decision rule. A missing or invalid
+record exits 1.
+
 ## Model-free and sandbox tests
 
 The fixture proof uses the case in the repository. Generate the schema version
