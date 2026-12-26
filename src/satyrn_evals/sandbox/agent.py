@@ -132,6 +132,12 @@ def _pi_arguments(model: str) -> tuple[str, ...]:
     )
 
 
+type SequenceCommandFactory = Callable[
+    [Path, tuple[str, ...], Path], tuple[tuple[str, ...], ...]
+]
+"""Build one command for each prompt, or one command for the whole sequence."""
+
+
 @dataclass(frozen=True)
 class AgentSpec:
     """One frozen agent, its metadata, and its command contract."""
@@ -144,6 +150,22 @@ class AgentSpec:
     timeout_seconds: int
     command_factory: Callable[[Path, str], tuple[str, ...]]
     requires_inference: bool = True
+    sequence_commands: SequenceCommandFactory | None = None
+
+    def commands_for(
+        self,
+        executable: Path,
+        prompts: tuple[str, ...],
+        state_dir: Path,
+    ) -> tuple[tuple[str, ...], ...]:
+        """Return the commands for one prompt or one ordered prompt sequence."""
+        if not prompts:
+            raise ValueError("A trial needs at least one prompt")
+        if len(prompts) == 1:
+            return (self.command_factory(executable, prompts[0]),)
+        if self.sequence_commands is None:
+            raise ValueError(f"{self.name} does not support prompt sequences")
+        return self.sequence_commands(executable, prompts, state_dir)
 
     def metadata(self) -> dict[str, str]:
         return {
@@ -155,15 +177,47 @@ class AgentSpec:
 
     def digest(self) -> str:
         command = self.command_factory(Path("executable"), "instruction")
-        content = json.dumps(
-            {"metadata": self.metadata(), "command": list(command)},
-            sort_keys=True,
-        ).encode()
+        document: dict[str, object] = {
+            "metadata": self.metadata(),
+            "command": list(command),
+        }
+        if self.sequence_commands is not None:
+            sequence = self.sequence_commands(
+                Path("executable"),
+                ("first prompt", "second prompt"),
+                Path("state"),
+            )
+            document["sequence_commands"] = [list(item) for item in sequence]
+        content = json.dumps(document, sort_keys=True).encode()
         return hashlib.sha256(content).hexdigest()
 
 
 def _unselected_pi_command(_executable: Path, _instruction: str) -> tuple[str, ...]:
     raise ValueError("The Pi agent requires a selected model through agent_for_model")
+
+
+def _pi_sequence_commands(model: ModelSettings) -> SequenceCommandFactory:
+    def commands(
+        executable: Path,
+        prompts: tuple[str, ...],
+        state_dir: Path,
+    ) -> tuple[tuple[str, ...], ...]:
+        result: list[tuple[str, ...]] = []
+        for prompt in prompts:
+            arguments = list(_pi_arguments(pi_model_id(model)))
+            arguments.remove("--no-session")
+            arguments.extend(
+                [
+                    "--session-dir",
+                    str(state_dir),
+                    "--session-id",
+                    "eval",
+                ]
+            )
+            result.append((str(executable), *arguments, prompt))
+        return tuple(result)
+
+    return commands
 
 
 def pi_agent_for_model(model: ModelSettings) -> AgentSpec:
@@ -180,11 +234,21 @@ def pi_agent_for_model(model: ModelSettings) -> AgentSpec:
         toolchain=PI_AGENT.toolchain,
         timeout_seconds=PI_AGENT.timeout_seconds,
         command_factory=command,
+        sequence_commands=_pi_sequence_commands(model),
     )
 
 
 def _substitute_command(executable: Path, instruction: str) -> tuple[str, ...]:
     return (str(executable), "-c", _SUBSTITUTE_SCRIPT, instruction)
+
+
+def _substitute_sequence_commands(
+    executable: Path,
+    prompts: tuple[str, ...],
+    state_dir: Path,
+) -> tuple[tuple[str, ...], ...]:
+    del state_dir
+    return tuple(_substitute_command(executable, prompt) for prompt in prompts)
 
 
 PI_AGENT: AgentSpec = AgentSpec(
@@ -206,7 +270,9 @@ SUBSTITUTE_AGENT: AgentSpec = AgentSpec(
     timeout_seconds=60,
     command_factory=_substitute_command,
     requires_inference=False,
+    sequence_commands=_substitute_sequence_commands,
 )
+
 
 AGENTS: dict[str, AgentSpec] = {
     "pi": PI_AGENT,
