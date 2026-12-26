@@ -26,6 +26,9 @@ from satyrn_evals.sandbox.host_profile import (
     FRAGMENT_ENV,
     write_generated_host_profile,
 )
+from satyrn_evals.sandbox.inference_check import (
+    check_inference as run_inference_check,
+)
 from satyrn_evals.sandbox.model_profile import (
     load_model_profile,
     write_generated_model_profile,
@@ -62,6 +65,19 @@ def _parser() -> argparse.ArgumentParser:
     qualify.add_argument("--case", required=True, help="The approved case id.")
     qualify.add_argument(
         "--host-profile", required=True, type=Path, help="The host profile path."
+    )
+    check_inference = commands.add_parser(
+        "check-inference",
+        help="Start the selected inference server and model, then stop them.",
+    )
+    check_inference.add_argument(
+        "--host-profile", required=True, type=Path, help="The host profile path."
+    )
+    check_inference.add_argument(
+        "--model-profile",
+        required=True,
+        type=Path,
+        help="The schema version 1 model profile path.",
     )
     host_profile = commands.add_parser(
         "host-profile",
@@ -272,6 +288,14 @@ def _qualify(values: dict[str, object]) -> int:
     return 0 if result.passed else 1
 
 
+def _check_inference(values: dict[str, object]) -> int:
+    host = load_host_profile(_path(values, "host_profile"))
+    model = load_model_profile(_path(values, "model_profile"))
+    result = asyncio.run(run_inference_check(PROVIDER, host, model))
+    _print_json({"model": result.model, "passed": True})
+    return 0
+
+
 def _host_profile(values: dict[str, object]) -> int:
     fragment_value = os.environ.get(FRAGMENT_ENV)
     if fragment_value is None or not fragment_value:
@@ -431,6 +455,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     values = _values(_parser(), argv)
     handlers: dict[str, Callable[[dict[str, object]], int]] = {
         "qualify": _qualify,
+        "check-inference": _check_inference,
         "host-profile": _host_profile,
         "model-profile": _model_profile,
         "pi-session": _pi_session,

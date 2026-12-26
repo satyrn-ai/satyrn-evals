@@ -69,6 +69,9 @@ class QualifyRunner:
     async def start(self, request: CommandRequest) -> QualifyRunner:
         return self
 
+    def exited(self) -> bool:
+        return False
+
     async def wait(self) -> CommandResult:
         raise NotImplementedError
 
@@ -663,6 +666,115 @@ def test_cli_run_uses_the_required_model_profile(
     record_path = Path(cast("str", json.loads(lines[0])))
     stored = cast("dict[str, object]", json.loads(record_path.read_text()))
     assert stored["model"] == "satyrn-local/other-model"
+
+
+def test_cli_check_inference_loads_and_stops_the_selected_model(
+    tmp_path: Path,
+    host_profile: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    weights = tmp_path / "other.gguf"
+    weights.write_bytes(b"other model weights")
+    model_profile = _write_model_profile(tmp_path / "other.json", weights)
+    provider = FakeProvider(FakeRunner())
+    server = FakeServer()
+
+    with (
+        patch(
+            "satyrn_evals.sandbox.inference_check.create_provider",
+            return_value=provider,
+        ),
+        patch(
+            "satyrn_evals.sandbox.inference_check.LocalModelServer.start",
+            new=AsyncMock(return_value=server),
+        ) as start,
+    ):
+        exit_code = main(
+            [
+                "check-inference",
+                "--host-profile",
+                str(host_profile),
+                "--model-profile",
+                str(model_profile),
+            ]
+        )
+
+    assert exit_code == 0
+    assert json.loads(capsys.readouterr().out.strip()) == {
+        "model": "other-model",
+        "passed": True,
+    }
+    assert provider.preflight_calls == 1
+    request = provider.profile_writes[0]
+    assert request.phase == "inference"
+    assert request.hardware is True
+    assert request.model_path == weights
+    assert server.closed == 1
+    start.assert_awaited_once()
+
+
+def test_cli_check_inference_reports_a_model_load_fault(
+    tmp_path: Path,
+    host_profile: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    weights = tmp_path / "other.gguf"
+    weights.write_bytes(b"other model weights")
+    model_profile = _write_model_profile(tmp_path / "other.json", weights)
+    provider = FakeProvider(FakeRunner())
+
+    with (
+        patch(
+            "satyrn_evals.sandbox.inference_check.create_provider",
+            return_value=provider,
+        ),
+        patch(
+            "satyrn_evals.sandbox.inference_check.LocalModelServer.start",
+            new=AsyncMock(
+                side_effect=RuntimeError(
+                    "inference server exited before it was ready: "
+                    "exit 1; runtime log: unsupported gguf"
+                )
+            ),
+        ),
+    ):
+        exit_code = main(
+            [
+                "check-inference",
+                "--host-profile",
+                str(host_profile),
+                "--model-profile",
+                str(model_profile),
+            ]
+        )
+
+    assert exit_code == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "unsupported gguf" in captured.err
+
+
+def test_cli_check_inference_rejects_a_bad_model_profile_before_provider(
+    tmp_path: Path,
+    host_profile: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    missing = tmp_path / "absent-model.json"
+
+    with patch("satyrn_evals.sandbox.inference_check.create_provider") as factory:
+        exit_code = main(
+            [
+                "check-inference",
+                "--host-profile",
+                str(host_profile),
+                "--model-profile",
+                str(missing),
+            ]
+        )
+
+    assert exit_code == 1
+    assert "absent-model.json" in capsys.readouterr().err
+    factory.assert_not_called()
 
 
 def test_cli_run_requires_a_model_profile(

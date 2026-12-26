@@ -375,6 +375,9 @@ class FakeRunner:
         self.events.append("application")
         return self
 
+    def exited(self) -> bool:
+        return False
+
     async def wait(self) -> CommandResult:
         raise NotImplementedError
 

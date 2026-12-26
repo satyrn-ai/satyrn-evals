@@ -114,7 +114,8 @@ absent. Do not use a minimal fake grader environment as evidence.
 
 5. Use the generated host and model profiles with `qualify` and `run`. The
    `qualify` command needs only the host profile. The `run` command needs both
-   profiles.
+   profiles. Before a long batch, use `check-inference` with both profiles to
+   prove that the selected server loads the selected weights.
 
 Use a Linux host with cgroup v2 and a writable delegated cgroup directory, or
 use a supported macOS host. A Linux container host must also meet the
@@ -311,6 +312,32 @@ The `fault.stage` value tells a case fault apart from a provider fault. A
 `passed: false` result with no `fault` means the proof completed, but a baseline
 check did not qualify.
 
+## Check the inference server
+
+`qualify` does not load model weights. Use `check-inference` before a long
+batch to prove that the selected server loads the selected model in the
+inference sandbox:
+
+```bash
+uv run --frozen satyrn-evals check-inference \
+  --host-profile <host-profile.json> \
+  --model-profile <model-profile.json>
+```
+
+The command loads and checks the profiles, runs provider preflight, starts the
+selected server with the selected weights, waits for the health endpoint and
+the expected accelerator offload evidence, then stops the server. It starts no
+agent and grades no case. It prints one JSON line on success:
+
+```json
+{"model": "<model-id>", "passed": true}
+```
+
+Exit code 0 means the server loaded the model. Exit code 1 reports a load
+fault and prints the runtime diagnostic on stderr. If the server exits before
+it is ready, startup fails immediately with the exit code and the last runtime
+errors. It does not wait for the full readiness timeout.
+
 ## Run a trial
 
 ```bash
@@ -407,7 +434,8 @@ describes each field.
 
 `run` copies the case workspace, starts the inference server, runs the agent,
 and then runs every case check in the verifier sandbox. It does not call
-`qualify` automatically. The command prints no progress messages until it
+`qualify` or `check-inference` automatically. The command prints no progress
+messages until it
 finishes. Startup can take time while preflight, model hashing, inference
 startup, model load, agent work, and grading run.
 
@@ -415,8 +443,9 @@ startup, model load, agent work, and grading run.
 
 The Darwin package uses Metal and Apple SDK 27.0 from the locked nixpkgs. Use an
 Apple silicon Mac with a Metal-capable GPU. The shell builds one pinned server.
-Do not use a different llama.cpp executable. The `host-profile`, `qualify`, and
-`run` commands operate on the Mac when the pinned weights are on the Mac. If
+Do not use a different llama.cpp executable. The `host-profile`,
+`check-inference`, `qualify`, and `run` commands operate on the Mac when the
+pinned weights are on the Mac. If
 the pinned weights are on a Linux host, use that Linux host with cgroup v2 for
 steps 4 to 6 and generate the host profile there.
 
@@ -649,7 +678,7 @@ treat a check outcome as a claim about a model.
 | `output must not replace the <input> file: ...` | The output path names an input file or a symlink alias of one | Choose a separate output path. All input files, including the pinned `SOURCE.json`, and any existing output stay unchanged |
 | `Safe command cleanup requires a writable cgroup v2 delegation: ...` | The host cannot create a cgroup in its current cgroup directory | Enable cgroup v2 delegation for the user session, or use a host with writable delegation. The preflight fails before it starts a command |
 | `Safe command cleanup requires cgroup v2 and /proc/self/cgroup: ...` | The host does not expose cgroup v2 | Use a Linux host with cgroup v2 |
-| `Safe command cleanup requires Linux cgroup v2 or macOS process cleanup; unsupported platform: ...` | The host is not Linux or macOS | Use a Linux host with cgroup v2 or a supported macOS host for `qualify` and `run` |
+| `Safe command cleanup requires Linux cgroup v2 or macOS process cleanup; unsupported platform: ...` | The host is not Linux or macOS | Use a Linux host with cgroup v2 or a supported macOS host for `check-inference`, `qualify`, and `run` |
 | `Safe command cleanup requires Linux pidfd support for the worker: ...` | The host cannot open or close a pidfd | Use a Linux host with pidfd support. The preflight fails before it starts a command |
 | `Safe command cleanup requires macOS process cleanup: ...` | The Mac lacks a required process cleanup interface or the preflight helper faulted | Use a supported macOS host. The preflight fails before it starts a command |
 | `satyrn-evals: skipped grader sync: the case workspace is absent` | The case workspace is absent from the repository copy | Use a repository copy that contains `cases/agentclinic-01-home-page/workspace/uv.lock` for the real grader environment. Do not use a minimal fake grader environment as evidence |
@@ -661,6 +690,7 @@ treat a check outcome as a claim about a model.
 | `model_sha256 mismatch: expected ..., got ...` | The profile digest differs from the weights file digest | Generate the profile again from the pinned weights, or set `model_sha256` to the file digest |
 | `model_id must be the pinned model ...` | The optional `model_id` value differs from the pin | Remove `model_id`, or set the pinned id |
 | `model.sha256 mismatch: expected ..., got ...` | The expected weights digest in `model.sha256` differs from the measured weights file digest | Generate the profile again from the selected weights, or set `model.sha256` to the file digest |
+| `inference server exited before it was ready: exit ..., runtime log: ...` | The selected server exited during model load or startup | Read the runtime log error. Use a server that supports the model format, or check the model file and hardware grants. Run `check-inference` before a long batch |
 | `schema_version 2 is no longer supported; generate a schema version 3 host profile and a schema version 1 model profile` | The host profile uses the older schema version 2 | Generate a schema version 3 host profile and a schema version 1 model profile. The harness does not infer a model profile from an old host profile |
 | `schema_version must be 3 for a host profile` | The host profile uses a schema version other than 3 | Generate the host profile again with `satyrn-evals host-profile` |
 | `A schema version 3 host profile holds no model fields: ...` | The host profile holds a `model_` field | Remove the model field. It belongs in the model profile |

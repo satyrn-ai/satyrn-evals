@@ -339,6 +339,12 @@ class LocalModelServer:
         deadline = time.monotonic() + timeout_seconds
         last_error = "server did not become ready"
         while time.monotonic() < deadline:
+            if self._running.exited():
+                result = await self._running.wait()
+                raise RuntimeError(
+                    "inference server exited before it was ready: "
+                    f"exit {result.exit_code}{self._runtime_failure_detail()}"
+                )
             try:
                 status, _ = await asyncio.to_thread(
                     _http_request,

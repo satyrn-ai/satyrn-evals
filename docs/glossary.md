@@ -74,6 +74,15 @@ inference executable used for an eval. It does not select a model.
 
 Related: [model profile](#model-profile).
 
+## Inference preflight
+
+The `check-inference` command. It starts the selected server and model in the
+inference sandbox, waits for health and offload evidence, then stops them.
+It proves model load before a trial batch.
+
+Related: [host profile](#host-profile), [model profile](#model-profile), and
+the [operator guide](run-evals.md#check-the-inference-server).
+
 ## Manifest
 
 The approved list of [case](#case) ids, content hashes, and approver names in
