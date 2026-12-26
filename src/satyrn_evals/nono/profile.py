@@ -30,6 +30,22 @@ _ACCESS: dict[str, AccessMode] = {
     "write": AccessMode.WRITE,
     "read_write": AccessMode.READ_WRITE,
 }
+_PROC_RUNTIME_GRANTS: tuple[tuple[str, str], ...] = (
+    ("/proc/self", "directory"),
+    ("/proc/cpuinfo", "file"),
+    ("/proc/filesystems", "file"),
+    ("/proc/loadavg", "file"),
+    ("/proc/meminfo", "file"),
+    ("/proc/stat", "file"),
+    ("/proc/version", "file"),
+)
+"""The Linux proc entries that the Bun and Python runtimes need.
+
+Nono's system_read_linux policy lists the same runtime entries. Granting the
+whole /proc directory would let same-UID processes read each other's
+environment through /proc/<pid>/environ.
+"""
+
 _NVIDIA_FILES: tuple[str, ...] = (
     "/dev/nvidia0",
     "/dev/nvidiactl",
@@ -87,7 +103,6 @@ def _base_grants() -> list[JsonValue]:
         # The Bun runtime that carries the agent reads these before it runs
         # any user code; without them it aborts within a millisecond.
         Path("/dev"),
-        Path("/proc"),
         Path("/sys"),
         Path("/run"),
         Path("/System/Library"),
@@ -99,14 +114,18 @@ def _base_grants() -> list[JsonValue]:
             grants.append(_grant(path, "read"))
     grants.append(_grant("/dev/null", "read_write", "file"))
     grants.append(_grant("/dev/urandom", "read", "file"))
+    for path, kind in _PROC_RUNTIME_GRANTS:
+        if _path_exists(path):
+            grants.append(_grant(path, "read", kind))
     return grants
 
 
 def _linux_hardware_grants() -> list[JsonValue]:
     grants: list[JsonValue] = [
-        _grant("/proc", "read_write"),
         _grant("/sys/devices/system/cpu/online", "read", "file"),
     ]
+    if _path_exists("/proc/driver"):
+        grants.append(_grant("/proc/driver", "read_write"))
     for path in _NVIDIA_FILES:
         grants.append(_grant(path, "read_write", "file"))
     grants.append(_grant("/dev/nvidia-caps", "read"))
