@@ -398,20 +398,22 @@ class AttemptSandbox:
         if not instructions:
             raise AttemptStageError("agent", "A trial needs at least one prompt")
         agent = self.attempt.agent
+        trace_path = self.attempt.artifacts / "agent.trace.jsonl"
+        trace_parts: list[Path] = []
         try:
             self._require_agent_hardware()
             environment = self._agent_environment()
             state_dir = self._prompt_state(instructions)
             commands = self._agent_commands(agent, instructions, state_dir)
-            results, trace_parts = await self._execute_agent_commands(
-                agent, commands, instructions, environment
+            results = await self._execute_agent_commands(
+                agent, commands, instructions, environment, trace_parts
             )
         except Exception as error:
             if isinstance(error, AttemptStageError):
                 raise
             raise AttemptStageError("agent", str(error)) from error
-        trace_path = self.attempt.artifacts / "agent.trace.jsonl"
-        self._write_agent_trace(agent, trace_path, trace_parts)
+        finally:
+            self._write_agent_trace(agent, trace_path, trace_parts)
         return self._merge_agent_results(results)
 
     def _agent_environment(self) -> dict[str, str]:
@@ -503,10 +505,10 @@ class AttemptSandbox:
         commands: tuple[tuple[str, ...], ...],
         instructions: tuple[str, ...],
         environment: dict[str, str],
-    ) -> tuple[list[CommandResult], list[Path]]:
+        trace_parts: list[Path],
+    ) -> list[CommandResult]:
         trace_path = self.attempt.artifacts / "agent.trace.jsonl"
         results: list[CommandResult] = []
-        trace_parts: list[Path] = []
         for index, raw_argv in enumerate(commands, start=1):
             argv = self._agent_argv(agent, raw_argv)
             stdout_path = self._agent_stdout_path(
@@ -527,7 +529,7 @@ class AttemptSandbox:
             results.append(result)
             if result.exit_code != 0 or result.error_stage is not None:
                 break
-        return results, trace_parts
+        return results
 
     def _write_agent_trace(
         self,

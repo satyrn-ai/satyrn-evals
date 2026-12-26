@@ -156,7 +156,7 @@ def prepare_attempt(
         json.dumps(
             {
                 **effective_agent.metadata(),
-                "session": "disabled",
+                "session": "sequence" if len(case.prompts) > 1 else "disabled",
                 "timeout_seconds": effective_agent.timeout_seconds,
                 "command_sha256": effective_agent.digest(),
             },

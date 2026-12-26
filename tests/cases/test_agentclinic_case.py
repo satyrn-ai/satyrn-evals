@@ -14,7 +14,12 @@ from typing import TYPE_CHECKING
 import pytest
 
 from satyrn_evals.cases.loader import LoadedCase, load_case
-from satyrn_evals.cases.model import License, Provenance, Redaction
+from satyrn_evals.cases.model import (
+    InstructionInputs,
+    License,
+    Provenance,
+    Redaction,
+)
 from satyrn_evals.cases.registry import Registry
 from satyrn_evals.runtime.grade import (
     VERIFIER_WORKSPACE_ENV,
@@ -467,6 +472,7 @@ def test_the_agentclinic_case_loads_without_a_model() -> None:
     assert case.root == (REPOSITORY_ROOT / "cases" / CASE_ID).resolve()
     assert case.spec.id == CASE_ID
     assert case.spec.title == "The home page renders with an HTML5 document"
+    assert isinstance(case.spec.inputs, InstructionInputs)
     assert case.spec.inputs.instruction == "instruction.md"
     assert case.spec.inputs.workspace == "workspace"
     assert case.spec.metadata.tags == ("web", "templating")

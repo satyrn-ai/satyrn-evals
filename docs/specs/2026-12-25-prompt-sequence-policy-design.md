@@ -22,18 +22,18 @@ files by name and keeps their text in order. A trial writes the joined text to
 `instruction.md` and keeps each prompt at `prompts/NN.md`.
 
 Pi runs one command for each prompt. The commands share one session directory
-and the session id `eval`. Each prompt command writes its own response trace
-at `agent.trace.NN.jsonl`. The trial combines these files into
-`agent.trace.jsonl`. The first prompt that fails stops the sequence.
-
-`satyrn-agent` receives the ordered prompts through a `prompts.json` file in
-one process. Its session event log is retained in the trial artifacts, and the
-adapter writes one combined `agent.trace.jsonl`.
+and the session id `eval`, and no command passes `--no-session`. Each prompt
+command writes its own response trace at `agent.trace.NN.jsonl`. The trial
+combines these files into `agent.trace.jsonl`. The first prompt that fails
+stops the sequence.
 
 The Pi command always uses the frozen flags `--no-extensions`, `--no-skills`,
 `--no-prompt-templates`, `--no-themes`, `--no-context-files`, `--no-approve`,
 and `--no-mcp`. It uses only the tools `read`, `bash`, `edit`, and `write` and
 turns thinking off. A case has no field for skills, extensions, or approvals.
+
+The deterministic substitute agent runs one command for each prompt. The
+model-free tests use it to prove the sequence command contract without a model.
 
 ## Policy
 
@@ -43,7 +43,7 @@ turns thinking off. A case has no field for skills, extensions, or approvals.
    context files, themes, approvals, and MCP. A case cannot enable them.
 2. Pi uses the fixed tool list `read`, `bash`, `edit`, and `write`. The
    sandbox limits file access to the copied workspace, scratch space, and
-   declared tool paths. A case cannot add another tool to either agent.
+   declared tool paths. A case cannot add a tool.
 3. A run is non-interactive. A tool or action that needs approval is not
    available. A future cycle can add an explicit selection policy and sandbox
    review after it records the evidence for that change.
@@ -56,10 +56,7 @@ turns thinking off. A case has no field for skills, extensions, or approvals.
 2. Pi runs each prompt as one command with the agent timeout, 600 seconds. A
    prompt that times out or exits non-zero stops the sequence. Later prompts do
    not run.
-3. `satyrn-agent` runs the whole sequence in one command with its agent
-   timeout, 1200 seconds, and its request limit, 200. A timeout stops the whole
-   sequence.
-4. The public record reports the merged agent result and the exit code of the
+3. The public record reports the merged agent result and the exit code of the
    failing prompt for a failed sequence.
 
 ### Evidence
@@ -70,8 +67,9 @@ A sequence trial retains these files below `<run-root>/runs/<run-id>/`:
 - `prompts/NN.md`: each ordered prompt.
 - `agent.trace.NN.jsonl`: the Pi response trace for each prompt.
 - `agent.trace.jsonl`: the combined trace used by the metrics reader.
-- `agent.stdout.log`, `agent.stderr.log`, and `agent-config.json`: the agent
-  output and the frozen agent configuration.
+- `agent.stderr.log` and `agent-config.json`: the agent error output and the
+  frozen agent configuration. The `session` value of `agent-config.json` is
+  `sequence` for a sequence case and `disabled` for a single-prompt case.
 
 The raw session logs stay in the local trial artifacts. Do not commit them.
 A trial that uses a prompt sequence writes no comparative claim without a
@@ -83,6 +81,14 @@ An `instruction` case keeps the single-command behavior, the same artifacts,
 and the same content hash rule. The case schema still accepts exactly one of
 `inputs.instruction` or `inputs.prompts`. A case author does not edit a grader
 to use a sequence.
+
+## Out of scope
+
+This cycle covers the Pi agent and the deterministic substitute. The eval
+harness has no Satyrn Agent adapter on `main`. A Satyrn Agent adapter needs its
+own cycle with its own agent command contract. The integration branch carries a
+Satyrn Agent spike adapter that sends the sequence through one prompt sequence
+file. That adapter is local and is not part of this cycle.
 
 ## Acceptance
 

@@ -6,7 +6,6 @@ import hashlib
 import json
 import re
 import subprocess
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -15,6 +14,8 @@ from satyrn_evals.sandbox.pi_config import pi_model_id
 from satyrn_evals.sandbox.pinned import pinned_block, pinned_string
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from satyrn_evals.sandbox.model_profile import ModelSettings
 
 PI_VERSION_ARGUMENT: str = "--version"
@@ -77,17 +78,6 @@ def reported_pi_version(executable: Path) -> str:
     return reported
 
 
-def require_satyrn_agent_version(executable: Path) -> str:
-    """Require the host satyrn-agent executable to report the pinned version."""
-    reported = reported_pi_version(executable)
-    if reported != SATYRN_AGENT_VERSION:
-        raise AgentVersionError(
-            f"The host profile runs satyrn-agent {reported}, "
-            f"and the record names satyrn-agent {SATYRN_AGENT_VERSION}"
-        )
-    return reported
-
-
 def require_pi_version(executable: Path) -> str:
     """Require the host Pi executable to report the pinned version.
 
@@ -100,6 +90,17 @@ def require_pi_version(executable: Path) -> str:
         raise AgentVersionError(
             f"The host profile runs {PI_AGENT.name} {reported}, "
             f"and the record names {PI_AGENT.name} {PI_AGENT.version}"
+        )
+    return reported
+
+
+def require_satyrn_agent_version(executable: Path) -> str:
+    """Require the host satyrn-agent executable to report the pinned version."""
+    reported = reported_pi_version(executable)
+    if reported != SATYRN_AGENT_VERSION:
+        raise AgentVersionError(
+            f"The host profile runs satyrn-agent {reported}, "
+            f"and the record names satyrn-agent {SATYRN_AGENT_VERSION}"
         )
     return reported
 
@@ -119,13 +120,23 @@ print(json.dumps({
 """
 
 
-def _pi_arguments(model: str) -> tuple[str, ...]:
-    """Return the frozen Pi arguments that name one model."""
-    return (
-        "--print",
-        "--mode",
-        "json",
-        "--no-session",
+def _pi_arguments(
+    model: str,
+    state_dir: Path | None = None,
+) -> tuple[str, ...]:
+    """Return the frozen Pi arguments that name one model.
+
+    A sequence gives one state directory, so Pi uses the named session ``eval``
+    in that directory for each prompt. Without a state directory, Pi writes no
+    session.
+    """
+    head: tuple[str, ...] = (
+        ("--print", "--mode", "json")
+        if state_dir is not None
+        else ("--print", "--mode", "json", "--no-session")
+    )
+    arguments: tuple[str, ...] = (
+        *head,
         "--model",
         model,
         "--no-extensions",
@@ -140,6 +151,9 @@ def _pi_arguments(model: str) -> tuple[str, ...]:
         "--thinking",
         "off",
     )
+    if state_dir is None:
+        return arguments
+    return (*arguments, "--session-dir", str(state_dir), "--session-id", "eval")
 
 
 type SequenceCommandFactory = Callable[
@@ -213,20 +227,8 @@ def _pi_sequence_commands(model: ModelSettings) -> SequenceCommandFactory:
         prompts: tuple[str, ...],
         state_dir: Path,
     ) -> tuple[tuple[str, ...], ...]:
-        result: list[tuple[str, ...]] = []
-        for prompt in prompts:
-            arguments = list(_pi_arguments(pi_model_id(model)))
-            arguments.remove("--no-session")
-            arguments.extend(
-                [
-                    "--session-dir",
-                    str(state_dir),
-                    "--session-id",
-                    "eval",
-                ]
-            )
-            result.append((str(executable), *arguments, prompt))
-        return tuple(result)
+        arguments = _pi_arguments(pi_model_id(model), state_dir)
+        return tuple((str(executable), *arguments, prompt) for prompt in prompts)
 
     return commands
 
@@ -270,6 +272,7 @@ def _satyrn_agent_sequence_commands(
     prompts: tuple[str, ...],
     state_dir: Path,
 ) -> tuple[tuple[str, ...], ...]:
+    del prompts
     sequence_file = state_dir / "prompts.json"
     return (
         (
@@ -314,9 +317,7 @@ SATYRN_AGENT: AgentSpec = AgentSpec(
 )
 """The spike agent. It owns its model process and needs no harness server.
 
-The version is the package value because satyrn-agent has no version probe
-argument yet. The agent phase owns the GPU grants instead of the inference
-phase.
+The agent phase owns the GPU grants instead of the inference phase.
 """
 
 SUBSTITUTE_AGENT: AgentSpec = AgentSpec(
@@ -329,6 +330,7 @@ SUBSTITUTE_AGENT: AgentSpec = AgentSpec(
     command_factory=_substitute_command,
     requires_inference=False,
 )
+
 
 AGENTS: dict[str, AgentSpec] = {
     "pi": PI_AGENT,

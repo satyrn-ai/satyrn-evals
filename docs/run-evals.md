@@ -242,9 +242,9 @@ for as long as you need the records.
 
 A case can use one `inputs.instruction` file or an ordered `inputs.prompts`
 directory of Markdown files. To author a sequence case, put the prompts in a
-directory such as `cases/<case-id>/prompts/` and name the files in order with
-numeric prefixes, for example `01.md`, `02.md`, and `03.md`. Set exactly one
-of the two prompt inputs. For a sequence, set `inputs.prompts`:
+directory such as `cases/<case-id>/prompts/` and name the files with
+zero-padded numeric prefixes, for example `01.md`, `02.md`, and `03.md`. Set
+exactly one of the two prompt inputs. For a sequence, set `inputs.prompts`:
 
 ```yaml
 inputs:
@@ -252,9 +252,12 @@ inputs:
   workspace: workspace
 ```
 
-The loader sorts the prompt files by name and joins their text for
-`instruction.md`. The grader and the workspace do not change. Run `qualify`
-and `run` with the same commands as a single-prompt case.
+The loader sorts the prompt files by file name and joins their text for
+`instruction.md` in that order. The sort compares names as text, so zero-pad
+the numeric prefixes. For example, `10.md` sorts before `2.md`, and `02.md`
+sorts before `10.md`. The grader and the workspace do not change. Run `qualify`
+and `run` with the same host profile, model profile, and commands as a
+single-prompt case.
 
 A sequence trial keeps one agent session across the prompts. Pi runs one
 command for each prompt with a 600-second timeout and stops at the first failed
@@ -264,7 +267,9 @@ at `prompts/NN.md`, each Pi response trace at `agent.trace.NN.jsonl`, and the
 combined trace at `agent.trace.jsonl`. The sandbox keeps skills, extensions,
 prompt templates, context files, themes, approvals, and MCP disabled for every
 trial. Pi uses only `read`, `bash`, `edit`, and `write` with thinking off. A
-case cannot add another tool to either agent.
+case cannot add another tool. The
+[prompt sequence policy](specs/2026-12-25-prompt-sequence-policy-design.md)
+states the full rule.
 
 ## List the cases in a suite
 
