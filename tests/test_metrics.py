@@ -207,13 +207,18 @@ class EngineLayoutTests(unittest.TestCase):
             trace_text(turns=1)
             + event("token_rate", requests=1, output_median=float("nan"))
             + event("budget_peak", peak_prompt_tokens=10, window=0)
-            + event("token_rate", requests=3, output_median=12.5, prompt_median=200.0)
+            + event(
+                "token_rate",
+                requests=3,
+                output_median=12.3456,
+                prompt_median=1234.56789,
+            )
             + event("budget_peak", peak_prompt_tokens=4096, window=8192)
         )
         metrics = run_metrics(self.trial)
         self.assertEqual(
             metrics.tokens_per_second,
-            TokenRate(requests=3, output_median=12.5, prompt_median=200.0),
+            TokenRate(requests=3, output_median=12.346, prompt_median=1234.568),
         )
         self.assertEqual(
             metrics.budget,

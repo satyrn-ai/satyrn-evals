@@ -227,12 +227,14 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:  # noqa: PLR0912 - one bra
         elif event.type == "compaction_start":
             exercised = True
         elif isinstance(event, TokenRateEvent):
-            # One token_rate event per trace defines the run rate.
+            # One token_rate event per trace defines the run rate. The
+            # inference-log path rounds the medians to three decimals, so the
+            # trace path rounds them the same way.
             if rate == "missing":
                 rate = TokenRate(
                     requests=event.requests,
-                    output_median=event.output_median,
-                    prompt_median=event.prompt_median,
+                    output_median=round(event.output_median, 3),
+                    prompt_median=round(event.prompt_median, 3),
                 )
         elif isinstance(event, BudgetPeakEvent) and (
             budget == "missing" or event.peak_prompt_tokens > budget.peak_prompt_tokens
