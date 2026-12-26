@@ -112,11 +112,11 @@ def load_host_profile(profile_path: Path) -> HostProfile:
     )
     raw_toolchains = require_object(profile.get("toolchain_paths"), "toolchain_paths")
     required = {"pi", "python", "llama.cpp", "shell"}
-    supported = required | {"node"}
+    supported = required | {"node", "satyrn-agent"}
     if not required <= set(raw_toolchains) or not set(raw_toolchains) <= supported:
         raise ValueError(
             "toolchain_paths must contain pi, python, llama.cpp, and shell, "
-            "and may add node"
+            "and may add node or satyrn-agent"
         )
     toolchains: dict[str, tuple[Path, ...]] = {}
     for name, values in raw_toolchains.items():

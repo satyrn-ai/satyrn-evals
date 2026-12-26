@@ -42,7 +42,10 @@ _FRAGMENT_FIELDS: frozenset[str] = frozenset(
 )
 _REVISION_FIELDS: frozenset[str] = frozenset({"pi", "nono", "inference"})
 _REQUIRED_TOOLCHAINS: frozenset[str] = frozenset({"pi", "python", "llama.cpp", "shell"})
-_SUPPORTED_TOOLCHAINS: frozenset[str] = _REQUIRED_TOOLCHAINS | {"node"}
+_SUPPORTED_TOOLCHAINS: frozenset[str] = _REQUIRED_TOOLCHAINS | {
+    "node",
+    "satyrn-agent",
+}
 
 
 class ToolchainFragmentError(ValueError):
@@ -178,6 +181,10 @@ def load_toolchain_fragment(path: Path) -> ToolchainFragment:
     _executable_file(inference_executable, "inference_executable")
     toolchain_paths = _parse_toolchain_paths(raw["toolchain_paths"])
     _executable_file(toolchain_paths["pi"][0], "toolchain_paths.pi")
+    if "satyrn-agent" in toolchain_paths:
+        _executable_file(
+            toolchain_paths["satyrn-agent"][0], "toolchain_paths.satyrn-agent"
+        )
     return ToolchainFragment(
         platform=platform,
         revisions=revisions,

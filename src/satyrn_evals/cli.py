@@ -17,6 +17,7 @@ from satyrn_evals.cases.fixture import ProofFault, prove
 from satyrn_evals.cases.loader import load_case
 from satyrn_evals.cases.registry import Registry
 from satyrn_evals.runtime.engine import evaluate
+from satyrn_evals.sandbox.agent import select_agent
 from satyrn_evals.sandbox.contract import load_host_profile
 from satyrn_evals.sandbox.host_profile import (
     FRAGMENT_ENV,
@@ -141,6 +142,12 @@ def _parser() -> argparse.ArgumentParser:
         type=_positive_int,
         default=1,
         help="The number of independent trials (default: 1).",
+    )
+    run.add_argument(
+        "--agent",
+        choices=("pi", "satyrn-agent"),
+        default="pi",
+        help="The coding agent to run (default: pi).",
     )
     return parser
 
@@ -275,7 +282,10 @@ def _run(values: dict[str, object]) -> int:
     run_root = _path(values, "run_root").resolve()
     runs = _int(values, "runs")
     model = load_model_profile(_path(values, "model_profile"))
-    records = evaluate([case_id], run_root, host, provider, runs=runs, model=model)
+    agent = select_agent(_text(values, "agent"))
+    records = evaluate(
+        [case_id], run_root, host, provider, runs=runs, model=model, agent=agent
+    )
     for record in records:
         record_path = run_root / record.artifacts.root / RECORD_FILE
         print(json.dumps(str(record_path)))

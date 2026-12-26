@@ -1,0 +1,209 @@
+"""Adapt satyrn-agent session events to the Pi trace event contract.
+
+This is a spike prototype. The harness metrics read one JSON Lines trace with
+Pi event types. satyrn-agent writes its own session events below DS4PY_HOME.
+This module maps the two shapes so the rest of the harness can read a
+satyrn-agent trial.
+
+One model step is the closest counterpart of a Pi turn. A `model_usage` event,
+or a `model_step` payload that holds usage, supplies the token counts. When the
+events hold no usage, the adapter reports token metrics as missing.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from pathlib import Path
+
+    from satyrn_evals.runtime.json import JsonValue
+
+
+class SatyrnAgentEventError(ValueError):
+    """A satyrn-agent session event log holds a line that is not one event."""
+
+
+def _object(value: JsonValue) -> dict[str, JsonValue]:
+    return value if isinstance(value, dict) else {}
+
+
+def _string(value: JsonValue) -> str:
+    return value if isinstance(value, str) else ""
+
+
+def _int(value: JsonValue) -> int | None:
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    return None
+
+
+def _usage_event(payload: dict[str, JsonValue]) -> str | None:
+    """Return the Pi usage event for one satyrn-agent model step, if present."""
+    usage = _object(payload.get("usage"))
+    input_tokens = _int(usage.get("input"))
+    output_tokens = _int(usage.get("output"))
+    total_tokens = _int(usage.get("totalTokens"))
+    if input_tokens is None or output_tokens is None or total_tokens is None:
+        return None
+    return json.dumps(
+        {
+            "type": "message_end",
+            "message": {
+                "role": "assistant",
+                "usage": {
+                    "input": input_tokens,
+                    "output": output_tokens,
+                    "totalTokens": total_tokens,
+                },
+            },
+        }
+    )
+
+
+def _newest_session_events(state_root: Path) -> Path | None:
+    """Return the newest trusted session event log below one satyrn-agent home.
+
+    The agent phase writes the state root, so a session directory or an event
+    log can be a symbolic link, a directory, or a device. The reader accepts
+    one regular file below regular directories only, as the metrics reader
+    does for the trace.
+    """
+    if state_root.is_symlink() or not state_root.is_dir():
+        return None
+    candidates = [
+        path
+        for path in state_root.glob("sessions/*/events.jsonl")
+        if not path.is_symlink()
+        and path.is_file()
+        and not path.parent.is_symlink()
+        and not path.parent.parent.is_symlink()
+    ]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda path: path.stat().st_mtime)
+
+
+def _line_body(line: str) -> tuple[str, bool]:
+    """Return one line without its terminator and whether it was terminated."""
+    if line.endswith("\r\n"):
+        return line[:-2], True
+    if line.endswith(("\n", "\r")):
+        return line[:-1], True
+    return line, False
+
+
+def _records(events_path: Path) -> Iterator[dict[str, JsonValue]]:
+    """Yield one session event for each complete line of one event log.
+
+    A stopped process can leave an unterminated partial final line. That line
+    is skipped, as the trace reader skips one too. Every other line must hold
+    one JSON object, so a damaged session log stops the trial instead of
+    becoming a trace that the metrics read as measured.
+    """
+    lines = events_path.read_text(encoding="utf-8").splitlines(keepends=True)
+    for index, raw in enumerate(lines, start=1):
+        body, terminated = _line_body(raw)
+        last = index == len(lines)
+        if not body.strip():
+            if last:
+                continue
+            raise SatyrnAgentEventError(
+                f"Session event line {index} of {len(lines)} is blank: {events_path}"
+            )
+        try:
+            loaded = cast("JsonValue", json.loads(body))
+        except json.JSONDecodeError as error:
+            if last and not terminated:
+                continue
+            raise SatyrnAgentEventError(
+                f"Session event line {index} of {len(lines)} is not JSON: {events_path}"
+            ) from error
+        if not isinstance(loaded, dict):
+            raise SatyrnAgentEventError(
+                f"Session event line {index} of {len(lines)} is not an object: "
+                f"{events_path}"
+            )
+        yield loaded
+
+
+def _lines(events_path: Path) -> list[str]:
+    """Return Pi trace lines for one satyrn-agent session event log."""
+    lines: list[str] = []
+    for record in _records(events_path):
+        kind = _string(record.get("kind"))
+        payload = _object(record.get("payload"))
+        if kind == "run_start":
+            lines.append(json.dumps({"type": "agent_start"}))
+        elif kind == "model_step":
+            lines.append(json.dumps({"type": "turn_end"}))
+            usage_event = _usage_event(payload)
+            if usage_event is not None:
+                lines.append(usage_event)
+        elif kind == "model_usage":
+            usage_event = _usage_event(payload)
+            if usage_event is not None:
+                lines.append(usage_event)
+        elif kind == "FunctionToolCallEvent":
+            part = _object(payload.get("part"))
+            lines.append(
+                json.dumps(
+                    {
+                        "type": "tool_execution_start",
+                        "toolName": _string(part.get("tool_name")),
+                    }
+                )
+            )
+        elif kind == "FunctionToolResultEvent":
+            part = _object(payload.get("part"))
+            is_error = part.get("outcome") != "success"
+            lines.append(
+                json.dumps(
+                    {
+                        "type": "tool_execution_end",
+                        "toolName": _string(part.get("tool_name")),
+                        "isError": is_error,
+                        "message": {"isError": is_error},
+                    }
+                )
+            )
+        elif kind == "before_compact":
+            lines.append(json.dumps({"type": "compaction_start"}))
+        elif kind == "compaction_finished" and payload.get("outcome") == "compacted":
+            lines.append(json.dumps({"type": "compaction_end"}))
+        elif kind == "run_end":
+            lines.append(json.dumps({"type": "agent_end"}))
+    return [f"{line}\n" for line in lines]
+
+
+def write_satyrn_agent_trace(state_root: Path, destination: Path) -> bool:
+    """Write the Pi trace for the newest satyrn-agent session, if one exists."""
+    events_path = _newest_session_events(state_root)
+    if events_path is None:
+        return False
+    content = "".join(_lines(events_path))
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(content, encoding="utf-8")
+    return True
+
+
+def read_satyrn_agent_offload_evidence(state_root: Path) -> str:
+    """Return offload evidence from the newest satyrn-agent session, or an empty string."""
+    events_path = _newest_session_events(state_root)
+    if events_path is None:
+        return ""
+    evidence = ""
+    for record in _records(events_path):
+        if _string(record.get("kind")) != "offload_evidence":
+            continue
+        payload = _object(record.get("payload"))
+        backend = _string(payload.get("backend"))
+        gpu = _string(payload.get("gpu"))
+        model = _string(payload.get("model"))
+        offload_state = _string(payload.get("offload_state"))
+        if not backend or not gpu or not model or not offload_state:
+            continue
+        evidence = f"{backend}; {gpu}; offload {offload_state}; model {model}"
+    return evidence
