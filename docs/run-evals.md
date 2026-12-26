@@ -248,6 +248,36 @@ on one line. Exit code 0 means every trial is mechanically valid. A failed
 check is a result, not a mechanical fault, so such a trial also returns 0. Exit
 code 1 reports a mechanical fault.
 
+## Use the satyrn-agent agent
+
+`run` selects Pi by default. Add `--agent satyrn-agent` to run the
+`satyrn-agent` command instead:
+
+```bash
+uv run --frozen satyrn-evals run \
+  --case agentclinic-01-home-page \
+  --provider nono \
+  --agent satyrn-agent \
+  --host-profile <host-profile.json> \
+  --model-profile <model-profile.json> \
+  --run-root <run-root>
+```
+
+The host profile must include a `toolchain_paths.satyrn-agent` list. Put the
+`satyrn-agent` executable first and its `libds4` library after it. The
+`SOURCE.json` version pin is `0.1.0`. Preflight runs `satyrn-agent --version`
+and requires that version. The agent phase grants the selected model weights,
+its toolchain paths, and the GPU; the harness starts no inference server and
+the verifier gets no model or GPU grant.
+
+`satyrn-agent` records session events below `$DS4PY_HOME/sessions/`. The
+harness writes `agent.trace.jsonl` from those events. A `model_step` event can
+carry `usage` with integer `input`, `output`, and `totalTokens` values. An
+`offload_evidence` event carries `backend`, `gpu`, `model`, and
+`offload_state`; a complete event supplies the trial hardware offload
+evidence. A live Linux CUDA trial needs the
+`satyrn-agent#101` version probe and event fields, and it is still pending.
+
 ## One case with two model profiles
 
 One host profile works with each model that the host holds. The case files do

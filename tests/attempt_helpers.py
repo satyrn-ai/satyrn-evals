@@ -217,6 +217,12 @@ def write_sandbox_host(
         executable = root / name
         if name == "pi":
             executable.write_text(_pi_stub(pi_version))
+        elif name == "satyrn-agent":
+            executable.write_text(
+                "#!/bin/sh\n"
+                'if [ "$1" = "--version" ]; then printf "%s\\n" "0.1.0"; exit 0; fi\n'
+                "exit 0\n"
+            )
         else:
             executable.write_text("#!/bin/sh\nexit 0\n")
         executable.chmod(0o755)

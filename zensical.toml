@@ -32,6 +32,7 @@ nav = [
   ] },
   { "Specifications" = [
     "specs/2026-12-25-prompt-sequence-policy-design.md",
+    "specs/2026-12-25-satyrn-agent-eval-support-design.md",
     "specs/2026-12-24-explicit-model-profile-design.md",
     "specs/2026-12-22-multi-model-runs-design.md",
     "specs/2026-12-20-devenv-host-profile-design.md",

@@ -29,6 +29,35 @@ def _string(value: JsonValue) -> str:
     return value if isinstance(value, str) else ""
 
 
+def _int(value: JsonValue) -> int | None:
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    return None
+
+
+def _usage_event(payload: dict[str, JsonValue]) -> str | None:
+    """Return the Pi usage event for one satyrn-agent model step, if present."""
+    usage = _object(payload.get("usage"))
+    input_tokens = _int(usage.get("input"))
+    output_tokens = _int(usage.get("output"))
+    total_tokens = _int(usage.get("totalTokens"))
+    if input_tokens is None or output_tokens is None or total_tokens is None:
+        return None
+    return json.dumps(
+        {
+            "type": "message_end",
+            "message": {
+                "role": "assistant",
+                "usage": {
+                    "input": input_tokens,
+                    "output": output_tokens,
+                    "totalTokens": total_tokens,
+                },
+            },
+        }
+    )
+
+
 def _newest_session_events(state_root: Path) -> Path | None:
     """Return the newest session event log below one satyrn-agent home."""
     candidates = tuple(state_root.glob("sessions/*/events.jsonl"))
@@ -55,6 +84,9 @@ def _lines(events_path: Path) -> list[str]:
             lines.append(json.dumps({"type": "agent_start"}))
         elif kind == "model_step":
             lines.append(json.dumps({"type": "turn_end"}))
+            usage_event = _usage_event(payload)
+            if usage_event is not None:
+                lines.append(usage_event)
         elif kind == "FunctionToolCallEvent":
             part = _object(payload.get("part"))
             lines.append(
@@ -96,3 +128,30 @@ def write_satyrn_agent_trace(state_root: Path, destination: Path) -> bool:
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(content, encoding="utf-8")
     return True
+
+
+def read_satyrn_agent_offload_evidence(state_root: Path) -> str:
+    """Return offload evidence from the newest satyrn-agent session, or an empty string."""
+    events_path = _newest_session_events(state_root)
+    if events_path is None:
+        return ""
+    evidence = ""
+    for raw in events_path.read_text(encoding="utf-8").splitlines():
+        if not raw.strip():
+            continue
+        try:
+            loaded = cast("JsonValue", json.loads(raw))
+        except json.JSONDecodeError:
+            continue
+        record = _object(loaded)
+        if _string(record.get("kind")) != "offload_evidence":
+            continue
+        payload = _object(record.get("payload"))
+        backend = _string(payload.get("backend"))
+        gpu = _string(payload.get("gpu"))
+        model = _string(payload.get("model"))
+        offload_state = _string(payload.get("offload_state"))
+        if not backend or not gpu or not model or not offload_state:
+            continue
+        evidence = f"{backend}; {gpu}; offload {offload_state}; model {model}"
+    return evidence

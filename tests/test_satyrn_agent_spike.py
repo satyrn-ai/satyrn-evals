@@ -10,11 +10,14 @@ from satyrn_evals.cases.loader import load_case
 from satyrn_evals.cases.registry import Registry
 from satyrn_evals.runtime.attempt import prepare_attempt
 from satyrn_evals.runtime.config import EngineConfig
-from satyrn_evals.runtime.metrics import run_metrics
+from satyrn_evals.runtime.metrics import TokenCounts, run_metrics
 from satyrn_evals.runtime.sandbox import AttemptSandbox
 from satyrn_evals.runtime.trajectory import parse_trace
-from satyrn_evals.sandbox.agent import SATYRN_AGENT
-from satyrn_evals.sandbox.satyrn_agent_trace import write_satyrn_agent_trace
+from satyrn_evals.sandbox.agent import SATYRN_AGENT, SATYRN_AGENT_VERSION
+from satyrn_evals.sandbox.satyrn_agent_trace import (
+    read_satyrn_agent_offload_evidence,
+    write_satyrn_agent_trace,
+)
 from tests import attempt_helpers
 from tests.cases.conftest import write_case
 from tests.model_profile_helpers import model_settings
@@ -71,6 +74,64 @@ def test_trace_adapter_maps_satyrn_agent_events(tmp_path: Path) -> None:
     assert metrics.tokens == "missing"
 
 
+def test_trace_adapter_maps_usage_and_offload_evidence(tmp_path: Path) -> None:
+    state_root = tmp_path / "state"
+    events = state_root / "sessions" / "session-one" / "events.jsonl"
+    events.parent.mkdir(parents=True)
+    events.write_text(
+        _event("run_start")
+        + _event(
+            "model_step",
+            step_index=1,
+            usage={"input": 12, "output": 4, "totalTokens": 16},
+        )
+        + _event(
+            "offload_evidence",
+            backend="cuda",
+            gpu="NVIDIA A40",
+            model="qwen3.8-27b",
+            offload_state="full",
+        )
+        + _event("run_end", status="success"),
+        encoding="utf-8",
+    )
+    destination = tmp_path / "agent.trace.jsonl"
+
+    assert write_satyrn_agent_trace(state_root, destination) is True
+
+    event_types = [event.type for event in parse_trace(destination)]
+    assert event_types.count("turn_end") == 1
+    assert event_types.count("message_end") == 1
+    metrics = run_metrics(tmp_path, context_window=model_settings().context_window)
+    assert isinstance(metrics.tokens, TokenCounts)
+    assert metrics.tokens.input == 12
+    assert metrics.tokens.output == 4
+    assert metrics.tokens.total == 16
+    evidence = read_satyrn_agent_offload_evidence(state_root)
+    assert evidence == "cuda; NVIDIA A40; offload full; model qwen3.8-27b"
+    assert SATYRN_AGENT_VERSION == "0.1.0"
+
+
+def test_trace_adapter_maps_offload_state_evidence(tmp_path: Path) -> None:
+    state_root = tmp_path / "state"
+    events = state_root / "sessions" / "session-one" / "events.jsonl"
+    events.parent.mkdir(parents=True)
+    events.write_text(
+        _event(
+            "offload_evidence",
+            backend="metal",
+            gpu="Apple Metal GPU",
+            model="qwen.gguf",
+            offload_state="full",
+        ),
+        encoding="utf-8",
+    )
+
+    assert read_satyrn_agent_offload_evidence(state_root) == (
+        "metal; Apple Metal GPU; offload full; model qwen.gguf"
+    )
+
+
 def test_satyrn_agent_sandbox_wiring(tmp_path: Path) -> None:
     host_path = attempt_helpers.write_sandbox_host(tmp_path)
     temporary_case = write_case(tmp_path / "repo")
@@ -115,4 +176,52 @@ def test_satyrn_agent_sandbox_wiring(tmp_path: Path) -> None:
     assert sandbox.metadata().hardware.requested is True
     assert sandbox.metadata().hardware.qualified is False
     assert (attempt.artifacts / "agent.trace.jsonl").is_file()
+    asyncio.run(sandbox.close())
+
+
+def test_satyrn_agent_offload_event_qualifies_hardware(tmp_path: Path) -> None:
+    host_path = attempt_helpers.write_sandbox_host(tmp_path)
+    temporary_case = write_case(tmp_path / "repo")
+    registry = Registry.load(temporary_case.root)
+    case = load_case(registry.entry(temporary_case.entry.id), temporary_case.root)
+    config = EngineConfig(
+        sandbox_provider="nono",
+        host_profile_path=host_path,
+        run_root=tmp_path / "run",
+        model_profile=attempt_helpers.fixture_model_profile(tmp_path),
+        agent=SATYRN_AGENT,
+    )
+    attempt = prepare_attempt("pydantic-evals", config, case, agent=SATYRN_AGENT)
+    runner = attempt_helpers.FakeRunner()
+    provider = attempt_helpers.FakeProvider(runner)
+    sandbox = AttemptSandbox(attempt, provider)
+    events = (
+        attempt.artifacts
+        / "pi"
+        / "satyrn-agent"
+        / "sessions"
+        / "session-one"
+        / "events.jsonl"
+    )
+    events.parent.mkdir(parents=True)
+    events.write_text(
+        _event("run_start")
+        + _event(
+            "offload_evidence",
+            backend="cuda",
+            gpu="NVIDIA A40",
+            model="qwen3.8-27b",
+            offload_state="full",
+        )
+        + _event("run_end", status="success"),
+        encoding="utf-8",
+    )
+
+    asyncio.run(sandbox.start())
+    asyncio.run(sandbox.run_agent("fix the page"))
+
+    hardware = sandbox.metadata().hardware
+    assert hardware.requested is True
+    assert hardware.qualified is True
+    assert "offload full" in hardware.offload_evidence
     asyncio.run(sandbox.close())

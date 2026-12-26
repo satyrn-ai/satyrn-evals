@@ -1,0 +1,79 @@
+# Satyrn Agent eval support
+
+- Status: approved design
+- Date: 2026-12-25
+- Issue: [satyrn-evals#59](https://github.com/satyrn-ai/satyrn-evals/issues/59)
+- Related: [satyrn-agent#101](https://github.com/satyrn-ai/satyrn-agent/issues/101),
+  [eval harness design](2026-12-13-eval-harness-design.md), and
+  [operator guide](../run-evals.md).
+
+## Purpose
+
+The harness can select `satyrn-agent` as the coding agent. `satyrn-agent`
+runs its own model process, so the agent sandbox owns the model and GPU grants
+and the harness starts no inference server. This design states the selection,
+sandbox, version, trace, and hardware contracts for that agent. Pi stays the
+default agent.
+
+## Selection and command
+
+`run --agent satyrn-agent` selects the agent. The harness starts the headless
+command with the selected model path and context window:
+
+```text
+satyrn-agent --non-interactive --prompt <text> --nothink
+  --model <model-path> --ctx <context-window>
+```
+
+The agent runs one prompt for each trial. A prompt sequence fails at the agent
+stage, because the agent spec names no sequence command. The agent phase sets
+`DS4PY_HOME` to the trial's private state directory, `DS4_LIB` to the first
+`libds4.*` path in the host profile's `satyrn-agent` toolchain entry when one
+exists, and `DS4_LOCK_FILE` to a file in the trial scratch directory.
+
+## Host profile and version pin
+
+`SOURCE.json` pins the `satyrn-agent` version. The optional
+`toolchain_paths.satyrn-agent` entry in the host profile lists the executable
+first and its native library paths after it.
+
+Preflight runs `satyrn-agent --version` and requires one semantic version line
+on stdout with empty stderr that equals the pin. The executable digest will be
+recorded with the host profile when `satyrn-agent` supplies its version and
+package digest probe in `satyrn-agent#101`.
+
+## Sandbox grants
+
+The `satyrn-agent` agent phase owns the GPU and model grants. It grants the
+selected model weights read-only, the declared `satyrn-agent` toolchain paths
+read-only, the workspace and scratch space read-write, the private state
+directory read-write, and the Linux NVIDIA device nodes or macOS Metal
+directories. The verifier and application sandboxes keep their restricted
+grants and do not receive the model path or GPU grants.
+
+## Trace contract
+
+`satyrn-agent` writes session events at
+`$DS4PY_HOME/sessions/<session>/events.jsonl`. The harness adapts the newest
+session to the Pi trace contract:
+
+- `run_start` maps to `agent_start`, and `run_end` maps to `agent_end`.
+- `model_step` maps to `turn_end`. When the payload holds `usage` with integer
+  `input`, `output`, and `totalTokens`, the adapter also writes `message_end`
+  with role `assistant` and that usage.
+- `FunctionToolCallEvent` maps to `tool_execution_start` and
+  `FunctionToolResultEvent` maps to `tool_execution_end`, with failure state
+  preserved.
+- `before_compact` maps to `compaction_start`, and a `compaction_finished`
+  event with outcome `compacted` maps to `compaction_end`.
+- `offload_evidence` holds string `backend`, `gpu`, `model`, and
+  `offload_state`. The harness records the formatted evidence on the trial
+  hardware block and marks hardware qualified only when the complete event
+  exists.
+
+## Live acceptance limit
+
+The CPU-side contract and fake-provider tests run on this repository. A live
+trial needs a Linux CUDA host with the pinned model and the `satyrn-agent`
+version probe and event fields from `satyrn-agent#101`. That live trial remains
+pending and must not be replaced by a fake-provider result.
