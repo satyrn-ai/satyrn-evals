@@ -6,8 +6,9 @@ workshop work. It combines these repositories on the branch name
 
 - [satyrn-evals](../README.md): the macOS harness fixes, the explicit model
   profiles from PR #57 (squash-merged to `main` as `51a94d5`) with no default
-  model, AgentClinic workshop cases, the imported MIT medium and hard suites,
-  and the satyrn-agent support spike.
+  model, the prompt sequences from PR #78 (merged to `main` as `e2b7eb7`) with
+  the local satyrn-agent sequence contract, AgentClinic workshop cases, the
+  imported MIT medium and hard suites, and the satyrn-agent support spike.
 - satyrn-agent: latest `main`, the Bonsai 2 9B Metal and CUDA stack, and the
   TMPDIR session payload fix. The `ds4py` pin matches the latest `ds4-py`
   commit `fb813a8`.
@@ -18,9 +19,11 @@ The exact commits, model digest, and ACP dependency state are in
 
 ## Current verification
 
-- `satyrn-evals` integration branch after the PR #57 merge (`29da70b`) and the
-  `origin/main` merge (`1e9b350`, base `51a94d5`): 654
-  passed, 21 skipped, 34 subtests passed. The strict site build passed. The
+- `satyrn-evals` integration branch after the PR #57 merge (`29da70b`), the
+  `origin/main` merge (`1e9b350`, base `51a94d5`), and the PR #78 merge into
+  `origin/main` (`e2b7eb7`) merged here in `3dd53c5`: 662 passed, 21 skipped, 34
+  subtests passed. The strict site build passed and `prek run --all-files`
+  passed every hook, including `ty check`. The
   three ordered workshop cases are on the branch: Phase 2, Phase 3 Add
   Complaint, and Phase 4 Resolve a Complaint. `qualify` passes for all three
   workshop cases. New records use schema 5. Trial records from earlier runs
@@ -31,10 +34,12 @@ The exact commits, model digest, and ACP dependency state are in
   The hard migration idempotence check uses an offline `Migrations` shim over
   a temporary copy of `data.db`, because the verifier workspace is read-only
   and offline.
-- Prompt sequences are supported. A case can name `inputs.prompts`, a
+- Prompt sequences are supported from `main` after the PR #78 merge, with the
+  local satyrn-agent delta on top. A case can name `inputs.prompts`, a
   directory of ordered Markdown prompts. Pi uses one persistent session and
-  `satyrn-agent` receives one prompt sequence file. Tests cover the loader,
-  both agent commands, trace combination, and the satyrn-agent prompt file.
+  `satyrn-agent` receives one prompt sequence file. Tests cover the loader, the
+  Pi commands, the satyrn-agent commands, the trace combination, and the
+  satyrn-agent prompt file.
 - `satyrn-agent` integration branch at `2cf74a3` (one local test-driver commit
   above `def6d35`): the model-free suite
   passed at `c24c392` with 734 passed and 35 skipped. The three later commits
@@ -74,9 +79,26 @@ The exact commits, model digest, and ACP dependency state are in
   so page rendering fails, and the resolve-unknown-id check gets 422 instead
   of 404.
 
+## Merged upstream changes
+
+- PR #78 `feat/prompt-sequences`, closing #60, merged to `main` as the merge
+  commit `e2b7eb7` (base `51a94d5`, head `55494c6`). This branch merged that
+  `main` in `3dd53c5` and took the upstream version for the shared parts: the
+  `InstructionInputs` and `PromptsInputs` union, the regenerated
+  `case.schema.json`, the loader variant match, the trace combination in
+  `finally`, `_pi_arguments(model, state_dir=None)`, and the spec, ADR,
+  glossary, guide, and case-format text.
+  The merge re-applied only the local satyrn-agent delta: the `SATYRN_AGENT`
+  and `PAX_AGENT` specs with `--prompt-sequence-file`, the `agent_hardware`
+  field, the satyrn-agent timeout and adapter sentences in the records, and
+  two satyrn-agent tests in `tests/test_prompt_sequence.py`.
+  The sequence ADR keeps the local number `0007`, because ADR `0005` in this
+  branch is the license and permission record. The ADR `0005` file from `main`
+  was deleted, and the policy spec and plan link to ADR `0007`.
+
 ## Pending upstream merges
 
-Four upstream changes touch files in this branch. Merge `origin/main` into this
+Three upstream changes touch files in this branch. Merge `origin/main` into this
 branch when each one merges. Do not rebase this branch.
 
 - PR #68 `feat/trace-throughput-budget-metrics`: open. This branch holds that
@@ -84,20 +106,10 @@ branch when each one merges. Do not rebase this branch.
   `3b21623`, `5d12d07`, `1d9e5e4`) are not in this branch. They harden trace
   metric events and correct two documentation sentences. No workshop case
   depends on them.
-- PR #78 `feat/prompt-sequences`: open, closing #60. Its review loop finished
-  clean after three rounds at head `55494c6`. This branch holds the earlier
-  local prompt-sequence work (`8107982` and `9ebb4c6`, with documents in
-  `ec60e48` and `a79a5a8`). That code adds the satyrn-agent contract with
-  `--prompt-sequence-file`, which #78 does not have: #78 covers Pi and the
-  deterministic substitute only. When #78 merges, take the upstream version for
-  the shared parts: the `InstructionInputs` and `PromptsInputs` union and the
-  regenerated `case.schema.json`, the loader variant match, the trace
-  combination in `finally`, `_pi_arguments(model, state_dir=None)`, and the
-  spec, ADR, glossary, guide, and case-format text. Re-apply only the local
-  satyrn-agent delta: the `SATYRN_AGENT` sequence commands with
-  `--prompt-sequence-file` and its test.
-- PR #85 `upstream/verifier-isolation`: open at `a239ab9`. This branch holds
-  the original commit `da2a443`. Take the upstream version when #85 merges.
+- PR #85 `upstream/verifier-isolation`: open at `a239ab9`, and its merge state
+  is now `DIRTY` against the merged prompt-sequence work in `sandbox.py` and
+  `loader.py`. This branch holds the original commit `da2a443`. Take the
+  upstream version when #85 merges.
 - satyrn-agent PR #110 `upstream/eval-metadata`: open. It sends `f9d13fb`,
   `ff88b27`, and `def6d35` upstream. Merge `origin/main` in the satyrn-agent
   integration worktree when #110 merges.
@@ -119,6 +131,7 @@ tests and the strict site build after each merge. Run the six AgentClinic
   `agentclinic-workshop-02-add-complaint`,
   `agentclinic-workshop-03-resolve-complaint`, `agentclinic-medium`, and
   `agentclinic-hard`.
+- The same six proofs passed again after the PR #78 merge in `3dd53c5`.
 
 ## Pydantic ACP
 

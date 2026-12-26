@@ -5,13 +5,13 @@
     "satyrn-evals": {
       "url": "https://github.com/satyrn-ai/satyrn-evals.git",
       "branch": "integration/agentclinic-bonsai9b",
-      "base_commit": "51a94d5d8edc252708318a58cbced2882b04576b",
+      "base_commit": "e2b7eb7c51671e2a6139c0c3d5d6354d58153d9c",
       "includes": [
         "PR #57 multi-model runs (explicit model profiles; squash-merged to main as 51a94d5, merged from branch 777b97c in 29da70b, origin/main merged in 1e9b350)",
         "PR #66 Darwin shell grants",
         "PR #67 seeded agent environment",
         "PR #68 trace throughput and budget events through 4a07649; the later commits 11eba62, 00508f8, 3b21623, 5d12d07, 1d9e5e4 are not in this branch",
-        "prompt sequence support for inputs.prompts",
+        "PR #78 prompt sequence support for inputs.prompts (merged to main as e2b7eb7, merged here in 3dd53c5) with the local satyrn-agent --prompt-sequence-file delta",
         "prototype case agentclinic-workshop-01-complaints-board",
         "satyrn-agent harness support spike",
         "imported MIT AgentClinic medium and hard suites"
@@ -58,18 +58,12 @@
         "in_branch_through": "4a07649"
       },
       {
-        "pr": 78,
-        "branch": "feat/prompt-sequences",
-        "head": "55494c6",
-        "state": "open",
-        "merge_plan": "take the upstream version for the shared prompt-sequence parts and re-apply the satyrn-agent --prompt-sequence-file delta"
-      },
-      {
         "pr": 85,
         "branch": "upstream/verifier-isolation",
         "head": "a239ab9",
         "state": "open",
-        "in_branch_through": "da2a443"
+        "in_branch_through": "da2a443",
+        "merge_state": "dirty against the merged prompt-sequence work"
       }
     ],
     "satyrn-agent": [
@@ -103,6 +97,7 @@
   "prompt_sequences": {
     "case_input": "inputs.prompts directory of ordered markdown files",
     "pi": "one persistent session with --session-dir and --session-id",
-    "satyrn_agent": "one process with --prompt-sequence-file"
+    "satyrn_agent": "one process with --prompt-sequence-file (local delta)",
+    "adr": "docs/adr/0007-keep-sequence-runs-extension-free-and-non-interactive.md"
   }
 }
