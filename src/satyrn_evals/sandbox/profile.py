@@ -16,6 +16,10 @@ if TYPE_CHECKING:
     from satyrn_evals.runtime.json import JsonValue
 
 
+AGENT_BIN_DIRECTORY: str = "bin"
+"""The scratch directory that the agent PATH exposes to shell commands."""
+
+
 @dataclass(frozen=True)
 class ProfileRequest:
     phase: Literal["agent", "verifier", "inference"]
