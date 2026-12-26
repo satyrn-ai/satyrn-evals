@@ -235,6 +235,20 @@ sandboxed `uv run` in the workspace can then try to read the parent repository
 prevents this fault and keeps trial data out of the source tree. Keep the root
 for as long as you need the records.
 
+## List the cases in a suite
+
+The manifest records an optional suite name and prerequisite case id for each
+approved case. List the approved cases, or one suite, with this command:
+
+```bash
+uv run --frozen satyrn-evals list-cases --suite agentclinic-workshop
+```
+
+The command prints one JSON object with the suite name and its case ids in
+manifest order. It lists `{"cases": [...]}` when you omit `--suite`. The
+prerequisite metadata records task order. It does not start the prerequisite,
+and the single-case commands still run one case alone.
+
 ## Qualify the case
 
 The fixture proof runs the grader against the known-good and known-broken

@@ -23,6 +23,7 @@ nav = [
   { "Contributing" = "contributing.md" },
   { "Architecture decisions" = [
     "adr/README.md",
+    "adr/0006-put-suite-and-prerequisite-metadata-in-manifest.md",
     "adr/0005-record-license-and-permission-state.md",
     "adr/0004-publish-project-records.md",
     "adr/0003-zensical-github-pages-docs.md",

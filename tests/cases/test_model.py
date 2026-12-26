@@ -13,6 +13,7 @@ from satyrn_evals.cases.model import (
     ExpectedOutput,
     Interface,
     License,
+    Manifest,
     Metadata,
     RelativePosixPath,
 )
@@ -135,6 +136,66 @@ def test_license_requires_evidence_for_its_status(
 def test_license_rejects_an_unknown_status() -> None:
     with pytest.raises(ValidationError, match="status"):
         License.model_validate({"status": "unknown"})
+
+
+def test_manifest_accepts_suite_and_prerequisite_metadata() -> None:
+    manifest = Manifest.model_validate(
+        {
+            "cases": [
+                {
+                    "id": "alpha",
+                    "sha256": "a" * 64,
+                    "approved_by": "review",
+                    "suite": "alpha-suite",
+                },
+                {
+                    "id": "beta",
+                    "sha256": "b" * 64,
+                    "approved_by": "review",
+                    "suite": "alpha-suite",
+                    "requires": "alpha",
+                },
+            ]
+        }
+    )
+
+    assert manifest.cases[0].suite == "alpha-suite"
+    assert manifest.cases[1].requires == "alpha"
+
+
+@pytest.mark.parametrize(
+    ("cases", "message"),
+    [
+        (
+            [
+                {
+                    "id": "alpha",
+                    "sha256": "a" * 64,
+                    "approved_by": "review",
+                    "requires": "alpha",
+                }
+            ],
+            "cannot require itself",
+        ),
+        (
+            [
+                {
+                    "id": "alpha",
+                    "sha256": "a" * 64,
+                    "approved_by": "review",
+                    "requires": "beta",
+                }
+            ],
+            "unapproved case",
+        ),
+    ],
+    ids=["self-dependency", "missing-prerequisite"],
+)
+def test_manifest_rejects_invalid_prerequisites(
+    cases: list[dict[str, object]], message: str
+) -> None:
+    with pytest.raises(ValidationError, match=message):
+        Manifest.model_validate({"cases": cases})
 
 
 def test_metadata_rejects_a_model_field() -> None:

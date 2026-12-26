@@ -49,7 +49,7 @@ no provenance, no manifest, and no report over several cases.
 
 ```text
 cases/
-├── manifest.json                 approved ids, content hashes, approver
+├── manifest.json                 approved ids, hashes, approver, publication, suite, requires
 └── agentclinic-01-home-page/
     ├── case.yaml                 the case record
     ├── instruction.md            what the agent is told
@@ -419,11 +419,31 @@ content.
       "id": "agentclinic-workshop-01-complaints-board",
       "sha256": "<content hash>",
       "approved_by": "name",
-      "publication": "local-only"
+      "publication": "local-only",
+      "suite": "agentclinic-workshop"
+    },
+    {
+      "id": "agentclinic-workshop-02-add-complaint",
+      "sha256": "<content hash>",
+      "approved_by": "name",
+      "publication": "local-only",
+      "suite": "agentclinic-workshop",
+      "requires": "agentclinic-workshop-01-complaints-board"
     }
   ]
 }
 ```
+
+The manifest owns the suite and prerequisite metadata. A case record does not
+hold these fields, so adding or changing suite metadata does not change a case
+content hash. `suite` is an optional suite name with lower case, digits, and
+hyphens. `requires` is an optional prerequisite case id. The prerequisite must
+be an approved case in the manifest and cannot be the case itself. The loader
+refuses a manifest that names a self dependency or an unapproved prerequisite.
+
+`requires` records task order only. The single-case commands still run one case
+alone and do not start the prerequisite. The `list-cases --suite NAME` command
+lists the cases of one suite in manifest order.
 
 The `publication` field is `published` or `local-only`. It defaults to
 `published` when it is omitted. A `published` case must have a `licensed` or
@@ -431,7 +451,8 @@ The `publication` field is `published` or `local-only`. It defaults to
 host for prototype work, but it is not approved for publication. A
 `permission-pending`, `permission-denied`, or `unlicensed` case cannot be
 `published`. The loader enforces this rule and the rule that any named license
-text file exists.
+text file exists. The `suite` and `requires` fields are optional and their
+rules are in [manifest and approval](#manifest-and-approval).
 
 A change to any file in a case directory changes its hash and returns the case
 to review. A case that is not in the manifest does not run.

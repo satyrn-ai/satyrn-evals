@@ -32,7 +32,7 @@ from satyrn_evals.sandbox.pinned import ModelPin, model_pin
 from satyrn_evals.sandbox.provider import create_provider
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from satyrn_evals.cases.model import CaseId
     from satyrn_evals.sandbox.contract import ProviderName
@@ -117,6 +117,11 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         help="The output directory for the sanitized recorded-session input.",
     )
+    list_cases = commands.add_parser(
+        "list-cases",
+        help="List the approved cases, optionally for one suite.",
+    )
+    list_cases.add_argument("--suite", help="Only list the cases in this suite.")
     run = commands.add_parser(
         "run",
         help="Run one or more trials and write one public record for each trial.",
@@ -315,6 +320,18 @@ def _model_profile(values: dict[str, object]) -> int:
     return 0
 
 
+def _list_cases(values: dict[str, object]) -> int:
+    registry = Registry.load(Path.cwd())
+    suite = values.get("suite")
+    if suite is None:
+        _print_json({"cases": [entry.id for entry in registry.entries]})
+        return 0
+    suite_name = _text(values, "suite")
+    entries = registry.suite(suite_name)
+    _print_json({"suite": suite_name, "cases": [entry.id for entry in entries]})
+    return 0
+
+
 def _pi_session(values: dict[str, object]) -> int:
     destination = _path(values, "output").resolve()
     try:
@@ -351,17 +368,16 @@ def _run(values: dict[str, object]) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     """Run one subcommand and return its process exit code."""
     values = _values(_parser(), argv)
+    handlers: dict[str, Callable[[dict[str, object]], int]] = {
+        "qualify": _qualify,
+        "host-profile": _host_profile,
+        "model-profile": _model_profile,
+        "pi-session": _pi_session,
+        "list-cases": _list_cases,
+    }
     try:
-        command = _text(values, "command")
-        if command == "qualify":
-            return _qualify(values)
-        if command == "host-profile":
-            return _host_profile(values)
-        if command == "model-profile":
-            return _model_profile(values)
-        if command == "pi-session":
-            return _pi_session(values)
-        return _run(values)
+        handler = handlers.get(_text(values, "command"), _run)
+        return handler(values)
     except Exception as error:  # noqa: BLE001 - the process boundary reports any fault
         print(f"satyrn-evals: {error}", file=sys.stderr)
         return 1

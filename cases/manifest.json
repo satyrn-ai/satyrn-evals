@@ -10,19 +10,24 @@
       "id": "agentclinic-workshop-01-complaints-board",
       "sha256": "24482a9ad2453b4eaa335371246fdc43465907e0bd3a5a152cf7a8f3de711318",
       "approved_by": "pauleveritt",
-      "publication": "local-only"
+      "publication": "local-only",
+      "suite": "agentclinic-workshop"
     },
     {
       "id": "agentclinic-workshop-02-add-complaint",
       "sha256": "7e6e6ffa99b72a5f7d8e9defc9d2b680ecaca60280475d07cd86bed75f91994b",
       "approved_by": "pauleveritt",
-      "publication": "local-only"
+      "publication": "local-only",
+      "suite": "agentclinic-workshop",
+      "requires": "agentclinic-workshop-01-complaints-board"
     },
     {
       "id": "agentclinic-workshop-03-resolve-complaint",
       "sha256": "e5eb8c6676f591ad81f93f76ba6662f109860b30526acbc2206967fb59e8a82f",
       "approved_by": "pauleveritt",
-      "publication": "local-only"
+      "publication": "local-only",
+      "suite": "agentclinic-workshop",
+      "requires": "agentclinic-workshop-02-add-complaint"
     },
     {
       "id": "agentclinic-medium",

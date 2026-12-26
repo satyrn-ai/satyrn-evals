@@ -23,6 +23,9 @@ if TYPE_CHECKING:
 CaseId = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")]
 """The name of the case directory. It uses lower case, digits, and hyphens."""
 
+SuiteId = Annotated[str, Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$")]
+"""The name of a case suite. It uses lower case, digits, and hyphens."""
+
 Sha256Hex = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 """The content hash of one case directory."""
 
@@ -215,7 +218,7 @@ Publication = Literal["published", "local-only"]
 
 
 class ManifestEntry(BaseModel):
-    """One approved case and its content hash."""
+    """One approved case, its content hash, and its grouping metadata."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -223,6 +226,8 @@ class ManifestEntry(BaseModel):
     sha256: Sha256Hex
     approved_by: str
     publication: Publication = "published"
+    suite: SuiteId | None = None
+    requires: CaseId | None = None
 
 
 class Manifest(BaseModel):
@@ -231,6 +236,20 @@ class Manifest(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     cases: tuple[ManifestEntry, ...]
+
+    @model_validator(mode="after")
+    def _dependencies_resolve(self) -> Self:
+        ids = {entry.id for entry in self.cases}
+        for entry in self.cases:
+            if entry.requires is None:
+                continue
+            if entry.requires == entry.id:
+                raise ValueError(f"Case {entry.id} cannot require itself")
+            if entry.requires not in ids:
+                raise ValueError(
+                    f"Case {entry.id} requires an unapproved case: {entry.requires}"
+                )
+        return self
 
 
 class CaseInput(BaseModel):

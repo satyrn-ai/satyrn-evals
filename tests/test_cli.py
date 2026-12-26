@@ -109,6 +109,35 @@ class QualifyProvider:
         return "0.16.0"
 
 
+def test_cli_list_cases_filters_one_suite(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = tmp_path / "repo"
+    temporary_case = write_case(root)
+    manifest_path = root / "cases" / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["cases"][0]["suite"] = "demo"
+    manifest_path.write_text(json.dumps(manifest) + "\n")
+    monkeypatch.chdir(root)
+
+    assert main(["list-cases"]) == 0
+    assert json.loads(capsys.readouterr().out.strip()) == {
+        "cases": [temporary_case.entry.id]
+    }
+    assert main(["list-cases", "--suite", "demo"]) == 0
+    assert json.loads(capsys.readouterr().out.strip()) == {
+        "suite": "demo",
+        "cases": [temporary_case.entry.id],
+    }
+    assert main(["list-cases", "--suite", "other"]) == 0
+    assert json.loads(capsys.readouterr().out.strip()) == {
+        "suite": "other",
+        "cases": [],
+    }
+
+
 def test_cli_exit_code_is_one_on_a_mechanical_fault(
     tmp_path: Path,
     host_profile: Path,

@@ -5,7 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from satyrn_evals.cases.model import CaseId, Manifest, ManifestEntry, content_hash
+from satyrn_evals.cases.model import (
+    CaseId,
+    Manifest,
+    ManifestEntry,
+    SuiteId,
+    content_hash,
+)
 from satyrn_evals.runtime.json import read_json
 
 if TYPE_CHECKING:
@@ -71,3 +77,7 @@ class Registry:
             if entry.id == case_id:
                 return entry
         raise UnapprovedCaseError(f"Case is absent from the manifest: {case_id}")
+
+    def suite(self, suite: SuiteId) -> tuple[ManifestEntry, ...]:
+        """Return the manifest entries of one suite in manifest order."""
+        return tuple(entry for entry in self.entries if entry.suite == suite)

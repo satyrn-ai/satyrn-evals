@@ -95,6 +95,46 @@ def test_registry_refuses_a_case_directory_that_holds_only_directories(
         Registry.load(tmp_path)
 
 
+def test_registry_lists_one_suite_in_manifest_order(tmp_path: Path) -> None:
+    for case_id in ("alpha", "beta", "gamma"):
+        write_case(tmp_path, case_id)
+    hashes = {
+        case_id: content_hash(tmp_path / "cases" / case_id)
+        for case_id in ("alpha", "beta", "gamma")
+    }
+    write_manifest(
+        tmp_path,
+        [
+            {**entry("gamma", hashes["gamma"]), "suite": "demo"},
+            entry("alpha", hashes["alpha"]),
+            {
+                **entry("beta", hashes["beta"]),
+                "suite": "demo",
+                "requires": "gamma",
+            },
+        ],
+    )
+
+    registry = Registry.load(tmp_path)
+
+    assert [case.id for case in registry.suite("demo")] == ["gamma", "beta"]
+    assert registry.suite("absent") == ()
+
+
+def test_real_workshop_suite_has_ordered_dependencies() -> None:
+    registry = Registry.load(Path(__file__).parents[2])
+    entries = registry.suite("agentclinic-workshop")
+
+    assert [entry.id for entry in entries] == [
+        "agentclinic-workshop-01-complaints-board",
+        "agentclinic-workshop-02-add-complaint",
+        "agentclinic-workshop-03-resolve-complaint",
+    ]
+    assert entries[0].requires is None
+    assert entries[1].requires == entries[0].id
+    assert entries[2].requires == entries[1].id
+
+
 def test_registry_refuses_a_symlinked_case_directory(tmp_path: Path) -> None:
     outside = tmp_path / "outside"
     outside.mkdir()
