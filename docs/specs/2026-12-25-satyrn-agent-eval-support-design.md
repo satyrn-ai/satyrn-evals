@@ -39,9 +39,8 @@ first and its native library paths after it. The toolchain fragment may add an
 optional `satyrn-agent` revision, which must equal the `SOURCE.json` pin.
 
 Preflight runs `satyrn-agent --version` and requires one semantic version line
-on stdout with empty stderr that equals the pin. The executable digest will be
-recorded with the host profile when `satyrn-agent` supplies its version and
-package digest probe in `satyrn-agent#101`.
+on stdout with empty stderr that equals the pin. The executable digest remains
+a later addition until `satyrn-agent` supplies a package digest probe.
 
 ## Sandbox grants
 
@@ -75,7 +74,8 @@ session to the Pi trace contract:
 
 ## Live acceptance limit
 
-The CPU-side contract and fake-provider tests run on this repository. A live
-trial needs a Linux CUDA host with the pinned model and the `satyrn-agent`
-version probe and event fields from `satyrn-agent#101`. That live trial remains
-pending and must not be replaced by a fake-provider result.
+The CPU-side contract and fake-provider tests run on this repository. The
+version probe and `model_usage` event exist in the Satyrn Agent integration
+branch. GPU offload evidence still needs a native engine metadata contract, and
+a live trial needs a Linux CUDA host with the pinned model. That live trial
+remains pending and must not be replaced by a fake-provider result.
