@@ -107,7 +107,8 @@ absent. Do not use a minimal fake grader environment as evidence.
    profiles.
 
 Use a Linux host with cgroup v2 and a writable delegated cgroup directory, or
-use a supported macOS host. On Linux, the Nono provider puts each command in
+use a supported macOS host. A Linux container host must also meet the
+[container host requirements](#linux-container-hosts). On Linux, the Nono provider puts each command in
 its own cgroup, moves the worker into that cgroup before it starts a child, and
 stops the command tree through the kernel cgroup and a pidfd. The preflight
 opens and closes a pidfd for its own process. It also creates, kills, and
@@ -130,6 +131,61 @@ shell supplies the grader environment from that lock. The operator supplies no
 dependency path. The project environment does not need the grader dependencies.
 The fragment does not package them, and this cycle does not move case
 dependencies into Nix.
+
+## Linux container hosts
+
+The requirements in this section apply to any suitable GPU on a Linux
+container host.
+
+### Linux container host requirements
+
+1. The host kernel must use cgroup v2. The container must have a writable
+delegated cgroup directory for the user session. The Nono provider creates one
+cgroup for each command. The host must not block cgroup creation or removal.
+2. The GPU must have at least 24 GB of VRAM. The pinned `llama-server` builds
+with `CMAKE_CUDA_ARCHITECTURES=86` in `nix/llama-cpp-b9190.nix`, so the host
+GPU must support that CUDA architecture.
+3. The pinned `llama-server` resolves the CUDA driver library from
+`/run/opengl-driver/lib`. Expose the host driver library on that path in the
+container.
+4. The inference sandbox grants `/dev/nvidia0`, `/dev/nvidiactl`,
+`/dev/nvidia-uvm`, `/dev/nvidia-uvm-tools`, and `/dev/nvidia-caps`. Expose
+these nodes in the container. The harness uses `/dev/nvidia0` and does not
+discover another GPU device index. A container that exposes the GPU at another
+device index does not run the inference sandbox.
+5. A container without user namespaces needs a `nixbld` group and Nix build
+users. Create them as root before you enter the development shell. The command
+syntax depends on the distribution. For a Debian-based container:
+
+   ```bash
+   groupadd --system nixbld
+   for index in $(seq 1 32); do
+     useradd --system --gid nixbld --home-dir /var/empty \
+       --shell /usr/sbin/nologin "nixbld${index}"
+   done
+   ```
+
+6. A container volume can lack permission bits. If the image points its caches
+at such a volume, set writable local cache paths before you run `uv`, `pip`,
+Hugging Face, or virtual environment commands:
+
+   ```bash
+   export UV_CACHE_DIR=/root/.cache/uv
+   export PIP_CACHE_DIR=/root/.cache/pip
+   export HF_HOME=/root/.cache/huggingface
+   export VIRTUALENV_OVERRIDE_APP_DATA=/root/.cache/virtualenv
+   ```
+
+7. The default model profile uses the model digest in
+`src/satyrn_evals/SOURCE.json`. If the digest of the model weights file in the
+container differs, read the digest of that file. To make a local pin for that
+weights file, change `model.sha256` in `src/satyrn_evals/SOURCE.json` to the
+digest of that weights file, then generate the model profile again with
+`satyrn-evals model-profile`. The profile and the public record carry the
+changed digest. Do not compare records from a local pin with records from the
+pinned digest, and do not use a changed pin for an evidence run. A separate
+model keeps the pinned `SOURCE.json` unchanged and uses the model profile
+overrides in [prerequisites](#prerequisites) step 4.
 
 ## Warning
 
@@ -489,5 +545,6 @@ treat a check outcome as a claim about a model.
 | `status: sandbox_failed` and `agent_exit_code: 125` after a long agent run | The agent reached its timeout or cleanup recorded a fault | Read `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log`. A timeout that also records a cleanup fault reports `sandbox_failed` |
 | `toolchain_paths must contain pi, python, llama.cpp, and shell` | The profile lacks a required toolchain | Generate the profile again, or add the toolchain with an absolute path |
 | `The host profile names no uv executable` | No `toolchain_paths.python` entry names `uv` | Enter `devenv shell` and generate the profile again |
+| `status: sandbox_failed`, `mechanical_status: invalid`, `error.stage: cleanup`, and `Cannot remove the command cgroup ... Device or resource busy` | The Linux cgroup teardown race. Cgroup removal can fail when the cgroup is briefly still populated after it stops the command tree. | Treat the trial as invalid. Do not use its check result as evidence |
 | A check failed and the cause is unclear | The grader logs the cause | Read `grader-<n>.stderr.log` and the error block of `result.json` |
 | The agent stopped | The agent logs the cause | Read `agent.stderr.log` and `metrics.trace` in `result.json` |
