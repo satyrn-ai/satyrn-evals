@@ -176,16 +176,10 @@ Hugging Face, or virtual environment commands:
    export VIRTUALENV_OVERRIDE_APP_DATA=/root/.cache/virtualenv
    ```
 
-7. The default model profile uses the model digest in
-`src/satyrn_evals/SOURCE.json`. If the digest of the model weights file in the
-container differs, read the digest of that file. To make a local pin for that
-weights file, change `model.sha256` in `src/satyrn_evals/SOURCE.json` to the
-digest of that weights file, then generate the model profile again with
-`satyrn-evals model-profile`. The profile and the public record carry the
-changed digest. Do not compare records from a local pin with records from the
-pinned digest, and do not use a changed pin for an evidence run. A separate
-model keeps the pinned `SOURCE.json` unchanged and uses the model profile
-overrides in [prerequisites](#prerequisites) step 4.
+7. To generate the model profile for the weights file in the container, follow
+[prerequisites](#prerequisites) step 4. The `model-profile` command measures
+the digest of the supplied weights file. Do not change
+`src/satyrn_evals/SOURCE.json` for a model weights file.
 
 ## Warning
 
