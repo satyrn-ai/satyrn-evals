@@ -58,9 +58,10 @@ grants and do not receive the model path or GPU grants.
 session to the Pi trace contract:
 
 - `run_start` maps to `agent_start`, and `run_end` maps to `agent_end`.
-- `model_step` maps to `turn_end`. When the payload holds `usage` with integer
-  `input`, `output`, and `totalTokens`, the adapter also writes `message_end`
-  with role `assistant` and that usage.
+- `model_step` maps to `turn_end`. A `model_usage` event with `usage` holding
+  integer `input`, `output`, and `totalTokens` maps to `message_end` with role
+  `assistant` and that usage. A `model_step` payload with the same usage also
+  maps to `message_end` for older logs.
 - `FunctionToolCallEvent` maps to `tool_execution_start` and
   `FunctionToolResultEvent` maps to `tool_execution_end`, with failure state
   preserved.

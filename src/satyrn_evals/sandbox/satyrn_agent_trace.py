@@ -5,9 +5,9 @@ Pi event types. satyrn-agent writes its own session events below DS4PY_HOME.
 This module maps the two shapes so the rest of the harness can read a
 satyrn-agent trial.
 
-satyrn-agent does not record per-message token usage in these events, and one
-model step is the closest counterpart of a Pi turn. The adapter therefore
-reports token metrics as missing until satyrn-agent emits usage evidence.
+One model step is the closest counterpart of a Pi turn. A `model_usage` event,
+or a `model_step` payload that holds usage, supplies the token counts. When the
+events hold no usage, the adapter reports token metrics as missing.
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ def _newest_session_events(state_root: Path) -> Path | None:
     return max(candidates, key=lambda path: path.stat().st_mtime)
 
 
-def _lines(events_path: Path) -> list[str]:
+def _lines(events_path: Path) -> list[str]:  # noqa: PLR0912 - one branch per event kind.
     """Return Pi trace lines for one satyrn-agent session event log."""
     lines: list[str] = []
     for raw in events_path.read_text(encoding="utf-8").splitlines():
@@ -84,6 +84,10 @@ def _lines(events_path: Path) -> list[str]:
             lines.append(json.dumps({"type": "agent_start"}))
         elif kind == "model_step":
             lines.append(json.dumps({"type": "turn_end"}))
+            usage_event = _usage_event(payload)
+            if usage_event is not None:
+                lines.append(usage_event)
+        elif kind == "model_usage":
             usage_event = _usage_event(payload)
             if usage_event is not None:
                 lines.append(usage_event)
