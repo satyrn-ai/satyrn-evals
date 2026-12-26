@@ -13,7 +13,7 @@ from satyrn_evals.cases.registry import Registry
 from satyrn_evals.runtime.attempt import prepare_attempt
 from satyrn_evals.runtime.config import EngineConfig
 from satyrn_evals.runtime.metrics import TokenCounts, run_metrics
-from satyrn_evals.runtime.sandbox import AttemptSandbox
+from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
 from satyrn_evals.runtime.trajectory import parse_trace
 from satyrn_evals.sandbox.agent import SATYRN_AGENT, SATYRN_AGENT_VERSION
 from satyrn_evals.sandbox.satyrn_agent_trace import (
@@ -338,3 +338,30 @@ def test_trace_adapter_maps_legacy_model_step_usage(tmp_path: Path) -> None:
     assert metrics.tokens.input == 7
     assert metrics.tokens.output == 3
     assert metrics.tokens.total == 10
+
+
+def test_satyrn_agent_needs_a_session_event_log(tmp_path: Path) -> None:
+    """A successful agent command with no session log stops at the agent stage."""
+    host_path = attempt_helpers.write_sandbox_host(tmp_path)
+    temporary_case = write_case(tmp_path / "repo")
+    registry = Registry.load(temporary_case.root)
+    case = load_case(registry.entry(temporary_case.entry.id), temporary_case.root)
+    config = EngineConfig(
+        sandbox_provider="nono",
+        host_profile_path=host_path,
+        run_root=tmp_path / "run",
+        model_profile=attempt_helpers.fixture_model_profile(tmp_path),
+        agent=SATYRN_AGENT,
+    )
+    attempt = prepare_attempt("pydantic-evals", config, case, agent=SATYRN_AGENT)
+    runner = attempt_helpers.FakeRunner()
+    provider = attempt_helpers.FakeProvider(runner)
+    sandbox = AttemptSandbox(attempt, provider)
+
+    asyncio.run(sandbox.start())
+    with pytest.raises(AttemptStageError, match="event log") as caught:
+        asyncio.run(sandbox.run_agent("fix the page"))
+
+    assert caught.value.stage == "agent"
+    assert not (attempt.artifacts / "agent.trace.jsonl").exists()
+    asyncio.run(sandbox.close())
