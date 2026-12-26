@@ -383,12 +383,20 @@ the state of the trace that gave them:
 | `tool_calls` | `Measured[int]` | Agent trace |
 | `failed_tool_calls` | `Measured[int]` | Agent trace |
 | `tokens` | `Measured[TokenCounts]` | Agent trace |
-| `tokens_per_second` | `Measured[TokenRate]` | Inference log |
-| `budget` | `Measured[BudgetPeak]` | Inference log |
+| `tokens_per_second` | `Measured[TokenRate]` | Inference log, else agent trace |
+| `budget` | `Measured[BudgetPeak]` | Inference log, else agent trace |
 | `compactions` | `Compactions` | Agent trace |
 
 A source that does not hold a value reports `missing`. No field reports `0`
 for a value that no source holds.
+
+The agent trace may hold `token_rate` (`requests`, `output_median`,
+`prompt_median`) and `budget_peak` (`peak_prompt_tokens`, `window`) JSON Lines
+events. If the trace holds more than one `token_rate` event, the first one
+defines the run rate. If the trace holds more than one `budget_peak` event, the
+largest `peak_prompt_tokens` wins. `window` must be positive. An inference log
+takes precedence over trace events. A `token_rate` or `budget_peak` event with a
+missing or invalid field is ignored and does not make the trace corrupt.
 
 The record holds `metrics.trace` as `measured`, `missing`, or `corrupt`. A
 blank or partial final trace line is allowed. A malformed terminated final
@@ -396,11 +404,14 @@ line, a blank non-final line, an undecodable trace, and a read fault make the
 trace `corrupt` and every trace-derived metric `missing`. The record still
 writes, and an independent inference-log reader is not hidden.
 
-`budget.window` is the context window of the pinned model, and
-`model_context_window` reads it from `SOURCE.json`. The pinned value is 32768.
-The code holds no second copy of the window, so the fraction names the real
-headroom. A record that an earlier harness wrote holds the 32000 value that the
-constant named at that time. Such a record stays as the run wrote it.
+For a budget that comes from an inference log, `budget.window` is the context
+window of the pinned model, and `model_context_window` reads it from
+`SOURCE.json`. The pinned value is 32768. The code holds no second copy of the
+window, so the fraction names the real headroom. For a budget that comes from
+the agent trace, `budget.window` is the positive `window` value of the
+`budget_peak` event. A record that an earlier harness wrote holds the 32000
+value that the constant named at that time. Such a record stays as the run
+wrote it.
 
 The version note above and these five items are the full list of public
 changes:
