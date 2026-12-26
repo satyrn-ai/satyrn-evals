@@ -11,7 +11,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from satyrn_evals.cases.fixture import prove_fixture
-from satyrn_evals.runtime.grade import GRADER_TIMEOUT_SECONDS
+from satyrn_evals.runtime.grade import (
+    COLLECTION_EXIT_CODE,
+    FAILED_EXIT_CODE,
+    GRADER_TIMEOUT_SECONDS,
+)
 from satyrn_evals.runtime.sandbox import AttemptStageError
 from satyrn_evals.runtime.verifier import VERIFIER_WORKSPACE_NAME, VerifierPaths
 from satyrn_evals.runtime.verifier import verifier_paths as real_verifier_paths
@@ -21,6 +25,20 @@ from tests import attempt_helpers
 from tests.attempt_helpers import DOCTYPE_CHECK
 
 APP_CHECK: str = "grader_tests/test_app.py::test_app_is_importable"
+LAZY_IMPORT_CHECK: str = (
+    "grader_tests/test_phase.py::test_missing_phase_module_fails_the_check"
+)
+LAZY_IMPORT_GRADER: str = """\
+import importlib
+import os
+import sys
+
+
+def test_missing_phase_module_fails_the_check() -> None:
+    sys.path.insert(0, os.environ["SATYRN_VERIFIER_WORKSPACE"])
+    models = importlib.import_module("models")
+    assert models is not None
+"""
 HOSTILE_MARKER: str = "hostile-pytest-ran"
 HOSTILE_PYTEST: str = f"""\
 from pathlib import Path
@@ -248,6 +266,29 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
         self.assertTrue(config.is_relative_to(self.sandbox.verifier_root))
         completed = self.run_captured_command(request)
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+
+    async def test_a_missing_phase_module_fails_the_check_not_collection(
+        self,
+    ) -> None:
+        """A lazy workspace import turns a missing module into a failed check.
+
+        A later-phase case starts without the module that the phase adds. A
+        module-scope import would end pytest collection with exit code 2. The
+        grader imports the workspace module inside the test, so pytest reports
+        a failed check with exit code 1.
+        """
+        (self.case.grader / "test_phase.py").write_text(LAZY_IMPORT_GRADER)
+        await self.sandbox.start_verifier()
+
+        await self.sandbox.run_grader(LAZY_IMPORT_CHECK, 1)
+
+        request = self.runner.requests[-1]
+        completed = self.run_captured_command(request)
+        output = completed.stdout + completed.stderr
+        self.assertEqual(completed.returncode, FAILED_EXIT_CODE, output)
+        self.assertNotEqual(completed.returncode, COLLECTION_EXIT_CODE)
+        self.assertIn("ModuleNotFoundError", output)
+        self.assertIn("1 failed", output)
 
     async def test_a_workspace_module_cannot_shadow_trusted_pytest(self) -> None:
         """An agent pytest module must not replace the trusted one.
