@@ -150,7 +150,7 @@ def test_loader_rejects_a_missing_license_text_file(tmp_path: Path) -> None:
         load_case(temporary_case.entry, temporary_case.root)
 
 
-def test_real_workshop_case_is_local_only_with_pending_permission() -> None:
+def test_real_workshop_case_is_local_only_with_granted_permission() -> None:
     root = Path(__file__).parents[2]
     registry = Registry.load(root)
     entry = registry.entry("agentclinic-workshop-01-complaints-board")
@@ -158,7 +158,10 @@ def test_real_workshop_case_is_local_only_with_pending_permission() -> None:
     case = load_case(entry, root)
 
     assert entry.publication == "local-only"
-    assert case.provenance.license.status == "permission-pending"
+    assert case.provenance.license.status == "permission-granted"
+    assert case.provenance.license.reference == (
+        "docs/research/2026-12-26-ai-dev-workshop-permission.md"
+    )
 
 
 def test_loader_rejects_a_case_record_whose_id_differs_from_the_manifest(

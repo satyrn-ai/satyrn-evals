@@ -62,6 +62,19 @@ The exact commits, model digest, and ACP dependency state are in
   so page rendering fails, and the resolve-unknown-id check gets 422 instead
   of 404.
 
+## Case series permission and qualification
+
+- The three agentclinic workshop cases now record
+  `license.status: permission-granted` with reference
+  `docs/research/2026-12-26-ai-dev-workshop-permission.md`. They stay
+  `local-only` in the manifest until the publication decision.
+- All six agentclinic cases passed the model-free `qualify` proof on
+  2026-12-26 with the local LP.3 PrismML host profile:
+  `agentclinic-01-home-page`, `agentclinic-workshop-01-complaints-board`,
+  `agentclinic-workshop-02-add-complaint`,
+  `agentclinic-workshop-03-resolve-complaint`, `agentclinic-medium`, and
+  `agentclinic-hard`.
+
 ## Pydantic ACP
 
 The pinned pydantic-ai fork includes `pydantic_ai_harness.experimental.acp` and
