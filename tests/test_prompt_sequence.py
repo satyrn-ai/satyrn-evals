@@ -12,7 +12,7 @@ from typing import override
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from satyrn_evals.cases.loader import LoadedCase, load_case
 from satyrn_evals.cases.model import Inputs, Sha256Hex, content_hash
@@ -126,11 +126,14 @@ def _run_agent(
     return attempt
 
 
+INPUTS_ADAPTER: TypeAdapter[Inputs] = TypeAdapter(Inputs)
+
+
 def test_inputs_require_exactly_one_prompt_source() -> None:
-    with pytest.raises(ValidationError, match="exactly one"):
-        Inputs.model_validate({"workspace": "workspace"})
-    with pytest.raises(ValidationError, match="exactly one"):
-        Inputs.model_validate(
+    with pytest.raises(ValidationError):
+        INPUTS_ADAPTER.validate_python({"workspace": "workspace"})
+    with pytest.raises(ValidationError):
+        INPUTS_ADAPTER.validate_python(
             {
                 "instruction": "instruction.md",
                 "prompts": "prompts",

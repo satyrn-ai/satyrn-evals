@@ -46,20 +46,26 @@ EngineName = Literal["pydantic-evals"]
 """The one engine that ships."""
 
 
-class Inputs(BaseModel):
-    """The instruction or prompt directory and the workspace of one case."""
+class InstructionInputs(BaseModel):
+    """The instruction file and the workspace directory of one case."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    instruction: RelativePosixPath | None = None
-    prompts: RelativePosixPath | None = None
+    instruction: RelativePosixPath
     workspace: RelativePosixPath
 
-    @model_validator(mode="after")
-    def _one_prompt_source(self) -> Self:
-        if (self.instruction is None) == (self.prompts is None):
-            raise ValueError("inputs must name exactly one of instruction or prompts")
-        return self
+
+class PromptsInputs(BaseModel):
+    """The ordered prompt directory and the workspace directory of one case."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    prompts: RelativePosixPath
+    workspace: RelativePosixPath
+
+
+type Inputs = InstructionInputs | PromptsInputs
+"""One instruction file or one ordered prompt directory, and one workspace."""
 
 
 class Sandbox(BaseModel):

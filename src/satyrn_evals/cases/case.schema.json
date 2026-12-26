@@ -26,34 +26,23 @@
       "type": "object"
     },
     "Inputs": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/InstructionInputs"
+        },
+        {
+          "$ref": "#/$defs/PromptsInputs"
+        }
+      ]
+    },
+    "InstructionInputs": {
       "additionalProperties": false,
-      "description": "The instruction or prompt directory and the workspace of one case.",
+      "description": "The instruction file and the workspace directory of one case.",
       "properties": {
         "instruction": {
-          "anyOf": [
-            {
-              "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Instruction"
-        },
-        "prompts": {
-          "anyOf": [
-            {
-              "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Prompts"
+          "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+          "title": "Instruction",
+          "type": "string"
         },
         "workspace": {
           "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
@@ -62,9 +51,10 @@
         }
       },
       "required": [
+        "instruction",
         "workspace"
       ],
-      "title": "Inputs",
+      "title": "InstructionInputs",
       "type": "object"
     },
     "Metadata": {
@@ -89,6 +79,28 @@
         "source"
       ],
       "title": "Metadata",
+      "type": "object"
+    },
+    "PromptsInputs": {
+      "additionalProperties": false,
+      "description": "The ordered prompt directory and the workspace directory of one case.",
+      "properties": {
+        "prompts": {
+          "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+          "title": "Prompts",
+          "type": "string"
+        },
+        "workspace": {
+          "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+          "title": "Workspace",
+          "type": "string"
+        }
+      },
+      "required": [
+        "prompts",
+        "workspace"
+      ],
+      "title": "PromptsInputs",
       "type": "object"
     },
     "Sandbox": {

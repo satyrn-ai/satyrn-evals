@@ -11,6 +11,7 @@ from satyrn_evals.cases.model import (
     CaseInput,
     CaseMetadata,
     CaseSpec,
+    InstructionInputs,
     Provenance,
     read_case_file,
 )
@@ -106,14 +107,11 @@ def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
         raise ValueError(
             f"Case id differs from the manifest entry: {spec.id!r} != {entry.id!r}"
         )
-    if spec.inputs.instruction is not None:
+    if isinstance(spec.inputs, InstructionInputs):
         instruction = _resolve_inside(case_dir, spec.inputs.instruction).read_text()
         prompts = (instruction.strip(),)
     else:
-        prompt_source = spec.inputs.prompts
-        if prompt_source is None:
-            raise ValueError("The case has no instruction or prompts")
-        prompts = _load_prompts(case_dir, prompt_source)
+        prompts = _load_prompts(case_dir, spec.inputs.prompts)
         instruction = "\n\n".join(prompts)
     workspace = _resolve_inside(case_dir, spec.inputs.workspace)
     provenance = Provenance.model_validate(
