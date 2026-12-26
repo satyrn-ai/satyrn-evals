@@ -402,11 +402,14 @@ line, a blank non-final line, an undecodable trace, and a read fault make the
 trace `corrupt` and every trace-derived metric `missing`. The record still
 writes, and an independent inference-log reader is not hidden.
 
-`budget.window` is the context window of the pinned model, and
-`model_context_window` reads it from `SOURCE.json`. The pinned value is 32768.
-The code holds no second copy of the window, so the fraction names the real
-headroom. A record that an earlier harness wrote holds the 32000 value that the
-constant named at that time. Such a record stays as the run wrote it.
+For a budget that comes from an inference log, `budget.window` is the context
+window of the pinned model, and `model_context_window` reads it from
+`SOURCE.json`. The pinned value is 32768. The code holds no second copy of the
+window, so the fraction names the real headroom. For a budget that comes from
+the agent trace, `budget.window` is the positive `window` value of the
+`budget_peak` event. A record that an earlier harness wrote holds the 32000
+value that the constant named at that time. Such a record stays as the run
+wrote it.
 
 The version note above and these five items are the full list of public
 changes:
