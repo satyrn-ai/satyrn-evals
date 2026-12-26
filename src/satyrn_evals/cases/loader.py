@@ -11,6 +11,7 @@ from satyrn_evals.cases.model import (
     CaseInput,
     CaseMetadata,
     CaseSpec,
+    InstructionInputs,
     Provenance,
     read_case_file,
 )
@@ -41,6 +42,7 @@ class LoadedCase:
     spec: CaseSpec
     root: Path
     instruction: str
+    prompts: tuple[str, ...]
     workspace: Path
     grader: Path
     layout: Layout
@@ -80,6 +82,23 @@ def _require_directory(path: Path) -> None:
         raise FileNotFoundError(f"Case directory is missing: {path}")
 
 
+def _load_prompts(case_dir: Path, relative: str) -> tuple[str, ...]:
+    """Read the ordered markdown prompts below one case directory."""
+    directory = _resolve_inside(case_dir, relative)
+    _require_directory(directory)
+    files = sorted(path for path in directory.glob("*.md") if path.is_file())
+    if not files:
+        raise ValueError(f"The prompts directory holds no markdown files: {relative}")
+    prompts: list[str] = []
+    for path in files:
+        source = _resolve_inside(case_dir, f"{relative}/{path.name}")
+        prompt = source.read_text().strip()
+        if not prompt:
+            raise ValueError(f"The prompt file is empty: {relative}/{path.name}")
+        prompts.append(prompt)
+    return tuple(prompts)
+
+
 def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
     """Read one approved case directory into a resolved value."""
     case_dir = _case_directory(entry, root)
@@ -88,7 +107,12 @@ def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
         raise ValueError(
             f"Case id differs from the manifest entry: {spec.id!r} != {entry.id!r}"
         )
-    instruction = _resolve_inside(case_dir, spec.inputs.instruction).read_text()
+    if isinstance(spec.inputs, InstructionInputs):
+        instruction = _resolve_inside(case_dir, spec.inputs.instruction).read_text()
+        prompts = (instruction.strip(),)
+    else:
+        prompts = _load_prompts(case_dir, spec.inputs.prompts)
+        instruction = "\n\n".join(prompts)
     workspace = _resolve_inside(case_dir, spec.inputs.workspace)
     provenance = Provenance.model_validate(
         read_json(_resolve_inside(case_dir, spec.metadata.source))
@@ -107,6 +131,7 @@ def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
         spec=spec,
         root=case_dir,
         instruction=instruction.strip(),
+        prompts=prompts,
         workspace=workspace,
         grader=grader,
         layout=layout,

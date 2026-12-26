@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from typing import override
 
@@ -47,6 +48,40 @@ class PiAgentTests(unittest.TestCase):
         self.assertTrue(selected.requires_inference)
         self.assertEqual(selected.toolchain, "pi")
         self.assertEqual(selected.timeout_seconds, 600)
+
+    def test_digest_changes_with_the_sequence_contract(self) -> None:
+        def first_sequence(
+            executable: Path, prompts: tuple[str, ...], state_dir: Path
+        ) -> tuple[tuple[str, ...], ...]:
+            del state_dir
+            return tuple((str(executable), prompt) for prompt in prompts)
+
+        def other_sequence(
+            executable: Path, prompts: tuple[str, ...], state_dir: Path
+        ) -> tuple[tuple[str, ...], ...]:
+            del state_dir
+            return tuple(
+                (str(executable), "--session-id", "other", prompt) for prompt in prompts
+            )
+
+        first = AgentSpec(
+            name="pi",
+            version="1.10.0",
+            model="satyrn-local/qwen3.8-27b",
+            reasoning="off",
+            toolchain="pi",
+            timeout_seconds=600,
+            command_factory=lambda executable, instruction: (
+                str(executable),
+                instruction,
+            ),
+            sequence_commands=first_sequence,
+        )
+        self.assertEqual(first.digest(), first.digest())
+        self.assertEqual(first.digest(), replace(first).digest())
+        self.assertNotEqual(
+            first.digest(), replace(first, sequence_commands=other_sequence).digest()
+        )
 
     def test_digest_changes_only_with_the_command(self) -> None:
         first = agent_for_model(model_settings()).digest()

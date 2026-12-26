@@ -241,6 +241,28 @@ Rules:
    agent timeout is part of `AgentSpec`, and the grader timeout is a module
    constant.
 
+### Prompt sequences
+
+`inputs` names exactly one of `instruction` or `prompts`. An `instruction`
+case runs one prompt. A `prompts` case names a directory of Markdown files.
+The loader sorts the files by name and keeps their text in order. The loader
+refuses a prompts directory that holds no Markdown file, and it refuses an
+empty prompt file.
+
+A trial with a prompt sequence runs every prompt in order in one agent
+session. The trial writes the joined text to `instruction.md` and keeps each
+prompt at `prompts/NN.md`. Pi uses one session directory and the session id
+`eval` for the sequence, and it writes one response trace at
+`agent.trace.NN.jsonl` for each prompt. The trial combines those files into
+`agent.trace.jsonl`. The first prompt that fails stops the trial.
+
+Every sandboxed trial disables skills, extensions, prompt templates, context
+files, themes, approvals, and MCP. Pi uses the tool list `read`, `bash`,
+`edit`, and `write`. The timeout stays in `AgentSpec`: each Pi prompt command
+has 600 seconds. The
+[prompt sequence policy](2026-12-25-prompt-sequence-policy-design.md) states
+the full rule.
+
 ## Trial artifacts
 
 The run root is an argument, and the command line defaults it to `runs/`. One

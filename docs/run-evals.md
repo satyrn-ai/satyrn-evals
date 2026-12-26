@@ -166,6 +166,37 @@ sandboxed `uv run` in the workspace can then try to read the parent repository
 prevents this fault and keeps trial data out of the source tree. Keep the root
 for as long as you need the records.
 
+## Prompt sequence cases
+
+A case can use one `inputs.instruction` file or an ordered `inputs.prompts`
+directory of Markdown files. To author a sequence case, put the prompts in a
+directory such as `cases/<case-id>/prompts/` and name the files with
+zero-padded numeric prefixes, for example `01.md`, `02.md`, and `03.md`. Set
+exactly one of the two prompt inputs. For a sequence, set `inputs.prompts`:
+
+```yaml
+inputs:
+  prompts: prompts
+  workspace: workspace
+```
+
+The loader sorts the prompt files by file name and joins their text for
+`instruction.md` in that order. The sort compares names as text, so zero-pad
+the numeric prefixes. For example, `10.md` sorts before `2.md`, and `02.md`
+sorts before `10.md`. The grader and the workspace do not change. Run `qualify`
+and `run` with the same host profile, model profile, and commands as a
+single-prompt case.
+
+A sequence trial keeps one agent session across the prompts. Pi runs one
+command for each prompt with a 600-second timeout and stops at the first failed
+or timed-out prompt. The trial records each prompt at `prompts/NN.md`, each Pi
+response trace at `agent.trace.NN.jsonl`, and the combined trace at
+`agent.trace.jsonl`. The sandbox keeps skills, extensions, prompt templates,
+context files, themes, approvals, and MCP disabled for every trial. Pi uses
+only `read`, `bash`, `edit`, and `write` with thinking off. A case cannot add
+another tool. The [prompt sequence policy](specs/2026-12-25-prompt-sequence-policy-design.md)
+states the full rule.
+
 ## Qualify the case
 
 The fixture proof runs the grader against the known-good and known-broken
@@ -346,6 +377,8 @@ trial writes these files with its own run id:
 | `<run-root>/runs/<run-id>/pristine.json` | The hash of each workspace file before the run |
 | `<run-root>/runs/<run-id>/agent-config.json` | The frozen agent, command, and command hash |
 | `<run-root>/runs/<run-id>/agent.trace.jsonl` | The agent trace |
+| `<run-root>/runs/<run-id>/agent.trace.<n>.jsonl` | The Pi response trace for prompt `n` of a sequence |
+| `<run-root>/runs/<run-id>/prompts/<n>.md` | Prompt `n` of a sequence |
 | `<run-root>/runs/<run-id>/agent.stderr.log` | The agent standard error |
 | `<run-root>/runs/<run-id>/inference.stdout.log` | The inference server standard output |
 | `<run-root>/runs/<run-id>/inference.stderr.log` | The inference server standard error |

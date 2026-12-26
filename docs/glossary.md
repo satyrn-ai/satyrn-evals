@@ -93,6 +93,15 @@ every finding and its outcome in the pull request description.
 A written record of the arms, run count, measurements, and decision rule saved
 before a decision-making eval run starts.
 
+## Prompt sequence
+
+An ordered list of prompts that one trial runs in one agent session. A case
+declares it with an `inputs.prompts` directory, and the trial keeps one trace
+file for each prompt.
+
+Related: [case](#case) and the
+[prompt sequence policy](specs/2026-12-25-prompt-sequence-policy-design.md).
+
 ## Public record
 
 The engine-independent JSON result for one eval trial, and the authority on the
