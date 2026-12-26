@@ -19,7 +19,7 @@ from satyrn_evals.cases.model import Inputs, Sha256Hex, content_hash
 from satyrn_evals.runtime.attempt import Attempt, prepare_attempt, run_agent_async
 from satyrn_evals.runtime.config import EngineConfig
 from satyrn_evals.runtime.metrics import run_metrics
-from satyrn_evals.runtime.sandbox import AttemptSandbox
+from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
 from satyrn_evals.sandbox.agent import (
     PI_AGENT,
     SUBSTITUTE_AGENT,
@@ -90,13 +90,13 @@ def _sequence_case(
     return _load_sequence_case(write_case(tmp_path / "repo"), prompts)
 
 
-def _run_agent(
+def _start_agent(
     host_profile: Path,
     tmp_path: Path,
     case: LoadedCase,
     runner: FakeRunner,
-) -> Attempt:
-    """Run the agent phase of one trial against a fake sandbox provider."""
+) -> tuple[Attempt, FakeProvider]:
+    """Prepare one trial and its sandbox for the agent phase."""
     make_host_executables(host_profile)
     config = EngineConfig(
         sandbox_provider="nono",
@@ -107,6 +107,17 @@ def _run_agent(
     attempt = prepare_attempt("pydantic-evals", config, case)
     provider = FakeProvider(runner)
     attempt.sandbox = AttemptSandbox(attempt, provider)
+    return attempt, provider
+
+
+def _run_agent(
+    host_profile: Path,
+    tmp_path: Path,
+    case: LoadedCase,
+    runner: FakeRunner,
+) -> Attempt:
+    """Run the agent phase of one trial against a fake sandbox provider."""
+    attempt, provider = _start_agent(host_profile, tmp_path, case, runner)
     with patch(
         "satyrn_evals.runtime.sandbox.LocalModelServer.start",
         new=AsyncMock(return_value=FakeServer()),
@@ -222,6 +233,17 @@ class _StoppingRunner(_TraceRunner):
         return result
 
 
+class _RaisingRunner(_TraceRunner):
+    """Raise from the second agent command after it wrote its trace part."""
+
+    @override
+    async def run(self, request: CommandRequest) -> CommandResult:
+        result = await super().run(request)
+        if len(self.requests) == 2:
+            raise RuntimeError("worker died")
+        return result
+
+
 def test_pi_sequence_runs_prompts_and_combines_the_trace(
     host_profile: Path, tmp_path: Path
 ) -> None:
@@ -287,6 +309,27 @@ def test_sequence_stops_at_the_first_failed_prompt(
     assert trace.read_text().count("turn_end") == 2
     assert not (attempt.artifacts / "agent.trace.3.jsonl").exists()
     assert attempt.agent_exit_code == 3
+
+
+def test_a_raising_runner_keeps_the_partial_trace(
+    host_profile: Path, tmp_path: Path
+) -> None:
+    case = _sequence_case(tmp_path)
+    runner = _RaisingRunner()
+    attempt, provider = _start_agent(host_profile, tmp_path, case, runner)
+
+    with (
+        patch(
+            "satyrn_evals.runtime.sandbox.LocalModelServer.start",
+            new=AsyncMock(return_value=FakeServer()),
+        ),
+        pytest.raises(AttemptStageError, match="worker died"),
+    ):
+        asyncio.run(run_agent_async(attempt, provider))
+
+    assert len(runner.requests) == 2
+    trace = attempt.artifacts / "agent.trace.jsonl"
+    assert trace.read_text().count("turn_end") == 2
 
 
 def test_scripted_substitute_runs_a_prompt_sequence(tmp_path: Path) -> None:
