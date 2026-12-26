@@ -12,6 +12,7 @@ import pytest
 
 from satyrn_evals.cases.model import content_hash
 from satyrn_evals.cli import main
+from satyrn_evals.sandbox.agent import SATYRN_AGENT_VERSION
 from satyrn_evals.sandbox.contract import HostProfile, load_host_profile
 from satyrn_evals.sandbox.process import (
     CommandRequest,
@@ -697,3 +698,177 @@ def test_cli_run_names_a_bad_model_profile_before_a_trial(
     assert exit_code == 1
     assert "absent-model.json" in capsys.readouterr().err
     factory.assert_not_called()
+
+
+def _satyrn_agent_host(host_profile: Path, root: Path, version: str) -> Path:
+    """Add the satyrn-agent toolchain to a host profile and write its stub."""
+    root.mkdir(parents=True, exist_ok=True)
+    raw = cast("dict[str, object]", json.loads(host_profile.read_text()))
+    toolchains = cast("dict[str, list[str]]", raw["toolchain_paths"])
+    toolchains["satyrn-agent"] = [str(root / "satyrn-agent")]
+    host_profile.write_text(json.dumps(raw) + "\n")
+    make_host_executables(host_profile)
+    (root / "satyrn-agent").write_text(
+        "#!/bin/sh\n"
+        f'if [ "$1" = "--version" ]; then printf "%s\\n" "{version}"; exit 0; fi\n'
+        "exit 0\n"
+    )
+    return host_profile
+
+
+class SatyrnAgentRunner(FakeRunner):
+    """Write one session event log when the satyrn-agent command runs."""
+
+    @override
+    async def run(self, request: CommandRequest) -> CommandResult:
+        result = await super().run(request)
+        if "--non-interactive" in request.argv:
+            events = (
+                Path(request.env["DS4PY_HOME"])
+                / "sessions"
+                / "session-one"
+                / "events.jsonl"
+            )
+            events.parent.mkdir(parents=True, exist_ok=True)
+            events.write_text(
+                json.dumps({"kind": "run_start", "payload": {}}) + "\n",
+                encoding="utf-8",
+            )
+        return result
+
+
+def test_cli_run_selects_the_satyrn_agent_agent(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The --agent value reaches the trial that the command starts."""
+    root = tmp_path / "repo"
+    temporary_case = write_case(root)
+    monkeypatch.chdir(root)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
+    host = _satyrn_agent_host(host_profile, tmp_path / "host", SATYRN_AGENT_VERSION)
+    runner = SatyrnAgentRunner()
+    provider = FakeProvider(runner)
+
+    with patch("satyrn_evals.runtime.engine.create_provider", return_value=provider):
+        exit_code = main(
+            [
+                "run",
+                "--case",
+                temporary_case.entry.id,
+                "--provider",
+                "nono",
+                "--agent",
+                "satyrn-agent",
+                "--host-profile",
+                str(host),
+                "--model-profile",
+                str(model_profile),
+            ]
+        )
+
+    assert exit_code == 0
+    assert runner.requests
+    request = runner.requests[0]
+    assert request.argv[:3] == (
+        str(tmp_path / "host" / "satyrn-agent"),
+        "--non-interactive",
+        "--prompt",
+    )
+    assert request.env["DS4PY_HOME"].endswith("/pi/satyrn-agent")
+    record_path = Path(cast("str", json.loads(capsys.readouterr().out)))
+    stored = cast("dict[str, object]", json.loads(record_path.read_text()))
+    agent = cast("dict[str, object]", stored["agent"])
+    assert agent["name"] == "satyrn-agent"
+    assert agent["version"] == SATYRN_AGENT_VERSION
+
+
+def test_cli_run_fails_a_satyrn_agent_trial_with_no_event_log(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A successful agent command with no session log is an agent-stage fault."""
+    root = tmp_path / "repo"
+    temporary_case = write_case(root)
+    monkeypatch.chdir(root)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
+    host = _satyrn_agent_host(host_profile, tmp_path / "host", SATYRN_AGENT_VERSION)
+    runner = FakeRunner()
+    provider = FakeProvider(runner)
+
+    with patch("satyrn_evals.runtime.engine.create_provider", return_value=provider):
+        exit_code = main(
+            [
+                "run",
+                "--case",
+                temporary_case.entry.id,
+                "--provider",
+                "nono",
+                "--agent",
+                "satyrn-agent",
+                "--host-profile",
+                str(host),
+                "--model-profile",
+                str(model_profile),
+            ]
+        )
+
+    assert exit_code == 1
+    record_path = Path(cast("str", json.loads(capsys.readouterr().out)))
+    stored = cast("dict[str, object]", json.loads(record_path.read_text()))
+    error = cast("dict[str, object]", stored["error"])
+    assert error["stage"] == "agent"
+    assert "event log" in cast("str", error["message"])
+
+
+def test_cli_run_stops_the_preflight_on_another_satyrn_agent_version(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A host executable of another version stops before the agent command."""
+    root = tmp_path / "repo"
+    temporary_case = write_case(root)
+    monkeypatch.chdir(root)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
+    host = _satyrn_agent_host(host_profile, tmp_path / "host", "9.9.9")
+    runner = FakeRunner()
+    provider = FakeProvider(runner)
+
+    with patch("satyrn_evals.runtime.engine.create_provider", return_value=provider):
+        exit_code = main(
+            [
+                "run",
+                "--case",
+                temporary_case.entry.id,
+                "--provider",
+                "nono",
+                "--agent",
+                "satyrn-agent",
+                "--host-profile",
+                str(host),
+                "--model-profile",
+                str(model_profile),
+            ]
+        )
+
+    assert exit_code == 1
+    assert runner.requests == []
+    record_path = Path(cast("str", json.loads(capsys.readouterr().out)))
+    stored = cast("dict[str, object]", json.loads(record_path.read_text()))
+    error = cast("dict[str, object]", stored["error"])
+    assert error["stage"] == "preflight"
+    message = cast("str", error["message"])
+    assert "9.9.9" in message
+    assert SATYRN_AGENT_VERSION in message

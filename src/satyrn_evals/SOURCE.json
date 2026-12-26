@@ -25,5 +25,9 @@
         "GGML_METAL=ON"
       ]
     }
+  },
+  "satyrn-agent": {
+    "version": "0.1.0",
+    "package": "satyrn-agent"
   }
 }

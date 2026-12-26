@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import platform
 import sys
 from importlib import metadata
@@ -40,6 +41,7 @@ _METAL_DIRECTORIES: tuple[str, ...] = (
     "/System/Library/Frameworks/Metal.framework",
     "/System/Library/PrivateFrameworks/MetalTools.framework",
 )
+_SYSTEM_TMP_DIRECTORIES: tuple[str, ...] = ("/private/tmp", f"{os.sep}tmp")
 # Equivalent to the Nono `--allow-gpu` flag. Metal compute needs the AGX
 # device user client. Nono adds no other IOKit class on Apple Silicon.
 _METAL_PLATFORM_RULES: tuple[str, ...] = (
@@ -126,8 +128,10 @@ def _validate(request: ProfileRequest) -> None:
     """Reject a request that names a capability its phase cannot have."""
     if request.phase not in ("agent", "verifier", "inference"):
         raise ValueError(f"Unsupported phase: {request.phase}")
-    if request.hardware and request.phase != "inference":
-        raise ValueError("Hardware grants are restricted to inference")
+    if request.hardware and request.phase not in ("agent", "inference"):
+        raise ValueError(
+            "Hardware grants are restricted to inference and the agent phase"
+        )
     if request.phase == "agent" and (
         request.pi_state is None or request.inference_port is None
     ):
@@ -157,6 +161,20 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict[str, JsonV
                 agent_toolchains(request, host.toolchain_paths),
             ),
         ]
+        if request.hardware:
+            if request.model_path is None:
+                raise ValueError("The agent hardware phase requires a model path")
+            filesystem.append(_grant(request.model_path, "read", "file"))
+            if system == "Linux":
+                filesystem.extend(_linux_hardware_grants())
+            else:
+                filesystem.extend(_grant(path, "read") for path in _METAL_DIRECTORIES)
+                # satyrn-agent stages the native session payload in /tmp.
+                filesystem.extend(
+                    _grant(path, "read_write") for path in _SYSTEM_TMP_DIRECTORIES
+                )
+                filesystem.append(_grant("/bin", "read"))
+                filesystem.append(_grant("/private/var/select", "read"))
         network = {
             "mode": "proxy_only",
             "allowed_hosts": ["127.0.0.1", "localhost"],
@@ -219,7 +237,7 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict[str, JsonV
         "filesystem": filesystem,
         "network": network,
     }
-    if request.phase == "inference" and request.hardware and system == "Darwin":
+    if request.hardware and system == "Darwin":
         platform_rules: list[JsonValue] = [rule for rule in _METAL_PLATFORM_RULES]
         profile["platform_rules"] = platform_rules
     if environment:

@@ -213,10 +213,16 @@ def write_sandbox_host(
 ) -> Path:
     """Write one host profile and its executable stubs for a sandbox test."""
     executables: dict[str, Path] = {}
-    for name in ("pi", "python", "llama-server", "sh"):
+    for name in ("pi", "satyrn-agent", "python", "llama-server", "sh"):
         executable = root / name
         if name == "pi":
             executable.write_text(_pi_stub(pi_version))
+        elif name == "satyrn-agent":
+            executable.write_text(
+                "#!/bin/sh\n"
+                'if [ "$1" = "--version" ]; then printf "%s\\n" "0.1.0"; exit 0; fi\n'
+                "exit 0\n"
+            )
         else:
             executable.write_text("#!/bin/sh\nexit 0\n")
         executable.chmod(0o755)
@@ -250,6 +256,7 @@ def write_sandbox_host(
                 ),
                 "toolchain_paths": {
                     "pi": [str(executables["pi"])],
+                    "satyrn-agent": [str(executables["satyrn-agent"])],
                     "python": [
                         str(executables["python"]),
                         str(executables["uv"]),

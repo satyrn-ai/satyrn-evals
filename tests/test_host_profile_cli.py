@@ -62,6 +62,36 @@ def test_host_profile_command_writes_a_schema_three_profile_from_the_fragment(
     assert loaded.toolchain_paths == setup.expected_toolchain_paths()
 
 
+def test_host_profile_command_accepts_optional_satyrn_agent_toolchain(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    setup = _prepare_host_profile_command(tmp_path, host_profile, monkeypatch)
+    work = setup.fragment.parent
+    executable = work / "satyrn-agent"
+    library = work / "libds4.so"
+    executable.write_text("#!/bin/sh\nexit 0\n")
+    executable.chmod(0o755)
+    library.write_text("library\n")
+    fragment = json.loads(setup.fragment.read_text())
+    fragment["toolchain_paths"]["satyrn-agent"] = [str(executable), str(library)]
+    setup.fragment.write_text(json.dumps(fragment) + "\n")
+
+    exit_code = main(["host-profile", "--output", str(setup.output)])
+
+    assert exit_code == 0
+    assert capsys.readouterr().err == ""
+    profile = cast("dict[str, object]", json.loads(setup.output.read_text()))
+    paths = cast("dict[str, list[str]]", profile["toolchain_paths"])
+    assert paths["satyrn-agent"] == [str(executable), str(library)]
+    assert load_host_profile(setup.output).toolchain_paths["satyrn-agent"] == (
+        executable,
+        library,
+    )
+
+
 def test_host_profile_command_orders_the_grader_python_paths(
     tmp_path: Path,
     host_profile: Path,
