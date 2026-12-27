@@ -6,8 +6,8 @@ Raw trial evidence and large local evidence directories stay outside Git. A
 local JSON Lines manifest records the `path`, `size`, and `sha256` of every
 regular file below a raw evidence root. Keep the raw root while its research
 record is open. Then keep the research record and selected sanitized hashed
-excerpts, and remove a raw root that no record names. Localpowers and Satyrn
-Evals use the same rule.
+excerpts, and remove a raw root that no other record names. Localpowers and
+Satyrn Evals use the same rule.
 
 This decision governs the retention of raw evidence for all eval trials and
 research records.
