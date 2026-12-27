@@ -203,7 +203,8 @@ class AttemptSandbox:
             self._check_weights()
             host = load_host_profile(self.host_profile_path)
             self._check_case(host)
-            self._check_inference_revision(host)
+            if self.attempt.agent.requires_inference:
+                self._check_inference_revision(host)
             self.host = host
             self._check_agent_version()
             provider = self.provider
