@@ -14,8 +14,10 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import BaseModel, ConfigDict
 
 from satyrn_evals.runtime.trajectory import (
+    BudgetPeakEvent,
     CompactionEnd,
     MessageEnd,
+    TokenRateEvent,
     ToolExecutionEnd,
     TraceFormatError,
     TurnEnd,
@@ -48,7 +50,7 @@ class TokenCounts(BaseModel):
 
 
 class TokenRate(BaseModel):
-    """The generation rates and the request count of one inference log."""
+    """The generation rates and request count from an inference log or trace."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -112,6 +114,8 @@ class _TraceMetrics:
     failed_tool_calls: Measured[int]
     tokens: Measured[TokenCounts]
     compactions: Compactions
+    rate: Measured[TokenRate] = "missing"
+    budget: Measured[BudgetPeak] = "missing"
 
 
 _MISSING_TRACE: _TraceMetrics = _TraceMetrics(
@@ -181,7 +185,7 @@ def _trace_metrics(trial: Path) -> _TraceMetrics:
         return _CORRUPT_TRACE
 
 
-def _metrics_from_trace(path: Path) -> _TraceMetrics:
+def _metrics_from_trace(path: Path) -> _TraceMetrics:  # noqa: PLR0912 - one branch per source field
     turns = 0
     tool_calls = 0
     failed = 0
@@ -192,6 +196,8 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:
     total_tokens = 0
     saw_usage = False
     incomplete_usage = False
+    rate: Measured[TokenRate] = "missing"
+    budget: Measured[BudgetPeak] = "missing"
 
     for event in parse_trace(path):
         if isinstance(event, TurnEnd):
@@ -219,6 +225,20 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:
                     total_tokens += usage.total
         elif event.type == "compaction_start":
             exercised = True
+        elif isinstance(event, TokenRateEvent):
+            # One token_rate event per trace defines the run rate. The
+            # inference-log path rounds the medians to three decimals, so the
+            # trace path rounds them the same way.
+            if rate == "missing":
+                rate = TokenRate(
+                    requests=event.requests,
+                    output_median=round(event.output_median, 3),
+                    prompt_median=round(event.prompt_median, 3),
+                )
+        elif isinstance(event, BudgetPeakEvent) and (
+            budget == "missing" or event.peak_prompt_tokens > budget.peak_prompt_tokens
+        ):
+            budget = _budget_peak(event.peak_prompt_tokens, event.window)
 
     tokens: Measured[TokenCounts] = (
         TokenCounts(input=input_tokens, output=output_tokens, total=total_tokens)
@@ -232,6 +252,17 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:
         failed_tool_calls=failed,
         tokens=tokens,
         compactions=Compactions(count=compactions, exercised=exercised),
+        rate=rate,
+        budget=budget,
+    )
+
+
+def _budget_peak(peak_prompt_tokens: int, window: int) -> BudgetPeak:
+    """Return one budget peak with its context fraction."""
+    return BudgetPeak(
+        peak_prompt_tokens=peak_prompt_tokens,
+        window=window,
+        fraction=round(peak_prompt_tokens / window, 4),
     )
 
 
@@ -268,22 +299,23 @@ def _metrics_from_inference(
     peak = max(prompt_sizes)
     # The window is the selected model context, so the fraction names the real
     # headroom instead of a second copy of the context size.
-    return rate, BudgetPeak(
-        peak_prompt_tokens=peak,
-        window=context_window,
-        fraction=round(peak / context_window, 4),
-    )
+    return rate, _budget_peak(peak, context_window)
 
 
 def run_metrics(trial: Path, *, context_window: int) -> RunMetrics:
     """Return the run capture metrics for one trial directory.
 
     The token budget measures the peak prompt against the selected model
-    context window. The caller names that window; metrics read no package model
-    setting.
+    context window. The caller names that window. Metrics read no package
+    model setting. Inference logs take precedence over trace events when both
+    are present.
     """
     trace_metrics = _trace_metrics(trial)
     rate, budget = _metrics_from_inference(_find_inference_logs(trial), context_window)
+    if rate == "missing":
+        rate = trace_metrics.rate
+    if budget == "missing":
+        budget = trace_metrics.budget
     return RunMetrics(
         trace=trace_metrics.state,
         turns=trace_metrics.turns,

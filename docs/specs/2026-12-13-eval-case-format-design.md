@@ -79,6 +79,16 @@ helper modules beside its test modules. `grader/_contract.py` holds the shared
 fixtures of the current case, and `grader/__init__.py` makes the copied
 directory a package, so its modules import as `grader_tests.<module>`.
 
+### Hidden grader imports
+
+A hidden test module must not import a workspace module at module scope. Import
+the workspace module inside the test, or inside a helper that the test calls. A
+later-phase case starts without the module that the phase adds, such as
+`models.py`. A module-scope import fails during pytest collection with exit
+code 2, which reports a case fault. A lazy import fails the check with exit
+code 1, which reports the missing requirement. The Phase 1 shared contract
+keeps workspace imports out of module scope.
+
 ### The current case
 
 The `agentclinic-01-home-page` case holds these current values:
@@ -239,20 +249,20 @@ Rules:
    known-broken baseline must fail. It must be a member of
    `expected_output.checks`.
 4. `sandbox` declares what the case needs: the hardware class, the network
-   policy, the artifact paths, and the toolchains. The preflight compares the
-   network policy with the agent phase policy. It also compares each toolchain
-   name with `host.toolchain_paths`, and a missing name stops the trial. The
-   `hardware` and `artifacts` fields are declarations. The host profile holds
-   no hardware field, and the preflight does not read these two fields. A case
-   cannot widen its own sandbox.
+   policy, the artifact paths, and the toolchains. The `hardware` value is a
+   hardware class such as `local-gpu`, not a model name. The preflight compares
+   the network policy with the agent phase policy. It also compares each
+   toolchain name with `host.toolchain_paths`, and a missing name stops the
+   trial. The `hardware` and `artifacts` fields are declarations. The host
+   profile holds no hardware field, and the preflight does not read these two
+   fields. A case cannot widen its own sandbox.
 5. `interface` declares the HTTP test interface. `interface.command` is a
    nonempty argv list. It must contain the `{port}` placeholder. The harness
    replaces `{python}` with the Python executable from the verifier toolchain
    and `{port}` with a reserved loopback port. The application sandbox runs the
    command in the workspace copy. Hidden tests connect through
    `SATYRN_APPLICATION_URL` and do not import application code.
-6. `metadata.source` points at `provenance.json`. Do not copy session content
-   into `case.yaml`. `metadata` holds only `tags` and `source`. It does not
+6. `metadata.source` points at `provenance.json`. Do not copy session content   into `case.yaml`. `metadata` holds only `tags` and `source`. It does not
    accept a `model` field. A [model profile](../run-evals.md#one-case-with-two-model-profiles)
    selects the model for a trial, so a model change does not edit the case and
    does not change the content hash.
