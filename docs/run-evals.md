@@ -464,8 +464,8 @@ step.
 
 Keep a local JSON Lines manifest for each raw evidence root. Each line records
 the relative `path`, the `size`, and the SHA-256 `sha256` of one regular file
-below the root. The manifest is local evidence, not a Git file. Record the
-manifest path or its hash in the research record.
+below the root. A manifest for a raw root is local evidence, not a Git file.
+Record the manifest path or its hash in the research record.
 
 Keep the raw root while its research record is open. Record the retention
 location and the manifest path or hash in the research record. When the record
