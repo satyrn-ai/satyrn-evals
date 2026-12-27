@@ -34,7 +34,7 @@ base profile no longer grants the `/proc` directory.
 The cycle adds two regressions. A unit test proves that the agent profile lists
 only the named runtime proc entries. A real Nono behavior row reads
 `/proc/<harness-pid>/environ` from the agent sandbox and expects a nonzero exit
-and no secret in its output. The real row runs only on Linux with
+and `PermissionError` on standard error. The real row runs only on Linux with
 `SATYRN_REAL_NONO=1` and a host profile. A skip is not a pass.
 
 If the narrowed grants fail to preserve the runtime or process operations on a

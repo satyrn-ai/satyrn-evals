@@ -489,13 +489,13 @@ print('trial-done')
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux /proc")
     async def test_agent_cannot_read_harness_environ(self) -> None:
-        result, stdout, _ = await self.run_python(
+        result, _, stderr = await self.run_python(
             "from pathlib import Path; import sys; "
             "print(Path(sys.argv[1]).read_text())",
             f"/proc/{os.getpid()}/environ",
         )
         self.assertNotEqual(result.exit_code, 0)
-        self.assertEqual(stdout.read_text(), "")
+        self.assertIn("PermissionError", stderr.read_text())
 
     async def test_command_completion_cleans_descendants(self) -> None:
         pid_file = self.workspace / "complete-grandchild.pid"
