@@ -226,12 +226,13 @@ Rules:
    known-broken baseline must fail. It must be a member of
    `expected_output.checks`.
 4. `sandbox` declares what the case needs: the hardware class, the network
-   policy, the artifact paths, and the toolchains. The preflight compares the
-   network policy with the agent phase policy. It also compares each toolchain
-   name with `host.toolchain_paths`, and a missing name stops the trial. The
-   `hardware` and `artifacts` fields are declarations. The host profile holds
-   no hardware field, and the preflight does not read these two fields. A case
-   cannot widen its own sandbox.
+   policy, the artifact paths, and the toolchains. The `hardware` value is a
+   hardware class such as `local-gpu`, not a model name. The preflight compares
+   the network policy with the agent phase policy. It also compares each
+   toolchain name with `host.toolchain_paths`, and a missing name stops the
+   trial. The `hardware` and `artifacts` fields are declarations. The host
+   profile holds no hardware field, and the preflight does not read these two
+   fields. A case cannot widen its own sandbox.
 5. `metadata.source` points at `provenance.json`. Do not copy session content
    into `case.yaml`. `metadata` holds only `tags` and `source`. It does not
    accept a `model` field. A [model profile](../run-evals.md#one-case-with-two-model-profiles)

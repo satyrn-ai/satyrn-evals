@@ -149,6 +149,14 @@ def _prepare_trial_root(trial_root: Path) -> tuple[Path, Path]:
     return scratch, home
 
 
+def expected_inference_package_revision() -> str:
+    """Return the pinned inference package revision from SOURCE.json."""
+    source = pinned_block("llama_cpp")
+    return (
+        f"{pinned_string(source, 'version')}+{pinned_string(source, 'source_commit')}"
+    )
+
+
 class LocalModelServer:
     def __init__(
         self,
@@ -174,7 +182,7 @@ class LocalModelServer:
         source = pinned_block("llama_cpp")
         expected_version = pinned_string(source, "version").lstrip("b")
         expected_commit = pinned_string(source, "source_commit")
-        expected_revision = f"{pinned_string(source, 'version')}+{expected_commit}"
+        expected_revision = expected_inference_package_revision()
         if host.inference_package_revision != expected_revision:
             raise RuntimeError("inference package revision mismatch")
         result = subprocess.run(  # noqa: S603 - the host profile names the executable
