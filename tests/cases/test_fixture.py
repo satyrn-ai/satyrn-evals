@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 from dataclasses import replace
 from pathlib import Path
 
@@ -97,8 +96,6 @@ def _host(root: Path) -> HostProfile:
         providers={"nono": NonoProviderConfig(package_revision="0.16.0")},
         inference_executable=executables["llama-server"],
         inference_package_revision="fixture+revision",
-        model_path=model,
-        model_sha256=hashlib.sha256(b"fixture model").hexdigest(),
         toolchain_paths={
             "pi": (executables["pi"],),
             "python": (executables["python"],),

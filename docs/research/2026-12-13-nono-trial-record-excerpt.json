@@ -1,0 +1,77 @@
+{
+  "schema_version": 4,
+  "run_id": "pydantic-evals-20261215T071153Z-519229",
+  "engine": "pydantic-evals",
+  "case": "m3-home-page",
+  "case_sha256": "c7b83469dbae2b276858a32d2083cec5b34ce36d8726eeeeaf53ba69b70f177d",
+  "status": "sandbox_failed",
+  "mechanical_status": "invalid",
+  "check_status": "incomplete",
+  "agent_exit_code": null,
+  "model": "satyrn-local/qwen3.8-27b",
+  "agent": {
+    "name": "pi",
+    "version": "1.6.1",
+    "model": "satyrn-local/qwen3.8-27b",
+    "reasoning": "off"
+  },
+  "artifacts": {
+    "root": "runs/pydantic-evals-20261215T071153Z-519229",
+    "trace": "agent.trace.jsonl",
+    "stderr": "agent.stderr.log",
+    "grader": "grader.json"
+  },
+  "layout": {
+    "created": [],
+    "modified": [],
+    "out_of_layout": []
+  },
+  "timing": {
+    "started_at": "2026-12-15T07:11:53.948109+00:00",
+    "finished_at": "2026-12-15T07:12:17.603511+00:00",
+    "duration_seconds": 23.655402
+  },
+  "error": {
+    "stage": "hardware",
+    "message": "inference package revision mismatch"
+  },
+  "sandbox": {
+    "provider": "nono",
+    "package_revision": "0.16.0",
+    "inference_package_revision": "llama-cpp-cuda-0.0.0; llama-server 0.7.0-dev; commit unknown",
+    "agent_profile_sha256": "f5296a17888a914e166c1fff7b4a3801fd59c3edaaa6b2ae3ae8dba3845a22fa",
+    "verifier_profile_sha256": "73836b15b59bc23fc268a6aff6d8fc8737173765093541aa2b96b255461e257b",
+    "inference_profile_sha256": "84d9bf160a2fa3c72b59408aab2ec9d58c3d77043c34152911a3058c747b0a81",
+    "host_profile_sha256": "f233b00fc925618ee90e2c3e5a53d105b6d28d605f0449b30ed3f9b8e4d952ab",
+    "platform": "Linux",
+    "architecture": "x86_64",
+    "hardware": {
+      "requested": true,
+      "qualified": false,
+      "offload_evidence": ""
+    },
+    "preflight": {
+      "qualified": true,
+      "capabilities": [
+        "linux",
+        "python-sdk"
+      ]
+    },
+    "cleanup": {
+      "complete": true,
+      "error": null
+    }
+  },
+  "metrics": {
+    "turns": "missing",
+    "tool_calls": "missing",
+    "failed_tool_calls": "missing",
+    "tokens": "missing",
+    "tokens_per_second": "missing",
+    "budget": "missing",
+    "compactions": {
+      "count": "missing",
+      "exercised": "missing"
+    }
+  }
+}

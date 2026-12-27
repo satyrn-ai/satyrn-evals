@@ -204,6 +204,11 @@ not compare directly with the Linux matrix. It holds one trial per engine.
 | Budget peak | 0.089 to 0.095 of the 32,000 window in seventeen trials. 0.315 in one |
 | Compactions | 0 in every trial, recorded as unexercised |
 
+The budget peak values divide by the 32,000 window that the spike used. The
+current harness reads the window from `SOURCE.json`, which pins 32768, so the
+same peak reports a larger fraction now. The table stays as the screen wrote
+it.
+
 The failed-call ratio separates a slow trial from a trial that fights the
 sandbox policy. A high turn count alone does not.
 

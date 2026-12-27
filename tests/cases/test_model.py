@@ -6,9 +6,16 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+from jsonschema import Draft202012Validator
+from jsonschema import ValidationError as SchemaError
 from pydantic import TypeAdapter, ValidationError
 
-from satyrn_evals.cases.model import CaseSpec, ExpectedOutput, RelativePosixPath
+from satyrn_evals.cases.model import (
+    CaseSpec,
+    ExpectedOutput,
+    Metadata,
+    RelativePosixPath,
+)
 from satyrn_evals.runtime.json import JsonValue, read_json
 from tests.support import as_object
 
@@ -17,6 +24,9 @@ SCHEMA_PATH: Path = (
 )
 
 PATH_ADAPTER: TypeAdapter[str] = TypeAdapter(RelativePosixPath)
+
+CASE_SCHEMA: dict[str, JsonValue] = as_object(read_json(SCHEMA_PATH))
+Draft202012Validator.check_schema(CASE_SCHEMA)
 
 ACCEPTED_PATHS: tuple[str, ...] = (
     "case.yaml",
@@ -51,6 +61,80 @@ def test_generated_schema_matches_the_committed_case_schema() -> None:
     generated = cast("dict[str, JsonValue]", CaseSpec.model_json_schema())
     committed = as_object(read_json(SCHEMA_PATH))
     assert generated == committed
+
+
+def _case_document(inputs: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    """Return one complete case document with the given inputs block."""
+    check = "grader_tests/test_home.py::test_home_has_html5_doctype"
+    return {
+        "id": "alpha",
+        "title": "The alpha case",
+        "inputs": inputs,
+        "sandbox": {
+            "hardware": "local-gpu",
+            "network": "loopback-only",
+            "artifacts": ["workspace"],
+            "toolchains": ["pi"],
+        },
+        "expected_output": {"checks": [check], "known_broken_check": check},
+        "metadata": {"tags": ["web"], "source": "provenance.json"},
+    }
+
+
+def _validate_document(document: dict[str, JsonValue]) -> None:
+    """Refuse a case document that the committed schema rejects."""
+    # The jsonschema stub types validate() with an untyped record.
+    Draft202012Validator(CASE_SCHEMA).validate(document)  # pyright: ignore[reportUnknownMemberType]
+
+
+def test_the_case_schema_accepts_each_one_prompt_source_form() -> None:
+    instruction: dict[str, JsonValue] = {
+        "instruction": "instruction.md",
+        "workspace": "workspace",
+    }
+    prompts: dict[str, JsonValue] = {
+        "prompts": "prompts",
+        "workspace": "workspace",
+    }
+    for inputs in (instruction, prompts):
+        _validate_document(_case_document(inputs))
+
+
+def test_the_case_schema_rejects_no_prompt_source_or_both() -> None:
+    neither: dict[str, JsonValue] = {"workspace": "workspace"}
+    both: dict[str, JsonValue] = {
+        "instruction": "instruction.md",
+        "prompts": "prompts",
+        "workspace": "workspace",
+    }
+    for inputs in (neither, both):
+        with pytest.raises(SchemaError):
+            _validate_document(_case_document(inputs))
+
+
+def test_metadata_rejects_a_model_field() -> None:
+    with pytest.raises(ValidationError, match="model"):
+        Metadata.model_validate(
+            {"tags": ["web"], "source": "provenance.json", "model": "qwen"}
+        )
+
+
+def test_metadata_requires_tags_and_source() -> None:
+    for missing in ("tags", "source"):
+        fields = {"tags": ["web"], "source": "provenance.json"}
+        del fields[missing]
+        with pytest.raises(ValidationError, match=missing):
+            Metadata.model_validate(fields)
+
+
+def test_metadata_accepts_local_gpu_hardware() -> None:
+    inputs: dict[str, JsonValue] = {
+        "instruction": "instruction.md",
+        "workspace": "workspace",
+    }
+    spec = CaseSpec.model_validate(_case_document(inputs))
+    assert spec.sandbox.hardware == "local-gpu"
+    assert spec.metadata.tags == ("web",)
 
 
 def test_expected_output_rejects_a_known_broken_check_not_in_checks() -> None:

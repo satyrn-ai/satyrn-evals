@@ -1,0 +1,108 @@
+{
+  "schema_version": 4,
+  "run_id": "pydantic-evals-20261215T101101Z-3aa0dc",
+  "engine": "pydantic-evals",
+  "case": "m3-home-page",
+  "case_sha256": "c7b83469dbae2b276858a32d2083cec5b34ce36d8726eeeeaf53ba69b70f177d",
+  "status": "failed",
+  "mechanical_status": "valid",
+  "check_status": "failed",
+  "agent_exit_code": 0,
+  "model": "satyrn-local/qwen3.8-27b",
+  "agent": {
+    "name": "pi",
+    "version": "1.6.1",
+    "model": "satyrn-local/qwen3.8-27b",
+    "reasoning": "off"
+  },
+  "checks": {
+    "grader_tests/test_phase1_home.py::test_home_has_html5_doctype": {
+      "status": "failed",
+      "exit_code": 1
+    },
+    "grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language": {
+      "status": "failed",
+      "exit_code": 1
+    },
+    "grader_tests/test_phase1_home.py::test_home_still_returns_200_and_tagline": {
+      "status": "failed",
+      "exit_code": 1
+    },
+    "grader_tests/test_phase1_home.py::test_home_still_has_navigation_links": {
+      "status": "failed",
+      "exit_code": 1
+    }
+  },
+  "artifacts": {
+    "root": "runs/pydantic-evals-20261215T101101Z-3aa0dc",
+    "trace": "agent.trace.jsonl",
+    "stderr": "agent.stderr.log",
+    "grader": "grader.json"
+  },
+  "layout": {
+    "created": [
+      "app.py",
+      "templates/base.html",
+      "templates/home.html",
+      "tests/test_home.py"
+    ],
+    "modified": [],
+    "out_of_layout": []
+  },
+  "timing": {
+    "started_at": "2026-12-15T10:11:01.147611+00:00",
+    "finished_at": "2026-12-15T10:12:22.873233+00:00",
+    "duration_seconds": 81.725622
+  },
+  "metrics": {
+    "turns": 17,
+    "tool_calls": 19,
+    "failed_tool_calls": 2,
+    "tokens": {
+      "input": 7193,
+      "output": 1968,
+      "total": 107869
+    },
+    "tokens_per_second": {
+      "requests": 17,
+      "output_median": 40.87,
+      "prompt_median": 634.73
+    },
+    "budget": {
+      "peak_prompt_tokens": 2853,
+      "window": 32000,
+      "fraction": 0.0892
+    },
+    "compactions": {
+      "count": 0,
+      "exercised": false
+    }
+  },
+  "sandbox": {
+    "provider": "nono",
+    "package_revision": "0.16.0",
+    "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+    "agent_profile_sha256": "3452d7c42b85db4ec5e1f4330e1b94ec22bf8e5d13ea03e36db828929687bb48",
+    "verifier_profile_sha256": "6abdf417daacf59d85da5da882b46462aa337be2549ac3e7fb40a22cf4f0081a",
+    "inference_profile_sha256": "c07f3599504de4b3993e782aeeae63d3b5d0b936b2c59fdec03c63dd8263d76d",
+    "host_profile_sha256": "44aaf52c77d38d6a57e0da8d3f6d972332d14547238eaed6a340c97ed576ab2c",
+    "platform": "Linux",
+    "architecture": "x86_64",
+    "hardware": {
+      "requested": true,
+      "qualified": true,
+      "offload_evidence": "model buffer peak = 15339.44 MiB\nKV buffer peak = 2048.00 MiB\ncompute buffer peak = 495.00 MiB\n0.00.112.208 I   - CUDA0   : NVIDIA GeForce RTX 3090 (24369 MiB, 20162 MiB free)\n0.00.112.266 I system_info: n_threads = 12 (n_threads_batch = 12) / 24 | CUDA : ARCHS = 860 | USE_GRAPHS = 1 | PEER_MAX_BATCH_SIZE = 128 | CPU : LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 | \n0.00.201.971 I llama_prepare_model_devices: using device CUDA0 (NVIDIA GeForce RTX 3090) (0000:2e:00.0) - 20162 MiB free\n0.00.460.643 I load_tensors: offloading output layer to GPU\n0.00.460.646 I load_tensors: offloading 64 repeating layers to GPU\n0.00.460.647 I load_tensors: offloaded 66/66 layers to GPU\n0.00.460.649 I load_tensors:        CUDA0 model buffer size =     0.00 MiB\n0.00.466.637 I llama_context:  CUDA_Host  output buffer size =     3.79 MiB\n0.00.466.861 I llama_kv_cache:      CUDA0 KV buffer size =     0.00 MiB\n0.00.467.996 I llama_memory_recurrent:      CUDA0 RS buffer size =   598.50 MiB\n0.00.484.248 I sched_reserve:      CUDA0 compute buffer size =   495.00 MiB\n0.00.484.250 I sched_reserve:  CUDA_Host compute buffer size =    84.02 MiB\n0.00.484.415 I common_memory_breakdown_print: |   - CUDA0 (RTX 3090)   | 24369 = 19562 + (18480 = 15339 +    2646 +     495) +      -13673 |\n0.00.588.090 I llama_prepare_model_devices: using device CUDA0 (NVIDIA GeForce RTX 3090) (0000:2e:00.0) - 20162 MiB free\n0.01.731.321 I load_tensors: offloading output layer to GPU\n0.01.731.327 I load_tensors: offloading 64 repeating layers to GPU\n0.01.731.327 I load_tensors: offloaded 66/66 layers to GPU\n0.01.731.342 I load_tensors:        CUDA0 model buffer size = 15339.44 MiB\n0.04.845.597 I llama_context:  CUDA_Host  output buffer size =     3.79 MiB\n0.04.846.633 I llama_kv_cache:      CUDA0 KV buffer size =  2048.00 MiB\n0.04.850.535 I llama_memory_recurrent:      CUDA0 RS buffer size =   598.50 MiB\n0.04.933.386 I sched_reserve:      CUDA0 compute buffer size =   495.00 MiB\n0.04.933.396 I sched_reserve:  CUDA_Host compute buffer size =    84.02 MiB"
+    },
+    "preflight": {
+      "qualified": true,
+      "capabilities": [
+        "linux",
+        "python-sdk"
+      ]
+    },
+    "cleanup": {
+      "complete": true,
+      "error": null
+    }
+  }
+}

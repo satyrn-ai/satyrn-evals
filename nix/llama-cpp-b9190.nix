@@ -12,8 +12,8 @@
   cudaPackages,
   fetchurl,
   ninja,
-  pkgs,
   stdenv,
+  apple-sdk_27 ? null,
 }:
 
 let
@@ -24,23 +24,77 @@ let
   # integer.
   buildNumber = lib.removePrefix "b" llama.version;
 
-  cmakeFlag = flag: "-D${flag}";
+  isLinux = stdenv.hostPlatform.isLinux;
+  isDarwin = stdenv.hostPlatform.isDarwin;
+  platformKey =
+    if isLinux then
+      "linux"
+    else if isDarwin then
+      "macos"
+    else
+      throw "The pinned llama.cpp build supports only Linux and Darwin";
+  effectiveStdenv = if isLinux then cudaPackages.backendStdenv else stdenv;
+  darwinSdk =
+    if isDarwin then
+      if apple-sdk_27 == null then
+        throw "The pinned llama.cpp Metal build requires Apple SDK 27"
+      else
+        apple-sdk_27
+    else
+      null;
+in
 
-  commonAttrs = {
-    pname = "llama-cpp";
-    version = llama.version;
+effectiveStdenv.mkDerivation {
+  pname = "llama-cpp";
+  version = llama.version;
 
-    __structuredAttrs = true;
-    strictDeps = true;
+  __structuredAttrs = true;
+  strictDeps = true;
 
-    # The content hash comes from SOURCE.json, so a moved source tag fails the
-    # build instead of silently changing it.
-    src = fetchurl {
-      url = llama.source_tarball;
-      sha256 = llama.source_tarball_sha256;
-    };
+  # The content hash comes from SOURCE.json, so a moved source tag fails the
+  # build instead of silently changing it.
+  src = fetchurl {
+    url = llama.source_tarball;
+    sha256 = llama.source_tarball_sha256;
+  };
 
-    cmakeFlags = [
+  # Compatibility include for the locked CCCL 3.5.0. Its <cub/cub.cuh> no
+  # longer provides <cuda/iterator>, so cuda::discard_iterator stays
+  # incomplete in this file. Newer upstream source adds the same include.
+  postPatch = lib.optionalString isLinux ''
+    substituteInPlace ggml/src/ggml-cuda/top-k.cu \
+      --replace-fail '#include "top-k.cuh"' '#include "top-k.cuh"
+#include <cuda/iterator>'
+  '';
+
+  nativeBuildInputs = [
+    cmake
+    ninja
+  ]
+  ++ lib.optionals isLinux [
+    cudaPackages.cuda_nvcc
+    autoAddDriverRunpath
+  ];
+
+  buildInputs =
+    lib.optionals isLinux [
+      cudaPackages.cccl
+      cudaPackages.cuda_cudart
+      cudaPackages.libcublas
+    ]
+    ++ lib.optionals isDarwin [
+      darwinSdk
+    ];
+
+  cmakeFlags =
+    map (flag: "-D${flag}") llama.build_flags.${platformKey}
+    ++ [
+      "-DGGML_NATIVE=OFF"
+    ]
+    ++ lib.optionals isLinux [
+      "-DCMAKE_CUDA_ARCHITECTURES=86"
+    ]
+    ++ [
       "-DLLAMA_BUILD_NUMBER=${buildNumber}"
       "-DLLAMA_BUILD_COMMIT=${llama.source_commit}"
       "-DLLAMA_BUILD_SERVER=ON"
@@ -57,56 +111,4 @@ let
       # The harness uses plain HTTP on localhost, so the server needs no OpenSSL.
       "-DLLAMA_OPENSSL=OFF"
     ];
-  };
-in
-if stdenv.hostPlatform.isDarwin then
-  stdenv.mkDerivation (
-    commonAttrs
-    // {
-      nativeBuildInputs = [
-        cmake
-        ninja
-      ];
-
-      buildInputs = [
-        pkgs.apple-sdk_27
-      ];
-
-      cmakeFlags = (map cmakeFlag llama.build_flags.macos) ++ commonAttrs.cmakeFlags;
-    }
-  )
-else
-  cudaPackages.backendStdenv.mkDerivation (
-    commonAttrs
-    // {
-      # Compatibility include for the locked CCCL 3.5.0. Its <cub/cub.cuh> no
-      # longer provides <cuda/iterator>, so cuda::discard_iterator stays
-      # incomplete in this file. Newer upstream source adds the same include.
-      postPatch = ''
-    substituteInPlace ggml/src/ggml-cuda/top-k.cu \
-      --replace-fail '#include "top-k.cuh"' '#include "top-k.cuh"
-#include <cuda/iterator>'
-      '';
-
-      nativeBuildInputs = [
-        cmake
-        ninja
-        cudaPackages.cuda_nvcc
-        autoAddDriverRunpath
-      ];
-
-      buildInputs = [
-        cudaPackages.cccl
-        cudaPackages.cuda_cudart
-        cudaPackages.libcublas
-      ];
-
-      cmakeFlags =
-        (map cmakeFlag llama.build_flags.linux)
-        ++ [
-          "-DGGML_NATIVE=OFF"
-          "-DCMAKE_CUDA_ARCHITECTURES=86"
-        ]
-        ++ commonAttrs.cmakeFlags;
-    }
-  )
+}

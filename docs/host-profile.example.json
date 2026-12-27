@@ -1,0 +1,32 @@
+{
+  "schema_version": 3,
+  "providers": {
+    "nono": {
+      "package_revision": "0.16.0"
+    }
+  },
+  "inference_executable": "/absolute/path/to/llama-server",
+  "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+  "toolchain_paths": {
+    "pi": [
+      "/absolute/path/to/pi",
+      "/absolute/path/to/pi/runtime"
+    ],
+    "python": [
+      "/absolute/path/to/grader-env/bin/python",
+      "/absolute/path/to/grader-env/pyvenv.cfg",
+      "/absolute/path/to/grader-env/lib/python3.14/site-packages",
+      "/absolute/path/to/uv"
+    ],
+    "llama.cpp": [
+      "/absolute/path/to/llama.cpp/runtime"
+    ],
+    "shell": [
+      "/absolute/path/to/shell/bin/sh",
+      "/absolute/path/to/shell/runtime"
+    ],
+    "node": [
+      "/absolute/path/to/node"
+    ]
+  }
+}

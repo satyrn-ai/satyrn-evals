@@ -1,0 +1,30 @@
+{
+  "schema_version": 2,
+  "providers": {
+    "nono": {
+      "package_revision": "0.16.0"
+    }
+  },
+  "inference_executable": "/nix/store/vywr0h9vjg5ysxby3bd3ilik2mbmr458-llama-cpp-b9190/bin/llama-server",
+  "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
+  "model_path": "/home/roche/projects/satyrn/models/Qwen3.8-27B-Q4_K_M.gguf",
+  "model_sha256": "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
+  "toolchain_paths": {
+    "pi": [
+      "/nix/store/0ya6szr550d3ms94b998zpcr2mrk2wax-pi-1.6.1/bin/pi"
+    ],
+    "python": [
+      "/nix/store/4vbh40m6v4rc2lcwk3vbwzh12ivmxrwb-python3-3.14.10-env/bin/python3.14",
+      "/home/roche/projects/satyrn/evals-grader-deps",
+      "/nix/store/9nvvwcmpp4vg28biqg9jhrlnvijwilwj-uv-0.13.7/bin/uv"
+    ],
+    "llama.cpp": [
+      "/nix/store/v0rx0xin69vvajrghvfmni1pbfryqc99-llama-cpp-cuda-0.0.0/bin/llama-server",
+      "/nix/store/v0rx0xin69vvajrghvfmni1pbfryqc99-llama-cpp-cuda-0.0.0",
+      "/run/opengl-driver"
+    ],
+    "shell": [
+      "/nix/store/lfm00fnq66xfgbn099vqckabyl5jllz6-bash-interactive-5.3p20/bin/bash"
+    ]
+  }
+}

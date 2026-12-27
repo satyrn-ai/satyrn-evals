@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import platform
 import tempfile
 import unittest
 from dataclasses import replace
@@ -15,9 +16,10 @@ from satyrn_evals.runtime.json import read_json
 from satyrn_evals.sandbox.contract import HostProfile
 from satyrn_evals.sandbox.evidence import write_qualification
 from satyrn_evals.sandbox.hardware import qualify_hardware
-from satyrn_evals.sandbox.pinned import model_pin
+from satyrn_evals.sandbox.model_profile import ModelProfile, ModelSettings
 from satyrn_evals.sandbox.process import CommandResult
 from satyrn_evals.sandbox.profile import PreflightResult, ProfileRequest
+from tests.model_profile_helpers import model_settings
 from tests.support import as_object, field, parse_json
 
 if TYPE_CHECKING:
@@ -111,12 +113,22 @@ def _host(root: Path) -> tuple[HostProfile, Path]:
         providers={},
         inference_executable=root / "llama-server",
         inference_package_revision="b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
-        model_path=root / "model.gguf",
-        model_sha256="b" * 64,
         toolchain_paths={"python": (python,)},
         source_path=host_path,
     )
     return host, host_path
+
+
+def _model_profile(root: Path, settings: ModelSettings | None = None) -> ModelProfile:
+    """Return one model profile over the fixture weights of a test root."""
+    weights = root / "model.gguf"
+    weights.write_bytes(b"model")
+    return ModelProfile(
+        settings=model_settings() if settings is None else settings,
+        path=weights,
+        source_path=root / "model-profile.json",
+        profile_sha256="e" * 64,
+    )
 
 
 def _read(path: Path) -> dict[str, JsonValue]:
@@ -161,7 +173,7 @@ class QualificationRecordTests(unittest.TestCase):
             with self.subTest(records=records):
                 write_qualification(
                     self.output,
-                    "cuda-qwen",
+                    "cuda",
                     "nono",
                     StubProvider(),
                     self.host,
@@ -177,7 +189,7 @@ class QualificationRecordTests(unittest.TestCase):
         """The record must carry the identity that a reader verifies."""
         write_qualification(
             self.output,
-            "cuda-qwen",
+            "cuda",
             "nono",
             StubProvider(),
             self.host,
@@ -189,7 +201,7 @@ class QualificationRecordTests(unittest.TestCase):
         document = _read(self.output)
 
         self.assertEqual(document["schema_version"], 2)
-        self.assertEqual(document["kind"], "cuda-qwen")
+        self.assertEqual(document["kind"], "cuda")
         self.assertEqual(document["package_revision"], "0.16.0")
         self.assertEqual(
             document["inference_package_revision"],
@@ -204,7 +216,7 @@ class QualificationRecordTests(unittest.TestCase):
     def test_a_record_without_profiles_names_no_digest(self) -> None:
         write_qualification(
             self.output,
-            "cuda-qwen",
+            "cuda",
             "nono",
             StubProvider(),
             self.host,
@@ -282,23 +294,37 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(document["overall_status"], "passed")
         self.assertEqual(code, 0)
 
+    async def test_the_generic_qualification_kind_names_no_model(self) -> None:
+        """The record kind names the accelerator only, not a specific model."""
+        for system, expected in (("Linux", "cuda"), ("Darwin", "metal")):
+            with self.subTest(system=system):
+                document, code, _server = await self._qualify(
+                    close_error=None,
+                    qualified=True,
+                    root_suffix=system,
+                    system=system,
+                )
+
+                self.assertEqual(document["overall_status"], "passed")
+                self.assertEqual(code, 0)
+                self.assertEqual(document["kind"], expected)
+
     async def test_the_marker_payload_comes_from_the_pinned_model(self) -> None:
         """The qualification probe must ask for the pinned model and sampling.
 
-        The hardware evidence names the model that the probe served, so a pin
-        change must reach the probe payload.
+        The hardware evidence names the model that the probe served, so a
+        settings change must reach the probe payload.
         """
-        pin = replace(
-            model_pin(),
+        settings = replace(
+            model_settings(),
             id="pinned-model",
             seed=7,
             temperature=0.5,
             top_p=0.25,
         )
-        with patch("satyrn_evals.sandbox.hardware.model_pin", return_value=pin):
-            document, code, _server = await self._qualify(
-                close_error=None, qualified=True
-            )
+        document, code, _server = await self._qualify(
+            close_error=None, qualified=True, settings=settings
+        )
 
         payloads = [
             as_object(parse_json(request.argv[-1]))
@@ -353,6 +379,8 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
         qualified: bool = False,
         root_suffix: str = "",
         python_paths: tuple[Path, ...] | None = None,
+        settings: ModelSettings | None = None,
+        system: str | None = None,
     ) -> tuple[dict[str, JsonValue], int, StubServer]:
         """Qualify one host with stubs, and without a model or a network."""
         root = self.base / f"qualification-{qualified}-{root_suffix}"
@@ -367,6 +395,7 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
 
         def start_server(
             host_profile: HostProfile,
+            model: ModelProfile,
             runner: StubRunner,
             profile: Path,
             trial_root: Path,
@@ -389,7 +418,7 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
                 return_value=provider,
             ),
             patch(
-                "satyrn_evals.sandbox.hardware.LocalQwenServer.start",
+                "satyrn_evals.sandbox.hardware.LocalModelServer.start",
                 new=AsyncMock(side_effect=start_server),
             ),
             patch(
@@ -399,8 +428,18 @@ class QualificationCleanupTests(unittest.IsolatedAsyncioTestCase):
             patch(
                 "satyrn_evals.sandbox.hardware.socket.create_connection",
             ),
+            patch(
+                "satyrn_evals.sandbox.hardware.platform.system",
+                return_value=platform.system() if system is None else system,
+            ),
         ):
-            code = await qualify_hardware("nono", host, host_path, output)
+            code = await qualify_hardware(
+                "nono",
+                host,
+                host_path,
+                output,
+                _model_profile(root, settings),
+            )
 
         return _read(output), code, server
 
