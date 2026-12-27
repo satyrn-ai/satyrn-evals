@@ -129,12 +129,13 @@ templates. The case manifest holds the updated case hash.
 
 Direct evidence:
 
-- `uv run --frozen pytest -q` passed 610 tests, 20 skipped, and 30 subtests.
+- `uv run --frozen pytest -q` passed 613 tests, 20 skipped, and 30 subtests.
 - `uv run --frozen zensical build --strict --clean` reported no issues.
 - `uv run --frozen prek run --all-files --show-diff-on-failure` passed every hook
   except `ty check`, which reports 7 diagnostics for `os.pidfd_open` and
   `signal.pidfd_send_signal` in files that this cycle does not change. The base
   `598c1b0` reports the same 7 diagnostics. Issue #79 owns that correction.
 - The manifest holds the case hash
-  `d9a5f7b24beee25ec0c0c511e9e3226cce73885aec215c0513a3f8d02d730d19` after
-  review fix R4-2. A human reviewer must still approve this hash before merge.
+  `0c9feb35231cde98367cfad36bbcebe479aa02ee622c979e80f29b913d757b0e` after
+  review fixes R4-2 and R5-1. A human reviewer must still approve this hash
+  before merge.
