@@ -59,6 +59,9 @@ class StubRunner:
     async def start(self, request: CommandRequest) -> StubRunner:
         return self
 
+    def exited(self) -> bool:
+        return False
+
     async def wait(self) -> CommandResult:
         raise AssertionError("A stub runner starts no command")
 

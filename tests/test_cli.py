@@ -70,6 +70,9 @@ class QualifyRunner:
     async def start(self, request: CommandRequest) -> QualifyRunner:
         return self
 
+    def exited(self) -> bool:
+        return False
+
     async def wait(self) -> CommandResult:
         raise NotImplementedError
 

@@ -135,6 +135,9 @@ class FakeProofRunner:
     async def start(self, request: CommandRequest) -> FakeProofRunner:
         return self
 
+    def exited(self) -> bool:
+        return False
+
     async def wait(self) -> CommandResult:
         raise NotImplementedError
 
