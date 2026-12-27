@@ -23,7 +23,7 @@ nav = [
   { "Contributing" = "contributing.md" },
   { "Architecture decisions" = [
     "adr/README.md",
-    "adr/0006-store-raw-evidence-outside-git-with-a-hash-index.md",
+    "adr/0006-store-raw-evidence-outside-git.md",
     "adr/0005-keep-sequence-runs-extension-free-and-non-interactive.md",
     "adr/0004-publish-project-records.md",
     "adr/0003-zensical-github-pages-docs.md",
