@@ -34,7 +34,7 @@ from satyrn_evals.sandbox.agent import (
 from satyrn_evals.sandbox.contract import HostProfile, load_host_profile
 from satyrn_evals.sandbox.inference import (
     LocalModelServer,
-    expected_inference_package_revision,
+    expected_inference_package_revisions,
 )
 from satyrn_evals.sandbox.loopback import loopback_port
 from satyrn_evals.sandbox.model_profile import require_weights_digest
@@ -195,7 +195,10 @@ class AttemptSandbox:
 
     def _check_inference_revision(self, host: HostProfile) -> None:
         """Refuse a host profile with an inference revision that differs from the pin."""
-        if host.inference_package_revision != expected_inference_package_revision():
+        if (
+            host.inference_package_revision
+            not in expected_inference_package_revisions()
+        ):
             raise AttemptStageError("preflight", "inference package revision mismatch")
 
     async def start_verifier(self) -> None:

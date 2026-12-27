@@ -149,12 +149,50 @@ def _prepare_trial_root(trial_root: Path) -> tuple[Path, Path]:
     return scratch, home
 
 
-def expected_inference_package_revision() -> str:
-    """Return the pinned inference package revision from SOURCE.json."""
-    source = pinned_block("llama_cpp")
-    return (
-        f"{pinned_string(source, 'version')}+{pinned_string(source, 'source_commit')}"
+@dataclass(frozen=True)
+class InferencePackage:
+    """One pinned inference server package and its version-match tokens."""
+
+    revision: str
+    match_tokens: tuple[str, ...]
+
+
+_INFERENCE_PINS = ("llama_cpp", "prism_llama_cpp")
+
+
+def _inference_package(pin: str) -> InferencePackage:
+    source = pinned_block(pin)
+    commit = pinned_string(source, "source_commit")
+    return InferencePackage(
+        revision=f"{pinned_string(source, 'version')}+{commit}",
+        match_tokens=(pinned_string(source, "build"), commit[:7]),
     )
+
+
+def _inference_packages() -> tuple[InferencePackage, ...]:
+    return tuple(_inference_package(pin) for pin in _INFERENCE_PINS)
+
+
+def expected_inference_package_revisions() -> tuple[str, ...]:
+    """Return every pinned inference package revision from SOURCE.json."""
+    return tuple(package.revision for package in _inference_packages())
+
+
+def identify_inference_package(executable: Path) -> InferencePackage:
+    """Return the pinned package whose version output matches one executable."""
+    result = subprocess.run(  # noqa: S603 - the host profile names the executable
+        [str(executable), "--version"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    output = result.stdout + result.stderr
+    if result.returncode != 0:
+        raise ValueError(f"inference version probe exit {result.returncode}")
+    for package in _inference_packages():
+        if all(token in output for token in package.match_tokens):
+            return package
+    raise ValueError("inference version or source commit does not match SOURCE.json")
 
 
 class LocalModelServer:
@@ -179,25 +217,12 @@ class LocalModelServer:
     def _check_package(host: HostProfile) -> None:
         if not host.inference_executable.is_absolute():
             raise ValueError("inference_executable must be absolute")
-        source = pinned_block("llama_cpp")
-        expected_version = pinned_string(source, "version").lstrip("b")
-        expected_commit = pinned_string(source, "source_commit")
-        expected_revision = expected_inference_package_revision()
-        if host.inference_package_revision != expected_revision:
+        try:
+            package = identify_inference_package(host.inference_executable)
+        except ValueError as error:
+            raise RuntimeError(str(error)) from error
+        if host.inference_package_revision != package.revision:
             raise RuntimeError("inference package revision mismatch")
-        result = subprocess.run(  # noqa: S603 - the host profile names the executable
-            [str(host.inference_executable), "--version"],
-            text=True,
-            capture_output=True,
-            check=False,
-        )
-        output = result.stdout + result.stderr
-        if result.returncode != 0:
-            raise RuntimeError(f"inference version probe exit {result.returncode}")
-        if expected_version not in output or expected_commit[:7] not in output:
-            raise RuntimeError(
-                "inference version or source commit does not match SOURCE.json"
-            )
 
     @staticmethod
     def _check_port(port: int) -> None:
