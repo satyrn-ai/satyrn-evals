@@ -30,6 +30,7 @@ from satyrn_evals.runtime.verifier import (
 )
 from satyrn_evals.sandbox.agent import (
     PI_AGENT,
+    SATYRN_AGENT,
     AgentVersionError,
     require_pi_version,
     require_satyrn_agent_version,
@@ -78,7 +79,7 @@ type InternalStage = Literal[
 AGENT_NETWORK_POLICY: Literal["loopback-only"] = "loopback-only"
 """The network policy that the Nono agent phase builds and serves."""
 
-SATYRN_AGENT_TOOLCHAIN: str = "satyrn-agent"
+SATYRN_AGENT_TOOLCHAIN: str = SATYRN_AGENT.toolchain
 """The toolchain name of the satyrn-agent spike."""
 
 
@@ -398,7 +399,6 @@ class AttemptSandbox:
         if not instructions:
             raise AttemptStageError("agent", "A trial needs at least one prompt")
         agent = self.attempt.agent
-        trace_path = self.attempt.artifacts / "agent.trace.jsonl"
         trace_parts: list[Path] = []
         try:
             self._require_agent_hardware()
@@ -413,8 +413,18 @@ class AttemptSandbox:
                 raise
             raise AttemptStageError("agent", str(error)) from error
         finally:
-            self._write_agent_trace(agent, trace_path, trace_parts)
-        return self._merge_agent_results(results)
+            trace_written = self._write_agent_trace(agent, trace_parts)
+        result = self._merge_agent_results(results)
+        if (
+            agent.toolchain == SATYRN_AGENT_TOOLCHAIN
+            and result.exit_code == 0
+            and result.error_stage is None
+            and not trace_written
+        ):
+            raise AttemptStageError(
+                "agent", "The satyrn-agent session wrote no event log"
+            )
+        return result
 
     def _agent_environment(self) -> dict[str, str]:
         home = self.pi_state / "home"
@@ -431,7 +441,7 @@ class AttemptSandbox:
         )
         environment.update(self._seed_project_environment())
         if self.attempt.agent.toolchain == SATYRN_AGENT_TOOLCHAIN:
-            environment["DS4PY_HOME"] = str(self.pi_state / "satyrn-agent")
+            environment["DS4PY_HOME"] = str(self.pi_state / SATYRN_AGENT_TOOLCHAIN)
             library = next(
                 (
                     path
@@ -473,6 +483,7 @@ class AttemptSandbox:
         agent: AgentSpec,
         raw_argv: tuple[str, ...],
     ) -> list[str]:
+        """Return one command with the satyrn-agent model arguments added."""
         argv = list(raw_argv)
         if agent.toolchain == SATYRN_AGENT_TOOLCHAIN:
             model = self.attempt.config.model_profile
@@ -493,6 +504,7 @@ class AttemptSandbox:
         index: int,
         trace_path: Path,
     ) -> Path:
+        """Return the file that captures the output of one agent command."""
         if agent.toolchain == SATYRN_AGENT_TOOLCHAIN:
             return self.attempt.artifacts / "agent.stdout.log"
         if len(instructions) > 1:
@@ -531,16 +543,13 @@ class AttemptSandbox:
                 break
         return results
 
-    def _write_agent_trace(
-        self,
-        agent: AgentSpec,
-        trace_path: Path,
-        trace_parts: list[Path],
-    ) -> None:
+    def _write_agent_trace(self, agent: AgentSpec, trace_parts: list[Path]) -> bool:
+        """Write the agent trace, and report whether one now exists."""
+        trace_path = self.attempt.artifacts / "agent.trace.jsonl"
         try:
             if agent.toolchain == SATYRN_AGENT_TOOLCHAIN:
-                state_root = self.pi_state / "satyrn-agent"
-                write_satyrn_agent_trace(state_root, trace_path)
+                state_root = self.pi_state / SATYRN_AGENT_TOOLCHAIN
+                written = write_satyrn_agent_trace(state_root, trace_path)
                 if agent.agent_hardware:
                     evidence = read_satyrn_agent_offload_evidence(state_root)
                     self._hardware = HardwareBlock(
@@ -548,13 +557,16 @@ class AttemptSandbox:
                         qualified=bool(evidence),
                         offload_evidence=evidence,
                     )
-            elif trace_parts:
-                with trace_path.open("wb") as output:
-                    for part in trace_parts:
-                        if part.is_file():
-                            output.write(part.read_bytes())
+                return written
+            if not trace_parts:
+                return False
+            with trace_path.open("wb") as output:
+                for part in trace_parts:
+                    if part.is_file():
+                        output.write(part.read_bytes())
         except Exception as error:
             raise AttemptStageError("agent", str(error)) from error
+        return True
 
     @staticmethod
     def _merge_agent_results(results: list[CommandResult]) -> CommandResult:

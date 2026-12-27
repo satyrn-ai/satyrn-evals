@@ -78,6 +78,17 @@ def reported_pi_version(executable: Path) -> str:
     return reported
 
 
+def require_satyrn_agent_version(executable: Path) -> str:
+    """Require the host satyrn-agent executable to report the pinned version."""
+    reported = reported_pi_version(executable)
+    if reported != SATYRN_AGENT_VERSION:
+        raise AgentVersionError(
+            f"The host profile runs satyrn-agent {reported}, "
+            f"and the record names satyrn-agent {SATYRN_AGENT_VERSION}"
+        )
+    return reported
+
+
 def require_pi_version(executable: Path) -> str:
     """Require the host Pi executable to report the pinned version.
 
@@ -90,17 +101,6 @@ def require_pi_version(executable: Path) -> str:
         raise AgentVersionError(
             f"The host profile runs {PI_AGENT.name} {reported}, "
             f"and the record names {PI_AGENT.name} {PI_AGENT.version}"
-        )
-    return reported
-
-
-def require_satyrn_agent_version(executable: Path) -> str:
-    """Require the host satyrn-agent executable to report the pinned version."""
-    reported = reported_pi_version(executable)
-    if reported != SATYRN_AGENT_VERSION:
-        raise AgentVersionError(
-            f"The host profile runs satyrn-agent {reported}, "
-            f"and the record names satyrn-agent {SATYRN_AGENT_VERSION}"
         )
     return reported
 

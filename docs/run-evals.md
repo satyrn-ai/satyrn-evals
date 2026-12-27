@@ -392,6 +392,38 @@ event supplies the trial hardware offload evidence. The version probe, usage
 events, and accelerator offload evidence event are implemented. A live Linux
 CUDA trial is still pending.
 
+## Use the satyrn-agent agent
+
+`run` selects Pi by default. Add `--agent satyrn-agent` to run the
+`satyrn-agent` command instead:
+
+```bash
+uv run --frozen satyrn-evals run \
+  --case agentclinic-01-home-page \
+  --provider nono \
+  --agent satyrn-agent \
+  --host-profile <host-profile.json> \
+  --model-profile <model-profile.json> \
+  --run-root <run-root>
+```
+
+The host profile must include a `toolchain_paths.satyrn-agent` list. Put the
+`satyrn-agent` executable first and its `libds4` library after it. The
+`SOURCE.json` version pin is `0.1.0`. Preflight runs `satyrn-agent --version`
+and requires that version. The agent phase grants the selected model weights,
+its toolchain paths, and the GPU; the harness starts no inference server and
+the verifier gets no model or GPU grant.
+
+`satyrn-agent` records session events below `$DS4PY_HOME/sessions/`. The
+harness writes the output of the agent command to `agent.stdout.log` in the
+trial artifacts, and it writes `agent.trace.jsonl` from those events. `satyrn-agent` emits
+`model_usage` events with integer `input`, `output`, and `totalTokens` usage.
+An `offload_evidence` event carries `backend`, `gpu`, `model`, and
+`offload_state`; a complete event supplies the trial hardware offload
+evidence. The version probe, usage events, and accelerator offload evidence
+event come from Satyrn Agent pull request 110, so this harness needs that
+release. A live Linux CUDA trial is still pending.
+
 ## One case with two model profiles
 
 One host profile works with each model that the host holds. The case files do
