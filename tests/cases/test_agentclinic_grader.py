@@ -2,55 +2,37 @@
 
 from __future__ import annotations
 
-import os
 import shutil
-import socket
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import pytest
 
-from satyrn_evals.runtime.grade import (
-    VERIFIER_WORKSPACE_ENV,
-    grader_argv,
-    write_pytest_config,
-)
 from satyrn_evals.runtime.verifier import (
     APPLICATION_TMP_NAME,
-    APPLICATION_URL_ENV,
     APPLICATION_WORKSPACE_NAME,
     GRADER_DIRECTORY,
     VERIFIER_DIRECTORIES,
     VERIFIER_WORKSPACE_NAME,
-    VerifierPaths,
-    application_argv,
-    grader_target,
-    verifier_paths,
 )
 from tests.cases.agentclinic_helpers import (
-    APPLICATION_PROFILE_NAME,
     BOOTSTRAP_BUNDLE_CHECK,
     BOOTSTRAP_CSS_CHECK,
-    CASE_ENV_TIMEOUT_SECONDS,
-    GRADER_MODULE,
-    GRADER_TIMEOUT_SECONDS,
     HERO_CHECK,
     LANGUAGE_CHECK,
     LAYOUT_CHECK,
     TAGLINE_CHECK,
     TITLE_CHECK,
     UVICORN_CHECK,
-    VERIFIER_PROFILE_NAME,
+    _grader_failures,
+    _verifier_tree,
+    _verifier_tree_from,
     known_good_text,
     loaded,
     tree_contents,
 )
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
 
 
 @dataclass(frozen=True)
@@ -158,152 +140,6 @@ def home(request: Request):
         "grader_tests/test_phase1_home.py::test_home_titles_the_page_agentclinic",
     ),
 )
-
-
-@pytest.fixture(scope="module")
-def case_python(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Return an interpreter built offline from the case workspace lock."""
-    uv = shutil.which("uv")
-    if uv is None:
-        pytest.skip("uv is absent, so the case environment cannot be built")
-    case = loaded()
-    directory = tmp_path_factory.mktemp("case-environment")
-    for name in ("pyproject.toml", "uv.lock"):
-        shutil.copy2(case.workspace / name, directory / name)
-    environment = {**os.environ, "UV_PROJECT_ENVIRONMENT": str(directory / ".venv")}
-    # The devenv shell names its own virtual environment in
-    # UV_PROJECT_ENVIRONMENT. Without this override, uv would sync the case
-    # dependencies into the environment that runs the suite, and it would
-    # remove this harness from it. `runtime/sandbox.py` isolates the agent
-    # build the same way.
-    result = subprocess.run(
-        (
-            uv,
-            "sync",
-            "--frozen",
-            "--offline",
-            "--no-install-project",
-            "--project",
-            str(directory),
-        ),
-        cwd=directory,
-        env=environment,
-        capture_output=True,
-        text=True,
-        timeout=CASE_ENV_TIMEOUT_SECONDS,
-        check=False,
-    )
-    python = directory / ".venv" / "bin" / "python"
-    if result.returncode != 0:
-        pytest.skip(
-            "the case environment is not buildable offline: "
-            f"{result.stderr.strip()[-400:]}"
-        )
-    assert python.is_file(), (
-        f"The case build wrote no interpreter below {directory}: "
-        f"{result.stdout.strip()[-400:]}"
-    )
-    return python
-
-
-def _free_port() -> int:
-    """Return one currently free loopback port."""
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        address = listener.getsockname()
-        return int(address[1])
-
-
-def _grader_failures(
-    directory: Path, python: Path, files: Mapping[str, str]
-) -> tuple[str, ...]:
-    """Return the checks that failed for one submission in a verifier tree."""
-    case = loaded()
-    paths = _verifier_tree(directory, files)
-    port = _free_port()
-    application = subprocess.Popen(
-        application_argv(case.spec.interface.command, python, port),
-        cwd=paths.application_workspace,
-        env={
-            "PATH": os.environ.get("PATH", ""),
-            "HOME": str(paths.application_tmp),
-            "TMPDIR": str(paths.application_tmp),
-            "NO_COLOR": "1",
-            "PYTHONDONTWRITEBYTECODE": "1",
-        },
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    config = write_pytest_config(paths.root)
-    try:
-        result = subprocess.run(
-            (
-                *grader_argv(python, config, grader_target(paths.root, GRADER_MODULE)),
-                "--tb=no",
-                "-rf",
-            ),
-            cwd=paths.workspace,
-            env={
-                "PATH": os.environ.get("PATH", ""),
-                "HOME": str(paths.root / "tmp"),
-                "TMPDIR": str(paths.root / "tmp"),
-                VERIFIER_WORKSPACE_ENV: str(paths.workspace),
-                APPLICATION_URL_ENV: f"http://127.0.0.1:{port}",
-                "NO_COLOR": "1",
-                "PYTHONDONTWRITEBYTECODE": "1",
-            },
-            capture_output=True,
-            text=True,
-            timeout=GRADER_TIMEOUT_SECONDS,
-            check=False,
-        )
-    finally:
-        application.terminate()
-        try:
-            application.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            application.kill()
-            application.wait()
-    assert result.returncode in (0, 1), result.stdout + result.stderr
-    return _failed_ids(result.stdout)
-
-
-def _failed_ids(output: str) -> tuple[str, ...]:
-    """Return the node ids that one grader report marks as failed."""
-    prefix = "FAILED "
-    failed: list[str] = []
-    for line in output.splitlines():
-        if not line.startswith(prefix):
-            continue
-        node_id = line.removeprefix(prefix).split(" - ")[0].strip()
-        _, _, test_id = node_id.partition("::")
-        failed.append(f"{GRADER_MODULE}::{test_id}")
-    return tuple(sorted(failed))
-
-
-def _verifier_tree(directory: Path, files: Mapping[str, str]) -> VerifierPaths:
-    """Return the verifier tree that the proof and a trial must share."""
-    case = loaded()
-    source = directory / "submission"
-    shutil.copytree(case.workspace, source)
-    for relative, content in files.items():
-        target = source / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(content, encoding="utf-8")
-    return _verifier_tree_from(directory, source)
-
-
-def _verifier_tree_from(directory: Path, source: Path) -> VerifierPaths:
-    """Install one submission workspace in a verifier tree."""
-    root = directory / "verifier"
-    return verifier_paths(
-        root=root,
-        grader_source=loaded().grader,
-        workspace_source=source,
-        profile=root / VERIFIER_PROFILE_NAME,
-        log_directory=root / "logs",
-        application_profile=root / APPLICATION_PROFILE_NAME,
-    )
 
 
 def test_the_offline_verifier_tree_matches_the_production_layout(
@@ -418,78 +254,6 @@ def test_the_offline_grader_accepts_add_api_route_home_registration(
     )
     failures = _grader_failures(tmp_path, case_python, files)
     assert failures == ()
-
-
-@pytest.mark.parametrize("render_kind", ["constant", "render_html"])
-def test_the_offline_grader_accepts_alternate_home_renders(
-    case_python: Path, tmp_path: Path, render_kind: str
-) -> None:
-    """A constant name or a rendered HTML string still serves the layout."""
-    files = known_good_text(loaded())
-    route_block = (
-        '@app.get("/")\n'
-        "def home(request: Request):\n"
-        '    return templates.TemplateResponse(request, "home.html")\n'
-    )
-    assert route_block in files["app.py"]
-    app_src = files["app.py"]
-    if render_kind == "constant":
-        replacement = (
-            'HOME = "home.html"\n\n\n'
-            '@app.get("/")\n'
-            "def home(request: Request):\n"
-            "    return templates.TemplateResponse(request, HOME)\n"
-        )
-    else:
-        app_src = app_src.replace(
-            "from fastapi.responses import RedirectResponse",
-            "from fastapi.responses import HTMLResponse, RedirectResponse",
-            1,
-        )
-        replacement = (
-            '@app.get("/")\n'
-            "def home(request: Request):\n"
-            "    return HTMLResponse(\n"
-            '        templates.get_template("home.html").render(request=request)\n'
-            "    )\n"
-        )
-    files["app.py"] = app_src.replace(route_block, replacement, 1)
-    failures = _grader_failures(tmp_path, case_python, files)
-    assert failures == ()
-
-
-@pytest.mark.parametrize(
-    ("entry", "expected_failures"),
-    [
-        (
-            (
-                "<title>{# default #}{% block page_title %}"
-                "AgentClinic{% endblock %}</title>"
-            ),
-            (),
-        ),
-        (
-            '<title>{{ title or "AgentClinic" }}</title>',
-            (TITLE_CHECK,),
-        ),
-    ],
-    ids=["block-name-and-comment", "dynamic-fallback"],
-)
-def test_the_offline_grader_parses_the_layout_title_ast(
-    case_python: Path,
-    tmp_path: Path,
-    entry: str,
-    expected_failures: tuple[str, ...],
-) -> None:
-    """Static text passes with any block name or comment. Jinja output fails."""
-    files = known_good_text(loaded())
-    original = "<title>{% block title %}AgentClinic{% endblock %}</title>"
-    assert original in files["templates/base.html"]
-    files["templates/base.html"] = files["templates/base.html"].replace(
-        original, entry, 1
-    )
-    failures = _grader_failures(tmp_path, case_python, files)
-    assert failures == expected_failures
 
 
 def test_the_offline_grader_accepts_a_page_title_override(

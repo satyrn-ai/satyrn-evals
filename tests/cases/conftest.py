@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -11,6 +14,7 @@ import pytest
 from satyrn_evals.cases.loader import LoadedCase, load_case
 from satyrn_evals.cases.model import ManifestEntry, content_hash
 from satyrn_evals.cases.registry import Registry
+from tests.cases.agentclinic_helpers import CASE_ENV_TIMEOUT_SECONDS, loaded
 
 CASE_ID: str = "alpha"
 INSTRUCTION: str = "Build the alpha home page.\n\nKeep the navigation links.\n"
@@ -144,3 +148,49 @@ def loaded_case(temporary_case: TemporaryCase) -> LoadedCase:
     registry = Registry.load(temporary_case.root)
     entry = registry.entry(temporary_case.entry.id)
     return load_case(entry, temporary_case.root)
+
+
+@pytest.fixture(scope="module")
+def case_python(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Return an interpreter built offline from the case workspace lock."""
+    uv = shutil.which("uv")
+    if uv is None:
+        pytest.skip("uv is absent, so the case environment cannot be built")
+    case = loaded()
+    directory = tmp_path_factory.mktemp("case-environment")
+    for name in ("pyproject.toml", "uv.lock"):
+        shutil.copy2(case.workspace / name, directory / name)
+    environment = {**os.environ, "UV_PROJECT_ENVIRONMENT": str(directory / ".venv")}
+    # The devenv shell names its own virtual environment in
+    # UV_PROJECT_ENVIRONMENT. Without this override, uv would sync the case
+    # dependencies into the environment that runs the suite, and it would
+    # remove this harness from it. `runtime/sandbox.py` isolates the agent
+    # build the same way.
+    result = subprocess.run(
+        (
+            uv,
+            "sync",
+            "--frozen",
+            "--offline",
+            "--no-install-project",
+            "--project",
+            str(directory),
+        ),
+        cwd=directory,
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=CASE_ENV_TIMEOUT_SECONDS,
+        check=False,
+    )
+    python = directory / ".venv" / "bin" / "python"
+    if result.returncode != 0:
+        pytest.skip(
+            "the case environment is not buildable offline: "
+            f"{result.stderr.strip()[-400:]}"
+        )
+    assert python.is_file(), (
+        f"The case build wrote no interpreter below {directory}: "
+        f"{result.stdout.strip()[-400:]}"
+    )
+    return python

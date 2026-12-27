@@ -2,12 +2,32 @@
 
 from __future__ import annotations
 
+import os
+import shutil
+import socket
+import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from satyrn_evals.cases.loader import LoadedCase, load_case
 from satyrn_evals.cases.model import Provenance, Redaction
 from satyrn_evals.cases.registry import Registry
-from satyrn_evals.runtime.grade import Layout
+from satyrn_evals.runtime.grade import (
+    VERIFIER_WORKSPACE_ENV,
+    Layout,
+    grader_argv,
+    write_pytest_config,
+)
+from satyrn_evals.runtime.verifier import (
+    APPLICATION_URL_ENV,
+    VerifierPaths,
+    application_argv,
+    grader_target,
+    verifier_paths,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 REPOSITORY_ROOT: Path = Path(__file__).parents[2]
 CASE_ID: str = "agentclinic-01-home-page"
@@ -138,3 +158,103 @@ def known_good_text(case: LoadedCase) -> dict[str, str]:
         name: content.decode()
         for name, content in tree_contents(case.known_good).items()
     }
+
+
+def _free_port() -> int:
+    """Return one currently free loopback port."""
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        address = listener.getsockname()
+        return int(address[1])
+
+
+def _grader_failures(
+    directory: Path, python: Path, files: Mapping[str, str]
+) -> tuple[str, ...]:
+    """Return the checks that failed for one submission in a verifier tree."""
+    case = loaded()
+    paths = _verifier_tree(directory, files)
+    port = _free_port()
+    application = subprocess.Popen(
+        application_argv(case.spec.interface.command, python, port),
+        cwd=paths.application_workspace,
+        env={
+            "PATH": os.environ.get("PATH", ""),
+            "HOME": str(paths.application_tmp),
+            "TMPDIR": str(paths.application_tmp),
+            "NO_COLOR": "1",
+            "PYTHONDONTWRITEBYTECODE": "1",
+        },
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    config = write_pytest_config(paths.root)
+    try:
+        result = subprocess.run(
+            (
+                *grader_argv(python, config, grader_target(paths.root, GRADER_MODULE)),
+                "--tb=no",
+                "-rf",
+            ),
+            cwd=paths.workspace,
+            env={
+                "PATH": os.environ.get("PATH", ""),
+                "HOME": str(paths.root / "tmp"),
+                "TMPDIR": str(paths.root / "tmp"),
+                VERIFIER_WORKSPACE_ENV: str(paths.workspace),
+                APPLICATION_URL_ENV: f"http://127.0.0.1:{port}",
+                "NO_COLOR": "1",
+                "PYTHONDONTWRITEBYTECODE": "1",
+            },
+            capture_output=True,
+            text=True,
+            timeout=GRADER_TIMEOUT_SECONDS,
+            check=False,
+        )
+    finally:
+        application.terminate()
+        try:
+            application.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            application.kill()
+            application.wait()
+    assert result.returncode in (0, 1), result.stdout + result.stderr
+    return _failed_ids(result.stdout)
+
+
+def _failed_ids(output: str) -> tuple[str, ...]:
+    """Return the node ids that one grader report marks as failed."""
+    prefix = "FAILED "
+    failed: list[str] = []
+    for line in output.splitlines():
+        if not line.startswith(prefix):
+            continue
+        node_id = line.removeprefix(prefix).split(" - ")[0].strip()
+        _, _, test_id = node_id.partition("::")
+        failed.append(f"{GRADER_MODULE}::{test_id}")
+    return tuple(sorted(failed))
+
+
+def _verifier_tree(directory: Path, files: Mapping[str, str]) -> VerifierPaths:
+    """Return the verifier tree that the proof and a trial must share."""
+    case = loaded()
+    source = directory / "submission"
+    shutil.copytree(case.workspace, source)
+    for relative, content in files.items():
+        target = source / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+    return _verifier_tree_from(directory, source)
+
+
+def _verifier_tree_from(directory: Path, source: Path) -> VerifierPaths:
+    """Install one submission workspace in a verifier tree."""
+    root = directory / "verifier"
+    return verifier_paths(
+        root=root,
+        grader_source=loaded().grader,
+        workspace_source=source,
+        profile=root / VERIFIER_PROFILE_NAME,
+        log_directory=root / "logs",
+        application_profile=root / APPLICATION_PROFILE_NAME,
+    )
