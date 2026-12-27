@@ -291,6 +291,15 @@ def _substitute_command(executable: Path, instruction: str) -> tuple[str, ...]:
     return (str(executable), "-c", _SUBSTITUTE_SCRIPT, instruction)
 
 
+def _substitute_sequence_commands(
+    executable: Path,
+    prompts: tuple[str, ...],
+    state_dir: Path,
+) -> tuple[tuple[str, ...], ...]:
+    del state_dir
+    return tuple(_substitute_command(executable, prompt) for prompt in prompts)
+
+
 PI_AGENT: AgentSpec = AgentSpec(
     name="pi",
     version=pinned_string(pinned_block("pi"), "version"),
@@ -329,6 +338,7 @@ SUBSTITUTE_AGENT: AgentSpec = AgentSpec(
     timeout_seconds=60,
     command_factory=_substitute_command,
     requires_inference=False,
+    sequence_commands=_substitute_sequence_commands,
 )
 
 
