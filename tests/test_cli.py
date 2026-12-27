@@ -68,12 +68,15 @@ class QualifyRunner(OneShotRunner):
     def __init__(self) -> None:
         self.requests: list[CommandRequest] = []
 
+    @override
     async def start(self, request: CommandRequest) -> QualifyRunner:
         return self
 
+    @override
     async def wait(self) -> CommandResult:
         return CommandResult(0, "start", "stop", None)
 
+    @override
     async def stop(self) -> None:
         return
 

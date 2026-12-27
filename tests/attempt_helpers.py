@@ -394,11 +394,13 @@ class FakeRunner(OneShotRunner):
         )
         self.exit_code: int = 0
 
+    @override
     async def start(self, request: CommandRequest) -> Self:
         self.requests.append(request)
         self.events.append("application")
         return self
 
+    @override
     async def wait(self) -> CommandResult:
         """Return the result that the provider records for the application.
 
@@ -413,6 +415,7 @@ class FakeRunner(OneShotRunner):
             error_stage=self.application_error_stage,
         )
 
+    @override
     async def stop(self) -> None:
         self.events.append("stop")
 

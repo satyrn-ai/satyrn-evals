@@ -137,10 +137,12 @@ class FakeProofRunner(OneShotRunner):
             None
         )
 
+    @override
     async def start(self, request: CommandRequest) -> FakeProofRunner:
         self.requests.append(request)
         return self
 
+    @override
     async def wait(self) -> CommandResult:
         """Return the result that the provider records for the application."""
         return CommandResult(
@@ -151,6 +153,7 @@ class FakeProofRunner(OneShotRunner):
             error_stage=self.application_error_stage,
         )
 
+    @override
     async def stop(self) -> None:
         return
 

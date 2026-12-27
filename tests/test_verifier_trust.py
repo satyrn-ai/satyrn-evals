@@ -341,6 +341,9 @@ class _FakeRunningApplication:
         self._stop_error = stop_error
         self.stops = 0
 
+    def exited(self) -> bool:
+        return False
+
     async def stop(self) -> None:
         self.stops += 1
         if self._stop_error is not None:
