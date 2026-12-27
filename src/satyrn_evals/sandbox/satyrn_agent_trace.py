@@ -40,6 +40,12 @@ def _int(value: JsonValue) -> int | None:
     return None
 
 
+def _strings(value: JsonValue) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        return ()
+    return tuple(item for item in value if isinstance(item, str))
+
+
 def _usage_event(payload: dict[str, JsonValue]) -> str | None:
     """Return the Pi usage event for one satyrn-agent model step, if present."""
     usage = _object(payload.get("usage"))
@@ -129,7 +135,7 @@ def _records(events_path: Path) -> Iterator[dict[str, JsonValue]]:
         yield loaded
 
 
-def _lines(events_path: Path) -> list[str]:
+def _lines(events_path: Path) -> list[str]:  # noqa: PLR0912 - one branch per event kind
     """Return Pi trace lines for one satyrn-agent session event log."""
     lines: list[str] = []
     for record in _records(events_path):
@@ -169,6 +175,30 @@ def _lines(events_path: Path) -> list[str]:
                     }
                 )
             )
+        elif kind == "configuration_effective":
+            lines.append(
+                json.dumps(
+                    {
+                        "type": "configuration_effective",
+                        "remediations": _string(payload.get("remediations")),
+                        "context_files": payload.get("context_files"),
+                        "skills": payload.get("skills"),
+                        "skill_paths": _strings(payload.get("skill_paths")),
+                        "extension_paths": _strings(payload.get("extension_paths")),
+                    }
+                )
+            )
+        elif kind == "capability_registered":
+            lines.append(
+                json.dumps(
+                    {
+                        "type": "capability_registered",
+                        "capability": _string(payload.get("capability")),
+                        "capability_type": _string(payload.get("capability_type")),
+                        "hosted": payload.get("hosted") is True,
+                    }
+                )
+            )
         elif kind in {"guardrail_block", "guardrail_replace"}:
             lines.append(
                 json.dumps(
@@ -176,6 +206,9 @@ def _lines(events_path: Path) -> list[str]:
                         "type": kind,
                         "guardrail": _string(payload.get("guardrail")),
                         "toolName": _string(payload.get("tool")),
+                        "reason": _string(payload.get("reason")),
+                        "intervention": _string(payload.get("intervention")),
+                        "fields": list(_strings(payload.get("fields"))),
                     }
                 )
             )
@@ -197,6 +230,37 @@ def write_satyrn_agent_trace(state_root: Path, destination: Path) -> bool:
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(content, encoding="utf-8")
     return True
+
+
+def read_satyrn_agent_effective_configuration(
+    state_root: Path,
+) -> dict[str, object] | None:
+    """Return the newest satyrn-agent effective configuration payload, if any."""
+    events_path = _newest_session_events(state_root)
+    if events_path is None:
+        return None
+    configuration: dict[str, object] | None = None
+    for record in _records(events_path):
+        if _string(record.get("kind")) != "configuration_effective":
+            continue
+        payload = _object(record.get("payload"))
+        remediations = _string(payload.get("remediations"))
+        context_files = payload.get("context_files")
+        skills = payload.get("skills")
+        if (
+            not remediations
+            or not isinstance(context_files, bool)
+            or not isinstance(skills, bool)
+        ):
+            continue
+        configuration = {
+            "remediations": remediations,
+            "context_files": context_files,
+            "skills": skills,
+            "skill_paths": list(_strings(payload.get("skill_paths"))),
+            "extension_paths": list(_strings(payload.get("extension_paths"))),
+        }
+    return configuration
 
 
 def read_satyrn_agent_offload_evidence(state_root: Path) -> str:

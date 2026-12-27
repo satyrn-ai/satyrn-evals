@@ -236,8 +236,16 @@ def test_prepare_attempt_records_input_paths_hashes_and_digest(tmp_path: Path) -
     assert document["command_sha256"] == attempt.agent.digest(
         inputs=AgentInputs(
             extensions=("extensions/guard.py",), skills=("skills/alpha",)
-        )
+        ),
+        input_digests=document["inputs"],
+        extra_arguments=(
+            "--model",
+            "<model-profile>",
+            "--ctx",
+            str(attempt.config.model_profile.settings.context_window),
+        ),
     )
+    assert document["inputs_sha256"] == attempt.inputs_sha256
 
 
 def test_default_inputs_keep_agent_config_shape(tmp_path: Path) -> None:

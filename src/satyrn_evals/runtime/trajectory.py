@@ -92,6 +92,27 @@ class BudgetPeakEvent:
 
 
 @dataclass(frozen=True)
+class CapabilityRegisteredEvent:
+    """One capability that the agent runtime registered for the trial."""
+
+    type: Literal["capability_registered"]
+    capability: str
+    capability_type: str
+    hosted: bool
+
+
+@dataclass(frozen=True)
+class GuardrailInterventionEvent:
+    """One guardrail block or replacement reported by the agent trace."""
+
+    type: Literal["guardrail_block", "guardrail_replace"]
+    guardrail: str
+    tool_name: str
+    intervention: str
+    fields: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class OtherEvent:
     """An event that the metrics do not model. The type is still available."""
 
@@ -105,6 +126,8 @@ type TraceEvent = (
     | MessageEnd
     | TokenRateEvent
     | BudgetPeakEvent
+    | CapabilityRegisteredEvent
+    | GuardrailInterventionEvent
     | OtherEvent
 )
 
@@ -127,6 +150,12 @@ def _number(value: JsonValue) -> float | None:
             return None
         return number if math.isfinite(number) else None
     return None
+
+
+def _strings(value: JsonValue) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        return ()
+    return tuple(item for item in value if isinstance(item, str))
 
 
 def _usage(message: dict[str, JsonValue]) -> MessageUsage | None:
@@ -204,6 +233,32 @@ def _event(line: str) -> TraceEvent:  # noqa: PLR0911 - one branch per trace eve
                 peak_prompt_tokens=peak,
                 window=window,
             )
+    if name == "capability_registered":
+        capability = event.get("capability")
+        if isinstance(capability, str) and capability:
+            capability_type = event.get("capability_type")
+            return CapabilityRegisteredEvent(
+                type="capability_registered",
+                capability=capability,
+                capability_type=capability_type
+                if isinstance(capability_type, str)
+                else "",
+                hosted=event.get("hosted") is True,
+            )
+    if name in {"guardrail_block", "guardrail_replace"}:
+        guardrail = event.get("guardrail")
+        tool_name = event.get("toolName")
+        intervention = event.get("intervention")
+        kind: Literal["guardrail_block", "guardrail_replace"] = (
+            "guardrail_block" if name == "guardrail_block" else "guardrail_replace"
+        )
+        return GuardrailInterventionEvent(
+            type=kind,
+            guardrail=guardrail if isinstance(guardrail, str) else "",
+            tool_name=tool_name if isinstance(tool_name, str) else "",
+            intervention=intervention if isinstance(intervention, str) else "",
+            fields=_strings(event.get("fields")),
+        )
     return OtherEvent(type=name)
 
 

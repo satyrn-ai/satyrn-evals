@@ -15,6 +15,7 @@ from satyrn_evals.runtime.record import (
     AgentBlock,
     ArtifactsBlock,
     CheckOutcome,
+    ConfigurationBlock,
     MechanicalStatus,
     PublicRecord,
     Status,
@@ -252,3 +253,36 @@ def test_cli_report_prints_the_report_and_refuses_a_missing_root(
     missing = main(["report", "--run-root", str(tmp_path / "missing")])
     assert missing == 1
     assert "Run root holds no runs directory" in capsys.readouterr().err
+
+
+def test_report_keeps_arm_and_effective_configuration_separate(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "run-root"
+    plain = _record("run-plain").model_copy(
+        update={
+            "configuration": ConfigurationBlock(
+                arm="A0 v2",
+                effective_sha256="a" * 64,
+            )
+        }
+    )
+    arm = _record("run-arm").model_copy(
+        update={
+            "configuration": ConfigurationBlock(
+                arm="A1 v2",
+                effective_sha256="b" * 64,
+            )
+        }
+    )
+    _write(root, plain)
+    _write(root, arm)
+
+    report = build_report(root)
+
+    case = report.cases[0]
+    assert len(case.arms) == 2
+    summaries = {summary.arm: summary for summary in case.arms}
+    assert summaries["A0 v2"].effective_configuration_sha256 == "a" * 64
+    assert summaries["A1 v2"].effective_configuration_sha256 == "b" * 64
+    assert summaries["A0 v2"].arm_id != summaries["A1 v2"].arm_id

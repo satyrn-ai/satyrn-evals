@@ -35,6 +35,8 @@ class ArmSummary(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     arm_id: str
+    arm: str | None = None
+    effective_configuration_sha256: str | None = None
     model: str
     model_sha256: str
     model_profile_sha256: str
@@ -85,6 +87,7 @@ class ComparisonReport(BaseModel):
 def _arm_fields(record: PublicRecord) -> dict[str, object]:
     return {
         "agent": record.agent.model_dump(mode="json"),
+        "configuration": record.configuration.model_dump(mode="json"),
         "host_profile_sha256": record.sandbox.host_profile_sha256,
         "model": record.model,
         "model_profile_sha256": record.sandbox.model_profile_sha256,
@@ -155,6 +158,8 @@ def _summarize_arm(records: Sequence[PublicRecord], arm_id: str) -> ArmSummary:
         )
     return ArmSummary(
         arm_id=arm_id,
+        arm=first.configuration.arm,
+        effective_configuration_sha256=first.configuration.effective_sha256,
         model=first.model,
         model_sha256=first.model_sha256,
         model_profile_sha256=first.sandbox.model_profile_sha256,

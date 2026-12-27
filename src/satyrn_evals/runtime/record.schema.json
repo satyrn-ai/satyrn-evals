@@ -174,6 +174,77 @@
       "title": "Compactions",
       "type": "object"
     },
+    "ConfigurationBlock": {
+      "additionalProperties": false,
+      "description": "The explicit arm and effective configuration identity of one trial.",
+      "properties": {
+        "arm": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arm"
+        },
+        "command_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Command Sha256"
+        },
+        "effective_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effective Sha256"
+        },
+        "inputs_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Inputs Sha256"
+        },
+        "runtime": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeConfigurationBlock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "ConfigurationBlock",
+      "type": "object"
+    },
     "ErrorBlock": {
       "additionalProperties": false,
       "description": "The one fault that stopped a trial.",
@@ -349,6 +420,20 @@
         }
       ]
     },
+    "Measured_tuple_str__________": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        {
+          "const": "missing",
+          "type": "string"
+        }
+      ]
+    },
     "MechanicalStatus": {
       "enum": [
         "valid",
@@ -386,6 +471,14 @@
         "budget": {
           "$ref": "#/$defs/Measured_BudgetPeak_"
         },
+        "capability_ids": {
+          "$ref": "#/$defs/Measured_tuple_str__________",
+          "default": "missing"
+        },
+        "capability_registrations": {
+          "$ref": "#/$defs/Measured_int_",
+          "default": "missing"
+        },
         "compactions": {
           "$ref": "#/$defs/Compactions"
         },
@@ -397,6 +490,10 @@
           "default": "missing"
         },
         "guard_replacements": {
+          "$ref": "#/$defs/Measured_int_",
+          "default": "missing"
+        },
+        "timeout_replacements": {
           "$ref": "#/$defs/Measured_int_",
           "default": "missing"
         },
@@ -427,6 +524,66 @@
         "compactions"
       ],
       "title": "RunMetrics",
+      "type": "object"
+    },
+    "RuntimeConfigurationBlock": {
+      "additionalProperties": false,
+      "description": "The effective agent settings that the agent reported at runtime.",
+      "properties": {
+        "context_files": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Context Files"
+        },
+        "extension_paths": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Extension Paths",
+          "type": "array"
+        },
+        "remediations": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remediations"
+        },
+        "skill_paths": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Skill Paths",
+          "type": "array"
+        },
+        "skills": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Skills"
+        }
+      },
+      "title": "RuntimeConfigurationBlock",
       "type": "object"
     },
     "SandboxMetadata": {
@@ -649,6 +806,9 @@
       },
       "title": "Checks",
       "type": "object"
+    },
+    "configuration": {
+      "$ref": "#/$defs/ConfigurationBlock"
     },
     "engine": {
       "const": "pydantic-evals",

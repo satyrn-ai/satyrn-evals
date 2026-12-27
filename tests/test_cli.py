@@ -905,6 +905,8 @@ def test_cli_run_selects_the_satyrn_agent_agent(
                 "nono",
                 "--agent",
                 "satyrn-agent",
+                "--arm",
+                "A1 v2",
                 "--host-profile",
                 str(host),
                 "--model-profile",
@@ -926,6 +928,10 @@ def test_cli_run_selects_the_satyrn_agent_agent(
     agent = cast("dict[str, object]", stored["agent"])
     assert agent["name"] == "satyrn-agent"
     assert agent["version"] == SATYRN_AGENT_VERSION
+    configuration = cast("dict[str, object]", stored["configuration"])
+    assert configuration["arm"] == "A1 v2"
+    assert configuration["command_sha256"] is not None
+    assert configuration["effective_sha256"] is not None
 
 
 def test_cli_run_fails_a_satyrn_agent_trial_with_no_event_log(

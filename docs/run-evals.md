@@ -393,6 +393,30 @@ evidence. The version probe, usage events, and accelerator offload evidence
 event come from Satyrn Agent pull request 110, so this harness needs that
 release. A live Linux CUDA trial is still pending.
 
+`satyrn-agent` also emits `configuration_effective` and
+`capability_registered` events. The harness reads them into the public record.
+`configuration_effective` names the remediation mode, the context-file and
+skill policy, and the explicit relative skill and extension paths.
+`capability_registered` names each capability in the final runtime
+composition, its class name, and whether the Pax frontend receives it. The
+harness maps `guardrail_block` and `guardrail_replace` events into the trace
+metrics. A `guardrail_replace` event with `intervention: timeout_replace`
+increases `metrics.timeout_replacements`.
+
+Add `--arm <label>` to name the experiment arm on the record. The arm stays
+separate from the agent name and the model id:
+
+```bash
+uv run --frozen satyrn-evals run \
+  --case agentclinic-01-home-page \
+  --provider nono \
+  --agent satyrn-agent \
+  --arm "A1 v2" \
+  --host-profile <host-profile.json> \
+  --model-profile <model-profile.json> \
+  --run-root <run-root>
+```
+
 ## One case with two model profiles
 
 One host profile works with each model that the host holds. The case files do
@@ -522,7 +546,7 @@ trial writes these files with its own run id:
 | `<run-root>/workspaces/<run-id>/` | The workspace copy for the agent |
 | `<run-root>/runs/<run-id>/instruction.md` | The instruction to the agent |
 | `<run-root>/runs/<run-id>/pristine.json` | The hash of each workspace file before the run |
-| `<run-root>/runs/<run-id>/agent-config.json` | The frozen agent, command, and command hash |
+| `<run-root>/runs/<run-id>/agent-config.json` | The frozen agent, command hash, input content hashes, and input content digest |
 | `<run-root>/runs/<run-id>/agent.trace.jsonl` | The agent trace |
 | `<run-root>/runs/<run-id>/agent.trace.<n>.jsonl` | The Pi response trace for prompt `n` of a sequence |
 | `<run-root>/runs/<run-id>/prompts/<n>.md` | Prompt `n` of a sequence |
@@ -538,12 +562,28 @@ trial writes these files with its own run id:
 
 Start with `result.json`. It holds `status`, `mechanical_status`,
 `check_status`, the outcome of each check, the error block, the run capture
-metrics, the sandbox profile hashes, and the timing. The `metrics.trace` value
-is `measured`, `missing`, or `corrupt`. A malformed terminated final line, a
-blank non-final line, invalid UTF-8, or a trace read error reports `corrupt`
-and missing trace-derived metrics. The record still writes. The
+metrics, the configuration block, the sandbox profile hashes, and the timing.
+The `metrics.trace` value is `measured`, `missing`, or `corrupt`. A malformed
+terminated final line, a blank non-final line, invalid UTF-8, or a trace read
+error reports `corrupt` and missing trace-derived metrics. The record still
+writes. The
 [harness design](specs/2026-12-13-eval-harness-design.md#the-public-record)
 describes each field.
+
+The `configuration` block records `arm`, `command_sha256`, `inputs_sha256`,
+`runtime`, and `effective_sha256`. `command_sha256` covers the effective agent
+command, the declared input paths and their content hashes, and the model
+arguments that the harness adds for Satyrn Agent. `inputs_sha256` covers the
+declared extension and skill paths and their content hashes. `runtime` holds
+the settings that the agent reported, or `null` when it reported none.
+`effective_sha256` is the digest of the arm, agent and model settings, command
+and input digests, runtime settings, and registered capabilities. It does not
+include host paths or the host profile hash. Old records without the block
+still load with null values.
+
+The metrics also hold `timeout_replacements`, `capability_registrations`, and
+`capability_ids`. A measured trace with no matching event reports `0` or an
+empty list. An absent or corrupt trace reports `missing`.
 
 Git ignores the default run root, because `.gitignore` lists `/runs/`.
 
@@ -605,14 +645,15 @@ uv run --frozen satyrn-evals report --run-root <run-root>
 ```
 
 The command reads only `<run-root>/runs/*/result.json` and writes one JSON
-decision report to stdout. It groups records by arm (model, model digest, model
-profile digest, host profile digest, and agent metadata) and by case. Each
-case reports repeat counts, valid and invalid trials, pass and fail counts,
-pass rates, mean valid duration, per-check pass rates, a ranking, and a
-`leader`, `tie`, or `inconclusive` decision. Arms rank by pass rate, then fewer
-invalid trials, then mean duration. The report is descriptive and makes no
-comparative claim without a preregistered decision rule. A missing or invalid
-record exits 1.
+decision report to stdout. It groups records by the configuration block and by
+model (model, model digest, model profile digest, host profile digest, and
+agent metadata) and by case. Each case reports repeat counts, valid and
+invalid trials, pass and fail counts, pass rates, mean valid duration,
+per-check pass rates, a ranking, and a `leader`, `tie`, or `inconclusive`
+decision. Each arm summary names the arm and its effective configuration hash.
+Arms rank by pass rate, then fewer invalid trials, then mean duration. The
+report is descriptive and makes no comparative claim without a preregistered
+decision rule. A missing or invalid record exits 1.
 
 ## Model-free and sandbox tests
 

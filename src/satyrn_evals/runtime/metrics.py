@@ -15,7 +15,9 @@ from pydantic import BaseModel, ConfigDict
 
 from satyrn_evals.runtime.trajectory import (
     BudgetPeakEvent,
+    CapabilityRegisteredEvent,
     CompactionEnd,
+    GuardrailInterventionEvent,
     MessageEnd,
     TokenRateEvent,
     ToolExecutionEnd,
@@ -102,6 +104,9 @@ class RunMetrics(BaseModel):
     failed_tool_calls: Measured[int]
     guard_blocks: Measured[int] = "missing"
     guard_replacements: Measured[int] = "missing"
+    timeout_replacements: Measured[int] = "missing"
+    capability_registrations: Measured[int] = "missing"
+    capability_ids: Measured[tuple[str, ...]] = "missing"
     tokens: Measured[TokenCounts]
     tokens_per_second: Measured[TokenRate]
     budget: Measured[BudgetPeak]
@@ -120,6 +125,9 @@ class _TraceMetrics:
     budget: Measured[BudgetPeak] = "missing"
     guard_blocks: Measured[int] = "missing"
     guard_replacements: Measured[int] = "missing"
+    timeout_replacements: Measured[int] = "missing"
+    capability_registrations: Measured[int] = "missing"
+    capability_ids: Measured[tuple[str, ...]] = "missing"
 
 
 _MISSING_TRACE: _TraceMetrics = _TraceMetrics(
@@ -189,12 +197,15 @@ def _trace_metrics(trial: Path) -> _TraceMetrics:
         return _CORRUPT_TRACE
 
 
-def _metrics_from_trace(path: Path) -> _TraceMetrics:  # noqa: PLR0912 - one branch per source field
+def _metrics_from_trace(path: Path) -> _TraceMetrics:  # noqa: C901, PLR0912, PLR0915 - one branch per source field
     turns = 0
     tool_calls = 0
     failed = 0
     guard_blocks = 0
     guard_replacements = 0
+    timeout_replacements = 0
+    capability_registrations = 0
+    capability_ids: list[str] = []
     compactions = 0
     exercised = False
     input_tokens = 0
@@ -212,10 +223,16 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:  # noqa: PLR0912 - one bra
             tool_calls += 1
             if event.isError or (event.message is not None and event.message.isError):
                 failed += 1
-        elif event.type == "guardrail_block":
-            guard_blocks += 1
-        elif event.type == "guardrail_replace":
-            guard_replacements += 1
+        elif isinstance(event, GuardrailInterventionEvent):
+            if event.type == "guardrail_block":
+                guard_blocks += 1
+            else:
+                guard_replacements += 1
+                if event.intervention == "timeout_replace" or "timeout" in event.fields:
+                    timeout_replacements += 1
+        elif isinstance(event, CapabilityRegisteredEvent):
+            capability_registrations += 1
+            capability_ids.append(event.capability)
         elif isinstance(event, CompactionEnd):
             # One compaction writes a start event and an end event. Count the
             # completed cycle, and record that the path was exercised.
@@ -264,6 +281,9 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:  # noqa: PLR0912 - one bra
         failed_tool_calls=failed,
         guard_blocks=guard_blocks,
         guard_replacements=guard_replacements,
+        timeout_replacements=timeout_replacements,
+        capability_registrations=capability_registrations,
+        capability_ids=tuple(capability_ids),
         tokens=tokens,
         compactions=Compactions(count=compactions, exercised=exercised),
         rate=rate,
@@ -341,6 +361,9 @@ def run_metrics(trial: Path, *, context_window: int) -> RunMetrics:
         failed_tool_calls=trace_metrics.failed_tool_calls,
         guard_blocks=trace_metrics.guard_blocks,
         guard_replacements=trace_metrics.guard_replacements,
+        timeout_replacements=trace_metrics.timeout_replacements,
+        capability_registrations=trace_metrics.capability_registrations,
+        capability_ids=trace_metrics.capability_ids,
         tokens=trace_metrics.tokens,
         tokens_per_second=rate,
         budget=budget,

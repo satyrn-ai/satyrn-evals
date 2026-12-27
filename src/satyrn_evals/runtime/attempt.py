@@ -28,14 +28,25 @@ from satyrn_evals.runtime.record import (
     AgentBlock,
     ArtifactsBlock,
     CheckOutcome,
+    ConfigurationBlock,
     ErrorBlock,
     PublicRecord,
+    RuntimeConfigurationBlock,
     TimingBlock,
     write_record,
 )
 from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
-from satyrn_evals.sandbox.agent import PI_AGENT, AgentInputs, AgentSpec, agent_for_model
+from satyrn_evals.sandbox.agent import (
+    PI_AGENT,
+    SATYRN_AGENT,
+    AgentInputs,
+    AgentSpec,
+    agent_for_model,
+)
 from satyrn_evals.sandbox.pi_config import pi_model_id
+from satyrn_evals.sandbox.satyrn_agent_trace import (
+    read_satyrn_agent_effective_configuration,
+)
 from satyrn_evals.sandbox.transfer import copy_declared_tree
 
 if TYPE_CHECKING:
@@ -88,6 +99,9 @@ class Attempt:
     error: ErrorBlock | None = None
     grader_started: bool = False
     agent: AgentSpec = PI_AGENT
+    arm: str | None = None
+    command_sha256: Sha256Hex | None = None
+    inputs_sha256: Sha256Hex | None = None
 
 
 _PUBLIC_STAGES: dict[InternalStage, ErrorStage] = {
@@ -140,6 +154,70 @@ def _input_digests(case: LoadedCase) -> dict[str, dict[str, str]]:
     }
 
 
+def _inputs_sha256(input_digests: dict[str, dict[str, str]]) -> str:
+    """Return one content digest over the declared input paths and digests."""
+    content = json.dumps(input_digests, sort_keys=True).encode()
+    return hashlib.sha256(content).hexdigest()
+
+
+def _model_argument_shape(
+    effective_agent: AgentSpec, config: EngineConfig
+) -> tuple[str, ...]:
+    """Return the model arguments that the harness adds to the agent command."""
+    if effective_agent.toolchain != SATYRN_AGENT.toolchain:
+        return ()
+    return (
+        "--model",
+        "<model-profile>",
+        "--ctx",
+        str(config.model_profile.settings.context_window),
+    )
+
+
+def _runtime_configuration(attempt: Attempt) -> RuntimeConfigurationBlock | None:
+    """Return the runtime settings that the agent reported, if it reported them."""
+    if attempt.agent.toolchain != SATYRN_AGENT.toolchain:
+        return None
+    state_root = attempt.artifacts / "pi" / SATYRN_AGENT.toolchain
+    try:
+        raw = read_satyrn_agent_effective_configuration(state_root)
+    except OSError, ValueError:
+        return None
+    if raw is None:
+        return None
+    return RuntimeConfigurationBlock.model_validate(raw)
+
+
+def _effective_configuration_sha256(
+    attempt: Attempt,
+    runtime: RuntimeConfigurationBlock | None,
+    capability_ids: tuple[str, ...] | None,
+) -> str | None:
+    """Return the configuration identity, or None before the command is known."""
+    if attempt.command_sha256 is None or attempt.inputs_sha256 is None:
+        return None
+    settings = attempt.config.model_profile.settings
+    document: dict[str, object] = {
+        "arm": attempt.arm,
+        "agent": attempt.agent.metadata(),
+        "model": {
+            "id": pi_model_id(settings),
+            "sha256": settings.sha256,
+            "context_window": settings.context_window,
+            "max_output_tokens": settings.max_output_tokens,
+            "seed": settings.seed,
+            "temperature": settings.temperature,
+            "top_p": settings.top_p,
+        },
+        "command_sha256": attempt.command_sha256,
+        "inputs_sha256": attempt.inputs_sha256,
+        "runtime": runtime.model_dump(mode="json") if runtime is not None else None,
+        "capabilities": list(capability_ids) if capability_ids is not None else None,
+    }
+    content = json.dumps(document, sort_keys=True).encode()
+    return hashlib.sha256(content).hexdigest()
+
+
 def _validated_profile_bytes(model_profile: ModelProfile) -> bytes:
     """Return the profile bytes, refusing a source change after the load."""
     source_bytes = model_profile.source_path.read_bytes()
@@ -178,14 +256,22 @@ def prepare_attempt(
         _validated_profile_bytes(config.model_profile)
     )
     inputs = AgentInputs(extensions=case.extensions, skills=case.skills)
+    input_digests = _input_digests(case)
+    inputs_sha256 = _inputs_sha256(input_digests)
+    command_sha256 = effective_agent.digest(
+        inputs=inputs,
+        input_digests=input_digests,
+        extra_arguments=_model_argument_shape(effective_agent, config),
+    )
     (artifacts / "agent-config.json").write_text(
         json.dumps(
             {
                 **effective_agent.metadata(),
                 "session": "sequence" if len(case.prompts) > 1 else "disabled",
                 "timeout_seconds": effective_agent.timeout_seconds,
-                "command_sha256": effective_agent.digest(inputs=inputs),
-                "inputs": _input_digests(case),
+                "command_sha256": command_sha256,
+                "inputs_sha256": inputs_sha256,
+                "inputs": input_digests,
             },
             indent=2,
         )
@@ -200,6 +286,9 @@ def prepare_attempt(
         artifacts=artifacts,
         pristine=pristine,
         agent=effective_agent,
+        arm=config.arm,
+        command_sha256=command_sha256,
+        inputs_sha256=inputs_sha256,
     )
 
 
@@ -348,6 +437,23 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
         else LayoutReport(created=(), modified=(), out_of_layout=())
     )
     agent = attempt.agent.metadata()
+    metrics = run_metrics(
+        attempt.artifacts,
+        context_window=attempt.config.model_profile.settings.context_window,
+    )
+    runtime_configuration = _runtime_configuration(attempt)
+    capability_ids = (
+        metrics.capability_ids if isinstance(metrics.capability_ids, tuple) else None
+    )
+    configuration = ConfigurationBlock(
+        arm=attempt.arm,
+        command_sha256=attempt.command_sha256,
+        inputs_sha256=attempt.inputs_sha256,
+        runtime=runtime_configuration,
+        effective_sha256=_effective_configuration_sha256(
+            attempt, runtime_configuration, capability_ids
+        ),
+    )
     record = PublicRecord(
         schema_version=5,
         case=attempt.case.spec.id,
@@ -387,10 +493,8 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
             finished_at=finished_at.isoformat(),
             duration_seconds=(finished_at - started).total_seconds(),
         ),
-        metrics=run_metrics(
-            attempt.artifacts,
-            context_window=attempt.config.model_profile.settings.context_window,
-        ),
+        metrics=metrics,
+        configuration=configuration,
         error=attempt.error,
     )
     write_record(record, attempt.artifacts / "result.json")

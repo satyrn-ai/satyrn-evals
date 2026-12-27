@@ -14,7 +14,7 @@ from satyrn_evals.sandbox.pi_config import pi_model_id
 from satyrn_evals.sandbox.pinned import pinned_block, pinned_string
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from satyrn_evals.sandbox.model_profile import ModelSettings
 
@@ -250,7 +250,13 @@ class AgentSpec:
             "reasoning": self.reasoning,
         }
 
-    def digest(self, *, inputs: AgentInputs = AgentInputs()) -> str:
+    def digest(
+        self,
+        *,
+        inputs: AgentInputs = AgentInputs(),
+        input_digests: Mapping[str, Mapping[str, str]] | None = None,
+        extra_arguments: tuple[str, ...] = (),
+    ) -> str:
         if inputs.declared:
             if self.input_commands is None:
                 raise ValueError(f"{self.name} does not support extensions or skills")
@@ -276,12 +282,25 @@ class AgentSpec:
                     Path("state"),
                 )
             )
+        extensions_digests = (
+            input_digests.get("extensions", {}) if input_digests is not None else {}
+        )
+        skills_digests = (
+            input_digests.get("skills", {}) if input_digests is not None else {}
+        )
         document: dict[str, object] = {
             "metadata": self.metadata(),
             "command": list(command),
+            "extra_arguments": list(extra_arguments),
             "inputs": {
-                "extensions": list(inputs.extensions),
-                "skills": list(inputs.skills),
+                "extensions": [
+                    {"path": path, "sha256": extensions_digests.get(path)}
+                    for path in inputs.extensions
+                ],
+                "skills": [
+                    {"path": path, "sha256": skills_digests.get(path)}
+                    for path in inputs.skills
+                ],
             },
         }
         if sequence is not None:

@@ -103,6 +103,30 @@ class AgentBlock(BaseModel):
     reasoning: str
 
 
+class RuntimeConfigurationBlock(BaseModel):
+    """The effective agent settings that the agent reported at runtime."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    remediations: str | None = None
+    context_files: bool | None = None
+    skills: bool | None = None
+    skill_paths: tuple[str, ...] = ()
+    extension_paths: tuple[str, ...] = ()
+
+
+class ConfigurationBlock(BaseModel):
+    """The explicit arm and effective configuration identity of one trial."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    arm: NonEmptyStr | None = None
+    command_sha256: Sha256Hex | None = None
+    inputs_sha256: Sha256Hex | None = None
+    runtime: RuntimeConfigurationBlock | None = None
+    effective_sha256: Sha256Hex | None = None
+
+
 class HardwareBlock(BaseModel):
     """The hardware that the trial asked for, and its offload evidence."""
 
@@ -222,6 +246,7 @@ class PublicRecord(BaseModel):
     artifacts: ArtifactsBlock
     timing: TimingBlock
     metrics: RunMetrics
+    configuration: ConfigurationBlock = Field(default_factory=ConfigurationBlock)
     error: ErrorBlock | None = None
 
 

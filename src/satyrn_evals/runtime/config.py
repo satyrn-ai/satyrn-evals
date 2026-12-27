@@ -24,3 +24,4 @@ class EngineConfig:
     run_root: Path
     model_profile: ModelProfile
     agent: AgentSpec = PI_AGENT
+    arm: str | None = None

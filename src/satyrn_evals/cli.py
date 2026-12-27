@@ -224,6 +224,10 @@ def _parser() -> argparse.ArgumentParser:
         default="pi",
         help="The coding agent to run (default: pi).",
     )
+    run.add_argument(
+        "--arm",
+        help="The experiment arm label to record with the trial.",
+    )
     return parser
 
 
@@ -428,8 +432,18 @@ def _run(values: dict[str, object]) -> int:
     runs = _int(values, "runs")
     model = load_model_profile(_path(values, "model_profile"))
     agent = select_agent(_text(values, "agent"))
+    arm = _optional_text(values, "arm")
+    if arm is not None and not arm.strip():
+        raise ValueError("--arm must not be empty")
     records = evaluate(
-        [case_id], run_root, host, provider, runs=runs, model=model, agent=agent
+        [case_id],
+        run_root,
+        host,
+        provider,
+        runs=runs,
+        model=model,
+        agent=agent,
+        arm=arm,
     )
     for record in records:
         record_path = run_root / record.artifacts.root / RECORD_FILE
