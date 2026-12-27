@@ -904,6 +904,7 @@ class DarwinIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 pi_state=None,
                 inference_port=None,
                 hardware=False,
+                application_port=9932,
             ),
             self.profile,
         )

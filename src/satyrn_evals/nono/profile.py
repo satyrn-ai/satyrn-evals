@@ -138,8 +138,12 @@ def _validate(request: ProfileRequest) -> None:
         raise ValueError("The agent requires Pi state and an inference port")
     if request.phase == "inference" and request.inference_port is None:
         raise ValueError("Inference requires an inference port")
-    if request.phase == "verifier" and request.verifier_root is None:
-        raise ValueError("The verifier requires a verifier root")
+    if request.phase == "verifier" and (
+        request.verifier_root is None or request.application_port is None
+    ):
+        raise ValueError(
+            "The verifier requires a verifier root and an application port"
+        )
     if request.phase == "application" and request.application_port is None:
         raise ValueError("The application requires an application port")
 
@@ -204,9 +208,13 @@ def build_profile(  # noqa: PLR0912 - the phase branches are one ordered table
                 require_toolchains(request, ("python",), host.toolchain_paths),
             ),
         ]
-        network = {"mode": "block_network"}
-        if request.application_port is not None:
-            network["loopback_ports"] = [request.application_port]
+        application_port = request.application_port
+        if application_port is None:
+            raise ValueError("The verifier requires an application port")
+        network = {
+            "mode": "block_network",
+            "loopback_ports": [application_port],
+        }
     elif request.phase == "application":
         if request.application_port is None:
             raise ValueError("The application requires an application port")

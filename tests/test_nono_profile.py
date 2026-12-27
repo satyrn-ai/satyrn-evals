@@ -92,6 +92,10 @@ class NonoProfileTests(unittest.TestCase):
             {"mode": "block_network", "loopback_ports": [9932]},
         )
 
+    def test_verifier_requires_an_application_port(self) -> None:
+        with self.assertRaisesRegex(ValueError, "application port"):
+            build_profile(self.request("verifier"), self.host)
+
     def test_verifier_profile_allows_only_the_application_loopback_port(self) -> None:
         profile = build_profile(
             self.request("verifier", application_port=9932), self.host
@@ -106,7 +110,9 @@ class NonoProfileTests(unittest.TestCase):
         self.assertEqual(
             self.grants(agent)[str(self.root / "node-runtime")]["access"], "read"
         )
-        verifier = build_profile(self.request("verifier"), self.host)
+        verifier = build_profile(
+            self.request("verifier", application_port=9932), self.host
+        )
         self.assertNotIn(str(self.root / "node-runtime"), self.grants(verifier))
 
     def test_agent_uses_proxy_without_inference_or_hidden_grants(self) -> None:
@@ -174,14 +180,18 @@ class NonoProfileTests(unittest.TestCase):
             ["/run/current-system/sw/bin", "/usr/bin", "/bin"],
         )
 
-    def test_verifier_has_no_agent_or_network_capability(self) -> None:
-        profile = build_profile(self.request("verifier"), self.host)
-        self.assertEqual(profile["network"], {"mode": "block_network"})
+    def test_verifier_has_no_agent_or_model_capability(self) -> None:
+        profile = build_profile(
+            self.request("verifier", application_port=9932), self.host
+        )
+        self.assertEqual(
+            profile["network"],
+            {"mode": "block_network", "loopback_ports": [9932]},
+        )
         serialized = json.dumps(profile)
         self.assertNotIn(str(self.pi_state), serialized)
         self.assertNotIn(str(self.model), serialized)
         self.assertNotIn("allowed_hosts", serialized)
-        self.assertNotIn("loopback_ports", serialized)
         grants = self.grants(profile)
         self.assertEqual(grants[str(self.verifier)]["access"], "read")
         # The grader imports the code under test from the workspace, and Nono
@@ -198,13 +208,17 @@ class NonoProfileTests(unittest.TestCase):
                 "node": (self.root / "node-runtime",),
             },
         )
-        request = replace(self.request("verifier"), toolchains=("node",))
+        request = replace(
+            self.request("verifier", application_port=9932), toolchains=("node",)
+        )
         grants = self.grants(build_profile(request, self.host))
         self.assertEqual(grants[str(self.root / "node-runtime")]["access"], "read")
         self.assertNotIn(str(self.root / "python-runtime"), grants)
 
     def test_undeclared_toolchain_is_rejected(self) -> None:
-        request = replace(self.request("verifier"), toolchains=("ruby",))
+        request = replace(
+            self.request("verifier", application_port=9932), toolchains=("ruby",)
+        )
         with self.assertRaisesRegex(ValueError, "toolchain"):
             build_profile(request, self.host)
 
@@ -257,7 +271,9 @@ class NonoProfileTests(unittest.TestCase):
 
     def test_a_verifier_profile_needs_no_weights_path(self) -> None:
         """The verifier never runs inference, so it grants no weights."""
-        request = replace(self.request("verifier"), model_path=None)
+        request = replace(
+            self.request("verifier", application_port=9932), model_path=None
+        )
 
         profile = build_profile(request, self.host)
 
