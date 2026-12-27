@@ -125,15 +125,16 @@ application workspace copy, the application temporary directory, the Python
 toolchain, and one loopback port. The hidden grader tree stays outside the
 application grants. The AgentClinic grader uses the HTTP test interface and
 static source parsing, and it does not import application code or render agent
-templates. The case manifest holds the new approved hash.
+templates. The case manifest holds the updated case hash.
 
 Direct evidence:
 
-- `uv run --frozen pytest -q` passed 588 tests, 20 skipped, and 32 subtests.
+- `uv run --frozen pytest -q` passed 610 tests, 20 skipped, and 30 subtests.
 - `uv run --frozen zensical build --strict --clean` reported no issues.
 - `uv run --frozen prek run --all-files --show-diff-on-failure` passed every hook
   except `ty check`, which reports 7 diagnostics for `os.pidfd_open` and
   `signal.pidfd_send_signal` in files that this cycle does not change. The base
-  `e2b7eb7` reports the same 7 diagnostics. Issue #79 owns that correction.
-- The manifest holds the re-approved case hash
-  `b601ee6ac8cf0a174d78a79a1766633fb58b379d4b519794ce5dc387f40fabed`.
+  `598c1b0` reports the same 7 diagnostics. Issue #79 owns that correction.
+- The manifest holds the case hash
+  `d9a5f7b24beee25ec0c0c511e9e3226cce73885aec215c0513a3f8d02d730d19` after
+  review fix R4-2. A human reviewer must still approve this hash before merge.
