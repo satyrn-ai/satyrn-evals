@@ -10,7 +10,7 @@ the model weights digest, the model profile digest, the host profile digest, and
 the agent metadata. A report groups the trials of one case into arms.
 
 Related: [public record](#public-record) and the
-[arm comparison decision report](specs/2026-12-25-arm-comparison-report-design.md).
+[arm comparison report](specs/2026-12-25-arm-comparison-report-design.md).
 
 ## Case
 

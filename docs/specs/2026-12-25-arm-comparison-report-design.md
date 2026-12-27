@@ -1,4 +1,4 @@
-# Arm comparison decision report
+# Arm comparison report
 
 - Status: implemented
 - Date: 2026-12-25
@@ -19,8 +19,9 @@ The report reads only `<run-root>/runs/*/result.json`. Each file must be a
 current schema version 5 public trial record. A missing run directory, an
 empty record set, or an invalid record fails with exit code 1 and no report.
 
-Records for one case id must have the same `case_sha256`. The report refuses
-mixed case hashes because those records measured different case content.
+The report groups records by case id and `case_sha256`. Each group gets one
+entry in `cases`, sorted by case id and then by `case_sha256`. One entry never
+compares records with different `case_sha256` values.
 
 ## Arm identity
 
@@ -35,14 +36,14 @@ profile digest, host profile digest, and agent metadata (`name`, `version`,
 - `schema_version`: `1`
 - `run_root`: the input path text
 - `record_count`: the number of records read
-- `cases`: an array sorted by case id, each with:
+- `cases`: an array sorted by case id and `case_sha256`, each with:
   - `case`, `case_sha256`
   - `arms`: summaries sorted by `arm_id`, each with the arm identity, trial
     counts, valid and invalid trial counts, passed and failed valid trials,
     pass rate, mean duration of valid trials, and per-check pass rates
   - `ranking`: arm ids in rank order
-  - `decision`: `leader` when one arm has the best pass rate, `tie` when
-    multiple arms share it, or `inconclusive` when no arm has a valid trial
+  - `best_observed`: the ids of the arms with the highest pass rate among
+    valid trials, or an empty list when no arm has a valid trial
 
 The check summary counts only mechanically valid trials. A missing check
 outcome in a valid trial counts as failed. The pass rate is `null` when an arm
@@ -57,6 +58,8 @@ For each case, rank arms by:
 3. Lower mean duration of valid trials.
 4. Lower `arm_id` as a stable final tie-break.
 
-The decision names the top pass-rate arm or all tied top arms. A later
+`best_observed` names the arms with the highest pass rate among valid trials.
+It uses no lower ranking key. The trial counts in `arms` sit next to
+`best_observed`, so readers can judge how much a rate means. A later
 preregistered comparison can use this report as input, but the report does not
 turn a descriptive rank into a quality claim.

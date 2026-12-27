@@ -108,7 +108,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     report = commands.add_parser(
         "report",
-        help="Compare trial records below a run root into a decision report.",
+        help="Compare trial records below a run root into an arm comparison report.",
     )
     report.add_argument(
         "--run-root",

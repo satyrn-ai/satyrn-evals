@@ -1,10 +1,10 @@
-"""Compare trial records into an arm matrix and a descriptive decision report."""
+"""Compare trial records into an arm matrix comparison report."""
 
 from __future__ import annotations
 
 import hashlib
 import json
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict
 
@@ -50,17 +50,8 @@ class ArmSummary(BaseModel):
     checks: dict[str, CheckSummary]
 
 
-class Decision(BaseModel):
-    """The descriptive leader decision for one case."""
-
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    status: Literal["leader", "tie", "inconclusive"]
-    leaders: tuple[str, ...]
-
-
 class CaseReport(BaseModel):
-    """The arm matrix and decision for one case."""
+    """The arm matrix and best-observed arm ids for one case version."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -68,11 +59,11 @@ class CaseReport(BaseModel):
     case_sha256: str
     arms: tuple[ArmSummary, ...]
     ranking: tuple[str, ...]
-    decision: Decision
+    best_observed: tuple[str, ...]
 
 
 class ComparisonReport(BaseModel):
-    """The complete arm matrix and decision report for one run root."""
+    """The complete arm matrix comparison report for one run root."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -182,36 +173,23 @@ def _rank_key(arm: ArmSummary) -> tuple[float, int, float, str]:
     )
 
 
-def _decision(arms: Sequence[ArmSummary]) -> Decision:
-    rates = [(arm.pass_rate, arm.arm_id) for arm in arms if arm.pass_rate is not None]
+def _best_observed(arms: Sequence[ArmSummary]) -> tuple[str, ...]:
+    rates = [arm.pass_rate for arm in arms if arm.pass_rate is not None]
     if not rates:
-        return Decision(status="inconclusive", leaders=())
-    best = max(rate for rate, _ in rates)
-    leaders = tuple(sorted(arm_id for rate, arm_id in rates if rate == best))
-    return Decision(
-        status="leader" if len(leaders) == 1 else "tie",
-        leaders=leaders,
-    )
+        return ()
+    best = max(rates)
+    return tuple(sorted(arm.arm_id for arm in arms if arm.pass_rate == best))
 
 
 def build_report(run_root: Path) -> ComparisonReport:
-    """Build one arm matrix and descriptive decision report from a run root."""
+    """Build one arm comparison report from a run root."""
     records = load_records(_record_paths(run_root))
-    by_case: dict[str, dict[str, list[PublicRecord]]] = {}
+    by_case: dict[tuple[str, str], dict[str, list[PublicRecord]]] = {}
     for record in records:
-        by_case.setdefault(record.case, {}).setdefault(_arm_id(record), []).append(
-            record
-        )
+        arms_records = by_case.setdefault((record.case, record.case_sha256), {})
+        arms_records.setdefault(_arm_id(record), []).append(record)
     cases: list[CaseReport] = []
-    for case_id in sorted(by_case):
-        arms_records = by_case[case_id]
-        all_records = [record for group in arms_records.values() for record in group]
-        hashes = {record.case_sha256 for record in all_records}
-        if len(hashes) != 1:
-            raise ValueError(
-                f"Case {case_id} has more than one content hash: "
-                + ", ".join(sorted(hashes))
-            )
+    for (case_id, case_sha256), arms_records in sorted(by_case.items()):
         arms = [
             _summarize_arm(group, arm_id)
             for arm_id, group in sorted(arms_records.items())
@@ -220,10 +198,10 @@ def build_report(run_root: Path) -> ComparisonReport:
         cases.append(
             CaseReport(
                 case=case_id,
-                case_sha256=all_records[0].case_sha256,
+                case_sha256=case_sha256,
                 arms=tuple(arms),
                 ranking=tuple(arm.arm_id for arm in ranked),
-                decision=_decision(arms),
+                best_observed=_best_observed(arms),
             )
         )
     return ComparisonReport(
