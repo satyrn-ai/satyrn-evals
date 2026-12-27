@@ -19,6 +19,7 @@ from satyrn_evals.sandbox.contract import (
 )
 from satyrn_evals.sandbox.pinned import pinned_block, pinned_string
 from satyrn_evals.sandbox.profile import (
+    AGENT_BIN_DIRECTORY,
     PreflightResult,
     ProfileRequest,
     agent_toolchains,
@@ -180,8 +181,15 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict[str, JsonV
             "allowed_hosts": ["127.0.0.1", "localhost"],
         }
         # Nono replaces the environment it receives, so the agent profile
-        # carries the one search path that every phase shares.
-        environment = {"NO_PROXY": "", "no_proxy": "", "PATH": toolchain_path(host)}
+        # carries the one search path that every phase shares. The scratch bin
+        # first exposes the seeded project tools to the agent shell.
+        environment = {
+            "NO_PROXY": "",
+            "no_proxy": "",
+            "PATH": os.pathsep.join(
+                [str(request.scratch_root / AGENT_BIN_DIRECTORY), toolchain_path(host)]
+            ),
+        }
     elif request.phase == "verifier":
         verifier_root = _present(request.verifier_root, "verifier_root")
         filesystem = [

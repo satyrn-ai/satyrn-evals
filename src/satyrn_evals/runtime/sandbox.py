@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import platform
+import shlex
 import shutil
 import subprocess
 import uuid
@@ -36,7 +37,7 @@ from satyrn_evals.sandbox.loopback import loopback_port
 from satyrn_evals.sandbox.model_profile import require_weights_digest
 from satyrn_evals.sandbox.pi_config import write_pi_models
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult, ProcessRunner
-from satyrn_evals.sandbox.profile import ProfileRequest
+from satyrn_evals.sandbox.profile import AGENT_BIN_DIRECTORY, ProfileRequest
 from satyrn_evals.sandbox.satyrn_agent_trace import (
     read_satyrn_agent_offload_evidence,
     write_satyrn_agent_trace,
@@ -568,7 +569,9 @@ class AttemptSandbox:
 
         The sandbox has no package index. A project with a lock file gets a
         cached environment built on the host, copied into the scratch space,
-        and pinned with UV_OFFLINE so the agent can run its tests.
+        and pinned with UV_OFFLINE so the agent can run its tests. This method
+        also writes the scratch/bin/uv wrapper that exports the seeded venv and
+        offline values to agent shells through PATH.
         """
         lock = self.attempt.workspace / "uv.lock"
         if not lock.exists():
@@ -577,6 +580,18 @@ class AttemptSandbox:
         interpreter = toolchain_executable(host, "python")
         cache = self._seed_cache(lock, interpreter)
         target = self.scratch / "agent-venv"
+        uv = next(
+            (
+                path
+                for path in host.toolchain_paths["python"]
+                if path.name == "uv" and path.is_file()
+            ),
+            None,
+        )
+        if uv is None:
+            raise AttemptStageError(
+                "preflight", "The host profile names no uv executable"
+            )
         if not cache.is_dir():
             build = self.scratch / "venv-build"
             shutil.copytree(
@@ -584,18 +599,6 @@ class AttemptSandbox:
                 build,
                 ignore=shutil.ignore_patterns(".venv", "agent-venv"),
             )
-            uv = next(
-                (
-                    path
-                    for path in host.toolchain_paths["python"]
-                    if path.name == "uv" and path.is_file()
-                ),
-                None,
-            )
-            if uv is None:
-                raise AttemptStageError(
-                    "preflight", "The host profile names no uv executable"
-                )
             try:
                 subprocess.run(  # noqa: S603 - the host profile names the executable
                     [
@@ -617,6 +620,17 @@ class AttemptSandbox:
             self._publish_seed(build / ".venv", cache)
             shutil.rmtree(build, ignore_errors=True)
         shutil.copytree(cache, target, symlinks=True, dirs_exist_ok=True)
+        bin_dir = self.scratch / AGENT_BIN_DIRECTORY
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        wrapper = bin_dir / "uv"
+        wrapper.write_text(
+            "#!/bin/sh\n"
+            f"export UV_PROJECT_ENVIRONMENT={shlex.quote(str(target))}\n"
+            "export UV_OFFLINE=1\n"
+            f"export UV_CACHE_DIR={shlex.quote(str(self.scratch / 'uv-cache'))}\n"
+            f'exec {shlex.quote(str(uv))} "$@"\n'
+        )
+        wrapper.chmod(0o755)
         return {"UV_OFFLINE": "1"}
 
     def _publish_seed(self, environment: Path, cache: Path) -> None:
