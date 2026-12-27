@@ -22,8 +22,11 @@ The exact commits, model digest, and ACP dependency state are in
 - `satyrn-evals` integration branch after the PR #57 merge (`29da70b`), the
   `origin/main` merge (`1e9b350`, base `51a94d5`), and the PR #78 merge into
   `origin/main` (`e2b7eb7`) merged here in `3dd53c5`: 662 passed, 21 skipped, 34
-  subtests passed. The strict site build passed and `prek run --all-files`
-  passed every hook, including `ty check`. The
+  subtests passed. The branch now has 670 passing tests, after the home-page
+  grader accepts Jinja2 Environment templates and the Phase 1 instruction
+  states the `uvicorn.run("app:app", reload=True)` target. The duplicate
+  satyrn-agent section is removed from the operator guide. The strict site build
+  passed and `prek run --all-files` passed every hook, including `ty check`. The
   three ordered workshop cases are on the branch: Phase 2, Phase 3 Add
   Complaint, and Phase 4 Resolve a Complaint. `qualify` passes for all three
   workshop cases. New records use schema 5. Trial records from earlier runs

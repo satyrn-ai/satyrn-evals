@@ -56,7 +56,7 @@ class LauncherCommand:
         while time.monotonic() < deadline:
             try:
                 os.killpg(self._process.pid, 0)
-            except ProcessLookupError:
+            except ProcessLookupError, PermissionError:
                 return
             await asyncio.sleep(0.02)
 

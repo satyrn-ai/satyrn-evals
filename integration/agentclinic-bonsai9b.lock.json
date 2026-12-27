@@ -14,7 +14,8 @@
         "PR #78 prompt sequence support for inputs.prompts (merged to main as e2b7eb7, merged here in 3dd53c5) with the local satyrn-agent --prompt-sequence-file delta",
         "prototype case agentclinic-workshop-01-complaints-board",
         "PR #88 satyrn-agent eval contract (merged to main as 598c1b0, merged here in dae2fd7) with the local --prompt-sequence-file, --request-limit 200, and 1200 second timeout delta",
-        "imported MIT AgentClinic medium and hard suites"
+        "imported MIT AgentClinic medium and hard suites",
+        "home-page grader accepts Jinja2 Environment templates and states the uvicorn app:app target"
       ],
       "cases": [
         "agentclinic-workshop-01-complaints-board",
