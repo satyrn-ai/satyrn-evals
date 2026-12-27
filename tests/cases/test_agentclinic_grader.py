@@ -465,6 +465,39 @@ def test_the_offline_grader_accepts_whitespace_control_title_block(
     assert failures == ()
 
 
+def test_the_offline_grader_accepts_a_renamed_title_block(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A layout title block can use a name other than title."""
+    files = known_good_text(loaded())
+    entry = "<title>{% block title %}AgentClinic{% endblock %}</title>"
+    assert entry in files["templates/base.html"]
+    files["templates/base.html"] = files["templates/base.html"].replace(
+        entry, "<title>{% block page_title %}AgentClinic{% endblock %}</title>", 1
+    )
+    files["templates/home.html"] = files["templates/home.html"].replace(
+        "block title", "block page_title"
+    )
+    failures = _grader_failures(tmp_path, case_python, files)
+    assert failures == ()
+
+
+def test_the_offline_grader_accepts_a_default_filter_title(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A Jinja default filter can supply the static title default."""
+    files = known_good_text(loaded())
+    entry = "<title>{% block title %}AgentClinic{% endblock %}</title>"
+    assert entry in files["templates/base.html"]
+    files["templates/base.html"] = files["templates/base.html"].replace(
+        entry,
+        '<title>{% block title %}{{ title|default("AgentClinic") }}{% endblock %}</title>',
+        1,
+    )
+    failures = _grader_failures(tmp_path, case_python, files)
+    assert failures == ()
+
+
 def test_the_offline_grader_rejects_a_non_agentclinic_layout_default(
     case_python: Path, tmp_path: Path
 ) -> None:

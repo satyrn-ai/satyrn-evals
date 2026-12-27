@@ -256,6 +256,35 @@ def _served_template_names() -> set[str]:
     return names
 
 
+def _title_default_text(nodes) -> str | None:
+    """Return static text from title AST nodes without rendering the template."""
+    parts: list[str] = []
+    for item in nodes:
+        if isinstance(item, jinja2.nodes.Block):
+            inner = _title_default_text(item.body)
+        elif isinstance(item, jinja2.nodes.Output):
+            inner = _title_default_text(item.nodes)
+        elif isinstance(item, jinja2.nodes.TemplateData):
+            inner = item.data if isinstance(item.data, str) else None
+        elif isinstance(item, jinja2.nodes.Const) and isinstance(item.value, str):
+            inner = item.value
+        elif (
+            isinstance(item, jinja2.nodes.Filter)
+            and item.name == "default"
+            and len(item.args) == 1
+            and not item.kwargs
+            and isinstance(item.args[0], jinja2.nodes.Const)
+            and isinstance(item.args[0].value, str)
+        ):
+            inner = item.args[0].value
+        else:
+            return None
+        if inner is None:
+            return None
+        parts.append(inner)
+    return "".join(parts)
+
+
 def _layout_title_default() -> str | None:
     """Return the static default title in the layout, without rendering it."""
     source = WORKSPACE_PATH / "templates" / LAYOUT_TEMPLATE
@@ -264,12 +293,12 @@ def _layout_title_default() -> str | None:
     match = re.search(r"<title[^>]*>(.*?)</title>", source.read_text(), re.DOTALL)
     if match is None:
         return None
-    content = match.group(1)
-    content = re.sub(r"{%[-+]?\s*block\s+title\s*[-+]?%}", "", content)
-    content = re.sub(r"{%[-+]?\s*endblock(?:\s+title)?\s*[-+]?%}", "", content)
-    if "{{" in content or "{%" in content:
+    try:
+        parsed = jinja2.Environment().parse(match.group(1))
+    except jinja2.TemplateSyntaxError:
         return None
-    return " ".join(content.split())
+    default = _title_default_text(parsed.body)
+    return None if default is None else " ".join(default.split())
 
 
 def _openapi_document() -> dict:
