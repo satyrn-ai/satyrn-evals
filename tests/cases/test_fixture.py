@@ -22,7 +22,7 @@ from satyrn_evals.sandbox.process import (
     ProcessRunner,
 )
 from satyrn_evals.sandbox.profile import PreflightResult, ProfileRequest
-from tests.attempt_helpers import grade_with
+from tests.attempt_helpers import OneShotRunner, grade_with
 
 DOCTYPE_CHECK: CheckId = "grader_tests/test_home.py::test_home_has_html5_doctype"
 LANGUAGE_CHECK: CheckId = (
@@ -123,11 +123,11 @@ def _tree_bytes(root: Path) -> dict[str, bytes]:
     }
 
 
-class FakeProofRunner:
+class FakeProofRunner(OneShotRunner):
     """Run the real grader requests without a sandbox or a real pytest."""
 
     def __init__(self) -> None:
-        self.requests: list[CommandRequest] = []
+        super().__init__()
         self.snapshots: list[dict[str, str]] = []
         self.broken_failures: frozenset[CheckId] = frozenset({LANGUAGE_CHECK})
         self.good_exits: dict[CheckId, int] = {}

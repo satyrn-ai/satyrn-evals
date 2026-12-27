@@ -31,6 +31,8 @@ several records. Link the related records instead.
 - Use the project-local
   [Testing Value Gate](.agents/skills/testing-value-gate/SKILL.md) before you
   add an automated test or choose direct verification.
+- Agents do not create GitHub issues unless asked. List proposed issues in
+  the pull request description.
 
 ## Development environment
 

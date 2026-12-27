@@ -9,7 +9,7 @@ import unittest
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal, override
+from typing import Literal, Self, override
 from unittest.mock import AsyncMock, patch
 
 from satyrn_evals.cases.loader import LoadedCase, load_case
@@ -358,11 +358,30 @@ def stored_record(attempt: Attempt) -> dict[str, JsonValue]:
     return object_value(read_json(attempt.artifacts / "result.json"))
 
 
-class FakeRunner:
-    """Run commands without a sandbox, and fail a selected phase on demand."""
+class OneShotRunner:
+    """Base for fakes that answer run() and never keep a command running."""
 
     def __init__(self) -> None:
         self.requests: list[CommandRequest] = []
+
+    async def start(self, request: CommandRequest) -> Self:
+        return self
+
+    def exited(self) -> bool:
+        return False
+
+    async def wait(self) -> CommandResult:
+        raise NotImplementedError
+
+    async def stop(self) -> None:
+        return
+
+
+class FakeRunner(OneShotRunner):
+    """Run commands without a sandbox, and fail a selected phase on demand."""
+
+    def __init__(self) -> None:
+        super().__init__()
         self.events: list[str] = []
         self.fail_phase: Literal["agent", "verifier"] | None = None
         self.proxy_error: bool = False
@@ -375,7 +394,7 @@ class FakeRunner:
         )
         self.exit_code: int = 0
 
-    async def start(self, request: CommandRequest) -> FakeRunner:
+    async def start(self, request: CommandRequest) -> Self:
         self.requests.append(request)
         self.events.append("application")
         return self

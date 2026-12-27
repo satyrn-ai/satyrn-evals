@@ -260,6 +260,10 @@ class RunningNonoCommand:
             return 125
         return exit_code
 
+    def exited(self) -> bool:
+        """Return true when the worker process has exited."""
+        return self._result is not None or self._process.returncode is not None
+
     async def wait(self) -> CommandResult:
         async with self._wait_lock:
             if self._result is not None:

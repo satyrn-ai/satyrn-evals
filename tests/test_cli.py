@@ -24,6 +24,7 @@ from tests.attempt_helpers import (
     FakeProvider,
     FakeRunner,
     FakeServer,
+    OneShotRunner,
     make_host_executables,
 )
 from tests.cases.conftest import TemporaryCase, write_case
@@ -61,7 +62,7 @@ def _prepare_proof_case(temporary_case: TemporaryCase) -> None:
     _approve(temporary_case)
 
 
-class QualifyRunner:
+class QualifyRunner(OneShotRunner):
     """Run the grader request and fail only the broken baseline."""
 
     def __init__(self) -> None:

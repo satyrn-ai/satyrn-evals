@@ -130,13 +130,12 @@ holds the updated case hash.
 
 Direct evidence:
 
-- `uv run --frozen pytest -q` passed 621 tests, 20 skipped, and 34 subtests.
+- `uv run --frozen pytest -q` passed 622 tests, 20 skipped, and 34 subtests after the merge with `main` at `0ba3714`.
 - `uv run --frozen zensical build --strict --clean` reported no issues.
 - `uv run --frozen prek run --all-files --show-diff-on-failure` passed every hook
   except `ty check`, which reports 7 diagnostics for `os.pidfd_open` and
   `signal.pidfd_send_signal`. The base `598c1b0` reports the same 7
   diagnostics in the same call sites. Issue #79 owns that correction.
 - The manifest holds the case hash
-  `9833692f7fe2b6e0b24951685b6a1236c04f629a77800671c6b6be466961319e` after
-  Roche review fixes for the served template match and the title AST. A
-  human reviewer must still approve this hash before merge.
+  `f26d8d990ac09d10d343eab3623d63d9b37cd31808e014e0e2c3625518cf1809` after
+  Roche review fixes and the merge with `main` that includes the pytest 9.0.3 case lock bump (#48). A human reviewer must still approve this hash before merge.
