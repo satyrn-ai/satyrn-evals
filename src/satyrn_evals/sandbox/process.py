@@ -36,6 +36,10 @@ class CommandResult:
 class RunningCommand(Protocol):
     """One running sandboxed command with explicit cleanup."""
 
+    def exited(self) -> bool:
+        """Return true when the command process has exited."""
+        ...
+
     async def wait(self) -> CommandResult:
         """Wait for exit and return one stable command result."""
         ...
