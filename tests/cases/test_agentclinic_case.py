@@ -569,6 +569,31 @@ def test_the_offline_grader_rejects_an_inline_home_page(
     assert failures == submission.failures
 
 
+def test_the_offline_grader_accepts_a_jinja_environment_template(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A route that renders a Jinja2 Environment template extends the layout."""
+    files = _known_good_text(_loaded())
+    files["app.py"] = files["app.py"].replace(
+        "from fastapi.templating import Jinja2Templates\n",
+        "from fastapi.responses import HTMLResponse\n"
+        "from fastapi.templating import Jinja2Templates\n"
+        "from jinja2 import Environment, FileSystemLoader\n",
+    )
+    files["app.py"] = files["app.py"].replace(
+        'templates = Jinja2Templates(directory="templates")\n',
+        'templates = Jinja2Templates(directory="templates")\n'
+        'env = Environment(loader=FileSystemLoader("templates"))\n',
+    )
+    files["app.py"] = files["app.py"].replace(
+        '    return templates.TemplateResponse(request, "home.html")\n',
+        '    template = env.get_template("home.html")\n'
+        "    return HTMLResponse(template.render())\n",
+    )
+    failures = _grader_failures(tmp_path, case_python, files)
+    assert failures == ()
+
+
 def test_the_offline_grader_accepts_a_page_title_override(
     case_python: Path, tmp_path: Path
 ) -> None:

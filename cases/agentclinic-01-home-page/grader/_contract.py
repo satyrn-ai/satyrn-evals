@@ -142,8 +142,31 @@ def _is_root_route(decorator: ast.expr) -> bool:
     return False
 
 
+def _call_name(node: ast.Call) -> str | None:
+    """Return the simple name of one called function or method."""
+    callee = node.func
+    if isinstance(callee, ast.Attribute):
+        return callee.attr
+    if isinstance(callee, ast.Name):
+        return callee.id
+    return None
+
+
+def _html_arguments(node: ast.Call) -> set[str]:
+    """Return the template file names that one call names as strings."""
+    names: set[str] = set()
+    for value in (*node.args, *(keyword.value for keyword in node.keywords)):
+        if (
+            isinstance(value, ast.Constant)
+            and isinstance(value.value, str)
+            and value.value.endswith(".html")
+        ):
+            names.add(value.value)
+    return names
+
+
 def _served_template_names() -> set[str]:
-    """Return the templates that the GET / route function names."""
+    """Return the templates that the GET / route function renders."""
     source = WORKSPACE_PATH / "app.py"
     if not source.is_file():
         return set()
@@ -154,28 +177,39 @@ def _served_template_names() -> set[str]:
             continue
         if not any(_is_root_route(item) for item in function.decorator_list):
             continue
+        loaded: dict[str, set[str]] = {}
+        for node in ast.walk(function):
+            if isinstance(node, ast.Assign):
+                targets = node.targets
+            elif isinstance(node, ast.AnnAssign):
+                targets = [node.target]
+            else:
+                continue
+            value = node.value
+            if not isinstance(value, ast.Call) or _call_name(value) not in {
+                "get_template",
+                "select_template",
+            }:
+                continue
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    loaded[target.id] = _html_arguments(value)
         for node in ast.walk(function):
             if not isinstance(node, ast.Call):
                 continue
-            callee = node.func
-            if isinstance(callee, ast.Attribute):
-                name = callee.attr
-            elif isinstance(callee, ast.Name):
-                name = callee.id
-            else:
+            call_name = _call_name(node)
+            if call_name == "TemplateResponse":
+                names.update(_html_arguments(node))
+            if call_name != "render" or not isinstance(node.func, ast.Attribute):
                 continue
-            if name != "TemplateResponse":
-                continue
-            for value in (
-                *node.args,
-                *(keyword.value for keyword in node.keywords),
-            ):
-                if (
-                    isinstance(value, ast.Constant)
-                    and isinstance(value.value, str)
-                    and value.value.endswith(".html")
-                ):
-                    names.add(value.value)
+            receiver = node.func.value
+            if isinstance(receiver, ast.Name):
+                names.update(loaded.get(receiver.id, set()))
+            elif isinstance(receiver, ast.Call) and _call_name(receiver) in {
+                "get_template",
+                "select_template",
+            }:
+                names.update(_html_arguments(receiver))
     return names
 
 
