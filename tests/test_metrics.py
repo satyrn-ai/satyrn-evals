@@ -26,6 +26,8 @@ from satyrn_evals.runtime.metrics import (
 )
 from satyrn_evals.runtime.trajectory import MessageEnd, parse_trace
 
+PINNED_WINDOW: int = 32768
+
 
 def event(kind: str, **fields: object) -> str:
     return json.dumps({"type": kind, **fields}) + "\n"
@@ -123,7 +125,7 @@ class EngineLayoutTests(unittest.TestCase):
         )
         (self.trial / "inference.stderr.log").write_text(INFERENCE)
 
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertEqual(metrics.turns, 3)
         self.assertEqual(metrics.tool_calls, 3)
@@ -146,7 +148,7 @@ class EngineLayoutTests(unittest.TestCase):
             + event("budget_peak", peak_prompt_tokens=16384, window=32768)
         )
 
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertEqual(
             metrics.tokens_per_second,
@@ -165,12 +167,12 @@ class EngineLayoutTests(unittest.TestCase):
             + event("budget_peak", peak_prompt_tokens=8000, window=32768)
             + event("token_rate", requests=9, output_median=99.0, prompt_median=99.0)
         )
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
         self.assertEqual(budget(metrics).peak_prompt_tokens, 20000)
         assert metrics.tokens_per_second != "missing"
         self.assertEqual(metrics.tokens_per_second.requests, 2)
         (self.trial / "inference.stderr.log").write_text(INFERENCE)
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
         self.assertEqual(tokens(metrics).total, 360)
         self.assertEqual(output_median(metrics), 40.155)
         self.assertEqual(budget(metrics).peak_prompt_tokens, 915)
@@ -196,7 +198,7 @@ class EngineLayoutTests(unittest.TestCase):
             + "0" * 400
             + ', "window": 32768}\n'
         )
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
         self.assertEqual(metrics.turns, 1)
         self.assertEqual(metrics.trace, "measured")
         self.assertEqual(metrics.tokens_per_second, "missing")
@@ -215,7 +217,7 @@ class EngineLayoutTests(unittest.TestCase):
             )
             + event("budget_peak", peak_prompt_tokens=4096, window=8192)
         )
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
         self.assertEqual(
             metrics.tokens_per_second,
             TokenRate(requests=3, output_median=12.346, prompt_median=1234.568),
@@ -241,7 +243,7 @@ class EngineLayoutTests(unittest.TestCase):
         )
         (self.trial / "inference.stderr.log").write_text(INFERENCE)
 
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertEqual(metrics.turns, "missing")
         self.assertEqual(metrics.tool_calls, "missing")
@@ -260,7 +262,7 @@ class EngineLayoutTests(unittest.TestCase):
                     event("turn_end") + "{not json}" + ending
                 )
 
-                metrics = run_metrics(self.trial)
+                metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
                 self.assertEqual(metrics.trace, "corrupt")
                 self.assertEqual(metrics.turns, "missing")
@@ -270,9 +272,11 @@ class EngineLayoutTests(unittest.TestCase):
     def test_blank_lines_are_allowed_only_at_the_end(self) -> None:
         path = self.trial / "agent.trace.jsonl"
         path.write_text(event("turn_end") + "\n")
-        self.assertEqual(run_metrics(self.trial).trace, "measured")
+        self.assertEqual(
+            run_metrics(self.trial, context_window=PINNED_WINDOW).trace, "measured"
+        )
         path.write_text(event("turn_end") + "\n" + event("turn_end"))
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
         self.assertEqual(metrics.trace, "corrupt")
         self.assertEqual(metrics.turns, "missing")
 
@@ -280,7 +284,7 @@ class EngineLayoutTests(unittest.TestCase):
         (self.trial / "agent.trace.jsonl").write_bytes(b'{"type":"turn_end"}\n\xff\n')
         (self.trial / "inference.stderr.log").write_text(INFERENCE)
 
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertEqual(metrics.trace, "corrupt")
         self.assertEqual(metrics.turns, "missing")
@@ -298,7 +302,7 @@ class EngineLayoutTests(unittest.TestCase):
             return original(path)
 
         with patch.object(Path, "read_bytes", fail_trace_read):
-            metrics = run_metrics(self.trial)
+            metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertEqual(metrics.trace, "corrupt")
         self.assertEqual(metrics.turns, "missing")
@@ -323,13 +327,13 @@ class EngineLayoutTests(unittest.TestCase):
             patch.object(Path, "read_text", fail_log_read),
             self.assertRaises(PermissionError),
         ):
-            run_metrics(self.trial)
+            run_metrics(self.trial, context_window=PINNED_WINDOW)
 
     def test_reads_the_rate_and_the_prompt_size_from_the_inference_log(self) -> None:
         (self.trial / "agent.trace.jsonl").write_text(trace_text())
         (self.trial / "inference.stderr.log").write_text(INFERENCE)
 
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertEqual(metrics.trace, "measured")
 
@@ -337,8 +341,22 @@ class EngineLayoutTests(unittest.TestCase):
         self.assertAlmostEqual(output_median(metrics), 40.155)
         self.assertAlmostEqual(prompt_median(metrics), 1095.02)
         self.assertEqual(budget(metrics).peak_prompt_tokens, 915)
-        self.assertEqual(budget(metrics).window, 32768)
+        self.assertEqual(budget(metrics).window, PINNED_WINDOW)
         self.assertAlmostEqual(budget(metrics).fraction, 0.0279, places=3)
+
+    def test_the_token_budget_uses_the_selected_context_window(self) -> None:
+        """The budget measures the peak prompt against the selected model.
+
+        A model with another context window changes the reported fraction.
+        """
+        (self.trial / "agent.trace.jsonl").write_text(trace_text())
+        (self.trial / "inference.stderr.log").write_text(INFERENCE)
+
+        metrics = run_metrics(self.trial, context_window=915)
+
+        self.assertEqual(budget(metrics).peak_prompt_tokens, 915)
+        self.assertEqual(budget(metrics).window, 915)
+        self.assertEqual(budget(metrics).fraction, 1.0)
 
     def test_a_prompt_at_the_pinned_context_window_is_a_full_fraction(
         self,
@@ -351,16 +369,16 @@ class EngineLayoutTests(unittest.TestCase):
         (self.trial / "agent.trace.jsonl").write_text(trace_text())
         (self.trial / "inference.stderr.log").write_text(FULL_CONTEXT_INFERENCE)
 
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
-        self.assertEqual(budget(metrics).peak_prompt_tokens, 32768)
-        self.assertEqual(budget(metrics).window, 32768)
+        self.assertEqual(budget(metrics).peak_prompt_tokens, PINNED_WINDOW)
+        self.assertEqual(budget(metrics).window, PINNED_WINDOW)
         self.assertEqual(budget(metrics).fraction, 1.0)
 
     def test_an_absent_inference_log_is_missing_not_zero(self) -> None:
         (self.trial / "agent.trace.jsonl").write_text(trace_text())
 
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertEqual(metrics.tokens_per_second, "missing")
         self.assertEqual(metrics.budget, "missing")
@@ -375,7 +393,7 @@ class EngineLayoutTests(unittest.TestCase):
         fake.write_text(FAKE_INFERENCE)
         (self.trial / "inference.stdout.log").symlink_to(fake)
 
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertEqual(rate(metrics).requests, 2)
         self.assertAlmostEqual(prompt_median(metrics), 1095.02)
@@ -386,7 +404,7 @@ class EngineLayoutTests(unittest.TestCase):
             event("turn_end") + event("tool_execution_end", toolName="bash")
         )
 
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertEqual(metrics.tokens, "missing")
         self.assertEqual(metrics.turns, 1)
@@ -405,7 +423,7 @@ class EngineLayoutTests(unittest.TestCase):
                     )
                 )
 
-                metrics = run_metrics(self.trial)
+                metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
                 self.assertEqual(metrics.tokens, "missing")
 
@@ -424,7 +442,7 @@ class EngineLayoutTests(unittest.TestCase):
             )
         )
 
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertEqual(metrics.tokens, "missing")
 
@@ -439,7 +457,7 @@ class EngineLayoutTests(unittest.TestCase):
             )
         )
 
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertEqual(
             tokens(metrics),
@@ -449,14 +467,14 @@ class EngineLayoutTests(unittest.TestCase):
     def test_no_failed_tool_calls_is_zero_not_missing(self) -> None:
         (self.trial / "agent.trace.jsonl").write_text(trace_text(tool_errors=0))
 
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertEqual(metrics.failed_tool_calls, 0)
 
     def test_compactions_are_counted_and_marked_unexercised(self) -> None:
         (self.trial / "agent.trace.jsonl").write_text(trace_text())
 
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertEqual(metrics.compactions, Compactions(count=0, exercised=False))
 
@@ -465,7 +483,7 @@ class EngineLayoutTests(unittest.TestCase):
         text += event("compaction_end")
         (self.trial / "agent.trace.jsonl").write_text(text)
 
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertEqual(metrics.compactions, Compactions(count=1, exercised=True))
 
@@ -496,7 +514,7 @@ class EngineLayoutTests(unittest.TestCase):
                     event("tool_execution_end", toolName="bash", **fields)
                 )
 
-                metrics = run_metrics(self.trial)
+                metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
                 self.assertEqual(metrics.failed_tool_calls, 1)
 
@@ -507,7 +525,7 @@ class EngineLayoutTests(unittest.TestCase):
             "(    0.98 ms per token,  1025.59 tokens per second)\n"
         )
 
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertEqual(rate(metrics).requests, 1)
         self.assertEqual(rate(metrics).output_median, "missing")
@@ -521,7 +539,7 @@ class EngineLayoutTests(unittest.TestCase):
             "(   24.95 ms per token,    40.08 tokens per second)\n"
         )
 
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertAlmostEqual(output_median(metrics), 40.08)
         self.assertEqual(rate(metrics).prompt_median, "missing")
@@ -555,7 +573,7 @@ class TrialLayoutTests(unittest.TestCase):
         `agent-trajectory.jsonl` can come from the agent workspace, so the
         nested file must not supply the metrics.
         """
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertEqual(metrics.trace, "missing")
         self.assertEqual(metrics.turns, "missing")
@@ -568,7 +586,7 @@ class TrialLayoutTests(unittest.TestCase):
         outside.write_text(trace_text(turns=7))
         (self.trial / "agent.trace.jsonl").symlink_to(outside)
 
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertEqual(metrics.turns, "missing")
         self.assertEqual(metrics.tool_calls, "missing")
@@ -578,7 +596,7 @@ class TrialLayoutTests(unittest.TestCase):
         assert metrics.compactions.exercised == "missing"
 
     def test_ignores_a_nested_inference_log(self) -> None:
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertEqual(metrics.tokens_per_second, "missing")
         self.assertEqual(metrics.budget, "missing")
@@ -587,7 +605,7 @@ class TrialLayoutTests(unittest.TestCase):
         for path in self.trial.rglob("agent-trajectory.jsonl"):
             path.unlink()
 
-        metrics = run_metrics(self.trial)
+        metrics = run_metrics(self.trial, context_window=PINNED_WINDOW)
 
         self.assertEqual(metrics.turns, "missing")
         self.assertEqual(metrics.tool_calls, "missing")

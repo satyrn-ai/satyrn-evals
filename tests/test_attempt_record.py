@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
+
+import pytest
 
 from satyrn_evals.cases.loader import LoadedCase
 from satyrn_evals.runtime.attempt import (
@@ -63,7 +66,7 @@ def test_public_record_has_shared_json_fields(
     record = _recorded(attempt)
     stored = stored_record(attempt)
 
-    assert stored["schema_version"] == 4
+    assert stored["schema_version"] == 5
     assert stored["engine"] == "pydantic-evals"
     assert stored["case"] == loaded_case.spec.id
     assert stored["case_sha256"] == loaded_case.sha256
@@ -77,11 +80,13 @@ def test_public_record_has_shared_json_fields(
     assert agent["name"] == "pi"
     assert agent["version"] == "1.10.0"
     assert agent["model"] == "satyrn-local/qwen3.8-27b"
-    assert stored["model"] == loaded_case.spec.metadata.model
+    assert stored["model"] == "satyrn-local/qwen3.8-27b"
+    assert stored["model_sha256"] == attempt.config.model_profile.settings.sha256
     assert stored["checks"] == {CASE_CHECK: {"status": "passed", "exit_code": 0}}
     assert sandbox["provider"] == "nono"
     assert hardware["qualified"] is True
     assert artifacts["root"] == f"runs/{attempt.run_id}"
+    assert artifacts["model_profile"] == "model-profile.json"
     assert "workspace" not in stored
     assert "metrics" in stored
     assert "error" not in stored
@@ -130,7 +135,62 @@ def test_public_record_uses_the_selected_agent(
 
     assert record.agent.name == "deterministic-substitute"
     assert record.agent.model == "none"
-    assert record.model == loaded_case.spec.metadata.model
+    assert record.model == "satyrn-local/qwen3.8-27b"
+
+
+def test_a_valid_record_keeps_the_same_selected_model_in_both_fields(
+    loaded_case: LoadedCase, tmp_path: Path
+) -> None:
+    attempt = make_attempt(
+        loaded_case,
+        tmp_path,
+        grade=grade_with(CASE_CHECK),
+        sandbox_metadata=sandbox_block(),
+    )
+
+    record = _recorded(attempt)
+    stored = stored_record(attempt)
+
+    assert record.model == "satyrn-local/qwen3.8-27b"
+    assert record.agent.model == record.model
+    assert stored["model"] == object_value(stored["agent"])["model"]
+    validate_record(stored)
+
+
+def test_a_substitute_record_keeps_its_agent_model_value(
+    loaded_case: LoadedCase, tmp_path: Path
+) -> None:
+    attempt = make_attempt(
+        loaded_case,
+        tmp_path,
+        agent=SUBSTITUTE_AGENT,
+        grade=grade_with(CASE_CHECK),
+        sandbox_metadata=sandbox_block(),
+    )
+
+    record = _recorded(attempt)
+
+    assert record.agent.name == "deterministic-substitute"
+    assert record.agent.model == "none"
+    assert record.model == "satyrn-local/qwen3.8-27b"
+
+
+def test_a_pi_record_whose_agent_model_differs_is_rejected(
+    loaded_case: LoadedCase, tmp_path: Path
+) -> None:
+    attempt = make_attempt(
+        loaded_case,
+        tmp_path,
+        grade=grade_with(CASE_CHECK),
+        sandbox_metadata=sandbox_block(),
+    )
+    attempt.agent = replace(attempt.agent, model="satyrn-local/other-model")
+
+    with pytest.raises(ValueError, match=r"agent\.model") as caught:
+        _recorded(attempt)
+
+    assert "satyrn-local/other-model" in str(caught.value)
+    assert not (attempt.artifacts / "result.json").exists()
 
 
 def test_the_record_accepts_legal_posix_backslash_and_newline_names(

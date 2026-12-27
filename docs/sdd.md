@@ -57,17 +57,21 @@ implement workflow:
 1. Brainstorm at a level that matches the work. Retrieve existing decisions
    and evidence. Get human approval before implementation.
 2. Write a spec when product behavior or a public contract changes. Put it in
-   `docs/specs/YYYY-MM-DD-<topic>-design.md`. Write an ADR for a durable
+   `docs/specs/YYYY-MM-DD-<topic>-design.md`. Write a short "User-facing
+   behavior" section in the spec. List the commands, options, output, and
+   errors that the user will see, or write `none`. Write an ADR for a durable
    decision that affects several cycles. Put it in
    `docs/adr/NNNN-short-title.md`. Do not create an ADR for a correction to a
    proposal that is under review.
 3. Write a plan when the work has dependent steps, substantial risk, external
    effects, or an uncertain implementation path. Put it in
-   `docs/plans/YYYY-MM-DD-<topic>.md`.
+   `docs/plans/YYYY-MM-DD-<topic>.md`. The plan includes tasks to write or
+   update the pages in `docs/`.
 4. Implement one bounded cycle, apply the
    [Testing Value Gate](https://github.com/satyrn-ai/satyrn-evals/blob/main/.agents/skills/testing-value-gate/SKILL.md), and
    update its documentation.
-5. Review the result and evidence before cycle closure. Before human review,
+5. Review the result and evidence before cycle closure. Make sure that the
+   pages in `docs/` match what the cycle built. Before human review,
    use the [PR review loop](https://github.com/rochecompaan/pi-config/tree/main/skills/pr-review-loop).
    Use it again after pushing changes to a reviewed pull request. Record every
    finding and its outcome in the pull request description.

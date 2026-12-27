@@ -16,8 +16,7 @@ from satyrn_evals.sandbox.pinned import pinned_block, pinned_string
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-LOCAL_MODEL: str = pi_model_id()
-"""The provider-prefixed model id that the local provider serves."""
+    from satyrn_evals.sandbox.model_profile import ModelSettings
 
 PI_VERSION_ARGUMENT: str = "--version"
 """The one argument that asks the host Pi executable for its version."""
@@ -79,6 +78,17 @@ def reported_pi_version(executable: Path) -> str:
     return reported
 
 
+def require_satyrn_agent_version(executable: Path) -> str:
+    """Require the host satyrn-agent executable to report the pinned version."""
+    reported = reported_pi_version(executable)
+    if reported != SATYRN_AGENT_VERSION:
+        raise AgentVersionError(
+            f"The host profile runs satyrn-agent {reported}, "
+            f"and the record names satyrn-agent {SATYRN_AGENT_VERSION}"
+        )
+    return reported
+
+
 def require_pi_version(executable: Path) -> str:
     """Require the host Pi executable to report the pinned version.
 
@@ -110,13 +120,23 @@ print(json.dumps({
 """
 
 
-def _pi_arguments(model: str) -> tuple[str, ...]:
-    """Return the frozen Pi arguments that name one model."""
-    return (
-        "--print",
-        "--mode",
-        "json",
-        "--no-session",
+def _pi_arguments(
+    model: str,
+    state_dir: Path | None = None,
+) -> tuple[str, ...]:
+    """Return the frozen Pi arguments that name one model.
+
+    A sequence gives one state directory, so Pi uses the named session ``eval``
+    in that directory for each prompt. Without a state directory, Pi writes no
+    session.
+    """
+    head: tuple[str, ...] = (
+        ("--print", "--mode", "json")
+        if state_dir is not None
+        else ("--print", "--mode", "json", "--no-session")
+    )
+    arguments: tuple[str, ...] = (
+        *head,
         "--model",
         model,
         "--no-extensions",
@@ -131,6 +151,15 @@ def _pi_arguments(model: str) -> tuple[str, ...]:
         "--thinking",
         "off",
     )
+    if state_dir is None:
+        return arguments
+    return (*arguments, "--session-dir", str(state_dir), "--session-id", "eval")
+
+
+type SequenceCommandFactory = Callable[
+    [Path, tuple[str, ...], Path], tuple[tuple[str, ...], ...]
+]
+"""Build one command for each prompt, or one command for the whole sequence."""
 
 
 @dataclass(frozen=True)
@@ -145,6 +174,23 @@ class AgentSpec:
     timeout_seconds: int
     command_factory: Callable[[Path, str], tuple[str, ...]]
     requires_inference: bool = True
+    agent_hardware: bool = False
+    sequence_commands: SequenceCommandFactory | None = None
+
+    def commands_for(
+        self,
+        executable: Path,
+        prompts: tuple[str, ...],
+        state_dir: Path,
+    ) -> tuple[tuple[str, ...], ...]:
+        """Return the commands for one prompt or one ordered prompt sequence."""
+        if not prompts:
+            raise ValueError("A trial needs at least one prompt")
+        if len(prompts) == 1:
+            return (self.command_factory(executable, prompts[0]),)
+        if self.sequence_commands is None:
+            raise ValueError(f"{self.name} does not support prompt sequences")
+        return self.sequence_commands(executable, prompts, state_dir)
 
     def metadata(self) -> dict[str, str]:
         return {
@@ -156,31 +202,62 @@ class AgentSpec:
 
     def digest(self) -> str:
         command = self.command_factory(Path("executable"), "instruction")
-        content = json.dumps(
-            {"metadata": self.metadata(), "command": list(command)},
-            sort_keys=True,
-        ).encode()
+        document: dict[str, object] = {
+            "metadata": self.metadata(),
+            "command": list(command),
+        }
+        if self.sequence_commands is not None:
+            sequence = self.sequence_commands(
+                Path("executable"),
+                ("first prompt", "second prompt"),
+                Path("state"),
+            )
+            document["sequence_commands"] = [list(item) for item in sequence]
+        content = json.dumps(document, sort_keys=True).encode()
         return hashlib.sha256(content).hexdigest()
 
 
-def _pi_command(executable: Path, instruction: str) -> tuple[str, ...]:
-    return (str(executable), *_pi_arguments(LOCAL_MODEL), instruction)
+def _unselected_pi_command(_executable: Path, _instruction: str) -> tuple[str, ...]:
+    raise ValueError("The Pi agent requires a selected model through agent_for_model")
 
 
-def pi_agent_for_model(model: str) -> AgentSpec:
+def _pi_sequence_commands(model: ModelSettings) -> SequenceCommandFactory:
+    def commands(
+        executable: Path,
+        prompts: tuple[str, ...],
+        state_dir: Path,
+    ) -> tuple[tuple[str, ...], ...]:
+        arguments = _pi_arguments(pi_model_id(model), state_dir)
+        return tuple((str(executable), *arguments, prompt) for prompt in prompts)
+
+    return commands
+
+
+def pi_agent_for_model(model: ModelSettings) -> AgentSpec:
     """Return the Pi agent whose metadata, digest, and command name one model."""
 
     def command(executable: Path, instruction: str) -> tuple[str, ...]:
-        return (str(executable), *_pi_arguments(model), instruction)
+        return (str(executable), *_pi_arguments(pi_model_id(model)), instruction)
 
     return AgentSpec(
         name=PI_AGENT.name,
         version=PI_AGENT.version,
-        model=model,
+        model=pi_model_id(model),
         reasoning=PI_AGENT.reasoning,
         toolchain=PI_AGENT.toolchain,
         timeout_seconds=PI_AGENT.timeout_seconds,
         command_factory=command,
+        sequence_commands=_pi_sequence_commands(model),
+    )
+
+
+def _satyrn_agent_command(executable: Path, instruction: str) -> tuple[str, ...]:
+    return (
+        str(executable),
+        "--non-interactive",
+        "--prompt",
+        instruction,
+        "--nothink",
     )
 
 
@@ -188,15 +265,42 @@ def _substitute_command(executable: Path, instruction: str) -> tuple[str, ...]:
     return (str(executable), "-c", _SUBSTITUTE_SCRIPT, instruction)
 
 
+def _substitute_sequence_commands(
+    executable: Path,
+    prompts: tuple[str, ...],
+    state_dir: Path,
+) -> tuple[tuple[str, ...], ...]:
+    del state_dir
+    return tuple(_substitute_command(executable, prompt) for prompt in prompts)
+
+
 PI_AGENT: AgentSpec = AgentSpec(
     name="pi",
     version=pinned_string(pinned_block("pi"), "version"),
-    model=LOCAL_MODEL,
+    model="",
     reasoning="off",
     toolchain="pi",
     timeout_seconds=600,
-    command_factory=_pi_command,
+    command_factory=_unselected_pi_command,
 )
+
+SATYRN_AGENT_VERSION: str = pinned_string(pinned_block("satyrn-agent"), "version")
+
+SATYRN_AGENT: AgentSpec = AgentSpec(
+    name="satyrn-agent",
+    version=SATYRN_AGENT_VERSION,
+    model="",
+    reasoning="off",
+    toolchain="satyrn-agent",
+    timeout_seconds=600,
+    command_factory=_satyrn_agent_command,
+    requires_inference=False,
+    agent_hardware=True,
+)
+"""The spike agent. It owns its model process and needs no harness server.
+
+The agent phase owns the GPU grants instead of the inference phase.
+"""
 
 SUBSTITUTE_AGENT: AgentSpec = AgentSpec(
     name="deterministic-substitute",
@@ -207,19 +311,39 @@ SUBSTITUTE_AGENT: AgentSpec = AgentSpec(
     timeout_seconds=60,
     command_factory=_substitute_command,
     requires_inference=False,
+    sequence_commands=_substitute_sequence_commands,
 )
+
 
 AGENTS: dict[str, AgentSpec] = {
     "pi": PI_AGENT,
+    "satyrn-agent": SATYRN_AGENT,
     "deterministic-substitute": SUBSTITUTE_AGENT,
 }
 
 
-def agent_for_case(model: str, agent: AgentSpec = PI_AGENT) -> AgentSpec:
-    """Return a case-driven Pi agent, and keep any other agent as supplied."""
-    if agent.toolchain != PI_AGENT.toolchain:
-        return agent
-    return pi_agent_for_model(model)
+def satyrn_agent_for_model(model: ModelSettings) -> AgentSpec:
+    """Return the satyrn-agent spec with the selected model id."""
+    return AgentSpec(
+        name=SATYRN_AGENT.name,
+        version=SATYRN_AGENT.version,
+        model=pi_model_id(model),
+        reasoning=SATYRN_AGENT.reasoning,
+        toolchain=SATYRN_AGENT.toolchain,
+        timeout_seconds=SATYRN_AGENT.timeout_seconds,
+        command_factory=SATYRN_AGENT.command_factory,
+        requires_inference=SATYRN_AGENT.requires_inference,
+        agent_hardware=SATYRN_AGENT.agent_hardware,
+    )
+
+
+def agent_for_model(model: ModelSettings, agent: AgentSpec = PI_AGENT) -> AgentSpec:
+    """Return an agent for the selected model, and keep another agent as supplied."""
+    if agent.toolchain == PI_AGENT.toolchain:
+        return pi_agent_for_model(model)
+    if agent.toolchain == SATYRN_AGENT.toolchain:
+        return satyrn_agent_for_model(model)
+    return agent
 
 
 def select_agent(name: str) -> AgentSpec:

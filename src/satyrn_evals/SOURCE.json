@@ -12,6 +12,7 @@
   },
   "llama_cpp": {
     "version": "b9190",
+    "build": "9190",
     "source_repository": "https://github.com/ggml-org/llama.cpp",
     "source_tag": "b9190",
     "source_commit": "b64739ea393b3c9d07cc9907e0a611f707838051",
@@ -26,14 +27,15 @@
       ]
     }
   },
-  "model": {
-    "id": "qwen3.8-27b",
-    "path": null,
-    "sha256": "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
-    "context_window": 32768,
-    "max_output_tokens": 4096,
-    "seed": 1,
-    "temperature": 0,
-    "top_p": 1
+  "prism_llama_cpp": {
+    "version": "prism-b12335-2a9effa",
+    "build": "12335",
+    "source_repository": "https://github.com/PrismML-Eng/llama.cpp",
+    "source_commit": "2a9effa08",
+    "release_url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12335-2a9effa/llama-prism-b12335-2a9effa-bin-macos-arm64.tar.gz"
+  },
+  "satyrn-agent": {
+    "version": "0.1.0",
+    "package": "satyrn-agent"
   }
 }

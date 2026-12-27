@@ -92,6 +92,14 @@ class AgentBlock(BaseModel):
     name: str
     version: str
     model: str
+    """The model that the agent metadata names.
+
+    For the Pi agent, this value is the selected Pi model id, the same value
+    as the top-level ``model`` field. ``write_record`` refuses a Pi record
+    where the two differ. For another agent, such as the deterministic
+    substitute, this value stays the agent metadata value and can differ from
+    the top-level selected model target.
+    """
     reasoning: str
 
 
@@ -146,6 +154,9 @@ class SandboxMetadata(BaseModel):
     verifier_profile_sha256: ProfileDigest
     inference_profile_sha256: ProfileDigest
     host_profile_sha256: ProfileDigest
+    # The selected model profile is required and checksummed before any start,
+    # so its digest is never empty.
+    model_profile_sha256: Sha256Hex
     platform: NonEmptyStr
     architecture: NonEmptyStr
     hardware: HardwareBlock
@@ -162,6 +173,7 @@ class ArtifactsBlock(BaseModel):
     trace: str
     stderr: str
     grader: str
+    model_profile: str
 
 
 class TimingBlock(BaseModel):
@@ -181,7 +193,7 @@ class PublicRecord(BaseModel):
         frozen=True, extra="forbid", title="Satyrn public trial record"
     )
 
-    schema_version: Literal[4]
+    schema_version: Literal[5]
     case: CaseId
     case_sha256: Sha256Hex
     engine: EngineName
@@ -191,6 +203,15 @@ class PublicRecord(BaseModel):
     check_status: CheckStatus
     agent: AgentBlock
     model: str
+    """The selected Pi model id. The record owns this value.
+
+    For the Pi agent, ``agent.model`` copies the same id for schema
+    compatibility and ``write_record`` refuses a record where the two differ.
+    Another agent, such as the deterministic substitute, keeps its own agent
+    metadata value in ``agent.model`` while this field stays the selected
+    model target.
+    """
+    model_sha256: Sha256Hex
     agent_exit_code: int | None
     checks: Annotated[
         dict[CheckId, CheckOutcome],
@@ -204,10 +225,22 @@ class PublicRecord(BaseModel):
     error: ErrorBlock | None = None
 
 
+def _require_one_model(record: PublicRecord) -> None:
+    """Refuse a Pi record whose top-level model and agent model disagree."""
+    if record.agent.name != "pi":
+        return
+    if record.agent.model != record.model:
+        raise ValueError(
+            "agent.model must equal the top-level model for the Pi agent: "
+            f"got agent.model={record.agent.model!r} and model={record.model!r}"
+        )
+
+
 def write_record(record: PublicRecord, path: Path) -> None:
     """Write one public record as the one JSON artifact of a trial."""
-    # The v3 artifact omits the fault key when a trial did not fault, and keeps
-    # the required agent_exit_code key, which a valid trial leaves null.
+    _require_one_model(record)
+    # The record artifact omits the fault key when a trial did not fault, and
+    # keeps the required agent_exit_code key, which a valid trial leaves null.
     excluded = {"error"} if record.error is None else None
     path.write_text(record.model_dump_json(indent=2, exclude=excluded) + "\n")
 

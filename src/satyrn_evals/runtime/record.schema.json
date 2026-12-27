@@ -38,6 +38,10 @@
           "title": "Grader",
           "type": "string"
         },
+        "model_profile": {
+          "title": "Model Profile",
+          "type": "string"
+        },
         "root": {
           "title": "Root",
           "type": "string"
@@ -55,7 +59,8 @@
         "root",
         "trace",
         "stderr",
-        "grader"
+        "grader",
+        "model_profile"
       ],
       "title": "ArtifactsBlock",
       "type": "object"
@@ -451,6 +456,11 @@
           "title": "Inference Profile Sha256",
           "type": "string"
         },
+        "model_profile_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Model Profile Sha256",
+          "type": "string"
+        },
         "package_revision": {
           "minLength": 1,
           "title": "Package Revision",
@@ -483,6 +493,7 @@
         "verifier_profile_sha256",
         "inference_profile_sha256",
         "host_profile_sha256",
+        "model_profile_sha256",
         "platform",
         "architecture",
         "hardware",
@@ -660,6 +671,11 @@
       "title": "Model",
       "type": "string"
     },
+    "model_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Model Sha256",
+      "type": "string"
+    },
     "run_id": {
       "title": "Run Id",
       "type": "string"
@@ -668,7 +684,7 @@
       "$ref": "#/$defs/SandboxMetadata"
     },
     "schema_version": {
-      "const": 4,
+      "const": 5,
       "title": "Schema Version",
       "type": "integer"
     },
@@ -690,6 +706,7 @@
     "check_status",
     "agent",
     "model",
+    "model_sha256",
     "agent_exit_code",
     "checks",
     "layout",

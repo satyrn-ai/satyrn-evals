@@ -38,7 +38,7 @@ inputs:
   instruction: instruction.md
   workspace: workspace
 sandbox:
-  hardware: local-qwen
+  hardware: local-gpu
   network: loopback-only
   artifacts: [workspace]
   toolchains: [pi, python, llama.cpp]
@@ -49,7 +49,6 @@ expected_output:
 metadata:
   tags: [web]
   source: {source}
-  model: satyrn-local/qwen3.8-27b
 """
 
 

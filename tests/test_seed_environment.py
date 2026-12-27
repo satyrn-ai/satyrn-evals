@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import shutil
+import subprocess
 import unittest
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -20,7 +22,11 @@ from satyrn_evals.runtime.attempt import (
 from satyrn_evals.runtime.config import EngineConfig
 from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
 from tests import attempt_helpers
-from tests.attempt_helpers import object_value, stored_record
+from tests.attempt_helpers import (
+    fixture_model_profile,
+    object_value,
+    stored_record,
+)
 from tests.cases.conftest import write_case
 from tests.support import parse_json
 
@@ -52,6 +58,25 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             recorded,
             str(attempt.artifacts / "scratch" / "venv-build" / ".venv"),
         )
+
+    async def test_the_seed_exposes_uv_to_the_agent_shell(self) -> None:
+        """The agent shell resolves uv through the seeded scratch wrapper."""
+        (self.case.workspace / "uv.lock").write_text(SEED_LOCK)
+        attempt = self.make_attempt(self.case)
+        sandbox = AttemptSandbox(attempt, self.provider)
+
+        with patch.dict(os.environ, {"HOME": str(self.root / "home")}):
+            await sandbox.start()
+            await sandbox.run_agent("instruction")
+        await sandbox.close()
+
+        wrapper = attempt.artifacts / "scratch" / "bin" / "uv"
+        self.assertTrue(wrapper.is_file())
+        await asyncio.to_thread(
+            subprocess.run, [str(wrapper)], check=True, cwd=self.root
+        )
+        recorded = (self.root / "uv-environment.txt").read_text().strip()
+        self.assertEqual(recorded, str(attempt.artifacts / "scratch" / "agent-venv"))
 
     async def test_two_cases_do_not_share_one_seed_environment(self) -> None:
         """The seed cache is per case, not per lock file.
@@ -205,6 +230,7 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             sandbox_provider="nono",
             host_profile_path=host_path,
             run_root=self.root / "failed-seed-run",
+            model_profile=fixture_model_profile(self.root),
         )
         attempt = prepare_attempt("pydantic-evals", config, self.case)
 
@@ -267,6 +293,7 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             sandbox_provider="nono",
             host_profile_path=host_path,
             run_root=self.root / run_name,
+            model_profile=fixture_model_profile(self.root),
         )
         attempt = prepare_attempt("pydantic-evals", config, self.case)
 
@@ -293,6 +320,7 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             sandbox_provider="nono",
             host_profile_path=host_path,
             run_root=self.root / "no-uv-run",
+            model_profile=fixture_model_profile(self.root),
         )
         attempt = prepare_attempt("pydantic-evals", config, self.case)
 

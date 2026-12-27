@@ -1,4 +1,4 @@
-"""Serve and validate pinned local Qwen inference in a selected sandbox."""
+"""Serve and validate the selected local model in a selected sandbox."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, cast
 
 from pydantic import BaseModel, Field, ValidationError
 
-from satyrn_evals.sandbox.pinned import model_pin, pinned_block, pinned_string
+from satyrn_evals.sandbox.pinned import pinned_block, pinned_string
 from satyrn_evals.sandbox.process import CommandRequest, ProcessRunner, RunningCommand
 
 HTTP_OK: int = 200
@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
     from satyrn_evals.runtime.json import JsonValue
     from satyrn_evals.sandbox.contract import HostProfile
+    from satyrn_evals.sandbox.model_profile import ModelProfile, ModelSettings
 
 
 @dataclass(frozen=True)
@@ -53,10 +54,10 @@ class _ChatResponse(BaseModel):
     choices: list[_ResponseChoice] = Field(min_length=1)
 
 
-def _chat_payload(prompt: str) -> dict[str, JsonValue]:
-    """Return one deterministic chat completion request for the pin."""
+def _chat_payload(prompt: str, model: ModelSettings) -> dict[str, JsonValue]:
+    """Return one deterministic chat completion request for the selected model."""
     message: dict[str, JsonValue] = {"role": "user", "content": prompt}
-    return model_pin().chat_payload([message])
+    return model.chat_payload([message])
 
 
 def _http_request(
@@ -148,18 +149,66 @@ def _prepare_trial_root(trial_root: Path) -> tuple[Path, Path]:
     return scratch, home
 
 
-class LocalQwenServer:
+@dataclass(frozen=True)
+class InferencePackage:
+    """One pinned inference server package and its version-match tokens."""
+
+    revision: str
+    match_tokens: tuple[str, ...]
+
+
+_INFERENCE_PINS = ("llama_cpp", "prism_llama_cpp")
+
+
+def _inference_package(pin: str) -> InferencePackage:
+    source = pinned_block(pin)
+    commit = pinned_string(source, "source_commit")
+    return InferencePackage(
+        revision=f"{pinned_string(source, 'version')}+{commit}",
+        match_tokens=(pinned_string(source, "build"), commit[:7]),
+    )
+
+
+def _inference_packages() -> tuple[InferencePackage, ...]:
+    return tuple(_inference_package(pin) for pin in _INFERENCE_PINS)
+
+
+def expected_inference_package_revisions() -> tuple[str, ...]:
+    """Return every pinned inference package revision from SOURCE.json."""
+    return tuple(package.revision for package in _inference_packages())
+
+
+def identify_inference_package(executable: Path) -> InferencePackage:
+    """Return the pinned package whose version output matches one executable."""
+    result = subprocess.run(  # noqa: S603 - the host profile names the executable
+        [str(executable), "--version"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    output = result.stdout + result.stderr
+    if result.returncode != 0:
+        raise ValueError(f"inference version probe exit {result.returncode}")
+    for package in _inference_packages():
+        if all(token in output for token in package.match_tokens):
+            return package
+    raise ValueError("inference version or source commit does not match SOURCE.json")
+
+
+class LocalModelServer:
     def __init__(
         self,
         running: RunningCommand,
         trial_root: Path,
         runtime_log: Path,
         port: int,
+        model: ModelSettings,
     ) -> None:
         self._running = running
         self._trial_root = trial_root
         self._runtime_log = runtime_log
         self._port = port
+        self._model = model
         self._closed = False
         self.endpoint = f"http://127.0.0.1:{port}/v1"
         self.offload_evidence = ""
@@ -168,25 +217,12 @@ class LocalQwenServer:
     def _check_package(host: HostProfile) -> None:
         if not host.inference_executable.is_absolute():
             raise ValueError("inference_executable must be absolute")
-        source = pinned_block("llama_cpp")
-        expected_version = pinned_string(source, "version").lstrip("b")
-        expected_commit = pinned_string(source, "source_commit")
-        expected_revision = f"{pinned_string(source, 'version')}+{expected_commit}"
-        if host.inference_package_revision != expected_revision:
+        try:
+            package = identify_inference_package(host.inference_executable)
+        except ValueError as error:
+            raise RuntimeError(str(error)) from error
+        if host.inference_package_revision != package.revision:
             raise RuntimeError("inference package revision mismatch")
-        result = subprocess.run(  # noqa: S603 - the host profile names the executable
-            [str(host.inference_executable), "--version"],
-            text=True,
-            capture_output=True,
-            check=False,
-        )
-        output = result.stdout + result.stderr
-        if result.returncode != 0:
-            raise RuntimeError(f"inference version probe exit {result.returncode}")
-        if expected_version not in output or expected_commit[:7] not in output:
-            raise RuntimeError(
-                "inference version or source commit does not match SOURCE.json"
-            )
 
     @staticmethod
     def _check_port(port: int) -> None:
@@ -202,12 +238,13 @@ class LocalQwenServer:
     async def start(  # noqa: PLR0913, PLR0917 - the start inputs are one request
         cls,
         host: HostProfile,
+        model: ModelProfile,
         runner: ProcessRunner,
         profile_path: Path,
         trial_root: Path,
         port: int,
         ready_timeout_seconds: float = 300.0,
-    ) -> LocalQwenServer:
+    ) -> LocalModelServer:
         cls._check_port(port)
         cls._check_package(host)
         scratch, home = _prepare_trial_root(trial_root)
@@ -226,7 +263,7 @@ class LocalQwenServer:
                 (
                     str(host.inference_executable),
                     "--model",
-                    str(host.model_path),
+                    str(model.path),
                     "--host",
                     "127.0.0.1",
                     "--port",
@@ -239,7 +276,7 @@ class LocalQwenServer:
                     "off",
                     "--chat-template-kwargs",
                     '{"enable_thinking": false}',
-                    *model_pin().server_arguments(),
+                    *model.settings.server_arguments(),
                 ),
             ),
             cwd=trial_root,
@@ -251,7 +288,7 @@ class LocalQwenServer:
             expose_ports=(port,),
         )
         running = await runner.start(request)
-        server = cls(running, trial_root, stderr_path, port)
+        server = cls(running, trial_root, stderr_path, port, model.settings)
         try:
             await server._wait_ready(ready_timeout_seconds)
         except asyncio.CancelledError:
@@ -291,6 +328,12 @@ class LocalQwenServer:
         deadline = time.monotonic() + timeout_seconds
         last_error = "server did not become ready"
         while time.monotonic() < deadline:
+            if self._running.exited():
+                result = await self._running.wait()
+                raise RuntimeError(
+                    "inference server exited before it was ready: "
+                    f"exit {result.exit_code}{self._runtime_failure_detail()}"
+                )
             try:
                 status, _ = await asyncio.to_thread(
                     _http_request,
@@ -328,7 +371,7 @@ class LocalQwenServer:
             _http_request,
             self.endpoint + "/chat/completions",
             timeout_seconds,
-            _chat_payload(prompt),
+            _chat_payload(prompt, self._model),
         )
         if status != HTTP_OK:
             raise RuntimeError(f"inference HTTP status {status}: {body[:500]!r}")

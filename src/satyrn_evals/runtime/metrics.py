@@ -23,7 +23,6 @@ from satyrn_evals.runtime.trajectory import (
     TurnEnd,
     parse_trace,
 )
-from satyrn_evals.sandbox.pinned import model_context_window
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -268,7 +267,7 @@ def _budget_peak(peak_prompt_tokens: int, window: int) -> BudgetPeak:
 
 
 def _metrics_from_inference(
-    paths: list[Path],
+    paths: list[Path], context_window: int
 ) -> tuple[Measured[TokenRate], Measured[BudgetPeak]]:
     output_rates: list[float] = []
     prompt_rates: list[float] = []
@@ -298,19 +297,21 @@ def _metrics_from_inference(
     if not prompt_sizes:
         return rate, "missing"
     peak = max(prompt_sizes)
-    # The window is the pinned model context, so the fraction names the real
+    # The window is the selected model context, so the fraction names the real
     # headroom instead of a second copy of the context size.
-    window = model_context_window()
-    return rate, _budget_peak(peak, window)
+    return rate, _budget_peak(peak, context_window)
 
 
-def run_metrics(trial: Path) -> RunMetrics:
+def run_metrics(trial: Path, *, context_window: int) -> RunMetrics:
     """Return the run capture metrics for one trial directory.
 
-    Inference logs take precedence over trace events when both are present.
+    The token budget measures the peak prompt against the selected model
+    context window. The caller names that window. Metrics read no package
+    model setting. Inference logs take precedence over trace events when both
+    are present.
     """
     trace_metrics = _trace_metrics(trial)
-    rate, budget = _metrics_from_inference(_find_inference_logs(trial))
+    rate, budget = _metrics_from_inference(_find_inference_logs(trial), context_window)
     if rate == "missing":
         rate = trace_metrics.rate
     if budget == "missing":

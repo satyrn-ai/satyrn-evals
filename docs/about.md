@@ -33,15 +33,15 @@ authority for the result. The project aims to make evidence collection an
 engineering discipline and to make evidence findable and shareable.
 
 The development process holds the
-[evidence rules](sdd.md#research-and-eval-evidence). The first eval harness is
-not on `main` yet.
+[evidence rules](sdd.md#research-and-eval-evidence). The repository contains
+the eval harness and the first case.
 
 ## What it does not yet do
 
 Satyrn Evals is an early preview of the smallest first step into the idea. It
-does not yet provide a published package or a supported user workflow. A first
-case and much of the workflow are in progress. The evidence is not a model
-leaderboard.
+does not yet provide a published package or a supported user workflow. The
+repository contains the eval harness and the first case. The evidence is not a
+model leaderboard.
 
 ## Who it is for
 

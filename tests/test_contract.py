@@ -1,17 +1,14 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import tempfile
 import unittest
-from dataclasses import replace
 from pathlib import Path
 from typing import override
 from unittest.mock import patch
 
 from satyrn_evals.runtime.json import JsonValue
 from satyrn_evals.sandbox.contract import load_host_profile
-from satyrn_evals.sandbox.pinned import model_pin
 from tests.support import as_object
 
 
@@ -20,16 +17,6 @@ class HostProfileTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
-        self.model = self.root / "model.gguf"
-        self.model.write_bytes(b"small test model")
-        self.digest = hashlib.sha256(self.model.read_bytes()).hexdigest()
-        # The synthetic model is not the pinned weights, so the profile names
-        # the test digest as the pin. The pin regressions below stop it.
-        self.pinned = patch(
-            "satyrn_evals.sandbox.contract.model_pin",
-            return_value=replace(model_pin(), sha256=self.digest),
-        )
-        self.pinned.start()
 
     @override
     def tearDown(self) -> None:
@@ -38,12 +25,10 @@ class HostProfileTests(unittest.TestCase):
 
     def valid_profile(self) -> dict[str, JsonValue]:
         return {
-            "schema_version": 2,
+            "schema_version": 3,
             "providers": {"nono": {"package_revision": "0.16.0"}},
             "inference_executable": str(self.root / "llama-server"),
             "inference_package_revision": "b9190+commit",
-            "model_path": str(self.model),
-            "model_sha256": self.digest,
             "toolchain_paths": {
                 "pi": [str(self.root / "pi")],
                 "python": [str(self.root / "python")],
@@ -61,7 +46,6 @@ class HostProfileTests(unittest.TestCase):
         profile = load_host_profile(self.write_profile(self.valid_profile()))
         nono = profile.provider_config("nono")
         self.assertEqual(nono.package_revision, "0.16.0")
-        self.assertEqual(profile.model_sha256, self.digest)
         self.assertEqual(profile.toolchain_paths["python"], (self.root / "python",))
 
     def test_accepts_a_declared_node_toolchain(self) -> None:
@@ -94,43 +78,21 @@ class HostProfileTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "package_revision"):
             load_host_profile(self.write_profile(data))
 
-    def test_rejects_model_digest_mismatch(self) -> None:
+    def test_rejects_a_schema_version_two_host_profile(self) -> None:
         data = self.valid_profile()
-        data["model_sha256"] = "0" * 64
-        with self.assertRaisesRegex(ValueError, "model_sha256"):
+        data["schema_version"] = 2
+        with self.assertRaisesRegex(
+            ValueError,
+            "schema version 3 host profile.*schema version 1 model profile",
+        ):
             load_host_profile(self.write_profile(data))
 
-    def test_rejects_weights_that_are_not_the_pinned_model(self) -> None:
-        """A profile must not run weights other than the pinned ones.
-
-        The public record names the pinned model, so a profile that names
-        another file must fail before inference. Alternate weights need an
-        explicit SOURCE.json pin change.
-        """
-        self.pinned.stop()
-        try:
-            with self.assertRaisesRegex(ValueError, "pinned model"):
-                load_host_profile(self.write_profile(self.valid_profile()))
-        finally:
-            self.pinned.start()
-
-    def test_accepts_the_pinned_model_id(self) -> None:
-        """A profile may name the model that it serves."""
-        data = self.valid_profile()
-        data["model_id"] = model_pin().id
-
-        profile = load_host_profile(self.write_profile(data))
-
-        self.assertEqual(profile.model_sha256, self.digest)
-        self.assertEqual(profile.model_path, self.model)
-
-    def test_rejects_a_model_id_that_is_not_the_pinned_model(self) -> None:
-        """A profile that names another model must fail before inference."""
-        data = self.valid_profile()
-        data["model_id"] = "another-model"
-
-        with self.assertRaisesRegex(ValueError, "model_id"):
-            load_host_profile(self.write_profile(data))
+    def test_rejects_model_fields_on_a_schema_version_three_host_profile(self) -> None:
+        for field in ("model_path", "model_sha256", "model_id"):
+            data = self.valid_profile()
+            data[field] = "value"
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "model"):
+                load_host_profile(self.write_profile(data))
 
 
 if __name__ == "__main__":

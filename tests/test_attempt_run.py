@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -24,12 +27,11 @@ from tests.attempt_helpers import (
     FakeProvider,
     FakeRunner,
     FakeServer,
-    case_with_model,
+    fixture_model_profile,
     make_host_executables,
     object_value,
     stored_record,
 )
-from tests.cases.conftest import TemporaryCase
 from tests.schema_helpers import validate_record
 
 
@@ -41,6 +43,7 @@ def test_the_fake_pi_agent_runs_the_real_command_path(
         sandbox_provider="nono",
         host_profile_path=host_profile,
         run_root=tmp_path / "run",
+        model_profile=fixture_model_profile(tmp_path),
     )
     attempt = prepare_attempt("pydantic-evals", config, loaded_case)
     runner = FakeRunner()
@@ -48,7 +51,7 @@ def test_the_fake_pi_agent_runs_the_real_command_path(
     server = FakeServer()
 
     with patch(
-        "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+        "satyrn_evals.runtime.sandbox.LocalModelServer.start",
         new=AsyncMock(return_value=server),
     ):
         attempt.sandbox = AttemptSandbox(attempt, provider)
@@ -81,32 +84,44 @@ def test_the_fake_pi_agent_runs_the_real_command_path(
     validate_record(stored)
 
 
-def test_the_case_model_drives_the_pi_command_metadata_and_record(
-    temporary_case: TemporaryCase, host_profile: Path, tmp_path: Path
+def test_the_selected_model_drives_the_pi_command_metadata_and_record(
+    loaded_case: LoadedCase, host_profile: Path, tmp_path: Path
 ) -> None:
     make_host_executables(host_profile)
-    case = case_with_model(temporary_case, "satyrn-local/other-model")
+    base = fixture_model_profile(tmp_path)
+    profile_path = base.source_path
+    profile_path.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "model": {
+                    "id": "other-model",
+                    "path": str(base.path),
+                    "sha256": base.settings.sha256,
+                },
+            }
+        )
+        + "\n"
+    )
+    selected = replace(
+        base,
+        settings=replace(base.settings, id="other-model"),
+        profile_sha256=hashlib.sha256(profile_path.read_bytes()).hexdigest(),
+    )
     config = EngineConfig(
         sandbox_provider="nono",
         host_profile_path=host_profile,
         run_root=tmp_path / "run",
+        model_profile=selected,
     )
-    attempt = prepare_attempt("pydantic-evals", config, case)
+    attempt = prepare_attempt("pydantic-evals", config, loaded_case)
     runner = FakeRunner()
     provider = FakeProvider(runner)
     server = FakeServer()
 
-    with (
-        # The case names another model, so the preflight reads a pin that
-        # serves it. The pinned id itself is proven by the preflight tests.
-        patch(
-            "satyrn_evals.runtime.sandbox.pi_model_id",
-            return_value="satyrn-local/other-model",
-        ),
-        patch(
-            "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
-            new=AsyncMock(return_value=server),
-        ),
+    with patch(
+        "satyrn_evals.runtime.sandbox.LocalModelServer.start",
+        new=AsyncMock(return_value=server),
     ):
         attempt.sandbox = AttemptSandbox(attempt, provider)
         asyncio.run(run_agent_async(attempt, provider))
@@ -133,6 +148,7 @@ def test_a_proxy_failure_keeps_its_stage_and_message_after_cleanup_fails(
         sandbox_provider="nono",
         host_profile_path=host_profile,
         run_root=tmp_path / "run",
+        model_profile=fixture_model_profile(tmp_path),
     )
     attempt = prepare_attempt("pydantic-evals", config, loaded_case)
     runner = FakeRunner()
@@ -142,7 +158,7 @@ def test_a_proxy_failure_keeps_its_stage_and_message_after_cleanup_fails(
     server.close_error = RuntimeError("inference close failed")
 
     with patch(
-        "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+        "satyrn_evals.runtime.sandbox.LocalModelServer.start",
         new=AsyncMock(return_value=server),
     ):
         attempt.sandbox = AttemptSandbox(attempt, provider)
@@ -173,6 +189,7 @@ def test_an_agent_failure_keeps_its_status_after_cleanup_fails(
         sandbox_provider="nono",
         host_profile_path=host_profile,
         run_root=tmp_path / "run",
+        model_profile=fixture_model_profile(tmp_path),
     )
     attempt = prepare_attempt("pydantic-evals", config, loaded_case)
     runner = FakeRunner()
@@ -182,7 +199,7 @@ def test_an_agent_failure_keeps_its_status_after_cleanup_fails(
     server.close_error = RuntimeError("inference close failed")
 
     with patch(
-        "satyrn_evals.runtime.sandbox.LocalQwenServer.start",
+        "satyrn_evals.runtime.sandbox.LocalModelServer.start",
         new=AsyncMock(return_value=server),
     ):
         attempt.sandbox = AttemptSandbox(attempt, provider)
@@ -219,13 +236,14 @@ def test_a_pi_binary_that_reports_another_version_stops_at_preflight(
         sandbox_provider="nono",
         host_profile_path=host_profile,
         run_root=tmp_path / "run",
+        model_profile=fixture_model_profile(tmp_path),
     )
     attempt = prepare_attempt("pydantic-evals", config, loaded_case)
     runner = FakeRunner()
     provider = FakeProvider(runner)
     inference = AsyncMock(return_value=FakeServer())
 
-    with patch("satyrn_evals.runtime.sandbox.LocalQwenServer.start", new=inference):
+    with patch("satyrn_evals.runtime.sandbox.LocalModelServer.start", new=inference):
         attempt.sandbox = AttemptSandbox(attempt, provider)
         with pytest.raises(AttemptStageError) as caught:
             asyncio.run(run_agent_async(attempt, provider))
