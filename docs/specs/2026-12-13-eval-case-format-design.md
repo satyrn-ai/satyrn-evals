@@ -110,8 +110,8 @@ checks name the rest of the requirement, one requirement each:
 7. The hero holds the tagline and a welcome paragraph beyond the tagline.
 8. The navbar holds the AgentClinic brand and the Home and Complaints links.
 9. The served page template extends the shared layout.
-10. The layout defaults the page title to AgentClinic, and a page may override
-    it with a nonempty title.
+10. The layout defaults the page title to the plain text AgentClinic, and a
+    page can override it with a nonempty title.
 
 The Bootstrap checks accept only an official CDN host and a file name that the
 Bootstrap distribution ships. A made-up host, path, or file does not pass. The

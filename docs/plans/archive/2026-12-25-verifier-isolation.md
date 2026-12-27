@@ -118,24 +118,25 @@ design.
 
 ## Result
 
-Closed on 2026-12-26. Each expected check now starts the application in its own
-application sandbox, runs the hidden tests in the verifier sandbox, and stops
-the application in a `finally` block. The application profile grants only the
-application workspace copy, the application temporary directory, the Python
-toolchain, and one loopback port. The hidden grader tree stays outside the
-application grants. The AgentClinic grader uses the HTTP test interface and
-static source parsing, and it does not import application code or render agent
-templates. The case manifest holds the updated case hash.
+Closed on 2026-12-26. Each expected check starts the application in its own
+application sandbox, starts the hidden tests in the verifier sandbox, and
+stops the application through the shared `run_with_application()` helper.
+The application profile grants only the application workspace copy, the
+application temporary directory, the Python toolchain, and one loopback port.
+The hidden grader tree stays outside the application grants. The AgentClinic
+grader uses the HTTP test interface and static source parsing, and it does
+not import application code or render agent templates. The case manifest
+holds the updated case hash.
 
 Direct evidence:
 
-- `uv run --frozen pytest -q` passed 615 tests, 20 skipped, and 30 subtests.
+- `uv run --frozen pytest -q` passed 621 tests, 20 skipped, and 34 subtests.
 - `uv run --frozen zensical build --strict --clean` reported no issues.
 - `uv run --frozen prek run --all-files --show-diff-on-failure` passed every hook
   except `ty check`, which reports 7 diagnostics for `os.pidfd_open` and
   `signal.pidfd_send_signal`. The base `598c1b0` reports the same 7
   diagnostics in the same call sites. Issue #79 owns that correction.
 - The manifest holds the case hash
-  `2bb70786472b992fa939be8cace36be31ddc6c4a78749fbfc0dee9ae3efd4203` after
-  review fixes R4-2, R5-1, and R6-1. A human reviewer must still approve this hash
-  before merge.
+  `9833692f7fe2b6e0b24951685b6a1236c04f629a77800671c6b6be466961319e` after
+  Roche review fixes for the served template match and the title AST. A
+  human reviewer must still approve this hash before merge.

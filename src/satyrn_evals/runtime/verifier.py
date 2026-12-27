@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 from dataclasses import dataclass
 from pathlib import Path, PurePath
@@ -24,7 +25,11 @@ from satyrn_evals.sandbox.transfer import (
 if TYPE_CHECKING:
     from satyrn_evals.cases.model import CheckId
     from satyrn_evals.sandbox.contract import HostProfile
-    from satyrn_evals.sandbox.process import CommandResult
+    from satyrn_evals.sandbox.process import (
+        CommandResult,
+        ProcessRunner,
+        RunningCommand,
+    )
 
 GRADER_DIRECTORY: str = "grader_tests"
 """The directory below the verifier root that holds the copied grader."""
@@ -47,6 +52,14 @@ APPLICATION_URL_ENV: str = "SATYRN_APPLICATION_URL"
 
 class VerifierRequestError(ValueError):
     """The expected check names no grader file below the verifier root."""
+
+
+class ApplicationFault(RuntimeError):
+    """The application sandbox or cleanup failed after or during a stop."""
+
+    def __init__(self, kind: Literal["sandbox", "cleanup"], message: str) -> None:
+        super().__init__(message)
+        self.kind = kind
 
 
 @dataclass(frozen=True)
@@ -228,6 +241,42 @@ def application_fault(
     if result.cleanup_error is not None:
         return ("cleanup", f"The application cleanup failed: {result.cleanup_error}")
     return None
+
+
+async def _stop_application(running: RunningCommand) -> None:
+    """Stop the application, and raise ApplicationFault on a stop fault.
+
+    A provider records a cleanup fault on the command instead of raising it,
+    and `wait()` collects that fault and an application sandbox fault into one
+    result. `stop()` has already ended the process, so `wait()` returns at
+    once instead of waiting for the application to exit.
+    """
+    try:
+        await running.stop()
+        result = await running.wait()
+    except Exception as error:
+        raise ApplicationFault(
+            "cleanup", f"The provider failed to stop the application: {error}"
+        ) from error
+    fault = application_fault(result)
+    if fault is not None:
+        kind, message = fault
+        raise ApplicationFault(kind, message)
+
+
+async def run_with_application(
+    runner: ProcessRunner, application: CommandRequest, check: CommandRequest
+) -> CommandResult:
+    """Run one check with the application up. A check fault wins over a stop fault."""
+    running = await runner.start(application)
+    try:
+        result = await runner.run(check)
+    except BaseException:
+        with contextlib.suppress(ApplicationFault):
+            await _stop_application(running)
+        raise
+    await _stop_application(running)
+    return result
 
 
 def verifier_request(  # noqa: PLR0913, PLR0917 - one shared request builder

@@ -21,9 +21,10 @@ from satyrn_evals.runtime.verifier import (
     APPLICATION_TMP_NAME,
     APPLICATION_WORKSPACE_NAME,
     VERIFIER_WORKSPACE_NAME,
+    ApplicationFault,
     VerifierPaths,
-    application_fault,
     application_request,
+    run_with_application,
     verifier_paths,
     verifier_request,
 )
@@ -43,7 +44,6 @@ from satyrn_evals.sandbox.process import (
     CommandRequest,
     CommandResult,
     ProcessRunner,
-    RunningCommand,
 )
 from satyrn_evals.sandbox.profile import ProfileRequest
 from satyrn_evals.sandbox.satyrn_agent_trace import (
@@ -690,32 +690,7 @@ class AttemptSandbox:
             )
         return self.application_port
 
-    @staticmethod
-    async def _stop_application(running: RunningCommand) -> AttemptStageError | None:
-        """Stop the application, and return the fault of its sandbox or cleanup.
-
-        A provider records a cleanup fault on the command instead of raising
-        it, and `wait()` collects that fault and an application sandbox fault
-        into one result. `stop()` has already ended the process, so `wait()`
-        returns at once instead of waiting for the application to exit.
-        """
-        try:
-            await running.stop()
-            application = await running.wait()
-        except Exception as caught:  # noqa: BLE001 - record a cleanup fault
-            return AttemptStageError("cleanup", str(caught))
-        fault = application_fault(application)
-        if fault is None:
-            return None
-        kind, message = fault
-        return AttemptStageError(
-            "cleanup" if kind == "cleanup" else "verifier", message
-        )
-
     async def run_grader(self, node_id: CheckId, index: int) -> CommandResult:
-        running: RunningCommand | None = None
-        result: CommandResult | None = None
-        error: AttemptStageError | None = None
         try:
             self._prepare_verifier_snapshot()
             paths = self._require_verifier_paths()
@@ -739,22 +714,15 @@ class AttemptSandbox:
                 python,
                 application_port,
             )
-            running = await runner.start(application)
-            result = await runner.run(request)
-        except AttemptStageError as caught:
-            error = caught
-        except Exception as caught:  # noqa: BLE001 - every fault is the verifier stage
-            error = AttemptStageError("verifier", str(caught))
-        finally:
-            if running is not None:
-                fault = await self._stop_application(running)
-                if error is None:
-                    error = fault
-        if error is not None:
-            raise error
-        if result is None:
-            raise AttemptStageError("verifier", "The verifier returned no result")
-        return result
+            return await run_with_application(runner, application, request)
+        except AttemptStageError:
+            raise
+        except ApplicationFault as caught:
+            raise AttemptStageError(
+                "verifier" if caught.kind == "sandbox" else "cleanup", str(caught)
+            ) from caught
+        except Exception as caught:
+            raise AttemptStageError("verifier", str(caught)) from caught
 
     async def close(self) -> None:
         try:

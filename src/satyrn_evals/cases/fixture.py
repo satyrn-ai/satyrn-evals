@@ -18,10 +18,11 @@ from satyrn_evals.runtime.grade import (
 from satyrn_evals.runtime.verifier import (
     APPLICATION_TMP_NAME,
     APPLICATION_WORKSPACE_NAME,
+    ApplicationFault,
     VerifierPaths,
     VerifierRequestError,
-    application_fault,
     application_request,
+    run_with_application,
     verifier_paths,
     verifier_request,
 )
@@ -39,7 +40,6 @@ if TYPE_CHECKING:
         CommandRequest,
         CommandResult,
         ProcessRunner,
-        RunningCommand,
     )
 
 CANARY_FILE: str = "canary"
@@ -258,45 +258,6 @@ def _grader_request(  # noqa: PLR0913, PLR0917 - one shared request builder
         raise ProofFault("case", str(error)) from error
 
 
-async def _run(runner: ProcessRunner, request: CommandRequest) -> CommandResult:
-    try:
-        return await runner.run(request)
-    except Exception as error:
-        raise ProofFault(
-            "provider", f"The provider failed to run the grader: {error}"
-        ) from error
-
-
-async def _start_application(
-    runner: ProcessRunner, request: CommandRequest
-) -> RunningCommand:
-    try:
-        return await runner.start(request)
-    except Exception as error:
-        raise ProofFault(
-            "provider", f"The provider failed to start the application: {error}"
-        ) from error
-
-
-async def _stop_application(running: RunningCommand) -> ProofFault | None:
-    """Stop the application, and return the fault of its sandbox or its cleanup.
-
-    A provider records a cleanup fault on the command instead of raising it,
-    and `wait()` collects that fault and an application sandbox fault into one
-    result. `stop()` has already ended the process, so `wait()` returns at
-    once instead of waiting for the application to exit.
-    """
-    try:
-        await running.stop()
-        result = await running.wait()
-    except Exception as error:  # noqa: BLE001 - record a cleanup fault
-        return ProofFault(
-            "provider", f"The provider failed to stop the application: {error}"
-        )
-    fault = application_fault(result)
-    return None if fault is None else ProofFault("provider", fault[1])
-
-
 async def _run_check(
     runner: ProcessRunner,
     request: CommandRequest,
@@ -307,22 +268,14 @@ async def _run_check(
     A fault of the application or of its stop must not replace the fault of
     the check, because the check fault names the party that owns the failure.
     """
-    running = await _start_application(runner, application)
-    result: CommandResult | None = None
-    error: ProofFault | None = None
     try:
-        result = await _run(runner, request)
-    except ProofFault as caught:
-        error = caught
-    finally:
-        fault = await _stop_application(running)
-        if error is None:
-            error = fault
-    if error is not None:
-        raise error
-    if result is None:
-        raise ProofFault("provider", "The provider returned no grader result")
-    return result
+        return await run_with_application(runner, application, request)
+    except ApplicationFault as error:
+        raise ProofFault("provider", str(error)) from error
+    except Exception as error:
+        raise ProofFault(
+            "provider", f"The provider failed during the check: {error}"
+        ) from error
 
 
 async def _prove_fixture_async(

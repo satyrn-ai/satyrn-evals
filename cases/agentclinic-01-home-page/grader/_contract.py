@@ -124,135 +124,25 @@ def _template_chain(name):
     return chain
 
 
-def _is_root_route(decorator: ast.expr) -> bool:
-    """Return whether one function decorator declares the GET / route."""
-    if not isinstance(decorator, ast.Call):
-        return False
-    function = decorator.func
-    if not isinstance(function, ast.Attribute) or function.attr != "get":
-        return False
-    for value in (
-        *decorator.args,
-        *(keyword.value for keyword in decorator.keywords),
-    ):
-        if isinstance(value, ast.Constant) and value.value == "/":
-            return True
-    return False
-
-
-def _called_names(statements) -> set[str]:
-    """Return the plain function names called in one statement list."""
-    names: set[str] = set()
-    pending = list(statements)
-    while pending:
-        node = pending.pop()
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            names.add(node.func.id)
-        pending.extend(ast.iter_child_nodes(node))
-    return names
-
-
-def _add_api_route_endpoints(module: ast.Module) -> set[str]:
-    """Return the function names passed as handlers to add_api_route for /."""
-    names: set[str] = set()
-    for node in ast.walk(module):
-        if not isinstance(node, ast.Call):
-            continue
-        func = node.func
-        name = (
-            func.id
-            if isinstance(func, ast.Name)
-            else (func.attr if isinstance(func, ast.Attribute) else None)
-        )
-        if name != "add_api_route":
-            continue
-        values = list(node.args) + [
-            keyword.value for keyword in node.keywords if keyword.arg == "path"
-        ]
-        if not any(
-            isinstance(value, ast.Constant) and value.value == "/"
-            for value in values
-        ):
-            continue
-        endpoints = (
-            ([node.args[1]] if len(node.args) > 1 else [])
-            + [
-                keyword.value
-                for keyword in node.keywords
-                if keyword.arg == "endpoint"
-            ]
-        )
-        for endpoint in endpoints:
-            if isinstance(endpoint, ast.Name):
-                names.add(endpoint.id)
-    return names
-
-
 def _served_template_names() -> set[str]:
-    """Return the templates reachable from the GET / route handlers."""
-    names: set[str] = set()
-    for source in sorted(WORKSPACE_PATH.rglob("*.py")):
-        relative = source.relative_to(WORKSPACE_PATH)
-        if any(part.startswith(".") for part in relative.parts):
-            continue
-        module = ast.parse(source.read_text())
-        functions = {
-            node.name: node
-            for node in module.body
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        }
-        strings = {
-            node.targets[0].id: node.value.value
-            for node in module.body
-            if isinstance(node, ast.Assign)
-            and len(node.targets) == 1
-            and isinstance(node.targets[0], ast.Name)
-            and isinstance(node.value, ast.Constant)
-            and isinstance(node.value.value, str)
-        }
-        roots = {
-            name
-            for name, function in functions.items()
-            if any(_is_root_route(item) for item in function.decorator_list)
-        } | _add_api_route_endpoints(module)
-        pending = [name for name in roots if name in functions]
-        reached: set[str] = set()
-        while pending:
-            name = pending.pop()
-            if name in reached:
-                continue
-            reached.add(name)
-            pending.extend(
-                child
-                for child in _called_names(functions[name].body)
-                if child in functions and child not in reached
-            )
-        for name in reached:
-            for node in ast.walk(functions[name]):
-                if not isinstance(node, ast.Call):
-                    continue
-                callee = node.func
-                if isinstance(callee, ast.Attribute):
-                    call_name = callee.attr
-                elif isinstance(callee, ast.Name):
-                    call_name = callee.id
-                else:
-                    continue
-                if call_name != "TemplateResponse":
-                    continue
-                for value in (
-                    *node.args,
-                    *(keyword.value for keyword in node.keywords),
-                ):
-                    text = None
-                    if isinstance(value, ast.Constant) and isinstance(value.value, str):
-                        text = value.value
-                    elif isinstance(value, ast.Name):
-                        text = strings.get(value.id)
-                    if text is not None and text.endswith(".html"):
-                        names.add(text)
+    """Return the templates whose own block text is in the served page."""
+    page = " ".join(client.get("/").text.split())
+    root = WORKSPACE_PATH / "templates"
+    names = set()
+    for path in root.rglob("*.html"):
+        blocks = jinja2.Environment().parse(path.read_text()).find_all(
+            jinja2.nodes.Block
+        )
+        pieces = [
+            " ".join(data.data.split())
+            for block in blocks
+            for output in block.body
+            if isinstance(output, jinja2.nodes.Output)
+            for data in output.nodes
+            if isinstance(data, jinja2.nodes.TemplateData) and data.data.strip()
+        ]
+        if pieces and all(piece in page for piece in pieces):
+            names.add(path.relative_to(root).as_posix())
     return names
 
 
