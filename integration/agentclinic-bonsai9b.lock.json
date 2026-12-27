@@ -5,7 +5,7 @@
     "satyrn-evals": {
       "url": "https://github.com/satyrn-ai/satyrn-evals.git",
       "branch": "integration/agentclinic-bonsai9b",
-      "base_commit": "e2b7eb7c51671e2a6139c0c3d5d6354d58153d9c",
+      "base_commit": "598c1b08ff3a5baa4ce88b559a65d32272069225",
       "includes": [
         "PR #57 multi-model runs (explicit model profiles; squash-merged to main as 51a94d5, merged from branch 777b97c in 29da70b, origin/main merged in 1e9b350)",
         "PR #66 Darwin shell grants",
@@ -13,7 +13,7 @@
         "PR #68 trace throughput and budget events through 4a07649; the later commits 11eba62, 00508f8, 3b21623, 5d12d07, 1d9e5e4 are not in this branch",
         "PR #78 prompt sequence support for inputs.prompts (merged to main as e2b7eb7, merged here in 3dd53c5) with the local satyrn-agent --prompt-sequence-file delta",
         "prototype case agentclinic-workshop-01-complaints-board",
-        "satyrn-agent harness support spike",
+        "PR #88 satyrn-agent eval contract (merged to main as 598c1b0, merged here in dae2fd7) with the local --prompt-sequence-file, --request-limit 200, and 1200 second timeout delta",
         "imported MIT AgentClinic medium and hard suites"
       ],
       "cases": [
@@ -27,7 +27,7 @@
     "satyrn-agent": {
       "url": "https://github.com/satyrn-ai/satyrn-agent.git",
       "branch": "integration/agentclinic-bonsai9b",
-      "commit": "2cf74a3",
+      "commit": "584a722",
       "ds4py_commit": "fb813a8eef1d5f2c444bedc84b5bc289e81eb7be",
       "pydantic_ai_harness": "0.82.1.dev113+396e93f27",
       "pydantic_ai_pax": "0.82.1.dev113+396e93f27",
@@ -36,9 +36,7 @@
         "Bonsai 2.5 Metal stack PRs #51, #52, #90",
         "Bonsai 2 9B Metal and CUDA PRs #106, #107",
         "PR #108 TMPDIR session payload staging, renumbered patch 0122",
-        "version probe for the harness CLI (f9d13fb)",
-        "model usage events for eval traces (ff88b27)",
-        "offload evidence for accelerator backends (def6d35)",
+        "PR #110 eval metadata: version probe, model usage events, and offload evidence (merged to main as 1d0a0c6, merged here in 584a722)",
         "local test-driver fix: kill the pax child process group when a test terminal closes (2cf74a3)"
       ]
     },
@@ -58,24 +56,72 @@
         "in_branch_through": "4a07649"
       },
       {
+        "pr": 67,
+        "branch": "fix/agent-shell-seed-env",
+        "head": "9147dc9",
+        "state": "open",
+        "in_branch_through": "4bcb9e3"
+      },
+      {
+        "pr": 81,
+        "branch": "upstream/proc-isolation",
+        "head": "33fb0c8",
+        "state": "open",
+        "local_commit": "ddb6b9d"
+      },
+      {
         "pr": 85,
         "branch": "upstream/verifier-isolation",
-        "head": "a239ab9",
+        "head": "8f16827",
         "state": "open",
         "in_branch_through": "da2a443",
-        "merge_state": "dirty against the merged prompt-sequence work"
+        "merge_state": "clean"
+      },
+      {
+        "pr": 89,
+        "branch": "upstream/arm-comparison-report",
+        "head": "9b9745f",
+        "state": "open",
+        "local_commit": "5beb545"
+      },
+      {
+        "pr": 90,
+        "branch": "upstream/evidence-retention-policy",
+        "head": "a75bda3",
+        "state": "open",
+        "local_commit": "37771f8"
+      },
+      {
+        "pr": 91,
+        "branch": "upstream/inference-failfast",
+        "head": "9367a63",
+        "state": "open",
+        "local_commit": "200aa0d"
       }
     ],
     "satyrn-agent": [
       {
-        "pr": 110,
-        "branch": "upstream/eval-metadata",
-        "commits": [
-          "f9d13fb",
-          "ff88b27",
-          "def6d35"
-        ],
-        "state": "open"
+        "pr": 111,
+        "branch": "fix/pax-child-group-close",
+        "head": "9304338",
+        "state": "open",
+        "local_commit": "2cf74a3"
+      },
+      {
+        "pr": 112,
+        "branch": "upstream/prompt-sequences",
+        "head": "b812d83",
+        "state": "open",
+        "local_commit": "c24c392"
+      }
+    ],
+    "ds4-py": [
+      {
+        "pr": 94,
+        "branch": "fix/restore-repeated-message",
+        "head": "daa712d",
+        "state": "open",
+        "note": "not in pinned commit fb813a8"
       }
     ]
   },

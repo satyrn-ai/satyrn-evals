@@ -96,23 +96,60 @@ The exact commits, model digest, and ACP dependency state are in
   branch is the license and permission record. The ADR `0005` file from `main`
   was deleted, and the policy spec and plan link to ADR `0007`.
 
+- PR #88 `feat(harness): support satyrn-agent as the coding agent` merged to
+  `main` as merge commit `598c1b0` on 2026-12-26. This branch merged that `main`
+  in `dae2fd7` and took the upstream version for the shared satyrn-agent
+  contract, trace reader, and tests. The local spike and the local
+  `model_usage`, telemetry, and offload commits are superseded. The merge
+  re-applied the local delta: `--request-limit 200`, the 1200 second timeout,
+  `--prompt-sequence-file` commands, the optional `satyrn-agent` revision
+  check, PrismML inference support, and verifier isolation.
+- satyrn-agent PR #110 `feat(agent): expose eval metadata for headless runs`
+  merged to `main` as merge commit `1d0a0c6` on 2026-12-26. The satyrn-agent
+  integration branch merged that `main` in `584a722` and took the upstream
+  version for the version probe, `model_usage`, and offload evidence. That
+  version defers offload evidence to the first `run_start` event and makes
+  the NVIDIA path injectable. The merge kept the ACP entrypoint, the local
+  `--prompt-sequence-file` support, and the local `_pax_terminal.py` fix.
+
 ## Pending upstream merges
 
-Three upstream changes touch files in this branch. Merge `origin/main` into this
-branch when each one merges. Do not rebase this branch.
+Ten upstream pull requests are still open. They touch files in this branch or
+hold local work. Merge `origin/main` into the matching integration branch when
+each one merges. Do not rebase the integration branches.
 
 - PR #68 `feat/trace-throughput-budget-metrics`: open. This branch holds that
   branch through `4a07649`. The five later commits (`11eba62`, `00508f8`,
   `3b21623`, `5d12d07`, `1d9e5e4`) are not in this branch. They harden trace
   metric events and correct two documentation sentences. No workshop case
   depends on them.
-- PR #85 `upstream/verifier-isolation`: open at `a239ab9`, and its merge state
-  is now `DIRTY` against the merged prompt-sequence work in `sandbox.py` and
-  `loader.py`. This branch holds the original commit `da2a443`. Take the
-  upstream version when #85 merges.
-- satyrn-agent PR #110 `upstream/eval-metadata`: open. It sends `f9d13fb`,
-  `ff88b27`, and `def6d35` upstream. Merge `origin/main` in the satyrn-agent
-  integration worktree when #110 merges.
+- PR #67 `fix/agent-shell-seed-env`: open at `9147dc9`. This branch holds the
+  seeded agent environment through local merge `4bcb9e3` (`ece72aa` and
+  follow-ups). The pull request has four commits. Take the upstream version
+  when #67 merges.
+- PR #81 `upstream/proc-isolation`: open at `33fb0c8`. This branch holds the
+  local commit `ddb6b9d`. Take the upstream version when #81 merges.
+- PR #85 `upstream/verifier-isolation`: open at `8f16827`, with merge state
+  `CLEAN`. This branch holds the original commit `da2a443`. The pull request
+  has two commits. Take the upstream version when #85 merges.
+- PR #89 `upstream/arm-comparison-report`: open at `9b9745f`. This branch
+  holds the local report commit `5beb545`. The pull request has three commits.
+  Take the upstream version when #89 merges.
+- PR #90 `upstream/evidence-retention-policy`: open at `a75bda3`, with merge
+  state `UNSTABLE`. This branch holds the local evidence commit `37771f8`. The
+  pull request has five commits. Take the upstream version when #90 merges.
+- PR #91 `upstream/inference-failfast`: open at `9367a63`. This branch holds
+  the local inference commit `200aa0d`. The pull request has two commits.
+  Take the upstream version when #91 merges.
+- satyrn-agent PR #111 `fix/pax-child-group-close`: open at `9304338`. The
+  satyrn-agent integration branch holds the local commit `2cf74a3`. The pull
+  request has two commits. Take the upstream version when #111 merges.
+- satyrn-agent PR #112 `upstream/prompt-sequences`: open at `b812d83`. The
+  satyrn-agent integration branch holds `c24c392`, which carries the local
+  sequence support of `2b8228c` and `2d9b156`. The pull request has 13
+  commits. Take the upstream version when #112 merges.
+- rochecompaan/ds4-py PR #94 `fix/restore-repeated-message`: open at `daa712d`.
+  The pinned `ds4-py` commit `fb813a8` does not contain it.
 
 After each merge, update this record and
 [`agentclinic-bonsai9b.lock.json`](agentclinic-bonsai9b.lock.json). Run the unit
