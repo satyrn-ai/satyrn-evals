@@ -88,6 +88,27 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
         self.assertEqual(self.provider.preflight_calls, 0)
         self.assertEqual(self.provider.profile_writes, [])
 
+    async def test_a_substitute_agent_ignores_an_inference_revision_mismatch(
+        self,
+    ) -> None:
+        profile = json.loads(self.host_path.read_text())
+        profile["inference_package_revision"] = "b9190+wrong"
+        self.host_path.write_text(json.dumps(profile))
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=self.host_path,
+            run_root=self.root / "substitute-revision-run",
+            model_profile=fixture_model_profile(self.root),
+        )
+        attempt = prepare_attempt(
+            "pydantic-evals", config, self.case, agent=SUBSTITUTE_AGENT
+        )
+        sandbox = AttemptSandbox(attempt, self.provider)
+
+        await sandbox.start_verifier()
+
+        self.assertEqual(self.provider.preflight_calls, 1)
+
     async def test_the_selected_provider_serves_the_sandbox(self) -> None:
         attempt = self.make_attempt(self.case)
         sandbox = AttemptSandbox(attempt, self.provider)

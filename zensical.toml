@@ -24,6 +24,7 @@ nav = [
   { "Architecture decisions" = [
     "adr/README.md",
     "adr/0007-accept-the-prismml-llama-cpp-server.md",
+    "adr/0006-store-raw-evidence-outside-git.md",
     "adr/0005-keep-sequence-runs-extension-free-and-non-interactive.md",
     "adr/0004-publish-project-records.md",
     "adr/0003-zensical-github-pages-docs.md",
@@ -32,6 +33,7 @@ nav = [
     "adr/template.md",
   ] },
   { "Specifications" = [
+    "specs/2026-12-25-arm-comparison-report-design.md",
     "specs/2026-12-25-prism-inference-support-design.md",
     "specs/2026-12-25-prompt-sequence-policy-design.md",
     "specs/2026-12-25-satyrn-agent-eval-support-design.md",
