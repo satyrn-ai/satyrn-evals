@@ -57,10 +57,10 @@ opt-in real Nono behavior row.
 
 ## Result
 
-- `uv run --frozen pytest -q`: 564 passed, 19 skipped, 32 subtests passed.
+- `uv run --frozen pytest -q`: 597 passed, 20 skipped, 30 subtests passed.
 - `uv run --frozen prek run --all-files --show-diff-on-failure`: every hook
-  passed except `ty check`. On the macOS host, `ty check` reports the same 7
-  diagnostics for the Linux-only pidfd members as `main` at `51a94d5`.
+  passes except `ty check`. On the macOS host, `ty check` reports the same 7
+  diagnostics for the Linux-only pidfd members as `main` at `598c1b0`.
 - `uv run --frozen ty check --python-platform linux`: passed.
 - `uv run --frozen zensical build --strict --clean`: passed.
 - The real Nono behavior row is opt-in. It needs a Linux host with
