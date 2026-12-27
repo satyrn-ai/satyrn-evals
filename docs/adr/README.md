@@ -15,6 +15,7 @@ proposal that is under review. Update the existing record instead.
 | [0003 - Use Zensical and GitHub Pages for the docs site](0003-zensical-github-pages-docs.md) | 2026-12-18 | The site generator, copied theme, and GitHub Pages deployment. Superseded by ADR 0004 for the publication policy. |
 | [0004 - Publish project records](0004-publish-project-records.md) | 2026-12-19 | Every Markdown record under `docs/` is a public page with a site navigation link. |
 | [0005 - Keep sequence runs extension-free and non-interactive](0005-keep-sequence-runs-extension-free-and-non-interactive.md) | 2026-12-25 | All sandboxed trials disable skills, extensions, and approvals, and keep timeouts in AgentSpec. |
+| [0006 - Store raw evidence outside Git with a hash index](0006-store-raw-evidence-outside-git-with-a-hash-index.md) | 2026-12-25 | Raw evidence stays local with a JSON Lines hash manifest and a shared retention rule. |
 
 ## File rules
 

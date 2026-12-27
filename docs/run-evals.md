@@ -455,6 +455,27 @@ Read `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log` for an
 agent or inference fault. There is no separate `analyze` command: read the
 statistics from `result.json` and the trace.
 
+## Raw evidence index and retention
+
+Raw trial evidence and large local evidence directories stay outside Git. Never
+put raw traces, full prompts, or large trial output in Git. The harness does not
+delete raw evidence automatically. Manual deletion is a deliberate operator
+step.
+
+Keep a local JSON Lines manifest for each raw evidence root. Each line records
+the relative `path`, the `size`, and the SHA-256 `sha256` of one regular file
+below the root. The manifest is local evidence, not a Git file. Record the
+manifest path or its hash in the research record.
+
+Keep the raw root while its research record is open. Record the retention
+location and the manifest path or hash in the research record. When the record
+is published or superseded, keep the record and selected sanitized hashed
+excerpts, and remove a raw root that no other record names.
+[Issue #73](https://github.com/satyrn-ai/satyrn-evals/issues/73) tracks the
+command that writes the manifest. The
+[raw evidence ADR](adr/0006-store-raw-evidence-outside-git-with-a-hash-index.md)
+states the shared rule for Localpowers and Satyrn Evals.
+
 ## Model-free and sandbox tests
 
 The fixture proof uses the case in the repository. The offline case tests live
