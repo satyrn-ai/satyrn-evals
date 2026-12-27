@@ -11,3 +11,5 @@ specs/roadmap.md.
 - Keep changes scoped to the task; do not weaken existing tests.
 - Before reporting completion, run the test command and report its result.
 - Do not: start servers
+
+Read `specs/roadmap.md` for the current phase and project layout.

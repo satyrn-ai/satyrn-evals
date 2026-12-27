@@ -8,7 +8,7 @@
     },
     {
       "id": "agentclinic-workshop-01-complaints-board",
-      "sha256": "1ff76d938010242a52318f477384c1f66b332001b37fe1dcddcdd49290f438ed",
+      "sha256": "b3d9f11260efe1b354a1a327a6a46ba4d38b3eacc02b96e77bdb93c12cd76372",
       "approved_by": "pauleveritt",
       "publication": "local-only",
       "suite": "agentclinic-workshop"

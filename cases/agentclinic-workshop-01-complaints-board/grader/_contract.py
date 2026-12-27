@@ -1,8 +1,9 @@
 """Shared trusted fixtures for the complaints-board acceptance checks."""
 
-import ast
+import importlib.util
 import os
 import re
+import sys
 import time
 from pathlib import Path
 
@@ -25,7 +26,7 @@ class _HttpClient:
 
     def __init__(self, base_url):
         self._client = httpx.Client(
-            base_url=base_url, timeout=10.0, follow_redirects=True
+            base_url=base_url, timeout=10.0, follow_redirects=False
         )
         self._unavailable = False
 
@@ -52,15 +53,29 @@ client = _HttpClient(APPLICATION_URL)
 WORKSPACE_PATH = Path(WORKSPACE)
 TAGLINE = "Come in. Sit down. Tell us about your human."
 DATE_PATTERN = re.compile(
-    r"\b(?:19|20)\d{2}[-/.]\d{1,2}[-/.]\d{1,2}\b"
-    r"|\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b"
+    r"\b(?:19|20)\d{2}[-/.]\d{1,2}[-/.]\d{1,2}(?!\d)"
+    r"|\b\d{1,2}[-/.]\d{1,2}[-/.](?:19|20)\d{2}(?!\d)"
     r"|\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?"
     r"|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?"
-    r"|Dec(?:ember)?)\.?\s+\d{1,2},?\s+\d{4}\b"
+    r"|Dec(?:ember)?)\.?\s+\d{1,2},?\s+(?:19|20)\d{2}(?!\d)"
     r"|\b\d{1,2}\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May"
     r"|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?"
-    r"|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{4}\b",
+    r"|Nov(?:ember)?|Dec(?:ember)?)\.?\s+(?:19|20)\d{2}(?!\d)",
     re.IGNORECASE,
+)
+_MONTH_NAMES = (
+    "jan",
+    "feb",
+    "mar",
+    "apr",
+    "may",
+    "jun",
+    "jul",
+    "aug",
+    "sep",
+    "oct",
+    "nov",
+    "dec",
 )
 
 
@@ -75,154 +90,66 @@ def _has_html5_doctype(document):
     )
 
 
-def _models_tree():
+def load_models():
+    """Import the workspace models.py in an isolated module name."""
     source = WORKSPACE_PATH / "models.py"
     if not source.is_file():
-        return None
-    return ast.parse(source.read_text(encoding="utf-8"))
+        raise AssertionError("The workspace has no models.py")
+    workspace = str(WORKSPACE_PATH)
+    if workspace not in sys.path:
+        sys.path.insert(0, workspace)
+    spec = importlib.util.spec_from_file_location("agentclinic_models", source)
+    if spec is None or spec.loader is None:
+        raise AssertionError("Cannot load models.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["agentclinic_models"] = module
+    spec.loader.exec_module(module)
+    return module
 
 
-def _complaint_node(tree):
-    for statement in tree.body:
-        if (
-            isinstance(statement, ast.ClassDef)
-            and statement.name == "Complaint"
-            and _is_dataclass_node(statement)
+def complaint_class(module):
+    """Return the Complaint class from models.py."""
+    complaint = getattr(module, "Complaint", None)
+    if not isinstance(complaint, type):
+        raise AssertionError("models.py has no Complaint class")
+    return complaint
+
+
+def complaint_seeds(module):
+    """Return the runtime modules complaints list."""
+    complaints = getattr(module, "complaints", None)
+    if not isinstance(complaints, list):
+        raise AssertionError("models.complaints must be a module-level list")
+    return complaints
+
+
+def complaint_values(complaint):
+    """Return one complaint agent name, text, and timestamp."""
+    agent_name = getattr(complaint, "agent_name", None)
+    text = getattr(complaint, "text", None)
+    timestamp = getattr(complaint, "timestamp", None)
+    if not isinstance(agent_name, str) or not isinstance(text, str):
+        raise AssertionError("Each complaint needs string agent_name and text")
+    if timestamp is None:
+        raise AssertionError("Each complaint needs a timestamp")
+    return agent_name, text, timestamp
+
+
+def date_matches(card_text, timestamp):
+    """Return whether a card shows the year, month, and day of its timestamp."""
+    year = str(timestamp.year)
+    month = int(timestamp.month)
+    day = int(timestamp.day)
+    month_name = _MONTH_NAMES[month - 1]
+    for match in DATE_PATTERN.finditer(card_text):
+        raw = match.group(0)
+        if year not in raw:
+            continue
+        if re.search(
+            rf"(?<!\d)0?{month}[-/.]0?{day}(?!\d)|(?<!\d)0?{day}[-/.]0?{month}(?!\d)",
+            raw,
         ):
-            return statement
-    return None
-
-
-def _is_dataclass_node(node):
-    for decorator in node.decorator_list:
-        target = decorator.func if isinstance(decorator, ast.Call) else decorator
-        name = target.id if isinstance(target, ast.Name) else None
-        if name == "dataclass":
+            return True
+        if month_name in raw.lower() and re.search(rf"(?<!\d)0?{day}(?!\d)", raw):
             return True
     return False
-
-
-def _dataclass_fields(node):
-    return [
-        statement.target.id
-        for statement in node.body
-        if isinstance(statement, ast.AnnAssign)
-        and isinstance(statement.target, ast.Name)
-    ]
-
-
-def _field_value(node, name):
-    for statement in node.body:
-        if (
-            isinstance(statement, ast.AnnAssign)
-            and isinstance(statement.target, ast.Name)
-            and statement.target.id == name
-        ):
-            return statement.value
-    return None
-
-
-def _field_factory_source(node, name):
-    value = _field_value(node, name)
-    if not isinstance(value, ast.Call):
-        return None
-    function = value.func
-    call_name = function.id if isinstance(function, ast.Name) else None
-    if call_name != "field":
-        return None
-    for keyword in value.keywords:
-        if keyword.arg == "default_factory":
-            return ast.unparse(keyword.value)
-    return None
-
-
-def _field_default_source(node, name):
-    value = _field_value(node, name)
-    if value is None:
-        return None
-    if isinstance(value, ast.Call):
-        function = value.func
-        call_name = function.id if isinstance(function, ast.Name) else None
-        if call_name == "field":
-            for keyword in value.keywords:
-                if keyword.arg == "default":
-                    return ast.unparse(keyword.value)
-            return None
-    return ast.unparse(value)
-
-
-def _module_list(tree, name):
-    for statement in tree.body:
-        if isinstance(statement, ast.Assign):
-            targets = [
-                target.id for target in statement.targets if isinstance(target, ast.Name)
-            ]
-            value = statement.value
-        elif isinstance(statement, ast.AnnAssign):
-            targets = (
-                [statement.target.id]
-                if isinstance(statement.target, ast.Name)
-                else []
-            )
-            value = statement.value
-        else:
-            continue
-        if name in targets and isinstance(value, ast.List):
-            return value
-    return None
-
-
-def _seed_complaints(tree):
-    values = _module_list(tree, "complaints")
-    if values is None:
-        return None
-    seeds = []
-    for element in values.elts:
-        if not isinstance(element, ast.Call):
-            return None
-        if len(element.args) < 2:
-            return None
-        if not all(isinstance(argument, ast.Constant) for argument in element.args[:2]):
-            return None
-        seeds.append((element.args[0].value, element.args[1].value))
-    return seeds
-
-
-def _module_counter_source(tree):
-    for statement in tree.body:
-        if isinstance(statement, ast.Assign):
-            targets = [
-                target.id for target in statement.targets if isinstance(target, ast.Name)
-            ]
-            value = statement.value
-        elif isinstance(statement, ast.AnnAssign):
-            targets = (
-                [statement.target.id]
-                if isinstance(statement.target, ast.Name)
-                else []
-            )
-            value = statement.value
-        else:
-            continue
-        if targets and isinstance(value, ast.Call):
-            function = value.func
-            call_name = function.id if isinstance(function, ast.Name) else None
-            if call_name == "count":
-                return ast.unparse(value)
-    return None
-
-
-def _factory_is_timezone_aware(source):
-    if source is None:
-        return False
-    lowered = source.lower()
-    return any(
-        token in lowered for token in ("utc", "timezone", "zoneinfo", "tzinfo")
-    )
-
-
-def _factory_allocates_id(source):
-    if source is None:
-        return False
-    lowered = source.lower()
-    return "next(" in lowered or "count(" in lowered
