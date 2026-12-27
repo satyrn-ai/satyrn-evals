@@ -505,6 +505,18 @@ Read `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log` for an
 agent or inference fault. There is no separate `analyze` command: read the
 statistics from `result.json` and the trace.
 
+## Raw evidence retention
+
+Do not commit raw trial evidence or large local evidence directories to Git.
+
+There is no permanent retention strategy yet. Until there is one, operators
+keep raw evidence on a best-effort basis, and a research record must not
+depend on raw evidence staying available. Put the results and sanitized
+excerpts that support a conclusion in the record itself.
+
+The [raw evidence ADR](adr/0006-store-raw-evidence-outside-git.md) states this
+rule.
+
 ## Model-free and sandbox tests
 
 The fixture proof uses the case in the repository. The offline case tests live
