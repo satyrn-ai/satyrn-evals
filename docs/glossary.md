@@ -3,6 +3,15 @@
 This file defines project-specific or potentially ambiguous terms used across
 Satyrn Evals documentation.
 
+## Arm
+
+One exact configuration that the trials of a case are compared in: the model,
+the model weights digest, the model profile digest, the host profile digest, and
+the agent metadata. A report groups the trials of one case into arms.
+
+Related: [public record](#public-record) and the
+[arm comparison report](specs/2026-12-25-arm-comparison-report-design.md).
+
 ## Case
 
 One directory that holds the instruction, the workspace, the grader, the
@@ -56,12 +65,27 @@ when every expected check passes on the known-good copy, and the known-broken
 copy fails exactly one check.
 
 Related: [case](#case), [public record](#public-record), and the
-[case schema](../src/satyrn_evals/cases/case.schema.json).
+[case schema](https://github.com/satyrn-ai/satyrn-evals/blob/main/src/satyrn_evals/cases/case.schema.json).
+
+## Host profile
+
+The absolute paths and revisions for the host toolchain, sandbox provider, and
+inference executable used for an eval. It does not select a model.
+
+Related: [model profile](#model-profile).
 
 ## Manifest
 
 The approved list of [case](#case) ids, content hashes, and approver names in
 `cases/manifest.json`. A case that is not in the manifest does not run.
+
+## Model profile
+
+The run input that fixes the model id, weights digest, context window, output
+limit, and sampling values for a trial. It is separate from a [case](#case)
+and a [host profile](#host-profile).
+
+Related: [public record](#public-record).
 
 ## Pathology
 
@@ -78,6 +102,15 @@ every finding and its outcome in the pull request description.
 A written record of the arms, run count, measurements, and decision rule saved
 before a decision-making eval run starts.
 
+## Prompt sequence
+
+An ordered list of prompts that one trial runs in one agent session. A case
+declares it with an `inputs.prompts` directory, and the trial keeps one trace
+file for each prompt.
+
+Related: [case](#case) and the
+[prompt sequence policy](specs/2026-12-25-prompt-sequence-policy-design.md).
+
 ## Public record
 
 The engine-independent JSON result for one eval trial, and the authority on the
@@ -85,7 +118,7 @@ result. It holds the [run capture metrics](#run-capture-metrics), and public
 trial record is an older name for it.
 
 Related: [case](#case) and the
-[record schema](../src/satyrn_evals/runtime/record.schema.json).
+[record schema](https://github.com/satyrn-ai/satyrn-evals/blob/main/src/satyrn_evals/runtime/record.schema.json).
 
 ## Retained evidence
 

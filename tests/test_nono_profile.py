@@ -14,7 +14,7 @@ from satyrn_evals.runtime.json import JsonValue
 from satyrn_evals.runtime.verifier import verifier_environment
 from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
 from satyrn_evals.sandbox.profile import ProfileRequest
-from satyrn_evals.sandbox.toolchain import SEARCH_DIRECTORIES, toolchain_path
+from satyrn_evals.sandbox.toolchain import SEARCH_DIRECTORIES
 from tests.support import as_array, as_object, field
 from tests.support import text as as_text
 
@@ -35,8 +35,6 @@ class NonoProfileTests(unittest.TestCase):
             providers={"nono": NonoProviderConfig("0.16.0")},
             inference_executable=self.root / "llama-server",
             inference_package_revision="b9190+commit",
-            model_path=self.model,
-            model_sha256="0" * 64,
             toolchain_paths={
                 "pi": (self.root / "pi-runtime",),
                 "python": (self.root / "python-runtime",),
@@ -63,6 +61,7 @@ class NonoProfileTests(unittest.TestCase):
             pi_state=self.pi_state if phase == "agent" else None,
             inference_port=9931 if phase != "verifier" else None,
             hardware=hardware,
+            model_path=self.model if phase == "inference" else None,
         )
 
     def grants(self, profile: dict[str, JsonValue]) -> dict[str, dict[str, JsonValue]]:
@@ -114,13 +113,8 @@ class NonoProfileTests(unittest.TestCase):
                 any(Path(entry).is_relative_to(Path(path)) for path in grants), entry
             )
 
-    def test_agent_and_verifier_share_one_search_path(self) -> None:
-        """Both phases must run with the one shared search path.
-
-        The shared helper owns the host directories, their order, and the
-        system entries. A second builder in the provider would drift from the
-        helper that the verifier request uses.
-        """
+    def test_agent_path_prepends_scratch_bin_to_shared_path(self) -> None:
+        """The agent adds scratch/bin before the shared toolchain path."""
         host = replace(
             self.host,
             toolchain_paths={
@@ -145,14 +139,15 @@ class NonoProfileTests(unittest.TestCase):
             str(self.root / "beta-tools"),
         ]
 
-        self.assertEqual(agent_path, toolchain_path(host))
-        self.assertEqual(verifier_path, agent_path)
+        agent_entries = agent_path.split(":")
+        self.assertEqual(agent_entries[0], str(self.scratch / "bin"))
+        self.assertEqual(":".join(agent_entries[1:]), verifier_path)
         self.assertEqual(
-            agent_path.split(":")[: len(parents)],
+            agent_entries[1 : 1 + len(parents)],
             parents,
         )
         self.assertEqual(
-            agent_path.split(":")[len(parents) :],
+            agent_entries[1 + len(parents) :],
             ["/run/current-system/sw/bin", "/usr/bin", "/bin"],
         )
 
@@ -190,13 +185,60 @@ class NonoProfileTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "toolchain"):
             build_profile(request, self.host)
 
-    def test_agent_and_verifier_reject_hardware_grants(self) -> None:
-        for phase in ("agent", "verifier"):
-            with (
-                self.subTest(phase=phase),
-                self.assertRaisesRegex(ValueError, "inference"),
-            ):
-                build_profile(self.request(phase, hardware=True), self.host)
+    def test_verifier_rejects_hardware_grants(self) -> None:
+        with self.assertRaisesRegex(ValueError, "inference"):
+            build_profile(self.request("verifier", hardware=True), self.host)
+
+    def test_agent_hardware_grants_model_and_gpu(self) -> None:
+        """The satyrn-agent phase owns the model, so it gets the GPU."""
+        with (
+            patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
+            patch("satyrn_evals.nono.profile._path_exists", return_value=True),
+        ):
+            request = replace(
+                self.request("agent", hardware=True), model_path=self.model
+            )
+            profile = build_profile(request, self.host)
+        grants = self.grants(profile)
+        self.assertEqual(grants[str(self.model)]["access"], "read")
+        self.assertIn("/dev/nvidia0", grants)
+
+    def test_a_model_free_inference_phase_omits_the_weights_grant(self) -> None:
+        """The fixture proof builds an inference profile with no model weights."""
+        request = replace(self.request("inference"), model_path=None)
+
+        with patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"):
+            profile = build_profile(request, self.host)
+        grants = self.grants(profile)
+
+        self.assertNotIn(str(self.model), grants)
+        self.assertNotIn("model_path", json.dumps(profile))
+        self.assertEqual(profile["phase"], "inference")
+
+    def test_an_inference_profile_grants_the_selected_weights(self) -> None:
+        """The inference grant names the selected model, not the host weights."""
+        selected = self.root / "selected-model.gguf"
+        selected.write_bytes(b"other model")
+        request = replace(self.request("inference", True), model_path=selected)
+
+        with (
+            patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
+            patch("satyrn_evals.nono.profile._path_exists", return_value=True),
+        ):
+            profile = build_profile(request, self.host)
+        grants = self.grants(profile)
+
+        self.assertEqual(grants[str(selected)]["access"], "read")
+        self.assertEqual(grants[str(selected)]["kind"], "file")
+        self.assertNotIn(str(self.model), grants)
+
+    def test_a_verifier_profile_needs_no_weights_path(self) -> None:
+        """The verifier never runs inference, so it grants no weights."""
+        request = replace(self.request("verifier"), model_path=None)
+
+        profile = build_profile(request, self.host)
+
+        self.assertNotIn(str(self.model), json.dumps(profile))
 
     def test_linux_inference_has_model_loopback_and_cuda_grants(self) -> None:
         with (
@@ -275,8 +317,6 @@ class NonoPreflightTests(unittest.TestCase):
             providers={"nono": NonoProviderConfig("0.16.0")},
             inference_executable=Path("/llama-server"),
             inference_package_revision="b9190+commit",
-            model_path=Path("/model.gguf"),
-            model_sha256="0" * 64,
             toolchain_paths={
                 "pi": (),
                 "python": (),

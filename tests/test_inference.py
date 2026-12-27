@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import hashlib
 import json
 import os
 import signal
@@ -20,12 +19,13 @@ from unittest.mock import patch
 from satyrn_evals.runtime.json import JsonValue
 from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
 from satyrn_evals.sandbox.inference import (
-    LocalQwenServer,
+    LocalModelServer,
     _chat_payload,  # pyright: ignore[reportPrivateUsage]
     _with_driver_loader,  # pyright: ignore[reportPrivateUsage]
 )
-from satyrn_evals.sandbox.pinned import model_pin
+from satyrn_evals.sandbox.model_profile import ModelProfile, ModelSettings
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult
+from tests.model_profile_helpers import model_settings
 from tests.support import as_array, parse_json
 
 
@@ -35,6 +35,9 @@ class LauncherCommand:
     def __init__(self, process: asyncio.subprocess.Process) -> None:
         self._process = process
         self._started_at = datetime.now(UTC).isoformat()
+
+    def exited(self) -> bool:
+        return self._process.returncode is not None
 
     async def wait(self) -> CommandResult:
         exit_code = await self._process.wait()
@@ -204,14 +207,15 @@ elif EVIDENCE in ("cuda-two-cycles", "metal-two-cycles"):
     print(f"llm_load_tensors: {backend} KV buffer size =  2048.00 MiB", file=sys.stderr, flush=True)
     for index in range(40):
         print(f"llm_load_tensors: {backend} filler line {index}", file=sys.stderr, flush=True)
-elif EVIDENCE == "runtime-error":
+elif EVIDENCE in ("runtime-error", "runtime-error-alive"):
     print(
         "0.10.590.345 E ggml_backend_cuda_buffer_type_alloc_buffer: "
         "allocating 2048.00 MiB on device 0: cudaMalloc failed: out of memory",
         file=sys.stderr,
         flush=True,
     )
-    raise SystemExit(1)
+    if EVIDENCE == "runtime-error":
+        raise SystemExit(1)
 elif EVIDENCE == "metal":
     print("llm_load_tensors: offloaded 49/49 layers to Metal", file=sys.stderr, flush=True)
 HTTPServer((host, port), Handler).serve_forever()
@@ -236,8 +240,6 @@ HTTPServer((host, port), Handler).serve_forever()
             providers={"nono": NonoProviderConfig("0.16.0")},
             inference_executable=self.inference,
             inference_package_revision="b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
-            model_path=self.model,
-            model_sha256=hashlib.sha256(b"model").hexdigest(),
             toolchain_paths={
                 "pi": (),
                 "python": (),
@@ -247,9 +249,25 @@ HTTPServer((host, port), Handler).serve_forever()
             source_path=self.root / "host.json",
         )
 
-    async def start(self, port: int, ready_timeout: float = 2) -> LocalQwenServer:
-        return await LocalQwenServer.start(
+    def model_profile(self, settings: ModelSettings | None = None) -> ModelProfile:
+        """Return one model profile over the fixture weights."""
+        return ModelProfile(
+            settings=model_settings() if settings is None else settings,
+            path=self.model,
+            source_path=self.root / "model-profile.json",
+            profile_sha256="e" * 64,
+        )
+
+    async def start(
+        self,
+        port: int,
+        ready_timeout: float = 2,
+        *,
+        settings: ModelSettings | None = None,
+    ) -> LocalModelServer:
+        return await LocalModelServer.start(
             self.host(),
+            self.model_profile(settings),
             self.runner,
             self.profile,
             self.root,
@@ -279,20 +297,21 @@ HTTPServer((host, port), Handler).serve_forever()
             self.assertIn("-ngl", argv)
             self.assertIn("all", argv)
             self.assertIn(str(self.model), argv)
-            self.assertIn(str(model_pin().context_window), argv)
+            self.assertIn(str(self.model_profile().settings.context_window), argv)
         finally:
             await server.close()
 
-    async def test_the_server_arguments_come_from_the_pinned_model(self) -> None:
-        """A pin change must reach the server arguments.
+    async def test_the_server_arguments_come_from_the_selected_model(self) -> None:
+        """A selected model must reach the server arguments.
 
-        The server serves the pinned model, window, and seed, so a record that
-        names the pin cannot describe a window the server never served.
+        The server serves the selected model, window, and seed, so a record that
+        names the model cannot describe a window the server never served.
         """
         self.fake_server()
-        pin = replace(model_pin(), id="pinned-model", context_window=1234, seed=7)
-        with patch("satyrn_evals.sandbox.inference.model_pin", return_value=pin):
-            server = await self.start(free_port())
+        settings = replace(
+            model_settings(), id="pinned-model", context_window=1234, seed=7
+        )
+        server = await self.start(free_port(), settings=settings)
         try:
             request = self.runner.request
             assert request is not None
@@ -303,10 +322,10 @@ HTTPServer((host, port), Handler).serve_forever()
         finally:
             await server.close()
 
-    def test_the_chat_payload_comes_from_the_pinned_model(self) -> None:
-        """The chat payload must carry the pinned sampling, not a copy."""
-        pin = replace(
-            model_pin(),
+    def test_the_chat_payload_comes_from_the_selected_model(self) -> None:
+        """The chat payload must carry the selected sampling, not a copy."""
+        settings = replace(
+            model_settings(),
             id="pinned-model",
             max_output_tokens=64,
             seed=7,
@@ -314,8 +333,7 @@ HTTPServer((host, port), Handler).serve_forever()
             top_p=0.25,
         )
 
-        with patch("satyrn_evals.sandbox.inference.model_pin", return_value=pin):
-            payload = _chat_payload("hi")
+        payload = _chat_payload("hi", settings)
 
         self.assertEqual(
             payload,
@@ -400,10 +418,18 @@ HTTPServer((host, port), Handler).serve_forever()
             await server.close()
 
     async def test_readiness_failure_reports_the_runtime_error(self) -> None:
+        self.fake_server(evidence="runtime-error-alive")
+        port = free_port()
+        with self.assertRaisesRegex(RuntimeError, "readiness failed.*out of memory"):
+            await self.start(port, ready_timeout=0.3)
+
+    async def test_early_runtime_exit_fails_before_the_readiness_timeout(self) -> None:
         self.fake_server(evidence="runtime-error")
         port = free_port()
-        with self.assertRaisesRegex(RuntimeError, "out of memory"):
-            await self.start(port, ready_timeout=0.3)
+        with self.assertRaisesRegex(
+            RuntimeError, "exited before it was ready.*out of memory"
+        ):
+            await self.start(port, ready_timeout=3)
 
     async def test_missing_offload_evidence_fails_and_cleans_up(self) -> None:
         self.fake_server(evidence="none")

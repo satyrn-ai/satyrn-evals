@@ -184,7 +184,7 @@ inputs:
   instruction: instruction.md
   workspace: workspace
 sandbox:
-  hardware: local-qwen
+  hardware: local-gpu
   network: loopback-only
   artifacts: [workspace]
   toolchains: [pi, python, llama.cpp]
@@ -208,7 +208,6 @@ expected_output:
 metadata:
   tags: [web, templating]
   source: provenance.json
-  model: satyrn-local/qwen3.8-27b
 ```
 
 Rules:
@@ -227,17 +226,43 @@ Rules:
    known-broken baseline must fail. It must be a member of
    `expected_output.checks`.
 4. `sandbox` declares what the case needs: the hardware class, the network
-   policy, the artifact paths, and the toolchains. The preflight compares the
-   network policy with the agent phase policy. It also compares each toolchain
-   name with `host.toolchain_paths`, and a missing name stops the trial. The
-   `hardware` and `artifacts` fields are declarations. The host profile holds
-   no hardware field, and the preflight does not read these two fields. A case
-   cannot widen its own sandbox.
+   policy, the artifact paths, and the toolchains. The `hardware` value is a
+   hardware class such as `local-gpu`, not a model name. The preflight compares
+   the network policy with the agent phase policy. It also compares each
+   toolchain name with `host.toolchain_paths`, and a missing name stops the
+   trial. The `hardware` and `artifacts` fields are declarations. The host
+   profile holds no hardware field, and the preflight does not read these two
+   fields. A case cannot widen its own sandbox.
 5. `metadata.source` points at `provenance.json`. Do not copy session content
-   into `case.yaml`.
+   into `case.yaml`. `metadata` holds only `tags` and `source`. It does not
+   accept a `model` field. A [model profile](../run-evals.md#one-case-with-two-model-profiles)
+   selects the model for a trial, so a model change does not edit the case and
+   does not change the content hash.
 6. The case record holds no time limit. `CaseSpec` rejects `inputs.limits`. The
    agent timeout is part of `AgentSpec`, and the grader timeout is a module
    constant.
+
+### Prompt sequences
+
+`inputs` names exactly one of `instruction` or `prompts`. An `instruction`
+case runs one prompt. A `prompts` case names a directory of Markdown files.
+The loader sorts the files by name and keeps their text in order. The loader
+refuses a prompts directory that holds no Markdown file, and it refuses an
+empty prompt file.
+
+A trial with a prompt sequence runs every prompt in order in one agent
+session. The trial writes the joined text to `instruction.md` and keeps each
+prompt at `prompts/NN.md`. Pi uses one session directory and the session id
+`eval` for the sequence, and it writes one response trace at
+`agent.trace.NN.jsonl` for each prompt. The trial combines those files into
+`agent.trace.jsonl`. The first prompt that fails stops the trial.
+
+Every sandboxed trial disables skills, extensions, prompt templates, context
+files, themes, approvals, and MCP. Pi uses the tool list `read`, `bash`,
+`edit`, and `write`. The timeout stays in `AgentSpec`: each Pi prompt command
+has 600 seconds. The
+[prompt sequence policy](2026-12-25-prompt-sequence-policy-design.md) states
+the full rule.
 
 ## Trial artifacts
 
@@ -245,7 +270,10 @@ The run root is an argument, and the command line defaults it to `runs/`. One
 trial writes its workspace below `<run-root>/workspaces/<run-id>/` and its
 record below `<run-root>/runs/<run-id>/`. The record names the artifact root as
 `runs/<run-id>`, one level below the run root. Thus the default record path is
-`runs/runs/<run-id>/result.json`. The record schema does not change.
+`runs/runs/<run-id>/result.json`. The attempt copies the selected model profile
+to `model-profile.json` in the trial artifacts. The
+[harness design](2026-12-13-eval-harness-design.md#the-public-record) states
+the record fields.
 
 ## Baselines
 
