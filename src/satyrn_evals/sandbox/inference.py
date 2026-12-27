@@ -153,35 +153,24 @@ def _prepare_trial_root(trial_root: Path) -> tuple[Path, Path]:
 class InferencePackage:
     """One pinned inference server package and its version-match tokens."""
 
-    name: str
     revision: str
     match_tokens: tuple[str, ...]
 
 
-def _inference_packages() -> tuple[InferencePackage, ...]:
-    llama = pinned_block("llama_cpp")
-    llama_version = pinned_string(llama, "version")
-    llama_commit = pinned_string(llama, "source_commit")
-    prism = pinned_block("prism_llama_cpp")
-    prism_version = pinned_string(prism, "version")
-    prism_commit = pinned_string(prism, "source_commit")
-    return (
-        InferencePackage(
-            name="llama_cpp",
-            revision=f"{llama_version}+{llama_commit}",
-            match_tokens=(llama_version.lstrip("b"), llama_commit[:7]),
-        ),
-        InferencePackage(
-            name="prism_llama_cpp",
-            revision=f"{prism_version}+{prism_commit}",
-            match_tokens=(pinned_string(prism, "build"), prism_commit),
-        ),
+_INFERENCE_PINS = ("llama_cpp", "prism_llama_cpp")
+
+
+def _inference_package(pin: str) -> InferencePackage:
+    source = pinned_block(pin)
+    commit = pinned_string(source, "source_commit")
+    return InferencePackage(
+        revision=f"{pinned_string(source, 'version')}+{commit}",
+        match_tokens=(pinned_string(source, "build"), commit[:7]),
     )
 
 
-def expected_inference_package_revision() -> str:
-    """Return the default upstream inference package revision from SOURCE.json."""
-    return _inference_packages()[0].revision
+def _inference_packages() -> tuple[InferencePackage, ...]:
+    return tuple(_inference_package(pin) for pin in _INFERENCE_PINS)
 
 
 def expected_inference_package_revisions() -> tuple[str, ...]:
