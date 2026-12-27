@@ -15,6 +15,8 @@ proposal that is under review. Update the existing record instead.
 | [0003 - Use Zensical and GitHub Pages for the docs site](0003-zensical-github-pages-docs.md) | 2026-12-18 | The site generator, copied theme, and GitHub Pages deployment. Superseded by ADR 0004 for the publication policy. |
 | [0004 - Publish project records](0004-publish-project-records.md) | 2026-12-19 | Every Markdown record under `docs/` is a public page with a site navigation link. |
 | [0005 - Keep sequence runs extension-free and non-interactive](0005-keep-sequence-runs-extension-free-and-non-interactive.md) | 2026-12-25 | All sandboxed trials disable skills, extensions, and approvals, and keep timeouts in AgentSpec. |
+| [0008 - Write user documentation between spec and plan](0008-write-user-documentation-between-spec-and-plan.md) | 2026-12-26 | Every feature cycle writes user documentation between the spec and the plan and updates it after implementation. |
+| [0009 - Defer GitHub issue filing until the user asks](0009-defer-github-issue-filing.md) | 2026-12-26 | Proposed cycles and follow-ups stay in the local report until the user asks to file issues. |
 
 ## File rules
 

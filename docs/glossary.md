@@ -129,3 +129,10 @@ Related: [trace state](#trace-state).
 The `metrics.trace` value of one [public record](#public-record). It is
 `measured`, `missing`, or `corrupt`, and it tells an absent trace from an
 unreadable one.
+
+## User documentation
+
+The public material in `docs/` that explains how to use Satyrn Evals. It is
+not a spec, plan, research note, or ADR.
+
+Related: [development process](sdd.md#user-documentation).
