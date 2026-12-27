@@ -56,6 +56,12 @@ absent. Do not use a minimal fake grader environment as evidence.
    exit code 0. The [host profile example](host-profile.example.json) shows the
    schema of the generated file.
 
+   To use a model whose PQ2_0 weights require the PrismML llama.cpp fork, pass
+   `--inference-executable <path>` with the PrismML `llama-server`. The
+   server must report build `12335` and commit `2a9effa08`. The profile
+   records revision `prism-b12335-2a9effa+2a9effa08` and grants the executable
+   and its directory. The upstream llama.cpp server remains the default.
+
 4. Supply the absolute weights path, the model id, and the context window.
    Generate one model profile for each model.
 

@@ -66,6 +66,11 @@ def _parser() -> argparse.ArgumentParser:
     host_profile.add_argument(
         "--output", required=True, type=Path, help="The host profile output path."
     )
+    host_profile.add_argument(
+        "--inference-executable",
+        type=Path,
+        help="Override the fragment inference server with a pinned executable.",
+    )
     model_profile = commands.add_parser(
         "model-profile",
         help="Write a schema version 1 model profile from local weights.",
@@ -236,7 +241,15 @@ def _host_profile(values: dict[str, object]) -> int:
     if not fragment_path.is_absolute():
         raise ValueError(f"{FRAGMENT_ENV} must be an absolute path: {fragment_path}")
     output = _path(values, "output").resolve()
-    written = write_generated_host_profile(fragment_path, output)
+    inference_value = values.get("inference_executable")
+    inference_executable = (
+        _path(values, "inference_executable").resolve()
+        if inference_value is not None
+        else None
+    )
+    written = write_generated_host_profile(
+        fragment_path, output, inference_executable=inference_executable
+    )
     _print_json({"host_profile": str(written)})
     return 0
 
