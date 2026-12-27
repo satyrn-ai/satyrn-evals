@@ -288,7 +288,7 @@ def _model_profile(values: dict[str, object]) -> int:
 
 def _report(values: dict[str, object]) -> int:
     report = build_report(_path(values, "run_root"))
-    print(json.dumps(report.model_dump(mode="json"), sort_keys=True))
+    _print_json(report.model_dump(mode="json"))
     return 0
 
 
