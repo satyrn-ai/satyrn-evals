@@ -79,6 +79,16 @@ helper modules beside its test modules. `grader/_contract.py` holds the shared
 fixtures of the current case, and `grader/__init__.py` makes the copied
 directory a package, so its modules import as `grader_tests.<module>`.
 
+### Hidden grader imports
+
+A hidden test module must not import a workspace module at module scope. Import
+the workspace module inside the test, or inside a helper that the test calls. A
+later-phase case starts without the module that the phase adds, such as
+`models.py`. A module-scope import fails during pytest collection with exit
+code 2, which reports a case fault. A lazy import fails the check with exit
+code 1, which reports the missing requirement. The Phase 1 shared contract
+keeps workspace imports out of module scope.
+
 ### The current case
 
 The `agentclinic-01-home-page` case holds these current values:
