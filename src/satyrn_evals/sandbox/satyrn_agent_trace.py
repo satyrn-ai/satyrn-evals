@@ -169,6 +169,16 @@ def _lines(events_path: Path) -> list[str]:
                     }
                 )
             )
+        elif kind in {"guardrail_block", "guardrail_replace"}:
+            lines.append(
+                json.dumps(
+                    {
+                        "type": kind,
+                        "guardrail": _string(payload.get("guardrail")),
+                        "toolName": _string(payload.get("tool")),
+                    }
+                )
+            )
         elif kind == "before_compact":
             lines.append(json.dumps({"type": "compaction_start"}))
         elif kind == "compaction_finished" and payload.get("outcome") == "compacted":

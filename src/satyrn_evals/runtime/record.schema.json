@@ -392,6 +392,14 @@
         "failed_tool_calls": {
           "$ref": "#/$defs/Measured_int_"
         },
+        "guard_blocks": {
+          "$ref": "#/$defs/Measured_int_",
+          "default": "missing"
+        },
+        "guard_replacements": {
+          "$ref": "#/$defs/Measured_int_",
+          "default": "missing"
+        },
         "tokens": {
           "$ref": "#/$defs/Measured_TokenCounts_"
         },

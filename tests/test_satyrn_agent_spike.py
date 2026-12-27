@@ -411,3 +411,34 @@ def test_satyrn_agent_keeps_the_fault_of_a_failed_command(tmp_path: Path) -> Non
     assert result.exit_code == 2
     assert not (attempt.artifacts / "agent.trace.jsonl").exists()
     asyncio.run(sandbox.close())
+
+
+def test_trace_adapter_maps_guardrail_interventions(tmp_path: Path) -> None:
+    state_root = tmp_path / "state"
+    events = state_root / "sessions" / "session-one" / "events.jsonl"
+    events.parent.mkdir(parents=True)
+    events.write_text(
+        _event("run_start")
+        + _event("model_step", step_index=1)
+        + _event(
+            "guardrail_block",
+            guardrail="minimum_remediations_guard",
+            tool="run_command",
+            reason="blocked",
+        )
+        + _event(
+            "guardrail_replace",
+            guardrail="minimum_remediations_guard",
+            tool="run_command",
+            fields=["timeout"],
+        )
+        + _event("run_end", status="success"),
+        encoding="utf-8",
+    )
+    destination = tmp_path / "agent.trace.jsonl"
+
+    assert write_satyrn_agent_trace(state_root, destination) is True
+
+    metrics = run_metrics(tmp_path, context_window=model_settings().context_window)
+    assert metrics.guard_blocks == 1
+    assert metrics.guard_replacements == 1
