@@ -16,8 +16,8 @@ research records.
 
 Raw Pi transcripts, full prompts, and large trial output can hold private data
 or host paths, and they are too large for Git. Without a manifest for a raw root
-and a retention rule, evidence can be lost, duplicated, or committed by
-accident, and two records can state the same rule in different words. The
+and a retention rule, an operator can lose, duplicate, or commit evidence by
+accident. Two records can also state the same rule in different words. The
 [operator guide](../run-evals.md#raw-evidence-index-and-retention) is where an
 operator reads the rule. The Localpowers raw evidence policy and the AI Dev
 Workshop evidence index already use the same `path`, `size`, and `sha256` line
