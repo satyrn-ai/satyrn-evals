@@ -516,8 +516,8 @@ fixture proof when the profiles are not set.
    alive. Linux cgroup cleanup does not have this limit.
 
 The [harness verification note](research/2026-12-13-m3.3-harness-verification.md)
-holds the current evidence and the security limitation. Read it before you
-treat a check outcome as a claim about a model.
+holds historical evidence. Issue `#33` states the remaining process isolation
+limit. Read both before you treat a check outcome as model evidence.
 
 ## Troubleshooting
 
