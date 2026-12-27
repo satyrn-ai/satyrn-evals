@@ -14,6 +14,20 @@
       "suite": "agentclinic-workshop"
     },
     {
+      "id": "agentclinic-workshop-01-complaints-board-lpe1-control",
+      "sha256": "4222ca343641459b8ba58aeb482871d04d0f06e61481638f5d62f412998eef44",
+      "approved_by": "pauleveritt",
+      "publication": "local-only",
+      "suite": "agentclinic-workshop"
+    },
+    {
+      "id": "agentclinic-workshop-01-complaints-board-lpe1-facts",
+      "sha256": "ab6664c04b3b13c65ddea62046ac5b3f476a1da992a559ab4f769e5c6a9a8713",
+      "approved_by": "pauleveritt",
+      "publication": "local-only",
+      "suite": "agentclinic-workshop"
+    },
+    {
       "id": "agentclinic-workshop-02-add-complaint",
       "sha256": "66970d8ecc9dde1e87b37d38275778c5db43506e18d6c2e855fe34da2ef0ef5e",
       "approved_by": "pauleveritt",
