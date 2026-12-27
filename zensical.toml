@@ -33,6 +33,7 @@ nav = [
     "adr/template.md",
   ] },
   { "Specifications" = [
+    "specs/2026-12-25-verifier-isolation-design.md",
     "specs/2026-12-25-arm-comparison-report-design.md",
     "specs/2026-12-25-prism-inference-support-design.md",
     "specs/2026-12-25-prompt-sequence-policy-design.md",
@@ -51,6 +52,7 @@ nav = [
     "specs/2026-12-06-m1-sdd-process-design.md",
   ] },
   { "Plans" = [
+    "plans/archive/2026-12-25-verifier-isolation.md",
     "plans/archive/2026-12-25-satyrn-agent-eval-support.md",
     "plans/archive/2026-12-24-explicit-model-profile.md",
     "plans/archive/2026-12-22-multi-model-runs.md",

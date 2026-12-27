@@ -16,8 +16,13 @@ from satyrn_evals.runtime.grade import (
     check_exit_owner,
 )
 from satyrn_evals.runtime.verifier import (
+    APPLICATION_TMP_NAME,
+    APPLICATION_WORKSPACE_NAME,
+    ApplicationFault,
     VerifierPaths,
     VerifierRequestError,
+    application_request,
+    run_with_application,
     verifier_paths,
     verifier_request,
 )
@@ -40,6 +45,7 @@ if TYPE_CHECKING:
 CANARY_FILE: str = "canary"
 ENGINE_PROFILE_FILE: str = "engine.json"
 VERIFIER_PROFILE_FILE: str = "verifier.json"
+APPLICATION_PROFILE_FILE: str = "application.json"
 
 ProofStage = Literal["case", "provider"]
 """The two owners of one proof fault. A provider fault is not a case fault."""
@@ -168,8 +174,9 @@ def _write_profiles(  # noqa: PLR0913, PLR0917 - one proof names its phase value
     root: Path,
     workspace: Path,
     hardware: bool,  # noqa: FBT001 - the approved proof interface names it
-) -> Path:
-    """Build the inference-engine profile and the verifier profile."""
+    application_port: int,
+) -> tuple[Path, Path]:
+    """Build the inference, verifier, and application profiles."""
     try:
         provider.preflight()
     except Exception as error:
@@ -183,6 +190,7 @@ def _write_profiles(  # noqa: PLR0913, PLR0917 - one proof names its phase value
     scratch.mkdir()
     verifier_root = root / "verifier"
     verifier_profile = root / VERIFIER_PROFILE_FILE
+    application_profile = root / APPLICATION_PROFILE_FILE
     try:
         provider.write_profile(
             ProfileRequest(
@@ -209,36 +217,64 @@ def _write_profiles(  # noqa: PLR0913, PLR0917 - one proof names its phase value
                 inference_port=None,
                 hardware=False,
                 toolchains=("python",),
+                application_port=application_port,
             ),
             verifier_profile,
+        )
+        provider.write_profile(
+            ProfileRequest(
+                phase="application",
+                trial_root=root,
+                workspace=verifier_root / APPLICATION_WORKSPACE_NAME,
+                verifier_root=None,
+                scratch_root=verifier_root / APPLICATION_TMP_NAME,
+                pi_state=None,
+                inference_port=None,
+                hardware=False,
+                toolchains=("python",),
+                application_port=application_port,
+            ),
+            application_profile,
         )
     except Exception as error:
         raise ProofFault(
             "provider", f"The provider failed to build the profiles: {error}"
         ) from error
-    return verifier_profile
+    return verifier_profile, application_profile
 
 
-def _grader_request(
+def _grader_request(  # noqa: PLR0913, PLR0917 - one shared request builder
     paths: VerifierPaths,
     node_id: CheckId,
     index: int,
     host: HostProfile,
     python: Path,
+    application_port: int,
 ) -> CommandRequest:
     """Return the shared verifier request, or a case fault for a bad check."""
     try:
-        return verifier_request(paths, node_id, index, host, python)
+        return verifier_request(paths, node_id, index, host, python, application_port)
     except VerifierRequestError as error:
         raise ProofFault("case", str(error)) from error
 
 
-async def _run(runner: ProcessRunner, request: CommandRequest) -> CommandResult:
+async def _run_check(
+    runner: ProcessRunner,
+    request: CommandRequest,
+    application: CommandRequest,
+) -> CommandResult:
+    """Run one check with the application up, and stop the application after it.
+
+    A fault of the application or of its stop must not replace the fault of
+    the check, because the check fault names the party that owns the failure.
+    """
     try:
-        return await runner.run(request)
+        return await run_with_application(runner, application, request)
+    except ApplicationFault as error:
+        raise ProofFault("provider", str(error)) from error
     except Exception as error:
         raise ProofFault(
-            "provider", f"The provider failed to run the grader: {error}"
+            "provider", f"The provider failed during the check: {error}"
         ) from error
 
 
@@ -256,7 +292,10 @@ async def _prove_fixture_async(
         _overlay(baseline, workspace)
         _assert_canary_absent(workspace, _canary(case), baseline)
         verifier_root = root / "verifier"
-        profile = _write_profiles(provider, host, case, root, workspace, hardware)
+        application_port = loopback_port()
+        profile, application_profile = _write_profiles(
+            provider, host, case, root, workspace, hardware, application_port
+        )
         try:
             paths = verifier_paths(
                 verifier_root,
@@ -264,6 +303,7 @@ async def _prove_fixture_async(
                 workspace,
                 profile,
                 verifier_root / "logs",
+                application_profile,
             )
         except (OSError, ValueError) as error:
             raise ProofFault(
@@ -273,8 +313,18 @@ async def _prove_fixture_async(
         runner = _create_runner(provider)
         exit_codes: dict[CheckId, int | None] = {}
         for index, node_id in enumerate(case.expected_checks, start=1):
-            request = _grader_request(paths, node_id, index, host, python)
-            result = await _run(runner, request)
+            request = _grader_request(
+                paths, node_id, index, host, python, application_port
+            )
+            application = application_request(
+                paths,
+                case.spec.interface.command,
+                index,
+                host,
+                python,
+                application_port,
+            )
+            result = await _run_check(runner, request, application)
             _require_check_exit(node_id, result.exit_code)
             exit_codes[node_id] = result.exit_code
         return build_check_results(case.expected_checks, exit_codes)

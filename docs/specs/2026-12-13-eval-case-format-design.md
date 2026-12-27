@@ -120,8 +120,8 @@ checks name the rest of the requirement, one requirement each:
 7. The hero holds the tagline and a welcome paragraph beyond the tagline.
 8. The navbar holds the AgentClinic brand and the Home and Complaints links.
 9. The served page template extends the shared layout.
-10. The layout defaults the page title to AgentClinic, and a page may override
-    it with a nonempty title.
+10. The layout defaults the page title to the plain text AgentClinic, and a
+    page can override it with a nonempty title.
 
 The Bootstrap checks accept only an official CDN host and a file name that the
 Bootstrap distribution ships. A made-up host, path, or file does not pass. The
@@ -193,6 +193,19 @@ title: The home page renders with an HTML5 document
 inputs:
   instruction: instruction.md
   workspace: workspace
+interface:
+  command:
+    - "{python}"
+    - "-P"
+    - "-m"
+    - "uvicorn"
+    - "app:app"
+    - "--app-dir"
+    - "."
+    - "--host"
+    - "127.0.0.1"
+    - "--port"
+    - "{port}"
 sandbox:
   hardware: local-gpu
   network: loopback-only
@@ -243,12 +256,17 @@ Rules:
    trial. The `hardware` and `artifacts` fields are declarations. The host
    profile holds no hardware field, and the preflight does not read these two
    fields. A case cannot widen its own sandbox.
-5. `metadata.source` points at `provenance.json`. Do not copy session content
-   into `case.yaml`. `metadata` holds only `tags` and `source`. It does not
+5. `interface` declares the HTTP test interface. `interface.command` is a
+   nonempty argv list. It must contain the `{port}` placeholder. The harness
+   replaces `{python}` with the Python executable from the verifier toolchain
+   and `{port}` with a reserved loopback port. The application sandbox runs the
+   command in the workspace copy. Hidden tests connect through
+   `SATYRN_APPLICATION_URL` and do not import application code.
+6. `metadata.source` points at `provenance.json`. Do not copy session content   into `case.yaml`. `metadata` holds only `tags` and `source`. It does not
    accept a `model` field. A [model profile](../run-evals.md#one-case-with-two-model-profiles)
    selects the model for a trial, so a model change does not edit the case and
    does not change the content hash.
-6. The case record holds no time limit. `CaseSpec` rejects `inputs.limits`. The
+7. The case record holds no time limit. `CaseSpec` rejects `inputs.limits`. The
    agent timeout is part of `AgentSpec`, and the grader timeout is a module
    constant.
 

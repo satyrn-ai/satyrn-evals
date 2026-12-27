@@ -65,6 +65,21 @@ def _prepare_proof_case(temporary_case: TemporaryCase) -> None:
 class QualifyRunner(OneShotRunner):
     """Run the grader request and fail only the broken baseline."""
 
+    def __init__(self) -> None:
+        self.requests: list[CommandRequest] = []
+
+    @override
+    async def start(self, request: CommandRequest) -> QualifyRunner:
+        return self
+
+    @override
+    async def wait(self) -> CommandResult:
+        return CommandResult(0, "start", "stop", None)
+
+    @override
+    async def stop(self) -> None:
+        return
+
     async def run(self, request: CommandRequest) -> CommandResult:
         self.requests.append(request)
         broken = (request.cwd / "app.py").read_text().strip() == "broken"
@@ -326,7 +341,7 @@ def test_cli_runs_defaults_to_one_trial(
     lines = capsys.readouterr().out.strip().splitlines()
     assert len(lines) == 1
     assert provider.preflight_calls == 1
-    assert len(runner.requests) == 2
+    assert len(runner.requests) == 3
 
 
 def test_cli_runs_repeats_the_case_and_prints_every_record(
@@ -390,7 +405,7 @@ def test_cli_runs_repeats_the_case_and_prints_every_record(
         assert record["status"] == "passed"
         assert record["mechanical_status"] == "valid"
     assert provider.preflight_calls == runs
-    assert len(runner.requests) == 2 * runs
+    assert len(runner.requests) == 3 * runs
 
 
 @pytest.mark.parametrize("runs", ["0", "-1"])
