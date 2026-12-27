@@ -367,6 +367,59 @@ def test_the_offline_grader_rejects_an_inline_home_page(
     assert failures == submission.failures
 
 
+def test_the_offline_grader_accepts_helper_delegated_template_render(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A home handler can render through a same-module helper and a constant."""
+    files = known_good_text(loaded())
+    app_src = files["app.py"]
+    route_block = (
+        '@app.get("/")\n'
+        "def home(request: Request):\n"
+        '    return templates.TemplateResponse(request, "home.html")\n'
+    )
+    assert route_block in app_src and "app = FastAPI()\n" in app_src
+    app_src = app_src.replace(
+        "app = FastAPI()\n",
+        'app = FastAPI()\nHOME_TEMPLATE = "home.html"\n',
+        1,
+    )
+    app_src = app_src.replace(
+        route_block,
+        "def _render_home(request: Request):\n"
+        "    return templates.TemplateResponse(request, HOME_TEMPLATE)\n\n\n"
+        '@app.get("/")\n'
+        "def home(request: Request):\n"
+        "    return _render_home(request)\n",
+        1,
+    )
+    files["app.py"] = app_src
+    failures = _grader_failures(tmp_path, case_python, files)
+    assert failures == ()
+
+
+def test_the_offline_grader_accepts_add_api_route_home_registration(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A home handler registered with add_api_route still names its template."""
+    files = known_good_text(loaded())
+    route_block = (
+        '@app.get("/")\n'
+        "def home(request: Request):\n"
+        '    return templates.TemplateResponse(request, "home.html")\n'
+    )
+    assert route_block in files["app.py"]
+    files["app.py"] = files["app.py"].replace(
+        route_block,
+        "def home(request: Request):\n"
+        '    return templates.TemplateResponse(request, "home.html")\n\n\n'
+        'app.add_api_route("/", home)\n',
+        1,
+    )
+    failures = _grader_failures(tmp_path, case_python, files)
+    assert failures == ()
+
+
 def test_the_offline_grader_accepts_a_page_title_override(
     case_python: Path, tmp_path: Path
 ) -> None:
