@@ -39,10 +39,28 @@
       "additionalProperties": false,
       "description": "The instruction file and the workspace directory of one case.",
       "properties": {
+        "extensions": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+            "type": "string"
+          },
+          "title": "Extensions",
+          "type": "array"
+        },
         "instruction": {
           "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
           "title": "Instruction",
           "type": "string"
+        },
+        "skills": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+            "type": "string"
+          },
+          "title": "Skills",
+          "type": "array"
         },
         "workspace": {
           "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
@@ -109,10 +127,28 @@
       "additionalProperties": false,
       "description": "The ordered prompt directory and the workspace directory of one case.",
       "properties": {
+        "extensions": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+            "type": "string"
+          },
+          "title": "Extensions",
+          "type": "array"
+        },
         "prompts": {
           "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
           "title": "Prompts",
           "type": "string"
+        },
+        "skills": {
+          "default": [],
+          "items": {
+            "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+            "type": "string"
+          },
+          "title": "Skills",
+          "type": "array"
         },
         "workspace": {
           "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",

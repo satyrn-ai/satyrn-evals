@@ -162,3 +162,15 @@ Related: [development process](sdd.md#user-documentation).
 The `metrics.trace` value of one [public record](#public-record). It is
 `measured`, `missing`, or `corrupt`, and it tells an absent trace from an
 unreadable one.
+
+## Agent input
+
+A workspace-relative extension file or skill directory that a case declares in
+its `inputs` block. The harness loads only declared inputs, and the case hash
+covers them.
+
+## Project extension
+
+A Python file below the Satyrn Agent project directory that exports
+`capabilities(project_dir)` and returns Pydantic AI capabilities. The harness
+loads it only when an explicit `--extension` path names it.

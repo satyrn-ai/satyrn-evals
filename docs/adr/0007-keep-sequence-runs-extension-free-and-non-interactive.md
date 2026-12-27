@@ -39,3 +39,7 @@ cycle.
 - The timeout rule stays with `AgentSpec`. A case cannot declare a timeout.
 - The operator guide describes sequence authoring and the retained per-prompt
   artifacts.
+
+## Superseded by
+
+[ADR 0012](0012-allow-declared-case-agent-inputs.md) replaces the blanket extension-free rule with declared case agent inputs and keeps the timeout rule.

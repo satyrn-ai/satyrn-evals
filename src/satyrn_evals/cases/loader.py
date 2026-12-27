@@ -55,6 +55,8 @@ class LoadedCase:
     known_broken_check: CheckId
     provenance: Provenance
     sha256: Sha256Hex
+    extensions: tuple[str, ...] = ()
+    skills: tuple[str, ...] = ()
 
 
 def _resolve_inside(case_dir: Path, relative: str) -> Path:
@@ -83,6 +85,23 @@ def _require_directory(path: Path) -> None:
     """Refuse a case when a required directory is absent."""
     if not path.is_dir():
         raise FileNotFoundError(f"Case directory is missing: {path}")
+
+
+def _load_agent_inputs(
+    workspace: Path,
+    values: tuple[str, ...],
+    field: str,
+    *,
+    directories: bool,
+) -> tuple[str, ...]:
+    """Validate declared extension files or skill directories below a workspace."""
+    for relative in values:
+        path = _resolve_inside(workspace, relative)
+        if directories and not path.is_dir():
+            raise ValueError(f"Skill path is not a directory: {relative}")
+        if not directories and not path.is_file():
+            raise ValueError(f"Extension path is not a file: {relative}")
+    return values
 
 
 def _load_prompts(case_dir: Path, relative: str) -> tuple[str, ...]:
@@ -138,6 +157,12 @@ def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
         prompts = _load_prompts(case_dir, spec.inputs.prompts)
         instruction = "\n\n".join(prompts)
     workspace = _resolve_inside(case_dir, spec.inputs.workspace)
+    extensions = _load_agent_inputs(
+        workspace, spec.inputs.extensions, "extensions", directories=False
+    )
+    skills = _load_agent_inputs(
+        workspace, spec.inputs.skills, "skills", directories=True
+    )
     provenance = Provenance.model_validate(
         read_json(_resolve_inside(case_dir, spec.metadata.source))
     )
@@ -166,6 +191,8 @@ def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
         known_broken_check=spec.expected_output.known_broken_check,
         provenance=provenance,
         sha256=entry.sha256,
+        extensions=extensions,
+        skills=skills,
     )
 
 

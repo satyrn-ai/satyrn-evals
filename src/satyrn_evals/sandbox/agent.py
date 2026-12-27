@@ -120,9 +120,34 @@ print(json.dumps({
 """
 
 
+@dataclass(frozen=True)
+class AgentInputs:
+    """Explicit workspace-relative extension files and skill directories."""
+
+    extensions: tuple[str, ...] = ()
+    skills: tuple[str, ...] = ()
+
+    @property
+    def declared(self) -> bool:
+        """Return whether the case declared any extension or skill."""
+        return bool(self.extensions or self.skills)
+
+
+def _explicit_input_arguments(inputs: AgentInputs) -> tuple[str, ...]:
+    """Return explicit Pi input flags; discovery stays disabled."""
+    flags: list[str] = []
+    for extension in inputs.extensions:
+        flags.extend(("--extension", extension))
+    for skill in inputs.skills:
+        flags.extend(("--skill", skill))
+    return tuple(flags)
+
+
 def _pi_arguments(
     model: str,
     state_dir: Path | None = None,
+    *,
+    inputs: AgentInputs = AgentInputs(),
 ) -> tuple[str, ...]:
     """Return the frozen Pi arguments that name one model.
 
@@ -146,6 +171,7 @@ def _pi_arguments(
         "--no-context-files",
         "--no-approve",
         "--no-mcp",
+        *_explicit_input_arguments(inputs),
         "--tools",
         "read,bash,edit,write",
         "--thinking",
@@ -160,6 +186,14 @@ type SequenceCommandFactory = Callable[
     [Path, tuple[str, ...], Path], tuple[tuple[str, ...], ...]
 ]
 """Build one command for each prompt, or one command for the whole sequence."""
+
+type InputCommandFactory = Callable[[Path, str, AgentInputs], tuple[str, ...]]
+"""Build one agent command with declared inputs."""
+
+type InputSequenceCommandFactory = Callable[
+    [Path, tuple[str, ...], Path, AgentInputs], tuple[tuple[str, ...], ...]
+]
+"""Build one prompt-sequence command with declared inputs."""
 
 
 @dataclass(frozen=True)
@@ -176,16 +210,32 @@ class AgentSpec:
     requires_inference: bool = True
     agent_hardware: bool = False
     sequence_commands: SequenceCommandFactory | None = None
+    input_commands: InputCommandFactory | None = None
+    input_sequence_commands: InputSequenceCommandFactory | None = None
 
     def commands_for(
         self,
         executable: Path,
         prompts: tuple[str, ...],
         state_dir: Path,
+        *,
+        inputs: AgentInputs = AgentInputs(),
     ) -> tuple[tuple[str, ...], ...]:
         """Return the commands for one prompt or one ordered prompt sequence."""
         if not prompts:
             raise ValueError("A trial needs at least one prompt")
+        if inputs.declared:
+            if len(prompts) == 1:
+                if self.input_commands is None:
+                    raise ValueError(
+                        f"{self.name} does not support extensions or skills"
+                    )
+                return (self.input_commands(executable, prompts[0], inputs),)
+            if self.input_sequence_commands is None:
+                raise ValueError(
+                    f"{self.name} does not support extensions or skills in sequences"
+                )
+            return self.input_sequence_commands(executable, prompts, state_dir, inputs)
         if len(prompts) == 1:
             return (self.command_factory(executable, prompts[0]),)
         if self.sequence_commands is None:
@@ -200,18 +250,41 @@ class AgentSpec:
             "reasoning": self.reasoning,
         }
 
-    def digest(self) -> str:
-        command = self.command_factory(Path("executable"), "instruction")
+    def digest(self, *, inputs: AgentInputs = AgentInputs()) -> str:
+        if inputs.declared:
+            if self.input_commands is None:
+                raise ValueError(f"{self.name} does not support extensions or skills")
+            command = self.input_commands(Path("executable"), "instruction", inputs)
+            sequence = (
+                None
+                if self.input_sequence_commands is None
+                else self.input_sequence_commands(
+                    Path("executable"),
+                    ("first prompt", "second prompt"),
+                    Path("state"),
+                    inputs,
+                )
+            )
+        else:
+            command = self.command_factory(Path("executable"), "instruction")
+            sequence = (
+                None
+                if self.sequence_commands is None
+                else self.sequence_commands(
+                    Path("executable"),
+                    ("first prompt", "second prompt"),
+                    Path("state"),
+                )
+            )
         document: dict[str, object] = {
             "metadata": self.metadata(),
             "command": list(command),
+            "inputs": {
+                "extensions": list(inputs.extensions),
+                "skills": list(inputs.skills),
+            },
         }
-        if self.sequence_commands is not None:
-            sequence = self.sequence_commands(
-                Path("executable"),
-                ("first prompt", "second prompt"),
-                Path("state"),
-            )
+        if sequence is not None:
             document["sequence_commands"] = [list(item) for item in sequence]
         content = json.dumps(document, sort_keys=True).encode()
         return hashlib.sha256(content).hexdigest()
@@ -239,6 +312,24 @@ def pi_agent_for_model(model: ModelSettings) -> AgentSpec:
     def command(executable: Path, instruction: str) -> tuple[str, ...]:
         return (str(executable), *_pi_arguments(pi_model_id(model)), instruction)
 
+    def input_command(
+        executable: Path, instruction: str, inputs: AgentInputs
+    ) -> tuple[str, ...]:
+        return (
+            str(executable),
+            *_pi_arguments(pi_model_id(model), inputs=inputs),
+            instruction,
+        )
+
+    def input_sequence(
+        executable: Path,
+        prompts: tuple[str, ...],
+        state_dir: Path,
+        inputs: AgentInputs,
+    ) -> tuple[tuple[str, ...], ...]:
+        arguments = _pi_arguments(pi_model_id(model), state_dir, inputs=inputs)
+        return tuple((str(executable), *arguments, prompt) for prompt in prompts)
+
     return AgentSpec(
         name=PI_AGENT.name,
         version=PI_AGENT.version,
@@ -248,11 +339,22 @@ def pi_agent_for_model(model: ModelSettings) -> AgentSpec:
         timeout_seconds=PI_AGENT.timeout_seconds,
         command_factory=command,
         sequence_commands=_pi_sequence_commands(model),
+        input_commands=input_command,
+        input_sequence_commands=input_sequence,
     )
 
 
 SATYRN_AGENT_REQUEST_LIMIT: int = 200
 """The satyrn-agent model request limit for one eval trial."""
+
+
+def _satyrn_agent_input_arguments(inputs: AgentInputs) -> tuple[str, ...]:
+    flags: list[str] = []
+    for skill in inputs.skills:
+        flags.extend(("--skill", skill))
+    for extension in inputs.extensions:
+        flags.extend(("--extension", extension))
+    return tuple(flags)
 
 
 def _satyrn_agent_command(executable: Path, instruction: str) -> tuple[str, ...]:
@@ -264,6 +366,17 @@ def _satyrn_agent_command(executable: Path, instruction: str) -> tuple[str, ...]
         "--nothink",
         "--request-limit",
         str(SATYRN_AGENT_REQUEST_LIMIT),
+        "--no-context-files",
+        "--no-skills",
+    )
+
+
+def _satyrn_agent_input_command(
+    executable: Path, instruction: str, inputs: AgentInputs
+) -> tuple[str, ...]:
+    return (
+        *_satyrn_agent_command(executable, instruction),
+        *_satyrn_agent_input_arguments(inputs),
     )
 
 
@@ -283,8 +396,20 @@ def _satyrn_agent_sequence_commands(
             "--nothink",
             "--request-limit",
             str(SATYRN_AGENT_REQUEST_LIMIT),
+            "--no-context-files",
+            "--no-skills",
         ),
     )
+
+
+def _satyrn_agent_input_sequence_commands(
+    executable: Path,
+    prompts: tuple[str, ...],
+    state_dir: Path,
+    inputs: AgentInputs,
+) -> tuple[tuple[str, ...], ...]:
+    command = _satyrn_agent_sequence_commands(executable, prompts, state_dir)[0]
+    return ((*command, *_satyrn_agent_input_arguments(inputs)),)
 
 
 def _substitute_command(executable: Path, instruction: str) -> tuple[str, ...]:
@@ -323,6 +448,8 @@ SATYRN_AGENT: AgentSpec = AgentSpec(
     requires_inference=False,
     agent_hardware=True,
     sequence_commands=_satyrn_agent_sequence_commands,
+    input_commands=_satyrn_agent_input_command,
+    input_sequence_commands=_satyrn_agent_input_sequence_commands,
 )
 """The spike agent. It owns its model process and needs no harness server.
 
@@ -362,6 +489,8 @@ def satyrn_agent_for_model(model: ModelSettings) -> AgentSpec:
         requires_inference=SATYRN_AGENT.requires_inference,
         agent_hardware=SATYRN_AGENT.agent_hardware,
         sequence_commands=SATYRN_AGENT.sequence_commands,
+        input_commands=SATYRN_AGENT.input_commands,
+        input_sequence_commands=SATYRN_AGENT.input_sequence_commands,
     )
 
 

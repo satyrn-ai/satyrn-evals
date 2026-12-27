@@ -34,7 +34,7 @@ from satyrn_evals.runtime.record import (
     write_record,
 )
 from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
-from satyrn_evals.sandbox.agent import PI_AGENT, AgentSpec, agent_for_model
+from satyrn_evals.sandbox.agent import PI_AGENT, AgentInputs, AgentSpec, agent_for_model
 from satyrn_evals.sandbox.pi_config import pi_model_id
 from satyrn_evals.sandbox.transfer import copy_declared_tree
 
@@ -115,6 +115,31 @@ def error_block_for(error: AttemptStageError) -> ErrorBlock:
     return ErrorBlock(stage=_PUBLIC_STAGES[error.stage], message=str(error))
 
 
+def _input_digests(case: LoadedCase) -> dict[str, dict[str, str]]:
+    """Return content digests for declared extension files and skill directories."""
+
+    def digest_path(path: Path) -> str:
+        digest = hashlib.sha256()
+        if path.is_dir():
+            for child in sorted(item for item in path.rglob("*") if item.is_file()):
+                digest.update(child.relative_to(path).as_posix().encode())
+                digest.update(b"\0")
+                digest.update(child.read_bytes())
+        else:
+            digest.update(path.read_bytes())
+        return digest.hexdigest()
+
+    return {
+        "extensions": {
+            relative: digest_path(case.workspace / relative)
+            for relative in case.extensions
+        },
+        "skills": {
+            relative: digest_path(case.workspace / relative) for relative in case.skills
+        },
+    }
+
+
 def _validated_profile_bytes(model_profile: ModelProfile) -> bytes:
     """Return the profile bytes, refusing a source change after the load."""
     source_bytes = model_profile.source_path.read_bytes()
@@ -152,13 +177,15 @@ def prepare_attempt(
     (artifacts / "model-profile.json").write_bytes(
         _validated_profile_bytes(config.model_profile)
     )
+    inputs = AgentInputs(extensions=case.extensions, skills=case.skills)
     (artifacts / "agent-config.json").write_text(
         json.dumps(
             {
                 **effective_agent.metadata(),
                 "session": "sequence" if len(case.prompts) > 1 else "disabled",
                 "timeout_seconds": effective_agent.timeout_seconds,
-                "command_sha256": effective_agent.digest(),
+                "command_sha256": effective_agent.digest(inputs=inputs),
+                "inputs": _input_digests(case),
             },
             indent=2,
         )

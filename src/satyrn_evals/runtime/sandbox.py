@@ -31,6 +31,7 @@ from satyrn_evals.runtime.verifier import (
 from satyrn_evals.sandbox.agent import (
     PI_AGENT,
     SATYRN_AGENT,
+    AgentInputs,
     AgentVersionError,
     require_pi_version,
     require_satyrn_agent_version,
@@ -473,7 +474,13 @@ class AttemptSandbox:
         state_dir: Path,
     ) -> tuple[tuple[str, ...], ...]:
         executable = self._executable(agent.toolchain)
-        commands = agent.commands_for(executable, instructions, state_dir)
+        inputs = AgentInputs(
+            extensions=self.attempt.case.extensions,
+            skills=self.attempt.case.skills,
+        )
+        commands = agent.commands_for(
+            executable, instructions, state_dir, inputs=inputs
+        )
         if not commands:
             raise AttemptStageError("agent", "The agent command list is empty")
         return commands

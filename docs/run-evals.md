@@ -711,3 +711,34 @@ treat a check outcome as a claim about a model.
 | `status: sandbox_failed`, `mechanical_status: invalid`, `error.stage: cleanup`, and `Cannot remove the command cgroup ... Device or resource busy` | The Linux cgroup teardown race. Cgroup removal can fail when the cgroup is briefly still populated after it stops the command tree. | Treat the trial as invalid. Do not use its check result as evidence |
 | A check failed and the cause is unclear | The grader logs the cause | Read `grader-<n>.stderr.log` and the error block of `result.json` |
 | The agent stopped | The agent logs the cause | Read `agent.stderr.log` and `metrics.trace` in `result.json` |
+
+## Case agent inputs
+
+A case can declare explicit extensions and skills under `inputs`. The paths
+are relative to the case workspace:
+
+```yaml
+inputs:
+  instruction: instruction.md
+  workspace: workspace
+  extensions: [extensions/guard.py]
+  skills: [skills/alpha]
+```
+
+An extension path must be a file inside the workspace. A skill path must be a
+directory inside the workspace. Missing paths and paths that leave the
+workspace fail case loading. The case content hash covers the declared files.
+
+Pi keeps extension and skill discovery disabled and adds the declared paths
+with `--extension PATH` and `--skill PATH`. Satyrn Agent receives
+`--no-context-files` and `--no-skills` for every trial and loads only the
+declared `--skill` and `--extension` paths.
+
+The record writes the selected input paths and their SHA-256 digests into
+`agent-config.json`. The command digest changes when the inputs change.
+
+Review extension code before case approval. Extension code runs inside the
+sandbox with the agent's permissions. There is no approval channel, host
+discovery, prompt-template loading, MCP server, or theme loading.
+
+## Case format

@@ -64,6 +64,8 @@ class InstructionInputs(BaseModel):
 
     instruction: RelativePosixPath
     workspace: RelativePosixPath
+    extensions: tuple[RelativePosixPath, ...] = ()
+    skills: tuple[RelativePosixPath, ...] = ()
 
 
 class PromptsInputs(BaseModel):
@@ -73,6 +75,8 @@ class PromptsInputs(BaseModel):
 
     prompts: RelativePosixPath
     workspace: RelativePosixPath
+    extensions: tuple[RelativePosixPath, ...] = ()
+    skills: tuple[RelativePosixPath, ...] = ()
 
 
 type Inputs = InstructionInputs | PromptsInputs
