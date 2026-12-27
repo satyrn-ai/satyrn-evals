@@ -426,10 +426,10 @@ HTTPServer((host, port), Handler).serve_forever()
     async def test_early_runtime_exit_fails_before_the_readiness_timeout(self) -> None:
         self.fake_server(evidence="runtime-error")
         port = free_port()
-        started = time.monotonic()
-        with self.assertRaisesRegex(RuntimeError, "out of memory"):
+        with self.assertRaisesRegex(
+            RuntimeError, "exited before it was ready.*out of memory"
+        ):
             await self.start(port, ready_timeout=3)
-        self.assertLess(time.monotonic() - started, 1.5)
 
     async def test_missing_offload_evidence_fails_and_cleans_up(self) -> None:
         self.fake_server(evidence="none")

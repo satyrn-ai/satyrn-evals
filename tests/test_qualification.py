@@ -19,6 +19,7 @@ from satyrn_evals.sandbox.hardware import qualify_hardware
 from satyrn_evals.sandbox.model_profile import ModelProfile, ModelSettings
 from satyrn_evals.sandbox.process import CommandResult
 from satyrn_evals.sandbox.profile import PreflightResult, ProfileRequest
+from tests.attempt_helpers import OneShotRunner
 from tests.model_profile_helpers import model_settings
 from tests.support import as_object, field, parse_json
 
@@ -50,23 +51,8 @@ class StubProvider:
         return "0.16.0"
 
 
-class StubRunner:
+class StubRunner(OneShotRunner):
     """Answer each qualification probe from the output file that it names."""
-
-    def __init__(self) -> None:
-        self.requests: list[CommandRequest] = []
-
-    async def start(self, request: CommandRequest) -> StubRunner:
-        return self
-
-    def exited(self) -> bool:
-        return False
-
-    async def wait(self) -> CommandResult:
-        raise AssertionError("A stub runner starts no command")
-
-    async def stop(self) -> None:
-        return
 
     async def run(self, request: CommandRequest) -> CommandResult:
         self.requests.append(request)
