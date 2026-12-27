@@ -505,6 +505,26 @@ Read `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log` for an
 agent or inference fault. There is no separate `analyze` command: read the
 statistics from `result.json` and the trace.
 
+## Compare arms and repeats
+
+Use the `report` command to compare the trial records below a run root:
+
+```bash
+uv run --frozen satyrn-evals report --run-root <run-root>
+```
+
+The command reads only `<run-root>/runs/*/result.json` and writes one JSON arm
+comparison report to stdout. It groups records by arm (model, model digest,
+model profile digest, host profile digest, and agent metadata), case id, and
+`case_sha256`. Each case entry reports repeat counts, valid and invalid trials,
+pass and fail counts, pass rates, mean valid duration, per-check pass rates, a
+ranking, and `best_observed`. `best_observed` holds the ids of the arms with the
+highest pass rate among valid trials. It is an empty list when no arm has a
+valid trial, and it uses no lower ranking key. Arms rank by pass rate, then
+fewer invalid trials, then mean duration. The report is descriptive and makes
+no comparative claim without a preregistered decision rule. A missing or
+invalid record exits 1.
+
 ## Raw evidence retention
 
 Do not commit raw trial evidence or large local evidence directories to Git.
