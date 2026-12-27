@@ -31,13 +31,8 @@ several records. Link the related records instead.
 - Use the project-local
   [Testing Value Gate](.agents/skills/testing-value-gate/SKILL.md) before you
   add an automated test or choose direct verification.
-- Do not create GitHub issues until the user asks. Record proposed cycles,
-  findings, and follow-ups in the local report or research record. File them
-  later when the user requests it.
-- Write or draft user documentation between the spec and the plan for each
-  feature cycle. Update it after implementation. When a cycle changes no
-  user-facing behavior, record that fact instead of writing a placeholder
-  page.
+- Agents do not create GitHub issues unless asked. List proposed issues in
+  the pull request description.
 
 ## Development environment
 

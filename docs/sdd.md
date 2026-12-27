@@ -13,10 +13,9 @@ Each record has one purpose:
 | Record | Purpose |
 | --- | --- |
 | [GitHub Milestones](https://github.com/satyrn-ai/satyrn-evals/milestones) | Roadmap of undated groups of related feature cycles and closed milestone archive |
-| [GitHub Issues](https://github.com/satyrn-ai/satyrn-evals/issues) | Individual feature cycles, discussions, problem reports, or unscheduled ideas, when the user asks to file them |
+| [GitHub Issues](https://github.com/satyrn-ai/satyrn-evals/issues) | Individual feature cycles, discussions, problem reports, or unscheduled ideas |
 | GitHub pull request | Implementation and review for one feature cycle |
 | `docs/specs/` | Designs for product behavior and public contracts |
-| User documentation in `docs/` | Public pages that explain how to use Satyrn Evals |
 | `docs/plans/` | Implementation plans for work that needs them |
 | `docs/research/` | Investigations, eval screens, and verdicts |
 | [Architecture decision records](adr/README.md) | Durable cross-cycle decisions |
@@ -38,8 +37,7 @@ result can be a product change, research verdict, infrastructure change, or
 housekeeping outcome. One cycle must fit one reviewable pull request.
 
 Standalone GitHub issues without a milestone are permitted for unscheduled
-ideas or one-off work that does not need a group, when the user asks to file
-them.
+ideas or one-off work that does not need a group.
 
 Use native GitHub state instead of custom status labels:
 
@@ -50,13 +48,6 @@ Use native GitHub state instead of custom status labels:
 
 Do not duplicate GitHub issue or milestone state in repository files.
 
-## Deferred issue filing
-
-Do not create GitHub issues until the user asks. Record proposed cycles,
-findings, and follow-ups in the local report or research record. Keep the
-proposed title, problem, required result, and related records there. File the
-issues later when the user requests it.
-
 ## Feature-cycle workflow
 
 Every feature cycle uses the
@@ -66,56 +57,36 @@ implement workflow:
 1. Brainstorm at a level that matches the work. Retrieve existing decisions
    and evidence. Get human approval before implementation.
 2. Write a spec when product behavior or a public contract changes. Put it in
-   `docs/specs/YYYY-MM-DD-<topic>-design.md`. Write an ADR for a durable
+   `docs/specs/YYYY-MM-DD-<topic>-design.md`. Write a short "User-facing
+   behavior" section in the spec. List the commands, options, output, and
+   errors that the user will see, or write `none`. Write an ADR for a durable
    decision that affects several cycles. Put it in
    `docs/adr/NNNN-short-title.md`. Do not create an ADR for a correction to a
    proposal that is under review.
-3. Write or draft the user documentation from the spec. Put it in `docs/` and
-   add it to `nav` in `zensical.toml`. When the cycle changes no user-facing
-   behavior, record that fact in the spec, plan, or local report.
-4. Write a plan when the work has dependent steps, substantial risk, external
+3. Write a plan when the work has dependent steps, substantial risk, external
    effects, or an uncertain implementation path. Put it in
-   `docs/plans/YYYY-MM-DD-<topic>.md`. The plan includes the user documentation
-   work.
-5. Implement one bounded cycle, apply the
+   `docs/plans/YYYY-MM-DD-<topic>.md`. The plan includes tasks to write or
+   update the pages in `docs/`.
+4. Implement one bounded cycle, apply the
    [Testing Value Gate](https://github.com/satyrn-ai/satyrn-evals/blob/main/.agents/skills/testing-value-gate/SKILL.md), and
    update its documentation.
-6. Review the result, user documentation, and evidence before cycle closure.
-   Before human review, use the
-   [PR review loop](https://github.com/rochecompaan/pi-config/tree/main/skills/pr-review-loop).
+5. Review the result and evidence before cycle closure. Make sure that the
+   pages in `docs/` match what the cycle built. Before human review,
+   use the [PR review loop](https://github.com/rochecompaan/pi-config/tree/main/skills/pr-review-loop).
    Use it again after pushing changes to a reviewed pull request. Record every
    finding and its outcome in the pull request description.
 
 Small housekeeping work needs no spec or plan. It still needs proportionate
 brainstorming, human approval before implementation, and review. The GitHub
-issue and pull request can carry its record. If the work changes user-facing
-behavior, it also needs the user documentation step.
-
-## User documentation
-
-User documentation is the public material in `docs/` that explains how to use
-Satyrn Evals. It is not a spec, plan, research note, or ADR.
-
-Write or draft the user documentation after the spec and before the plan. Use
-the spec to state the behavior the user will see. The draft makes the proposed
-behavior concrete before the plan divides it into tasks.
-
-After implementation, update the user documentation to match the result. Make
-sure that every new public page is in `nav` in `zensical.toml` and that the
-strict site build passes.
-
-When a cycle changes no user-facing behavior, record that fact in the spec,
-plan, or local report. Do not write a placeholder page.
-
-Related: [user documentation between spec and plan](adr/0008-write-user-documentation-between-spec-and-plan.md).
+issue and pull request can carry its record.
 
 ## Research and eval evidence
 
 Store research notes and verdicts in
 `docs/research/YYYY-MM-DD-<topic>.md`. Link them from the relevant GitHub
 issue, pull request, spec, plan, or ADR. If research finds promising
-unscheduled work, record it in the research note. File a GitHub issue later
-when the user asks.
+unscheduled work, open a standalone GitHub issue with a link to the research
+document.
 
 An exploratory screen needs a short research note. Record the inputs, what the
 run showed, and the run count. It needs no spec, plan, or preregistration. Do
