@@ -157,6 +157,7 @@ class CommandCgroupProtocolTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_wait_empty_reports_remaining_processes(self) -> None:
         (self.root / "cgroup.procs").write_text("123\n456\n")
+        (self.root / "cgroup.events").write_text("populated 1\nfrozen 0\n")
         with self.assertRaisesRegex(OSError, "123"):
             await CommandCgroup(self.root).wait_empty(0.05)
 

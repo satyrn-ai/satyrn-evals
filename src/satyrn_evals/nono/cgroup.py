@@ -148,12 +148,12 @@ class CommandCgroup:
             if not remaining and populated is not True:
                 return
             if time.monotonic() >= deadline:
-                if populated is True:
-                    raise OSError(f"The command cgroup {self.path} is still populated")
-                raise OSError(
-                    f"The command cgroup {self.path} still has processes: "
-                    f"{sorted(remaining)}"
-                )
+                if remaining:
+                    raise OSError(
+                        f"The command cgroup {self.path} still has processes: "
+                        f"{sorted(remaining)}"
+                    )
+                raise OSError(f"The command cgroup {self.path} is still populated")
             await asyncio.sleep(_POLL_SECONDS)
 
     def remove(self) -> None:
