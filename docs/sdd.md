@@ -38,7 +38,8 @@ result can be a product change, research verdict, infrastructure change, or
 housekeeping outcome. One cycle must fit one reviewable pull request.
 
 Standalone GitHub issues without a milestone are permitted for unscheduled
-ideas or one-off work that does not need a group.
+ideas or one-off work that does not need a group, when the user asks to file
+them.
 
 Use native GitHub state instead of custom status labels:
 
