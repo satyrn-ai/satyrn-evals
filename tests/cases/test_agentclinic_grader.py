@@ -396,6 +396,22 @@ def test_the_offline_grader_accepts_a_plain_page_title_override(
     assert failures == ()
 
 
+def test_the_offline_grader_accepts_whitespace_control_title_block(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """Jinja whitespace-control tags still leave the layout default title."""
+    files = known_good_text(loaded())
+    entry = "<title>{% block title %}AgentClinic{% endblock %}</title>"
+    assert entry in files["templates/base.html"]
+    files["templates/base.html"] = files["templates/base.html"].replace(
+        entry,
+        "<title>{%- block title -%}AgentClinic{%- endblock -%}</title>",
+        1,
+    )
+    failures = _grader_failures(tmp_path, case_python, files)
+    assert failures == ()
+
+
 def test_the_offline_grader_rejects_a_non_agentclinic_layout_default(
     case_python: Path, tmp_path: Path
 ) -> None:

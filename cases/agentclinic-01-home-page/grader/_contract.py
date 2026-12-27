@@ -186,8 +186,8 @@ def _layout_title_default() -> str | None:
     if match is None:
         return None
     content = match.group(1)
-    content = re.sub(r"{%\s*block\s+title\s*%}", "", content)
-    content = re.sub(r"{%\s*endblock(?:\s+title)?\s*%}", "", content)
+    content = re.sub(r"{%[-+]?\s*block\s+title\s*[-+]?%}", "", content)
+    content = re.sub(r"{%[-+]?\s*endblock(?:\s+title)?\s*[-+]?%}", "", content)
     if "{{" in content or "{%" in content:
         return None
     return " ".join(content.split())
