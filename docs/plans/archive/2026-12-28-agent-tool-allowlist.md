@@ -3,7 +3,7 @@
 **Goal:** Let an eval choose an explicit Satyrn Agent tool allowlist while all
 existing arms and the Pi tool policy stay unchanged.
 
-**Design:** [Satyrn Agent tool allowlist design](../specs/2026-12-28-agent-tool-allowlist-design.md)
+**Design:** [Satyrn Agent tool allowlist design](../../specs/2026-12-28-agent-tool-allowlist-design.md)
 
 - Status: closed
 - Date: 2026-12-28
