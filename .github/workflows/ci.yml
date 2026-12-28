@@ -118,5 +118,8 @@ jobs:
           nix profile add --accept-flake-config
           "github:NixOS/nixpkgs/8edc0c72e3a38faf5434e40d1f19431125fe4b30#devenv"
 
-      - name: Build the macOS shell
-        run: devenv shell -- llama-server --version
+      - name: Build the macOS shell and check the version
+        run: |
+          version="$(devenv shell -- llama-server --version)"
+          printf '%s\n' "$version"
+          grep -q '9190 (b64739e' <<<"$version"
