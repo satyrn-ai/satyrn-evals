@@ -50,7 +50,7 @@ token so that you can revoke it without stopping CI.
 3. Print the version and make sure that it matches the pin.
 
    ```bash
-   version="$(llama-server --version)"
+   version="$(llama-server --version 2>&1)"
    printf '%s\n' "$version"
    printf '%s\n' "$version" | grep -q '9190 (b64739e'
    ```
