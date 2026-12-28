@@ -89,37 +89,3 @@ jobs:
             exit 0
           fi
           exit "$status"
-
-  macos-cache:
-    name: Warm the macOS cache
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - name: Check out satyrn-evals
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install Nix
-        uses: cachix/install-nix-action@d9186cbdca7adedf113a159fa91f725a27866771 # v31
-        with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-            accept-flake-config = true
-
-      - name: Use Cachix
-        uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
-        with:
-          name: satyrn-evals
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-
-      - name: Install devenv
-        run: >-
-          nix profile add --accept-flake-config
-          "github:NixOS/nixpkgs/8edc0c72e3a38faf5434e40d1f19431125fe4b30#devenv"
-
-      - name: Build the macOS shell and check the version
-        run: |
-          version="$(devenv shell -- llama-server --version 2>&1)"
-          printf '%s\n' "$version"
-          [[ "$version" == *'9190 (b64739e'* ]]

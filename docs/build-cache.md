@@ -16,8 +16,8 @@ data in a build that you upload.
 ## Prerequisites
 
 Install [Nix and devenv](https://devenv.sh/getting-started/) on the machine
-that will build the package. Use an Apple Silicon Mac to update the same macOS
-variant that the `macos-latest` CI job uses.
+that will build the package. Use an Apple Silicon Mac to update the macOS
+arm64 variant.
 
 In the [Cachix dashboard](https://app.cachix.org/), open the `satyrn-evals`
 cache. Create an auth token with **Read and write** access. Give the token a
