@@ -122,4 +122,4 @@ jobs:
         run: |
           version="$(devenv shell -- llama-server --version)"
           printf '%s\n' "$version"
-          grep -q '9190 (b64739e' <<<"$version"
+          [[ "$version" == *'9190 (b64739e'* ]]
