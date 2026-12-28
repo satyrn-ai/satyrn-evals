@@ -18,6 +18,8 @@ from satyrn_evals.runtime.metrics import RunMetrics  # noqa: TC001 # Pydantic re
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pydantic.main import IncEx
+
     from satyrn_evals.runtime.json import JsonValue
 
 _SCHEMA_URI: str = "https://json-schema.org/draft/2020-12/schema"
@@ -267,7 +269,7 @@ def write_record(record: PublicRecord, path: Path) -> None:
     _require_one_model(record)
     # The record artifact omits the fault key when a trial did not fault, and
     # keeps the required agent_exit_code key, which a valid trial leaves null.
-    excluded: dict[str, object] = {}
+    excluded: IncEx = {}
     if record.error is None:
         excluded["error"] = True
     runtime = record.configuration.runtime
