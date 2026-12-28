@@ -25,3 +25,4 @@ class EngineConfig:
     model_profile: ModelProfile
     agent: AgentSpec = PI_AGENT
     arm: str | None = None
+    tool_allowlist: tuple[str, ...] | None = None

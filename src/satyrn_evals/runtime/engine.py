@@ -126,6 +126,7 @@ def evaluate(  # noqa: PLR0913 - the command line names every trial input
     model: ModelProfile,
     agent: AgentSpec = PI_AGENT,
     arm: str | None = None,
+    tool_allowlist: tuple[str, ...] | None = None,
 ) -> tuple[PublicRecord, ...]:
     """Run the approved cases serially and return one record for each trial."""
     root = Path.cwd()
@@ -143,6 +144,7 @@ def evaluate(  # noqa: PLR0913 - the command line names every trial input
             model_profile=model,
             agent=agent,
             arm=arm,
+            tool_allowlist=tool_allowlist,
         ),
         provider=sandbox_provider,
         cases=cases,

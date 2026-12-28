@@ -217,7 +217,11 @@ def _effective_configuration_sha256(
         },
         "command_sha256": attempt.command_sha256,
         "inputs_sha256": attempt.inputs_sha256,
-        "runtime": runtime.model_dump(mode="json") if runtime is not None else None,
+        "runtime": (
+            runtime.model_dump(mode="json", exclude_none=True)
+            if runtime is not None
+            else None
+        ),
         "capabilities": list(capability_ids) if capability_ids is not None else None,
     }
     content = json.dumps(document, sort_keys=True).encode()
@@ -265,6 +269,7 @@ def prepare_attempt(
         extensions=case.extensions,
         skills=case.skills,
         system_prefix=case.system_prefix,
+        tool_allowlist=config.tool_allowlist,
     )
     input_digests = _input_digests(case)
     inputs_sha256 = _inputs_sha256(input_digests)
@@ -273,19 +278,18 @@ def prepare_attempt(
         input_digests=input_digests,
         extra_arguments=_model_argument_shape(effective_agent, config),
     )
+    agent_config: dict[str, object] = {
+        **effective_agent.metadata(),
+        "session": "sequence" if len(case.prompts) > 1 else "disabled",
+        "timeout_seconds": effective_agent.timeout_seconds,
+        "command_sha256": command_sha256,
+        "inputs_sha256": inputs_sha256,
+        "inputs": input_digests,
+    }
+    if config.tool_allowlist is not None:
+        agent_config["tool_allowlist"] = list(config.tool_allowlist)
     (artifacts / "agent-config.json").write_text(
-        json.dumps(
-            {
-                **effective_agent.metadata(),
-                "session": "sequence" if len(case.prompts) > 1 else "disabled",
-                "timeout_seconds": effective_agent.timeout_seconds,
-                "command_sha256": command_sha256,
-                "inputs_sha256": inputs_sha256,
-                "inputs": input_digests,
-            },
-            indent=2,
-        )
-        + "\n"
+        json.dumps(agent_config, indent=2) + "\n"
     )
     return Attempt(
         engine=engine,

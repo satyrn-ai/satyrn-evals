@@ -22,6 +22,7 @@ proposal that is under review. Update the existing record instead.
 | [0010 - Write user documentation between spec and plan](0010-write-user-documentation-between-spec-and-plan.md) | 2026-12-26 | Every feature cycle writes user documentation between the spec and the plan and updates it after implementation. |
 | [0011 - Defer GitHub issue filing until the user asks](0011-defer-github-issue-filing.md) | 2026-12-26 | Proposed cycles and follow-ups stay in the local report until the user asks to file issues. |
 | [0012 - Allow declared case agent inputs](0012-allow-declared-case-agent-inputs.md) | 2026-12-27 | Cases may declare workspace paths for explicit extensions and skills; discovery stays disabled. |
+| [0013 - Allow an explicit Satyrn Agent tool allowlist](0013-allow-explicit-satyrn-agent-tool-allowlist.md) | 2026-12-28 | An eval may select a fixed Satyrn Agent tool allowlist; the default and Pi keep their tool sets. |
 
 ## File rules
 

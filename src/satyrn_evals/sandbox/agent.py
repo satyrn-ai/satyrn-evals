@@ -122,20 +122,42 @@ print(json.dumps({
 
 @dataclass(frozen=True)
 class AgentInputs:
-    """Explicit workspace-relative extension files and skill directories."""
+    """Explicit case inputs and the optional Satyrn Agent tool allowlist."""
 
     extensions: tuple[str, ...] = ()
     skills: tuple[str, ...] = ()
     system_prefix: str | None = None
+    tool_allowlist: tuple[str, ...] | None = None
 
     @property
     def declared(self) -> bool:
-        """Return whether the case declared any extension, skill, or system prefix."""
-        return bool(self.extensions or self.skills or self.system_prefix is not None)
+        """Return whether the trial declared inputs or a tool allowlist."""
+        return bool(
+            self.extensions
+            or self.skills
+            or self.system_prefix is not None
+            or self.tool_allowlist is not None
+        )
+
+
+def parse_tool_allowlist(value: str | None) -> tuple[str, ...] | None:
+    """Parse one comma-separated tool allowlist and reject empty or repeated names."""
+    if value is None:
+        return None
+    names = tuple(name.strip() for name in value.split(","))
+    if any(not name for name in names):
+        raise ValueError("--tool-allowlist must name non-empty comma-separated tools")
+    if len(set(names)) != len(names):
+        raise ValueError("--tool-allowlist must not repeat a tool name")
+    return names
 
 
 def _explicit_input_arguments(inputs: AgentInputs) -> tuple[str, ...]:
-    """Return explicit Pi input flags; discovery stays disabled."""
+    """Return explicit Pi input flags; discovery and the tool list stay fixed."""
+    if inputs.tool_allowlist is not None:
+        raise ValueError(
+            "Pi keeps its fixed read, bash, edit, and write tool allowlist"
+        )
     flags: list[str] = []
     for extension in inputs.extensions:
         flags.extend(("--extension", extension))
@@ -378,6 +400,8 @@ def _satyrn_agent_input_arguments(inputs: AgentInputs) -> tuple[str, ...]:
         flags.extend(("--extension", extension))
     if inputs.system_prefix is not None:
         flags.extend(("--system-prefix", inputs.system_prefix))
+    if inputs.tool_allowlist is not None:
+        flags.extend(("--tool-allowlist", ",".join(inputs.tool_allowlist)))
     return tuple(flags)
 
 

@@ -174,3 +174,9 @@ covers them.
 A Python file below the Satyrn Agent project directory that exports
 `capabilities(project_dir)` and returns Pydantic AI capabilities. The harness
 loads it only when an explicit `--extension` path names it.
+
+## Tool allowlist
+
+A fixed comma-separated set of Satyrn Agent tool names selected by
+`satyrn-evals run --tool-allowlist NAMES`. The default keeps every tool that
+the selected profile exposes, and Pi keeps its fixed four tools.

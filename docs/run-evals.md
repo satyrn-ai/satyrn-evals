@@ -396,12 +396,30 @@ release. A live Linux CUDA trial is still pending.
 `satyrn-agent` also emits `configuration_effective` and
 `capability_registered` events. The harness reads them into the public record.
 `configuration_effective` names the remediation mode, the context-file and
-skill policy, and the explicit relative skill and extension paths.
+skill policy, the explicit relative skill and extension paths, and the
+`tool_allowlist` list when one is selected.
 `capability_registered` names each capability in the final runtime
 composition, its class name, and whether the Pax frontend receives it. The
 harness maps `guardrail_block` and `guardrail_replace` events into the trace
 metrics. A `guardrail_replace` event with `intervention: timeout_replace`
 increases `metrics.timeout_replacements`.
+
+Add `--tool-allowlist <names>` to expose only the comma-separated Satyrn Agent
+tools. The option is valid only with `--agent satyrn-agent`. When it is absent,
+the default keeps every tool that the selected tool profile exposes. The list
+stays fixed for the trial and changes the command digest and effective
+configuration identity. For example:
+
+```bash
+uv run --frozen satyrn-evals run \
+  --case agentclinic-01-home-page \
+  --provider nono \
+  --agent satyrn-agent \
+  --tool-allowlist read_file,write_file,edit_file,run_command \
+  --host-profile <host-profile.json> \
+  --model-profile <model-profile.json> \
+  --run-root <run-root>
+```
 
 Add `--arm <label>` to name the experiment arm on the record. The arm stays
 separate from the agent name and the model id:
@@ -775,8 +793,16 @@ with `--extension PATH` and `--skill PATH`. Satyrn Agent receives
 `--no-context-files` and `--no-skills` for every trial and loads only the
 declared `--skill` and `--extension` paths.
 
+An explicit `satyrn-evals run --tool-allowlist NAMES` option limits the
+Satyrn Agent tools to the named comma-separated list. Empty and repeated names
+are errors. Pi keeps its fixed `read`, `bash`, `edit`, and `write` tool list
+and rejects the option. When the option is present, `agent-config.json` and
+`configuration.runtime.tool_allowlist` record the list. The default keeps all
+tools and leaves the existing command and identity unchanged.
+
 The record writes the selected input paths and their SHA-256 digests into
-`agent-config.json`. The command digest changes when the inputs change.
+`agent-config.json`. The command digest changes when the inputs or the tool
+allowlist change.
 
 Review extension code before case approval. Extension code runs inside the
 sandbox with the agent's permissions. There is no approval channel, host

@@ -135,6 +135,24 @@ def _records(events_path: Path) -> Iterator[dict[str, JsonValue]]:
         yield loaded
 
 
+def _configuration_event(payload: dict[str, JsonValue]) -> dict[str, object]:
+    """Return one mapped configuration event with an optional tool allowlist."""
+    configuration: dict[str, object] = {
+        "type": "configuration_effective",
+        "remediations": _string(payload.get("remediations")),
+        "context_files": payload.get("context_files"),
+        "skills": payload.get("skills"),
+        "skill_paths": _strings(payload.get("skill_paths")),
+        "extension_paths": _strings(payload.get("extension_paths")),
+    }
+    tool_allowlist = payload.get("tool_allowlist")
+    if isinstance(tool_allowlist, list) and all(
+        isinstance(item, str) for item in tool_allowlist
+    ):
+        configuration["tool_allowlist"] = list(tool_allowlist)
+    return configuration
+
+
 def _lines(events_path: Path) -> list[str]:  # noqa: PLR0912 - one branch per event kind
     """Return Pi trace lines for one satyrn-agent session event log."""
     lines: list[str] = []
@@ -176,18 +194,7 @@ def _lines(events_path: Path) -> list[str]:  # noqa: PLR0912 - one branch per ev
                 )
             )
         elif kind == "configuration_effective":
-            lines.append(
-                json.dumps(
-                    {
-                        "type": "configuration_effective",
-                        "remediations": _string(payload.get("remediations")),
-                        "context_files": payload.get("context_files"),
-                        "skills": payload.get("skills"),
-                        "skill_paths": _strings(payload.get("skill_paths")),
-                        "extension_paths": _strings(payload.get("extension_paths")),
-                    }
-                )
-            )
+            lines.append(json.dumps(_configuration_event(payload)))
         elif kind == "capability_registered":
             lines.append(
                 json.dumps(
@@ -260,6 +267,11 @@ def read_satyrn_agent_effective_configuration(
             "skill_paths": list(_strings(payload.get("skill_paths"))),
             "extension_paths": list(_strings(payload.get("extension_paths"))),
         }
+        tool_allowlist = payload.get("tool_allowlist")
+        if isinstance(tool_allowlist, list) and all(
+            isinstance(item, str) for item in tool_allowlist
+        ):
+            configuration["tool_allowlist"] = list(tool_allowlist)
     return configuration
 
 

@@ -478,6 +478,7 @@ class AttemptSandbox:
             extensions=self.attempt.case.extensions,
             skills=self.attempt.case.skills,
             system_prefix=self.attempt.case.system_prefix,
+            tool_allowlist=self.attempt.config.tool_allowlist,
         )
         commands = agent.commands_for(
             executable, instructions, state_dir, inputs=inputs

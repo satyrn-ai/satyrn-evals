@@ -23,6 +23,7 @@ nav = [
   { "Contributing" = "contributing.md" },
   { "Architecture decisions" = [
     "adr/README.md",
+    "adr/0013-allow-explicit-satyrn-agent-tool-allowlist.md",
     "adr/0012-allow-declared-case-agent-inputs.md",
     "adr/0011-defer-github-issue-filing.md",
     "adr/0010-write-user-documentation-between-spec-and-plan.md",
@@ -38,6 +39,7 @@ nav = [
     "adr/template.md",
   ] },
   { "Specifications" = [
+    "specs/2026-12-28-agent-tool-allowlist-design.md",
     "specs/2026-12-27-case-agent-inputs-design.md",
     "specs/2026-12-26-inference-preflight-design.md",
     "specs/2026-12-25-prism-inference-support-design.md",
@@ -62,6 +64,7 @@ nav = [
     "specs/2026-12-06-m1-sdd-process-design.md",
   ] },
   { "Plans" = [
+    "plans/archive/2026-12-28-agent-tool-allowlist.md",
     "plans/archive/2026-12-27-case-agent-inputs.md",
     "plans/archive/2026-12-26-inference-preflight.md",
     "plans/2026-12-25-proc-isolation.md",

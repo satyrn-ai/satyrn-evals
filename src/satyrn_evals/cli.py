@@ -21,7 +21,7 @@ from satyrn_evals.runtime.engine import evaluate
 from satyrn_evals.runtime.evidence import index_evidence, manifest_text
 from satyrn_evals.runtime.pi_session import PiSessionError, convert_pi_session
 from satyrn_evals.runtime.report import build_report
-from satyrn_evals.sandbox.agent import select_agent
+from satyrn_evals.sandbox.agent import parse_tool_allowlist, select_agent
 from satyrn_evals.sandbox.contract import load_host_profile
 from satyrn_evals.sandbox.host_profile import (
     FRAGMENT_ENV,
@@ -227,6 +227,10 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--arm",
         help="The experiment arm label to record with the trial.",
+    )
+    run.add_argument(
+        "--tool-allowlist",
+        help="Expose only these comma-separated Satyrn Agent tools; default keeps the profile tool set.",
     )
     return parser
 
@@ -435,6 +439,9 @@ def _run(values: dict[str, object]) -> int:
     arm = _optional_text(values, "arm")
     if arm is not None and not arm.strip():
         raise ValueError("--arm must not be empty")
+    tool_allowlist = parse_tool_allowlist(_optional_text(values, "tool_allowlist"))
+    if tool_allowlist is not None and agent.toolchain != "satyrn-agent":
+        raise ValueError("--tool-allowlist is supported only with --agent satyrn-agent")
     records = evaluate(
         [case_id],
         run_root,
@@ -444,6 +451,7 @@ def _run(values: dict[str, object]) -> int:
         model=model,
         agent=agent,
         arm=arm,
+        tool_allowlist=tool_allowlist,
     )
     for record in records:
         record_path = run_root / record.artifacts.root / RECORD_FILE

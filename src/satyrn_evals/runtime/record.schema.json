@@ -581,6 +581,21 @@
           ],
           "default": null,
           "title": "Skills"
+        },
+        "tool_allowlist": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tool Allowlist"
         }
       },
       "title": "RuntimeConfigurationBlock",

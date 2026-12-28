@@ -113,6 +113,7 @@ class RuntimeConfigurationBlock(BaseModel):
     skills: bool | None = None
     skill_paths: tuple[str, ...] = ()
     extension_paths: tuple[str, ...] = ()
+    tool_allowlist: tuple[str, ...] | None = None
 
 
 class ConfigurationBlock(BaseModel):
@@ -266,8 +267,13 @@ def write_record(record: PublicRecord, path: Path) -> None:
     _require_one_model(record)
     # The record artifact omits the fault key when a trial did not fault, and
     # keeps the required agent_exit_code key, which a valid trial leaves null.
-    excluded = {"error"} if record.error is None else None
-    path.write_text(record.model_dump_json(indent=2, exclude=excluded) + "\n")
+    excluded: dict[str, object] = {}
+    if record.error is None:
+        excluded["error"] = True
+    runtime = record.configuration.runtime
+    if runtime is not None and runtime.tool_allowlist is None:
+        excluded["configuration"] = {"runtime": {"tool_allowlist": True}}
+    path.write_text(record.model_dump_json(indent=2, exclude=excluded or None) + "\n")
 
 
 def record_json_schema() -> dict[str, JsonValue]:
