@@ -90,24 +90,17 @@ jobs:
           fi
           exit "$status"
 
-  # Temporary early qualification of the pinned nono-py fork. Task 7 of the
-  # macOS supervisor cleanup cycle replaces this job with the full sandbox
-  # matrix.
-  fork-macos:
-    runs-on: macos-latest
+  sandbox:
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
     steps:
       - name: Check out satyrn-evals
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
-
-      - name: Check out the pinned nono-py fork
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: rochecompaan/nono-py
-          ref: 2c7aac518446ea779443a12e84bba98453048411
-          path: nono-fork
           persist-credentials: false
 
       - name: Install Nix
@@ -131,22 +124,73 @@ jobs:
       - name: Sync the locked dependencies
         run: devenv shell -- uv sync --frozen
 
-      - name: Run the fork macOS lifecycle tests
+      - name: Generate the host profile
+        run: >-
+          devenv shell -- uv run --frozen satyrn-evals host-profile
+          --output "$RUNNER_TEMP/host-profile.json"
+
+      - name: Delegate the current cgroup v2 directory
+        if: runner.os == 'Linux'
         run: |
           set -euo pipefail
-          git -C nono-fork rev-parse HEAD
-          status=0
-          output="$(devenv shell -- uv run --frozen python -m pytest -q \
-            nono-fork/tests/test_darwin_lifecycle.py 2>&1)" || status=$?
-          printf '%s\n' "$output"
-          if [ "$status" -ne 0 ]; then
-            exit "$status"
-          fi
-          if ! grep -Eq '[1-9][0-9]* passed' <<<"$output"; then
-            echo "The fork lifecycle run selected no passing tests." >&2
+          relative="$(awk -F: '$1 == "0" && $2 == "" { print $3 }' /proc/self/cgroup)"
+          if [ -z "$relative" ]; then
+            echo "The runner process has no cgroup v2 hierarchy." >&2
             exit 1
           fi
-          if grep -Eq '[1-9][0-9]* skipped' <<<"$output"; then
-            echo "The fork lifecycle run skipped selected tests." >&2
+          cgroup_directory="/sys/fs/cgroup${relative}"
+          if [ ! -d "$cgroup_directory" ]; then
+            echo "The cgroup v2 directory is absent: $cgroup_directory" >&2
             exit 1
           fi
+          sudo chown "$(id -u):$(id -g)" "$cgroup_directory"
+          if [ ! -w "$cgroup_directory" ]; then
+            echo "The cgroup v2 directory is not writable: $cgroup_directory" >&2
+            exit 1
+          fi
+          echo "Writable cgroup v2 delegation: $cgroup_directory"
+
+      - name: Run the real sandbox tests
+        env:
+          SATYRN_HOST_PROFILE: ${{ runner.temp }}/host-profile.json
+          SATYRN_REAL_NONO: "1"
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/sandbox-junit.xml"
+          rm -f "$report"
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            selection=(
+              tests/test_nono_integration.py::RealNonoTests
+              tests/test_nono_darwin.py::DarwinIntegrationTests
+              --deselect
+              tests/test_nono_integration.py::RealNonoTests::test_a_child_cannot_select_the_host_cleanup_group
+              --deselect
+              tests/test_nono_integration.py::RealNonoTests::test_agent_cannot_read_harness_environ
+            )
+          else
+            selection=(tests/test_nono_integration.py::RealNonoTests)
+          fi
+          devenv shell -- uv run --frozen pytest -q \
+            --junit-xml="$report" "${selection[@]}"
+          if [ ! -s "$report" ]; then
+            echo "The JUnit report is absent or empty: $report" >&2
+            exit 1
+          fi
+          devenv shell -- uv run --frozen python - "$report" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ElementTree
+          from pathlib import Path
+
+          report = Path(sys.argv[1])
+          root = ElementTree.parse(report).getroot()
+          cases = root.findall(".//testcase")
+          skipped = root.findall(".//skipped")
+          print(
+              f"JUnit report {report}: "
+              f"{len(cases)} selected tests, {len(skipped)} skipped"
+          )
+          if not cases:
+              raise SystemExit("The sandbox run selected zero tests.")
+          if skipped:
+              raise SystemExit("The sandbox run skipped selected tests.")
+          PY
