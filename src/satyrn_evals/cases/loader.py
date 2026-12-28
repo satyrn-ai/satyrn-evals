@@ -57,6 +57,7 @@ class LoadedCase:
     sha256: Sha256Hex
     extensions: tuple[str, ...] = ()
     skills: tuple[str, ...] = ()
+    system_prefix: str | None = None
 
 
 def _resolve_inside(case_dir: Path, relative: str) -> Path:
@@ -163,6 +164,14 @@ def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
     skills = _load_agent_inputs(
         workspace, spec.inputs.skills, "skills", directories=True
     )
+    system_prefix: str | None = None
+    if spec.inputs.system_prefix is not None:
+        system_path = _resolve_inside(workspace, spec.inputs.system_prefix)
+        if not system_path.is_file():
+            raise ValueError(
+                f"System prefix path is not a file: {spec.inputs.system_prefix}"
+            )
+        system_prefix = system_path.read_text(encoding="utf-8").strip()
     provenance = Provenance.model_validate(
         read_json(_resolve_inside(case_dir, spec.metadata.source))
     )
@@ -193,6 +202,7 @@ def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
         sha256=entry.sha256,
         extensions=extensions,
         skills=skills,
+        system_prefix=system_prefix,
     )
 
 

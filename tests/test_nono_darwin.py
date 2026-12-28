@@ -14,7 +14,7 @@ import unittest
 from collections import deque
 from collections.abc import Callable
 from pathlib import Path
-from typing import cast, override
+from typing import Any, cast, override
 from unittest.mock import patch
 
 import pytest
@@ -935,3 +935,22 @@ class DarwinIntegrationTests(unittest.IsolatedAsyncioTestCase):
         await _wait_for_file(marker)
         child_pid = int(marker.read_text())
         self.assertFalse(_process_running(child_pid))
+
+
+def test_empty_task_port_for_exited_process_is_none() -> None:
+    import ctypes
+
+    api = cast("Any", object.__new__(darwin._CtypesDarwinApi))
+    api._self_task = 0
+
+    def empty_port(self_task: int, pid: int, port: Any) -> int:
+        pointer = ctypes.cast(port, ctypes.POINTER(ctypes.c_uint))
+        pointer.contents.value = 0
+        return 0
+
+    api._task_name_for_pid = empty_port
+    api.process_info = lambda _pid: None
+    assert api.open_task_port(12345) is None
+    api.process_info = lambda _pid: _snapshot(12345, 1, status=2)
+    with pytest.raises(OSError, match="empty port"):
+        api.open_task_port(12345)

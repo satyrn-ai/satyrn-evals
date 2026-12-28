@@ -131,7 +131,7 @@ def error_block_for(error: AttemptStageError) -> ErrorBlock:
 
 
 def _input_digests(case: LoadedCase) -> dict[str, dict[str, str]]:
-    """Return content digests for declared extension files and skill directories."""
+    """Return content digests for declared extensions, skills, and system prefix."""
 
     def digest_path(path: Path) -> str:
         digest = hashlib.sha256()
@@ -144,7 +144,7 @@ def _input_digests(case: LoadedCase) -> dict[str, dict[str, str]]:
             digest.update(path.read_bytes())
         return digest.hexdigest()
 
-    return {
+    digests = {
         "extensions": {
             relative: digest_path(case.workspace / relative)
             for relative in case.extensions
@@ -153,6 +153,11 @@ def _input_digests(case: LoadedCase) -> dict[str, dict[str, str]]:
             relative: digest_path(case.workspace / relative) for relative in case.skills
         },
     }
+    if case.system_prefix is not None:
+        digests["system_prefix"] = {
+            "sha256": hashlib.sha256(case.system_prefix.encode()).hexdigest()
+        }
+    return digests
 
 
 def _inputs_sha256(input_digests: dict[str, dict[str, str]]) -> str:
@@ -256,7 +261,11 @@ def prepare_attempt(
     (artifacts / "model-profile.json").write_bytes(
         _validated_profile_bytes(config.model_profile)
     )
-    inputs = AgentInputs(extensions=case.extensions, skills=case.skills)
+    inputs = AgentInputs(
+        extensions=case.extensions,
+        skills=case.skills,
+        system_prefix=case.system_prefix,
+    )
     input_digests = _input_digests(case)
     inputs_sha256 = _inputs_sha256(input_digests)
     command_sha256 = effective_agent.digest(

@@ -261,3 +261,67 @@ def test_default_inputs_keep_agent_config_shape(tmp_path: Path) -> None:
     document = json.loads((attempt.artifacts / "agent-config.json").read_text())
 
     assert document["inputs"] == {"extensions": {}, "skills": {}}
+
+
+def test_system_prefix_is_loaded_and_passed_to_agents(tmp_path: Path) -> None:
+    temporary = write_case(tmp_path / "repo")
+    prefix = temporary.case_dir / "workspace" / "prefix.txt"
+    prefix.write_text("ROLE SENTENCE.\n")
+    original = (temporary.case_dir / "case.yaml").read_text()
+    (temporary.case_dir / "case.yaml").write_text(
+        original.replace(
+            "  workspace: workspace\n",
+            "  workspace: workspace\n  system_prefix: prefix.txt\n",
+        )
+    )
+    entry = temporary.entry.model_copy(
+        update={"sha256": content_hash(temporary.case_dir)}
+    )
+
+    case = load_case(entry, temporary.root)
+
+    assert case.system_prefix == "ROLE SENTENCE."
+    inputs = AgentInputs(system_prefix=case.system_prefix)
+    selected = agent_for_model(model_settings(), SATYRN_AGENT)
+    command = selected.commands_for(
+        Path("/toolchain/satyrn-agent"), ("fix",), tmp_path, inputs=inputs
+    )[0]
+    assert command[command.index("--system-prefix") + 1] == "ROLE SENTENCE."
+    assert selected.digest(inputs=inputs) != selected.digest()
+    pi_command = agent_for_model(model_settings()).commands_for(
+        Path("/toolchain/pi"), ("fix",), tmp_path, inputs=inputs
+    )[0]
+    assert (
+        pi_command[pi_command.index("--append-system-prompt") + 1] == "ROLE SENTENCE."
+    )
+
+
+def test_prepare_attempt_hashes_system_prefix(tmp_path: Path) -> None:
+    temporary = write_case(tmp_path / "repo")
+    prefix = temporary.case_dir / "workspace" / "prefix.txt"
+    prefix.write_text("ROLE SENTENCE.\n")
+    original = (temporary.case_dir / "case.yaml").read_text()
+    (temporary.case_dir / "case.yaml").write_text(
+        original.replace(
+            "  workspace: workspace\n",
+            "  workspace: workspace\n  system_prefix: prefix.txt\n",
+        )
+    )
+    entry = temporary.entry.model_copy(
+        update={"sha256": content_hash(temporary.case_dir)}
+    )
+    case = load_case(entry, temporary.root)
+    config = EngineConfig(
+        sandbox_provider="nono",
+        host_profile_path=tmp_path / "host.json",
+        run_root=tmp_path / "run",
+        model_profile=fixture_model_profile(tmp_path),
+        agent=SATYRN_AGENT,
+    )
+
+    attempt = prepare_attempt("pydantic-evals", config, case, agent=SATYRN_AGENT)
+
+    document = json.loads((attempt.artifacts / "agent-config.json").read_text())
+    assert document["inputs"]["system_prefix"] == {
+        "sha256": hashlib.sha256(b"ROLE SENTENCE.").hexdigest()
+    }

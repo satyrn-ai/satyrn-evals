@@ -201,6 +201,9 @@ class _CtypesDarwinApi:
         result = int(self._task_name_for_pid(self._self_task, pid, ctypes.byref(port)))
         if result == 0:
             if port.value == 0:
+                snapshot = self.process_info(pid)
+                if snapshot is None or snapshot.status == _ZOMBIE_STATUS:
+                    return None
                 raise OSError(
                     errno.EIO,
                     f"task_name_for_pid returned an empty port for process {pid}",

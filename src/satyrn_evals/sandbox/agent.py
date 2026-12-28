@@ -126,11 +126,12 @@ class AgentInputs:
 
     extensions: tuple[str, ...] = ()
     skills: tuple[str, ...] = ()
+    system_prefix: str | None = None
 
     @property
     def declared(self) -> bool:
-        """Return whether the case declared any extension or skill."""
-        return bool(self.extensions or self.skills)
+        """Return whether the case declared any extension, skill, or system prefix."""
+        return bool(self.extensions or self.skills or self.system_prefix is not None)
 
 
 def _explicit_input_arguments(inputs: AgentInputs) -> tuple[str, ...]:
@@ -140,6 +141,8 @@ def _explicit_input_arguments(inputs: AgentInputs) -> tuple[str, ...]:
         flags.extend(("--extension", extension))
     for skill in inputs.skills:
         flags.extend(("--skill", skill))
+    if inputs.system_prefix is not None:
+        flags.extend(("--append-system-prompt", inputs.system_prefix))
     return tuple(flags)
 
 
@@ -373,6 +376,8 @@ def _satyrn_agent_input_arguments(inputs: AgentInputs) -> tuple[str, ...]:
         flags.extend(("--skill", skill))
     for extension in inputs.extensions:
         flags.extend(("--extension", extension))
+    if inputs.system_prefix is not None:
+        flags.extend(("--system-prefix", inputs.system_prefix))
     return tuple(flags)
 
 

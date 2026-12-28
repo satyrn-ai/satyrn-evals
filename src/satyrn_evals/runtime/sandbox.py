@@ -477,6 +477,7 @@ class AttemptSandbox:
         inputs = AgentInputs(
             extensions=self.attempt.case.extensions,
             skills=self.attempt.case.skills,
+            system_prefix=self.attempt.case.system_prefix,
         )
         commands = agent.commands_for(
             executable, instructions, state_dir, inputs=inputs

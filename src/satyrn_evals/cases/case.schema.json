@@ -62,6 +62,19 @@
           "title": "Skills",
           "type": "array"
         },
+        "system_prefix": {
+          "anyOf": [
+            {
+              "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "System Prefix"
+        },
         "workspace": {
           "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
           "title": "Workspace",
@@ -149,6 +162,19 @@
           },
           "title": "Skills",
           "type": "array"
+        },
+        "system_prefix": {
+          "anyOf": [
+            {
+              "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "System Prefix"
         },
         "workspace": {
           "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
