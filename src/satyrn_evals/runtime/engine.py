@@ -129,6 +129,7 @@ def evaluate(  # noqa: PLR0913 - the command line names every trial input
     tool_allowlist: tuple[str, ...] | None = None,
     compaction_keep_recent_tokens: int | None = None,
     apply_model_profile: bool = False,
+    completion_followups: bool = False,
 ) -> tuple[PublicRecord, ...]:
     """Run the approved cases serially and return one record for each trial."""
     root = Path.cwd()
@@ -149,6 +150,7 @@ def evaluate(  # noqa: PLR0913 - the command line names every trial input
             tool_allowlist=tool_allowlist,
             compaction_keep_recent_tokens=compaction_keep_recent_tokens,
             apply_model_profile=apply_model_profile,
+            completion_followups=completion_followups,
         ),
         provider=sandbox_provider,
         cases=cases,

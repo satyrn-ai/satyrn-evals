@@ -121,6 +121,18 @@ class RuntimeModelProfileBlock(BaseModel):
     thinking: str
 
 
+class RuntimeCompletionFollowupsBlock(BaseModel):
+    """The fixed completion follow-up caps and prompts that the agent used."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    empty_reply_continues: int
+    refused_finish_continues: int
+    question_skips: int
+    continue_prompt: NonEmptyStr
+    skip_questions_prompt: NonEmptyStr
+
+
 class RuntimeConfigurationBlock(BaseModel):
     """The effective agent settings that the agent reported at runtime."""
 
@@ -134,6 +146,7 @@ class RuntimeConfigurationBlock(BaseModel):
     tool_allowlist: tuple[str, ...] | None = None
     compaction_keep_recent_tokens: int | None = None
     model_profile: RuntimeModelProfileBlock | None = None
+    completion_followups: RuntimeCompletionFollowupsBlock | None = None
 
 
 class ConfigurationBlock(BaseModel):
@@ -299,6 +312,8 @@ def write_record(record: PublicRecord, path: Path) -> None:
             runtime_excluded["compaction_keep_recent_tokens"] = True
         if runtime.model_profile is None:
             runtime_excluded["model_profile"] = True
+        if runtime.completion_followups is None:
+            runtime_excluded["completion_followups"] = True
     if runtime_excluded:
         excluded["configuration"] = {"runtime": runtime_excluded}
     path.write_text(

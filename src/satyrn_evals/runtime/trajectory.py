@@ -113,6 +113,24 @@ class GuardrailInterventionEvent:
 
 
 @dataclass(frozen=True)
+class CompletionCheckEvent:
+    """One completed reply classification from the completion follow-up rule."""
+
+    type: Literal["completion_check"]
+    reason: str
+
+
+@dataclass(frozen=True)
+class CompletionFollowupEvent:
+    """One completion follow-up prompt sent by the agent."""
+
+    type: Literal["completion_followup"]
+    reason: str
+    prompt: str
+    count: int | None
+
+
+@dataclass(frozen=True)
 class OtherEvent:
     """An event that the metrics do not model. The type is still available."""
 
@@ -128,6 +146,8 @@ type TraceEvent = (
     | BudgetPeakEvent
     | CapabilityRegisteredEvent
     | GuardrailInterventionEvent
+    | CompletionCheckEvent
+    | CompletionFollowupEvent
     | OtherEvent
 )
 
@@ -191,7 +211,17 @@ def _message(event: dict[str, JsonValue]) -> AssistantMessage:
     )
 
 
-def _event(line: str) -> TraceEvent:  # noqa: PLR0911 - one branch per trace event
+def _completion_event(
+    name: str, event: dict[str, JsonValue]
+) -> CompletionCheckEvent | CompletionFollowupEvent | None:
+    """Return a completion follow-up trace event, or None for another name."""
+    completion = _completion_event(name, event)
+    if completion is not None:
+        return completion
+    return None
+
+
+def _event(line: str) -> TraceEvent:  # noqa: PLR0911, PLR0912 - one branch per trace event
     # json.loads returns Any. This cast is the one place where a trace line
     # enters the package, and every event below gets a typed class.
     data = cast("JsonValue", json.loads(line))
@@ -245,6 +275,21 @@ def _event(line: str) -> TraceEvent:  # noqa: PLR0911 - one branch per trace eve
                 else "",
                 hosted=event.get("hosted") is True,
             )
+    if name == "completion_check":
+        reason = event.get("reason")
+        return CompletionCheckEvent(
+            type="completion_check",
+            reason=reason if isinstance(reason, str) else "",
+        )
+    if name == "completion_followup":
+        reason = event.get("reason")
+        prompt = event.get("prompt")
+        return CompletionFollowupEvent(
+            type="completion_followup",
+            reason=reason if isinstance(reason, str) else "",
+            prompt=prompt if isinstance(prompt, str) else "",
+            count=_int(event.get("count")),
+        )
     if name in {"guardrail_block", "guardrail_replace"}:
         guardrail = event.get("guardrail")
         tool_name = event.get("toolName")

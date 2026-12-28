@@ -152,7 +152,10 @@ def test_satyrn_agent_command_default_is_unchanged_and_profile_is_explicit(
     )
     assert "--nothink" in configured
     assert sequence[sequence.index("--top-k") + 1] == "20"
-    assert selected.digest(inputs=AgentInputs(apply_model_profile=True)) != selected.digest()
+    assert (
+        selected.digest(inputs=AgentInputs(apply_model_profile=True))
+        != selected.digest()
+    )
 
 
 def test_model_profile_thinking_level_replaces_nothink(tmp_path: Path) -> None:
@@ -257,16 +260,19 @@ def test_model_profile_runtime_identity_and_record(tmp_path: Path) -> None:
     plain_config = cast("dict[str, object]", plain_stored["configuration"])
     configured_config = cast("dict[str, object]", configured_stored["configuration"])
     assert "model_profile" not in cast("dict[str, object]", plain_config["runtime"])
-    assert cast("dict[str, object]", configured_config["runtime"])[
-        "model_profile"
-    ] == _model_profile_payload()
+    assert (
+        cast("dict[str, object]", configured_config["runtime"])["model_profile"]
+        == _model_profile_payload()
+    )
     assert (
         plain_record.configuration.effective_sha256
         != configured_record.configuration.effective_sha256
     )
 
 
-def test_trace_reader_maps_model_profile_and_ignores_a_bad_value(tmp_path: Path) -> None:
+def test_trace_reader_maps_model_profile_and_ignores_a_bad_value(
+    tmp_path: Path,
+) -> None:
     state_root = tmp_path / "state"
     events = state_root / "sessions" / "session-one" / "events.jsonl"
     events.parent.mkdir(parents=True)

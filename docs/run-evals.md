@@ -403,8 +403,9 @@ release. A live Linux CUDA trial is still pending.
 `capability_registered` events. The harness reads them into the public record.
 `configuration_effective` names the remediation mode, the context-file and
 skill policy, the explicit relative skill and extension paths, the
-`tool_allowlist` list when one is selected, and the
-`compaction_keep_recent_tokens` integer when a compaction window is selected.
+`tool_allowlist` list when one is selected, the
+`compaction_keep_recent_tokens` integer when a compaction window is selected,
+and the `completion_followups` object when completion follow-ups are selected.
 `capability_registered` names each capability in the final runtime
 composition, its class name, and whether the Pax frontend receives it. The
 harness maps `guardrail_block` and `guardrail_replace` events into the trace
@@ -442,6 +443,28 @@ uv run --frozen satyrn-evals run \
   --provider nono \
   --agent satyrn-agent \
   --compaction-keep-recent-tokens 8000 \
+  --host-profile <host-profile.json> \
+  --model-profile <model-profile.json> \
+  --run-root <run-root>
+```
+
+Add `--completion-followups` to enable the fixed completion follow-up rule for
+Satyrn Agent. The option is valid only with `--agent satyrn-agent`, and the
+default is off. The rule sends `Continue.` up to three times after an empty
+reply, `Continue.` once after a `finish_refused` event, and one skip-questions
+prompt when a reply ends with `?`. The caps are part of the command digest and
+the effective configuration identity. The agent runs the follow-ups in the
+same session. The trial records the caps in
+`configuration.runtime.completion_followups` and counts follow-up checks and
+prompts in the trace metrics. It loads no extension, guard, acceptance gate,
+or workflow hook. For example:
+
+```bash
+uv run --frozen satyrn-evals run \
+  --case agentclinic-01-home-page \
+  --provider nono \
+  --agent satyrn-agent \
+  --completion-followups \
   --host-profile <host-profile.json> \
   --model-profile <model-profile.json> \
   --run-root <run-root>
@@ -621,14 +644,16 @@ arguments that the harness adds for Satyrn Agent. `inputs_sha256` covers the
 declared extension and skill paths and their content hashes. `runtime` holds
 the settings that the agent reported, or `null` when it reported none.
 `runtime.model_profile` holds the effective model settings when Satyrn Agent
-reports them.
+reports them. `runtime.completion_followups` holds the completion follow-up
+caps and prompts when Satyrn Agent reports them.
 `effective_sha256` is the digest of the arm, agent and model settings, command
 and input digests, runtime settings, and registered capabilities. It does not
 include host paths or the host profile hash. Old records without the block
 still load with null values.
 
-The metrics also hold `timeout_replacements`, `capability_registrations`, and
-`capability_ids`. A measured trace with no matching event reports `0` or an
+The metrics also hold `timeout_replacements`, `capability_registrations`,
+`capability_ids`, `followups`, `empty_turns`, `refused_finishes`, and
+`question_turns`. A measured trace with no matching event reports `0` or an
 empty list. An absent or corrupt trace reports `missing`.
 
 Git ignores the default run root, because `.gitignore` lists `/runs/`.
@@ -844,9 +869,17 @@ Agent reports the effective model settings in
 `configuration.runtime.model_profile`. The default leaves the existing command
 and identity unchanged.
 
+An explicit `satyrn-evals run --completion-followups` option enables the fixed
+completion follow-up rule for Satyrn Agent. The default is off. Pi rejects the
+option. When the option is present, `agent-config.json` records the
+`completion_followups` caps and prompt texts, and Satyrn Agent reports the
+same object in `configuration.runtime.completion_followups`. The default
+leaves the existing command and identity unchanged.
+
 The record writes the selected input paths and their SHA-256 digests into
 `agent-config.json`. The command digest changes when the inputs, the tool
-allowlist, or the compaction window change.
+allowlist, the compaction window, the model profile application, or completion
+follow-ups change.
 
 Review extension code before case approval. Extension code runs inside the
 sandbox with the agent's permissions. There is no approval channel, host

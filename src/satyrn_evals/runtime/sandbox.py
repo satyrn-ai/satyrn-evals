@@ -483,6 +483,7 @@ class AttemptSandbox:
                 self.attempt.config.compaction_keep_recent_tokens
             ),
             apply_model_profile=self.attempt.config.apply_model_profile,
+            completion_followups=self.attempt.config.completion_followups,
         )
         commands = agent.commands_for(
             executable, instructions, state_dir, inputs=inputs

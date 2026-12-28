@@ -142,6 +142,13 @@ turns, tool calls, tokens, and token rate. A source that holds no value reports
 
 Related: [trace state](#trace-state).
 
+## Completion follow-ups
+
+The fixed capped reply prompts selected by
+`satyrn-evals run --completion-followups` for Satyrn Agent. The rule sends
+`Continue.` after an empty reply or refused finish and one skip-questions
+prompt after a question. Pi keeps its fixed behavior.
+
 ## Test interface
 
 The required `interface` record in a [case](#case). Its command starts the

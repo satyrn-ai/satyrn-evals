@@ -17,6 +17,8 @@ from satyrn_evals.runtime.trajectory import (
     BudgetPeakEvent,
     CapabilityRegisteredEvent,
     CompactionEnd,
+    CompletionCheckEvent,
+    CompletionFollowupEvent,
     GuardrailInterventionEvent,
     MessageEnd,
     TokenRateEvent,
@@ -107,6 +109,10 @@ class RunMetrics(BaseModel):
     timeout_replacements: Measured[int] = "missing"
     capability_registrations: Measured[int] = "missing"
     capability_ids: Measured[tuple[str, ...]] = "missing"
+    followups: Measured[int] = "missing"
+    empty_turns: Measured[int] = "missing"
+    refused_finishes: Measured[int] = "missing"
+    question_turns: Measured[int] = "missing"
     tokens: Measured[TokenCounts]
     tokens_per_second: Measured[TokenRate]
     budget: Measured[BudgetPeak]
@@ -128,6 +134,10 @@ class _TraceMetrics:
     timeout_replacements: Measured[int] = "missing"
     capability_registrations: Measured[int] = "missing"
     capability_ids: Measured[tuple[str, ...]] = "missing"
+    followups: Measured[int] = "missing"
+    empty_turns: Measured[int] = "missing"
+    refused_finishes: Measured[int] = "missing"
+    question_turns: Measured[int] = "missing"
 
 
 _MISSING_TRACE: _TraceMetrics = _TraceMetrics(
@@ -206,6 +216,10 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:  # noqa: C901, PLR0912, PL
     timeout_replacements = 0
     capability_registrations = 0
     capability_ids: list[str] = []
+    followups = 0
+    empty_turns = 0
+    refused_finishes = 0
+    question_turns = 0
     compactions = 0
     exercised = False
     input_tokens = 0
@@ -233,6 +247,15 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:  # noqa: C901, PLR0912, PL
         elif isinstance(event, CapabilityRegisteredEvent):
             capability_registrations += 1
             capability_ids.append(event.capability)
+        elif isinstance(event, CompletionCheckEvent):
+            if event.reason == "empty_reply":
+                empty_turns += 1
+            elif event.reason == "refused_finish":
+                refused_finishes += 1
+            elif event.reason == "question":
+                question_turns += 1
+        elif isinstance(event, CompletionFollowupEvent):
+            followups += 1
         elif isinstance(event, CompactionEnd):
             # One compaction writes a start event and an end event. Count the
             # completed cycle, and record that the path was exercised.
@@ -284,6 +307,10 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:  # noqa: C901, PLR0912, PL
         timeout_replacements=timeout_replacements,
         capability_registrations=capability_registrations,
         capability_ids=tuple(capability_ids),
+        followups=followups,
+        empty_turns=empty_turns,
+        refused_finishes=refused_finishes,
+        question_turns=question_turns,
         tokens=tokens,
         compactions=Compactions(count=compactions, exercised=exercised),
         rate=rate,
@@ -364,6 +391,10 @@ def run_metrics(trial: Path, *, context_window: int) -> RunMetrics:
         timeout_replacements=trace_metrics.timeout_replacements,
         capability_registrations=trace_metrics.capability_registrations,
         capability_ids=trace_metrics.capability_ids,
+        followups=trace_metrics.followups,
+        empty_turns=trace_metrics.empty_turns,
+        refused_finishes=trace_metrics.refused_finishes,
+        question_turns=trace_metrics.question_turns,
         tokens=trace_metrics.tokens,
         tokens_per_second=rate,
         budget=budget,

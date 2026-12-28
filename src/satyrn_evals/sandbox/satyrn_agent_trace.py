@@ -178,6 +178,33 @@ def _model_profile(payload: dict[str, JsonValue]) -> dict[str, object] | None:
     }
 
 
+def _completion_followups(payload: dict[str, JsonValue]) -> dict[str, object] | None:
+    """Return one complete fixed completion-follow-up configuration, if present."""
+    raw = payload.get("completion_followups")
+    if not isinstance(raw, dict):
+        return None
+    empty_reply = _int(raw.get("empty_reply_continues"))
+    refused_finish = _int(raw.get("refused_finish_continues"))
+    question_skips = _int(raw.get("question_skips"))
+    continue_prompt = _string(raw.get("continue_prompt"))
+    skip_prompt = _string(raw.get("skip_questions_prompt"))
+    if (
+        empty_reply is None
+        or refused_finish is None
+        or question_skips is None
+        or not continue_prompt
+        or not skip_prompt
+    ):
+        return None
+    return {
+        "empty_reply_continues": empty_reply,
+        "refused_finish_continues": refused_finish,
+        "question_skips": question_skips,
+        "continue_prompt": continue_prompt,
+        "skip_questions_prompt": skip_prompt,
+    }
+
+
 def _configuration_event(payload: dict[str, JsonValue]) -> dict[str, object]:
     """Return one mapped configuration event with an optional tool allowlist."""
     configuration: dict[str, object] = {
@@ -199,10 +226,13 @@ def _configuration_event(payload: dict[str, JsonValue]) -> dict[str, object]:
     model_profile = _model_profile(payload)
     if model_profile is not None:
         configuration["model_profile"] = model_profile
+    completion_followups = _completion_followups(payload)
+    if completion_followups is not None:
+        configuration["completion_followups"] = completion_followups
     return configuration
 
 
-def _lines(events_path: Path) -> list[str]:  # noqa: PLR0912 - one branch per event kind
+def _lines(events_path: Path) -> list[str]:  # noqa: C901, PLR0912 - one branch per event kind
     """Return Pi trace lines for one satyrn-agent session event log."""
     lines: list[str] = []
     for record in _records(events_path):
@@ -272,6 +302,26 @@ def _lines(events_path: Path) -> list[str]:  # noqa: PLR0912 - one branch per ev
             lines.append(json.dumps({"type": "compaction_start"}))
         elif kind == "compaction_finished" and payload.get("outcome") == "compacted":
             lines.append(json.dumps({"type": "compaction_end"}))
+        elif kind == "completion_check":
+            lines.append(
+                json.dumps(
+                    {
+                        "type": "completion_check",
+                        "reason": _string(payload.get("reason")),
+                    }
+                )
+            )
+        elif kind == "completion_followup":
+            lines.append(
+                json.dumps(
+                    {
+                        "type": "completion_followup",
+                        "reason": _string(payload.get("reason")),
+                        "prompt": _string(payload.get("prompt")),
+                        "count": _int(payload.get("count")),
+                    }
+                )
+            )
         elif kind == "run_end":
             lines.append(json.dumps({"type": "agent_end"}))
     return [f"{line}\n" for line in lines]
@@ -327,6 +377,9 @@ def read_satyrn_agent_effective_configuration(
         model_profile = _model_profile(payload)
         if model_profile is not None:
             configuration["model_profile"] = model_profile
+        completion_followups = _completion_followups(payload)
+        if completion_followups is not None:
+            configuration["completion_followups"] = completion_followups
     return configuration
 
 

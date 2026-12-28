@@ -42,6 +42,7 @@ from satyrn_evals.sandbox.agent import (
     AgentInputs,
     AgentSpec,
     agent_for_model,
+    completion_followups_config,
 )
 from satyrn_evals.sandbox.pi_config import pi_model_id
 from satyrn_evals.sandbox.satyrn_agent_trace import (
@@ -272,6 +273,7 @@ def prepare_attempt(
         tool_allowlist=config.tool_allowlist,
         compaction_keep_recent_tokens=config.compaction_keep_recent_tokens,
         apply_model_profile=config.apply_model_profile,
+        completion_followups=config.completion_followups,
     )
     input_digests = _input_digests(case)
     inputs_sha256 = _inputs_sha256(input_digests)
@@ -296,6 +298,8 @@ def prepare_attempt(
         )
     if config.apply_model_profile:
         agent_config["apply_model_profile"] = True
+    if config.completion_followups:
+        agent_config["completion_followups"] = completion_followups_config()
     (artifacts / "agent-config.json").write_text(
         json.dumps(agent_config, indent=2) + "\n"
     )

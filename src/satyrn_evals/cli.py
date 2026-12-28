@@ -255,6 +255,11 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Apply the model profile output limit, seed, sampling, and thinking level to Satyrn Agent; default keeps its existing settings.",
     )
+    run.add_argument(
+        "--completion-followups",
+        action="store_true",
+        help="Run the fixed capped completion follow-up rule in Satyrn Agent; default off.",
+    )
     return parser
 
 
@@ -486,6 +491,11 @@ def _run(values: dict[str, object]) -> int:
         raise ValueError(
             "--apply-model-profile is supported only with --agent satyrn-agent"
         )
+    completion_followups = bool(values.get("completion_followups"))
+    if completion_followups and agent.toolchain != "satyrn-agent":
+        raise ValueError(
+            "--completion-followups is supported only with --agent satyrn-agent"
+        )
     records = evaluate(
         [case_id],
         run_root,
@@ -498,6 +508,7 @@ def _run(values: dict[str, object]) -> int:
         tool_allowlist=tool_allowlist,
         compaction_keep_recent_tokens=keep_recent_tokens,
         apply_model_profile=apply_model_profile,
+        completion_followups=completion_followups,
     )
     for record in records:
         record_path = run_root / record.artifacts.root / RECORD_FILE

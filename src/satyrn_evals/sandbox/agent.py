@@ -120,6 +120,24 @@ print(json.dumps({
 """
 
 
+COMPLETION_FOLLOWUPS: dict[str, object] = {
+    "empty_reply_continues": 3,
+    "refused_finish_continues": 1,
+    "question_skips": 1,
+    "continue_prompt": "Continue.",
+    "skip_questions_prompt": (
+        "Skip the questions; the task requirements have the decisions. "
+        "Continue and complete the task."
+    ),
+}
+"""The fixed completion follow-up caps and prompts recorded in the trial."""
+
+
+def completion_followups_config() -> dict[str, object]:
+    """Return a fresh copy of the fixed completion follow-up configuration."""
+    return dict(COMPLETION_FOLLOWUPS)
+
+
 @dataclass(frozen=True)
 class AgentInputs:
     """Explicit case inputs and optional Satyrn Agent policy values."""
@@ -130,6 +148,7 @@ class AgentInputs:
     tool_allowlist: tuple[str, ...] | None = None
     compaction_keep_recent_tokens: int | None = None
     apply_model_profile: bool = False
+    completion_followups: bool = False
 
     @property
     def declared(self) -> bool:
@@ -141,6 +160,7 @@ class AgentInputs:
             or self.tool_allowlist is not None
             or self.compaction_keep_recent_tokens is not None
             or self.apply_model_profile
+            or self.completion_followups
         )
 
 
@@ -182,6 +202,10 @@ def _explicit_input_arguments(inputs: AgentInputs) -> tuple[str, ...]:
     if inputs.apply_model_profile:
         raise ValueError(
             "Pi keeps its fixed model profile settings; --apply-model-profile is supported only with --agent satyrn-agent"
+        )
+    if inputs.completion_followups:
+        raise ValueError(
+            "Pi does not support completion follow-ups; --completion-followups is supported only with --agent satyrn-agent"
         )
     flags: list[str] = []
     for extension in inputs.extensions:
@@ -458,6 +482,8 @@ def _satyrn_agent_input_arguments(
                 str(settings.top_k),
             )
         )
+    if inputs.completion_followups:
+        flags.append("--completion-followups")
     return tuple(flags)
 
 

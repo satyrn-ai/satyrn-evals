@@ -482,14 +482,30 @@
         "compactions": {
           "$ref": "#/$defs/Compactions"
         },
+        "empty_turns": {
+          "$ref": "#/$defs/Measured_int_",
+          "default": "missing"
+        },
         "failed_tool_calls": {
           "$ref": "#/$defs/Measured_int_"
+        },
+        "followups": {
+          "$ref": "#/$defs/Measured_int_",
+          "default": "missing"
         },
         "guard_blocks": {
           "$ref": "#/$defs/Measured_int_",
           "default": "missing"
         },
         "guard_replacements": {
+          "$ref": "#/$defs/Measured_int_",
+          "default": "missing"
+        },
+        "question_turns": {
+          "$ref": "#/$defs/Measured_int_",
+          "default": "missing"
+        },
+        "refused_finishes": {
           "$ref": "#/$defs/Measured_int_",
           "default": "missing"
         },
@@ -526,6 +542,43 @@
       "title": "RunMetrics",
       "type": "object"
     },
+    "RuntimeCompletionFollowupsBlock": {
+      "additionalProperties": false,
+      "description": "The fixed completion follow-up caps and prompts that the agent used.",
+      "properties": {
+        "continue_prompt": {
+          "minLength": 1,
+          "title": "Continue Prompt",
+          "type": "string"
+        },
+        "empty_reply_continues": {
+          "title": "Empty Reply Continues",
+          "type": "integer"
+        },
+        "question_skips": {
+          "title": "Question Skips",
+          "type": "integer"
+        },
+        "refused_finish_continues": {
+          "title": "Refused Finish Continues",
+          "type": "integer"
+        },
+        "skip_questions_prompt": {
+          "minLength": 1,
+          "title": "Skip Questions Prompt",
+          "type": "string"
+        }
+      },
+      "required": [
+        "empty_reply_continues",
+        "refused_finish_continues",
+        "question_skips",
+        "continue_prompt",
+        "skip_questions_prompt"
+      ],
+      "title": "RuntimeCompletionFollowupsBlock",
+      "type": "object"
+    },
     "RuntimeConfigurationBlock": {
       "additionalProperties": false,
       "description": "The effective agent settings that the agent reported at runtime.",
@@ -541,6 +594,17 @@
           ],
           "default": null,
           "title": "Compaction Keep Recent Tokens"
+        },
+        "completion_followups": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeCompletionFollowupsBlock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "context_files": {
           "anyOf": [

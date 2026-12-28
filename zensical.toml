@@ -23,6 +23,7 @@ nav = [
   { "Contributing" = "contributing.md" },
   { "Architecture decisions" = [
     "adr/README.md",
+    "adr/0016-allow-explicit-satyrn-agent-completion-followups.md",
     "adr/0015-allow-explicit-satyrn-agent-model-profile.md",
     "adr/0014-allow-explicit-satyrn-agent-compaction-window.md",
     "adr/0013-allow-explicit-satyrn-agent-tool-allowlist.md",
@@ -41,6 +42,7 @@ nav = [
     "adr/template.md",
   ] },
   { "Specifications" = [
+    "specs/2026-12-28-agent-completion-followups-design.md",
     "specs/2026-12-28-agent-model-profile-design.md",
     "specs/2026-12-28-agent-compaction-window-design.md",
     "specs/2026-12-28-agent-tool-allowlist-design.md",
@@ -68,6 +70,7 @@ nav = [
     "specs/2026-12-06-m1-sdd-process-design.md",
   ] },
   { "Plans" = [
+    "plans/archive/2026-12-28-agent-completion-followups.md",
     "plans/archive/2026-12-28-agent-model-profile.md",
     "plans/archive/2026-12-28-agent-compaction-window.md",
     "plans/archive/2026-12-28-agent-tool-allowlist.md",
