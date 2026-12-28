@@ -110,6 +110,13 @@
       "sha256": "a15b2482e7d617ef12e28193171f66000b34dce5f8af5d26cea2f7ba10fe30ca",
       "approved_by": "pauleveritt",
       "publication": "published"
+    },
+    {
+      "id": "agentclinic-workshop-01-complaints-board-lpe-collection",
+      "sha256": "4ea3d37a724319a927794a8db995d89fd3293738f165a5e12c84ac3c44bd6595",
+      "approved_by": "pauleveritt",
+      "publication": "local-only",
+      "suite": "lpe-collection"
     }
   ]
 }

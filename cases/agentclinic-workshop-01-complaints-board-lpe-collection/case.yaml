@@ -1,0 +1,42 @@
+id: agentclinic-workshop-01-complaints-board-lpe-collection
+title: The complaints board renders seeded complaints in the shared layout
+inputs:
+  instruction: instruction.md
+  workspace: workspace
+interface:
+  command:
+    - "{python}"
+    - "-P"
+    - "-m"
+    - "uvicorn"
+    - "app:app"
+    - "--app-dir"
+    - "."
+    - "--host"
+    - "127.0.0.1"
+    - "--port"
+    - "{port}"
+sandbox:
+  hardware: local-gpu
+  network: loopback-only
+  artifacts: [workspace]
+  toolchains: [pi, python, llama.cpp]
+expected_output:
+  checks:
+    - grader_tests/test_phase1_home.py::test_home_returns_200_and_tagline
+    - grader_tests/test_phase1_home.py::test_home_has_html5_doctype
+    - grader_tests/test_phase1_home.py::test_home_html_element_declares_english_language
+    - grader_tests/test_phase1_home.py::test_home_navbar_has_brand_and_links
+    - grader_tests/test_phase2_complaints.py::test_complaints_board_returns_200
+    - grader_tests/test_phase2_complaints.py::test_complaints_board_has_heading
+    - grader_tests/test_phase2_complaints.py::test_complaints_board_keeps_shared_layout
+    - grader_tests/test_phase2_complaints.py::test_complaints_board_shows_one_card_per_complaint
+    - grader_tests/test_phase2_complaints.py::test_complaints_board_cards_show_agent_name_text_and_date
+    - grader_tests/test_phase2_complaints.py::test_complaint_constructs_positionally
+    - grader_tests/test_phase2_complaints.py::test_complaint_gets_own_timezone_aware_timestamp
+    - grader_tests/test_phase2_complaints.py::test_complaints_list_is_module_level_seeded_three_to_five
+    - grader_tests/test_phase2_complaints.py::test_seeded_complaints_include_scope_creep_never_ends
+  known_broken_check: grader_tests/test_phase2_complaints.py::test_complaint_gets_own_timezone_aware_timestamp
+metadata:
+  tags: [web, templating]
+  source: provenance.json
