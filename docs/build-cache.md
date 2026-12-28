@@ -62,16 +62,18 @@ token so that you can revoke it without stopping CI.
 
 ## Upload the package
 
-1. Authenticate the Cachix CLI inside the development shell. Replace
-   `YOUR_TOKEN` with the local token that you created.
+1. Authenticate the Cachix CLI inside the development shell.
 
    ```bash
-   cachix authtoken YOUR_TOKEN
+   cachix authtoken --stdin
    cachix doctor --cache satyrn-evals
    ```
 
-   The `authtoken` command stores the token in the Cachix configuration for
-   your user account. Do not write the token in the repository or share it.
+   When `authtoken` reads standard input, paste the local token, press Enter,
+   and press Ctrl-D. Do not put the token on the command line. This keeps it
+   out of shell history and process arguments. The `authtoken` command stores
+   the token in the Cachix configuration for your user account. Do not write
+   the token in the repository or share it.
 
 2. Upload llama.cpp and its runtime dependencies.
 
