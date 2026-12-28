@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import ctypes
 import os
 import signal
 import subprocess
@@ -154,6 +155,37 @@ class FakeDarwinApi:
     def deallocate(self, port: int) -> None:
         self.deallocated_ports.append(port)
         self.tokens.pop(port, None)
+
+
+class ScriptedKernelDarwinApi(FakeDarwinApi):
+    """Simulate the kernel task-detached exit window over fake process state."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._self_task = 0
+        self.empty_port_pids: set[int] = set()
+        self.transient_empty_port_pids: set[int] = set()
+
+    def _task_name_for_pid(self, self_task: int, pid: int, port: Any) -> int:
+        del self_task
+        pointer = ctypes.cast(port, ctypes.POINTER(ctypes.c_uint))
+        if pid in self.empty_port_pids:
+            pointer.contents.value = 0
+            return 0
+        if pid in self.transient_empty_port_pids:
+            self.transient_empty_port_pids.remove(pid)
+            pointer.contents.value = 0
+            return 0
+        value = self.ports.get(pid)
+        if value is None:
+            pointer.contents.value = 0
+            return 5
+        pointer.contents.value = value
+        return 0
+
+    @override
+    def open_task_port(self, pid: int) -> int | None:
+        return darwin._CtypesDarwinApi.open_task_port(cast("Any", self), pid)
 
 
 def _process_running(pid: int) -> bool:
@@ -937,9 +969,57 @@ class DarwinIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(_process_running(child_pid))
 
 
-def test_empty_task_port_for_exited_process_is_none() -> None:
-    import ctypes
+def test_scan_ignores_task_port_emptied_during_exit_and_kills_live_sibling() -> None:
+    api = ScriptedKernelDarwinApi()
+    api.add_process(100, ppid=1, start=10, port=1)
+    api.add_process(900, ppid=100, start=20)
+    api.add_process(901, ppid=100, start=30, port=3)
+    api.empty_port_pids.add(900)
+    api.children[100] = [900, 901]
+    tree = DarwinCommandTree(api=api)
+    tree.attach_worker(cast("asyncio.subprocess.Process", FakeProcess(100)))
 
+    tree.scan_once()
+
+    assert 900 not in tree._tracked
+    assert tree._tracked[901].port == 3
+    tree.kill()
+    assert (b"token-901", signal.SIGKILL) in api.signalled_tokens
+    assert (b"token-100", signal.SIGKILL) in api.signalled_tokens
+
+
+def test_scan_retries_empty_task_port_for_a_live_controllable_child() -> None:
+    api = ScriptedKernelDarwinApi()
+    api.add_process(100, ppid=1, start=10, port=1)
+    api.add_process(900, ppid=100, start=20, port=2)
+    api.transient_empty_port_pids.add(900)
+    api.children[100] = [900]
+    tree = DarwinCommandTree(api=api)
+    tree.attach_worker(cast("asyncio.subprocess.Process", FakeProcess(100)))
+
+    tree.scan_once()
+
+    assert tree._tracked[900].port == 2
+    tree.kill()
+    assert (b"token-900", signal.SIGKILL) in api.signalled_tokens
+
+
+def test_kill_tolerates_tracked_process_that_detached_during_exit() -> None:
+    api = ScriptedKernelDarwinApi()
+    api.add_process(100, ppid=1, start=10, port=1)
+    tree = DarwinCommandTree(api=api)
+    tree.attach_worker(cast("asyncio.subprocess.Process", FakeProcess(100)))
+    api.tokens.pop(1)
+    api.empty_port_pids.add(100)
+
+    tree.kill()
+    tree.remove()
+
+    assert api.signalled_tokens == []
+    assert api.deallocated_ports == [1]
+
+
+def test_empty_task_port_for_exited_process_is_none() -> None:
     api = cast("Any", object.__new__(darwin._CtypesDarwinApi))
     api._self_task = 0
 

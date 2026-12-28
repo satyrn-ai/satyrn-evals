@@ -19,6 +19,7 @@ from satyrn_evals.nono.cleanup import CommandCleanupUnavailableError
 _MONITOR_SECONDS: float = 0.02
 _POLL_SECONDS: float = 0.01
 _PROBE_TIMEOUT_SECONDS: float = 2.0
+_TASK_PORT_ATTEMPTS: int = 3
 _PROC_PIDTBSDINFO: int = 3
 _PROC_BSDINFO_SIZE: int = 136
 _STATUS_OFFSET: int = 4
@@ -45,6 +46,10 @@ class _AuditToken(ctypes.Structure):
     """The opaque 32-byte audit token in its by-value ABI form."""
 
     _fields_ = [("val", ctypes.c_uint32 * _AUDIT_TOKEN_WORDS)]
+
+
+class _TaskPortDetached(OSError):
+    """The process task is detaching during exit, so no task port can open."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,24 +202,32 @@ class _CtypesDarwinApi:
         )
 
     def open_task_port(self, pid: int) -> int | None:
-        port = ctypes.c_uint(0)
-        result = int(self._task_name_for_pid(self._self_task, pid, ctypes.byref(port)))
-        if result == 0:
-            if port.value == 0:
+        for _attempt in range(_TASK_PORT_ATTEMPTS):
+            port = ctypes.c_uint(0)
+            result = int(
+                self._task_name_for_pid(self._self_task, pid, ctypes.byref(port))
+            )
+            if result == 0:
+                if port.value != 0:
+                    return int(port.value)
+                # XNU returns KERN_SUCCESS with MACH_PORT_NULL while the task
+                # detaches during exit, before p_stat becomes SZOMB. Retry so
+                # a live task that still owns a port is tracked, not dropped.
+                # A persistent empty port has no task to control.
                 snapshot = self.process_info(pid)
                 if snapshot is None or snapshot.status == _ZOMBIE_STATUS:
                     return None
-                raise OSError(
-                    errno.EIO,
-                    f"task_name_for_pid returned an empty port for process {pid}",
-                )
-            return int(port.value)
-        snapshot = self.process_info(pid)
-        if snapshot is None or snapshot.status == _ZOMBIE_STATUS:
-            return None
-        raise OSError(
+                continue
+            snapshot = self.process_info(pid)
+            if snapshot is None or snapshot.status == _ZOMBIE_STATUS:
+                return None
+            raise OSError(
+                errno.EIO,
+                f"task_name_for_pid failed for process {pid}: {result}",
+            )
+        raise _TaskPortDetached(
             errno.EIO,
-            f"task_name_for_pid failed for process {pid}: {result}",
+            f"task_name_for_pid returned an empty port for process {pid}",
         )
 
     def audit_token(self, port: int) -> bytes | None:
@@ -323,7 +336,10 @@ class DarwinCommandTree:
             expected_ppid is not None and snapshot.ppid != expected_ppid
         ):
             return None
-        port = self._api.open_task_port(pid)
+        try:
+            port = self._api.open_task_port(pid)
+        except _TaskPortDetached:
+            return None
         if port is None:
             return None
         valid = False
@@ -369,7 +385,10 @@ class DarwinCommandTree:
         snapshot = self._live_snapshot(tracked.pid)
         if not self._same_instance(snapshot, tracked.snapshot):
             return False
-        port = self._api.open_task_port(tracked.pid)
+        try:
+            port = self._api.open_task_port(tracked.pid)
+        except _TaskPortDetached:
+            return False
         if port is None:
             if self._same_instance(self._live_snapshot(tracked.pid), tracked.snapshot):
                 raise OSError(
