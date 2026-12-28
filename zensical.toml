@@ -18,6 +18,7 @@ nav = [
   { "Home" = "index.md" },
   { "What is Satyrn Evals?" = "about.md" },
   { "Operator guide" = "run-evals.md" },
+  { "Build cache" = "build-cache.md" },
   { "Development process" = "sdd.md" },
   { "Glossary" = "glossary.md" },
   { "Contributing" = "contributing.md" },
