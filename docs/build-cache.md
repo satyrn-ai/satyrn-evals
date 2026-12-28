@@ -62,30 +62,40 @@ token so that you can revoke it without stopping CI.
 
 ## Upload the package
 
-1. Authenticate the Cachix CLI inside the development shell.
+1. Create a temporary Cachix configuration and authenticate the CLI inside
+   the development shell.
 
    ```bash
-   cachix authtoken --stdin
-   cachix doctor --cache satyrn-evals
+   cachix_config_dir="$(mktemp -d)"
+   cachix_config="$cachix_config_dir/cachix.dhall"
+   cachix -c "$cachix_config" authtoken --stdin
+   cachix -c "$cachix_config" doctor --cache satyrn-evals
    ```
 
    When `authtoken` reads standard input, paste the local token, press Enter,
    and press Ctrl-D. Do not put the token on the command line. This keeps it
-   out of shell history and process arguments. The `authtoken` command stores
-   the token in the Cachix configuration for your user account. Do not write
-   the token in the repository or share it.
+   out of shell history and process arguments. The temporary configuration
+   does not replace a token that you configured for another cache. Do not
+   write the token in the repository or share it.
 
 2. Upload llama.cpp and its runtime dependencies.
 
    ```bash
    llama_package="${SATYRN_LLAMA_SERVER%/bin/llama-server}"
-   cachix push satyrn-evals "$llama_package"
+   cachix -c "$cachix_config" push satyrn-evals "$llama_package"
    ```
 
    Cachix skips outputs that already exist in the cache or its upstream
    caches. A successful push returns exit code 0.
 
-3. Revoke the local token in the Cachix dashboard when you no longer need it.
+3. Remove the temporary configuration, which contains the local token.
+
+   ```bash
+   rm "$cachix_config"
+   rmdir "$cachix_config_dir"
+   ```
+
+4. Revoke the local token in the Cachix dashboard when you no longer need it.
 
 ## Make sure that the cache supplies the package
 
