@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -61,17 +62,26 @@ Path(sys.argv[1]).write_text(str(child.pid))
 
 
 def _process_running(pid: int) -> bool:
+    """Return true when the process exists and its state is not a zombie."""
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
     except PermissionError:
         return True
-    try:
-        stat = Path(f"/proc/{pid}/stat").read_text()
-        return stat.rsplit(")", 1)[1].split()[0] != "Z"
-    except OSError, IndexError:
-        return False
+    if sys.platform == "darwin":
+        result = subprocess.run(
+            ["/bin/ps", "-o", "stat=", "-p", str(pid)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        state = result.stdout.strip()
+        if not state:
+            raise RuntimeError(f"/bin/ps reported no state for process {pid}")
+        return not state.startswith("Z")
+    stat = Path(f"/proc/{pid}/stat").read_text()
+    return stat.rsplit(")", 1)[1].split()[0] != "Z"
 
 
 _TAMPER_GROUP_CODE = """import json, os, subprocess, sys, time
