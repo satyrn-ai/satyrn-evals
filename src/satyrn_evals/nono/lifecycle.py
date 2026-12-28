@@ -1,4 +1,4 @@
-"""Read and wait for the status that the macOS Nono supervisor publishes."""
+"""Probe and follow the status that the macOS Nono supervisor publishes."""
 
 from __future__ import annotations
 
@@ -7,15 +7,17 @@ import ctypes
 import errno
 import json
 import os
+import shutil
 import time
+import uuid
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from pathlib import Path
 
+from nono_py import CapabilitySet, sandboxed_exec
+
+from satyrn_evals.nono.cleanup import CommandCleanupUnavailableError
 from satyrn_evals.runtime.json import JsonValue, read_json
 from satyrn_evals.sandbox.fields import require_int, require_object
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 LIFECYCLE_TIMEOUT_SECONDS: float = 6.0
 
@@ -24,6 +26,13 @@ _STATES: frozenset[str] = frozenset(
     {"starting", "running", "cleaning", "succeeded", "failed"}
 )
 _POLL_SECONDS: float = 0.02
+_PROBE_UNAVAILABLE: str = "Safe command cleanup requires macOS 14 or later"
+_PROBE_COMMAND: tuple[str, ...] = ("/usr/bin/true",)
+_PROBE_TIMEOUT_SECONDS: float = 5.0
+_PROBE_DIRECTORY_PREFIX: str = "nono-probe-"
+_UNSAFE_PROBE_ROOTS: tuple[Path, ...] = tuple(
+    Path(os.path.realpath(path)) for path in (f"{os.sep}tmp", "/private/tmp")
+)
 
 # The Darwin structures from xnu's proc_info.h and proc_info_private.h.
 _PROC_PIDT_BSDINFOWITHUNIQID: int = 18
@@ -234,3 +243,59 @@ async def finish_lifecycle(
                 f"{timeout_seconds:g} seconds"
             )
         await asyncio.sleep(min(_POLL_SECONDS, remaining))
+
+
+def _probe_unavailable(reason: object) -> CommandCleanupUnavailableError:
+    return CommandCleanupUnavailableError(f"{_PROBE_UNAVAILABLE}: {reason}")
+
+
+def _probe_control_root(control_root: Path) -> Path:
+    """Return the resolved control root, or reject an unsafe /tmp location."""
+    root = Path(os.path.realpath(control_root))
+    for forbidden in _UNSAFE_PROBE_ROOTS:
+        if root == forbidden or root.is_relative_to(forbidden):
+            raise _probe_unavailable(
+                f"the control root {root} must not be under {forbidden}"
+            )
+    return root
+
+
+def _run_lifecycle_probe(lifecycle_dir: Path, capabilities: CapabilitySet) -> None:
+    resolved = os.path.realpath(lifecycle_dir)
+    try:
+        executed = sandboxed_exec(
+            capabilities,
+            list(_PROBE_COMMAND),
+            timeout_secs=_PROBE_TIMEOUT_SECONDS,
+            inherit_env=False,
+            lifecycle_dir=resolved,
+        )
+    except Exception as error:
+        raise _probe_unavailable(error) from error
+    if executed.exit_code != 0:
+        raise _probe_unavailable(f"the probe command exited with {executed.exit_code}")
+    try:
+        status = read_lifecycle_status(Path(resolved) / "status.json")
+    except (OSError, LifecycleError) as error:
+        raise _probe_unavailable(error) from error
+    if status.state != "succeeded":
+        reason = (
+            status.error
+            if status.error is not None and status.error != ""
+            else f"the supervisor reported {status.state}"
+        )
+        raise _probe_unavailable(reason)
+
+
+def probe_darwin_lifecycle(control_root: Path, capabilities: CapabilitySet) -> None:
+    """Prove that the macOS supervisor can clean up a sandboxed command."""
+    root = _probe_control_root(control_root)
+    lifecycle_dir = root / f"{_PROBE_DIRECTORY_PREFIX}{uuid.uuid4().hex}"
+    try:
+        lifecycle_dir.mkdir(mode=0o700)
+    except OSError as error:
+        raise _probe_unavailable(f"cannot create {lifecycle_dir}: {error}") from error
+    try:
+        _run_lifecycle_probe(lifecycle_dir, capabilities)
+    finally:
+        shutil.rmtree(lifecycle_dir, ignore_errors=True)

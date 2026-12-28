@@ -8,8 +8,14 @@ from pathlib import Path
 from typing import Literal, override
 from unittest.mock import patch
 
+from nono_py import AccessMode, CapabilitySet
+
 from satyrn_evals.nono.cgroup import CgroupUnavailableError
-from satyrn_evals.nono.profile import build_profile, preflight
+from satyrn_evals.nono.profile import (
+    _base_capabilities,  # pyright: ignore[reportPrivateUsage]
+    build_profile,
+    preflight,
+)
 from satyrn_evals.runtime.json import JsonValue
 from satyrn_evals.runtime.verifier import verifier_environment
 from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
@@ -356,6 +362,35 @@ class NonoProfileTests(unittest.TestCase):
         for forbidden in ("/sys/", "/run/opengl-driver", "/dev/nvidia"):
             self.assertNotIn(forbidden, serialized)
 
+    def test_base_capabilities_grant_read_paths_and_block_the_network(self) -> None:
+        """The probe capabilities mirror the read-only base profile grants."""
+        recorded: list[tuple[str, AccessMode]] = []
+        real_allow_path = CapabilitySet.allow_path
+
+        def allow_path(
+            capabilities: CapabilitySet, path: str, access: AccessMode
+        ) -> None:
+            recorded.append((path, access))
+            # Linux has no /System/Library, so record the grant when the
+            # directory cannot exist, and delegate every real path.
+            if Path(path).exists():
+                real_allow_path(capabilities, path, access)
+
+        with (
+            patch("satyrn_evals.nono.profile.Path.is_dir", return_value=True),
+            patch.object(CapabilitySet, "allow_path", allow_path),
+        ):
+            capabilities = _base_capabilities()
+
+        self.assertIn(("/usr", AccessMode.READ), recorded)
+        self.assertIn(("/System/Library", AccessMode.READ), recorded)
+        grants = {
+            str(grant.original): grant.access
+            for grant in capabilities.fs_capabilities()
+        }
+        self.assertEqual(grants["/usr"], AccessMode.READ)
+        self.assertTrue(capabilities.is_network_blocked)
+
 
 class NonoPreflightTests(unittest.TestCase):
     @override
@@ -407,6 +442,28 @@ class NonoPreflightTests(unittest.TestCase):
             self.assertRaisesRegex(RuntimeError, "cgroup v2 delegation"),
         ):
             preflight(self.host)
+
+    def test_darwin_preflight_probes_the_supervisor_lifecycle(self) -> None:
+        host = replace(self.host, source_path=Path("/trusted/host.json"))
+        capabilities = CapabilitySet()
+        with (
+            patch(
+                "satyrn_evals.nono.profile.metadata.version",
+                return_value="0.16.0+satyrn.1",
+            ),
+            patch("satyrn_evals.nono.profile.platform.system", return_value="Darwin"),
+            patch(
+                "satyrn_evals.nono.profile._base_capabilities",
+                return_value=capabilities,
+            ) as base_capabilities,
+            patch("satyrn_evals.nono.profile.probe_darwin_lifecycle") as probe,
+            patch("satyrn_evals.nono.profile.probe_command_cgroup") as cgroup_probe,
+        ):
+            result = preflight(host)
+        base_capabilities.assert_called_once_with()
+        probe.assert_called_once_with(Path("/trusted"), capabilities)
+        cgroup_probe.assert_not_called()
+        self.assertEqual(result.capabilities, ("darwin", "python-sdk"))
 
     def test_rejects_installed_revision_drift(self) -> None:
         with (

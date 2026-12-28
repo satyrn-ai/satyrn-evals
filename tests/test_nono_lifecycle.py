@@ -4,24 +4,32 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import tempfile
 import time
 import unittest
 from collections.abc import Callable
 from pathlib import Path
-from typing import override
+from types import SimpleNamespace
+from typing import cast, override
 from unittest.mock import patch
 
+from nono_py import CapabilitySet
+
+from satyrn_evals.nono.cleanup import CommandCleanupUnavailableError
 from satyrn_evals.nono.lifecycle import (
     LifecycleError,
     LifecycleStatus,
     SupervisorIdentity,
     finish_lifecycle,
+    probe_darwin_lifecycle,
     read_lifecycle_status,
 )
 from satyrn_evals.runtime.json import JsonValue
 
 _QUERY = "satyrn_evals.nono.lifecycle._query_supervisor"
+_PROBE_EXEC = "satyrn_evals.nono.lifecycle.sandboxed_exec"
+_PROBE_PREFIX = "Safe command cleanup requires macOS 14 or later"
 
 
 def _identity(
@@ -135,6 +143,173 @@ class LifecycleStatusTests(unittest.TestCase):
                     supervisor[field] = value
                     with self.assertRaises(LifecycleError):
                         self._read(_document(supervisor=supervisor))
+
+
+class ProbeDarwinLifecycleTests(unittest.TestCase):
+    @override
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory(
+            dir=Path(__file__).resolve().parent
+        )
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.capabilities = CapabilitySet()
+
+    def _write_status(
+        self, directory: Path, state: str, error: str | None = None
+    ) -> None:
+        (directory / "status.json").write_text(
+            json.dumps(_document(state, error=error))
+        )
+
+    def _observe(
+        self, sandbox: Callable[[Path], SimpleNamespace]
+    ) -> tuple[list[Path], Callable[..., SimpleNamespace]]:
+        seen: list[Path] = []
+
+        def run(
+            _capabilities: object, _command: list[str], **options: object
+        ) -> SimpleNamespace:
+            directory = Path(cast("str", options["lifecycle_dir"]))
+            seen.append(directory)
+            return sandbox(directory)
+
+        return seen, run
+
+    def test_probe_runs_true_with_a_private_resolved_lifecycle_directory(self) -> None:
+        captured: dict[str, object] = {}
+
+        def sandbox(
+            capabilities: object, command: list[str], **options: object
+        ) -> SimpleNamespace:
+            directory = Path(cast("str", options["lifecycle_dir"]))
+            captured.update(
+                capabilities=capabilities,
+                command=command,
+                **options,
+                directory=directory,
+                mode=stat.S_IMODE(directory.stat().st_mode),
+            )
+            self._write_status(directory, "succeeded")
+            return SimpleNamespace(exit_code=0)
+
+        with patch(_PROBE_EXEC, side_effect=sandbox) as execute:
+            probe_darwin_lifecycle(self.root, self.capabilities)
+
+        self.assertEqual(execute.call_count, 1)
+        self.assertIs(captured["capabilities"], self.capabilities)
+        self.assertEqual(captured["command"], ["/usr/bin/true"])
+        self.assertIs(captured["inherit_env"], False)
+        self.assertEqual(captured["timeout_secs"], 5)
+        lifecycle_dir = cast("Path", captured["directory"])
+        self.assertEqual(lifecycle_dir, lifecycle_dir.resolve())
+        self.assertTrue(lifecycle_dir.is_relative_to(self.root.resolve()))
+        self.assertRegex(lifecycle_dir.name, r"^nono-probe-[0-9a-f]{32}$")
+        for forbidden in (Path("/tmp"), Path("/private/tmp")):
+            self.assertFalse(
+                lifecycle_dir == forbidden or lifecycle_dir.is_relative_to(forbidden),
+                lifecycle_dir,
+            )
+        self.assertEqual(captured["mode"], 0o700)
+        self.assertFalse(lifecycle_dir.exists())
+
+    def test_probe_rejects_unsafe_control_roots_before_execution(self) -> None:
+        link = self.root / "tmp-link"
+        link.symlink_to("/tmp", target_is_directory=True)
+        roots = (
+            Path("/tmp"),
+            Path("/tmp/child"),
+            Path("/private/tmp"),
+            Path("/private/tmp/child"),
+            link,
+        )
+        for root in roots:
+            with (
+                self.subTest(root=root),
+                patch(_PROBE_EXEC) as execute,
+                self.assertRaises(CommandCleanupUnavailableError) as context,
+            ):
+                probe_darwin_lifecycle(root, self.capabilities)
+            execute.assert_not_called()
+            self.assertTrue(
+                str(context.exception).startswith(_PROBE_PREFIX),
+                str(context.exception),
+            )
+
+    def test_probe_removes_the_directory_after_a_nonzero_exit(self) -> None:
+        seen, sandbox = self._observe(lambda _directory: SimpleNamespace(exit_code=1))
+        with (
+            patch(_PROBE_EXEC, side_effect=sandbox),
+            self.assertRaises(CommandCleanupUnavailableError) as context,
+        ):
+            probe_darwin_lifecycle(self.root, self.capabilities)
+        self.assertEqual(len(seen), 1)
+        self.assertFalse(seen[0].exists())
+        message = str(context.exception)
+        self.assertTrue(message.startswith(_PROBE_PREFIX), message)
+        self.assertIn("1", message)
+
+    def test_probe_rejects_a_failed_supervisor_status(self) -> None:
+        def failed(directory: Path) -> SimpleNamespace:
+            self._write_status(directory, "failed", error="leftover descendants")
+            return SimpleNamespace(exit_code=0)
+
+        seen, sandbox = self._observe(failed)
+        with (
+            patch(_PROBE_EXEC, side_effect=sandbox),
+            self.assertRaises(CommandCleanupUnavailableError) as context,
+        ):
+            probe_darwin_lifecycle(self.root, self.capabilities)
+        self.assertEqual(len(seen), 1)
+        self.assertFalse(seen[0].exists())
+        message = str(context.exception)
+        self.assertTrue(message.startswith(_PROBE_PREFIX), message)
+        self.assertIn("leftover descendants", message)
+
+    def test_probe_rejects_missing_malformed_and_nonfinal_status(self) -> None:
+        for case in ("missing", "malformed", "nonfinal"):
+            with self.subTest(case=case):
+
+                def broken(directory: Path, case: str = case) -> SimpleNamespace:
+                    if case == "malformed":
+                        (directory / "status.json").write_text("{not json")
+                    elif case == "nonfinal":
+                        self._write_status(directory, "running")
+                    return SimpleNamespace(exit_code=0)
+
+                seen, sandbox = self._observe(broken)
+                with (
+                    patch(_PROBE_EXEC, side_effect=sandbox),
+                    self.assertRaises(CommandCleanupUnavailableError) as context,
+                ):
+                    probe_darwin_lifecycle(self.root, self.capabilities)
+                self.assertEqual(len(seen), 1)
+                self.assertFalse(seen[0].exists())
+                message = str(context.exception)
+                self.assertTrue(message.startswith(_PROBE_PREFIX), message)
+
+    def test_probe_wraps_execution_exceptions_and_timeouts(self) -> None:
+        for reason in ("sandbox failed", "probe timed out"):
+            with self.subTest(reason=reason):
+
+                def raise_error(
+                    _directory: Path, reason: str = reason
+                ) -> SimpleNamespace:
+                    if reason == "probe timed out":
+                        raise TimeoutError(reason)
+                    raise RuntimeError(reason)
+
+                seen, sandbox = self._observe(raise_error)
+                with (
+                    patch(_PROBE_EXEC, side_effect=sandbox),
+                    self.assertRaises(CommandCleanupUnavailableError) as context,
+                ):
+                    probe_darwin_lifecycle(self.root, self.capabilities)
+                self.assertEqual(len(seen), 1)
+                self.assertFalse(seen[0].exists())
+                message = str(context.exception)
+                self.assertTrue(message.startswith(_PROBE_PREFIX), message)
+                self.assertIn(reason, message)
 
 
 class FinishLifecycleTests(unittest.IsolatedAsyncioTestCase):
