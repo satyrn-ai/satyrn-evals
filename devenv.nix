@@ -42,6 +42,8 @@ let
 in
 
 {
+  cachix.pull = [ "satyrn-evals" ];
+
   # Apple SDK 27 supplies the current Metal headers. The locked nixpkgs already
   # provides this SDK, so the Darwin build needs no lock update.
   apple.sdk =
