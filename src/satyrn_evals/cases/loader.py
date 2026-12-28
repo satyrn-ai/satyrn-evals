@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -58,6 +59,9 @@ class LoadedCase:
     extensions: tuple[str, ...] = ()
     skills: tuple[str, ...] = ()
     system_prefix: str | None = None
+    acceptance_file: str | None = None
+    acceptance_command: tuple[str, ...] = ()
+    acceptance_sha256: Sha256Hex | None = None
 
 
 def _resolve_inside(case_dir: Path, relative: str) -> Path:
@@ -172,6 +176,17 @@ def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
                 f"System prefix path is not a file: {spec.inputs.system_prefix}"
             )
         system_prefix = system_path.read_text(encoding="utf-8").strip()
+    acceptance_file: str | None = None
+    acceptance_command: tuple[str, ...] = ()
+    acceptance_sha256: Sha256Hex | None = None
+    if spec.inputs.acceptance is not None:
+        acceptance = spec.inputs.acceptance
+        acceptance_path = _resolve_inside(workspace, acceptance.file)
+        if not acceptance_path.is_file():
+            raise ValueError(f"Acceptance path is not a file: {acceptance.file}")
+        acceptance_file = acceptance.file
+        acceptance_command = acceptance.command
+        acceptance_sha256 = hashlib.sha256(acceptance_path.read_bytes()).hexdigest()
     provenance = Provenance.model_validate(
         read_json(_resolve_inside(case_dir, spec.metadata.source))
     )
@@ -203,6 +218,9 @@ def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
         extensions=extensions,
         skills=skills,
         system_prefix=system_prefix,
+        acceptance_file=acceptance_file,
+        acceptance_command=acceptance_command,
+        acceptance_sha256=acceptance_sha256,
     )
 
 

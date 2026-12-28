@@ -1,5 +1,35 @@
 {
   "$defs": {
+    "AcceptanceInputs": {
+      "additionalProperties": false,
+      "description": "The public acceptance check file and command of one case.",
+      "properties": {
+        "file": {
+          "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+          "title": "File",
+          "type": "string"
+        },
+        "command": {
+          "contains": {
+            "pattern": "\\{python\\}",
+            "type": "string"
+          },
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Command",
+          "type": "array"
+        }
+      },
+      "required": [
+        "file",
+        "command"
+      ],
+      "title": "AcceptanceInputs",
+      "type": "object"
+    },
     "ExpectedOutput": {
       "additionalProperties": false,
       "description": "The checks that must pass, and the one check known-broken must fail.",
@@ -39,6 +69,16 @@
       "additionalProperties": false,
       "description": "The instruction file and the workspace directory of one case.",
       "properties": {
+        "instruction": {
+          "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+          "title": "Instruction",
+          "type": "string"
+        },
+        "workspace": {
+          "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+          "title": "Workspace",
+          "type": "string"
+        },
         "extensions": {
           "default": [],
           "items": {
@@ -47,11 +87,6 @@
           },
           "title": "Extensions",
           "type": "array"
-        },
-        "instruction": {
-          "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
-          "title": "Instruction",
-          "type": "string"
         },
         "skills": {
           "default": [],
@@ -75,10 +110,16 @@
           "default": null,
           "title": "System Prefix"
         },
-        "workspace": {
-          "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
-          "title": "Workspace",
-          "type": "string"
+        "acceptance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AcceptanceInputs"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -116,17 +157,17 @@
       "additionalProperties": false,
       "description": "The tags and the provenance file of one case.",
       "properties": {
-        "source": {
-          "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
-          "title": "Source",
-          "type": "string"
-        },
         "tags": {
           "items": {
             "type": "string"
           },
           "title": "Tags",
           "type": "array"
+        },
+        "source": {
+          "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+          "title": "Source",
+          "type": "string"
         }
       },
       "required": [
@@ -140,6 +181,16 @@
       "additionalProperties": false,
       "description": "The ordered prompt directory and the workspace directory of one case.",
       "properties": {
+        "prompts": {
+          "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+          "title": "Prompts",
+          "type": "string"
+        },
+        "workspace": {
+          "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+          "title": "Workspace",
+          "type": "string"
+        },
         "extensions": {
           "default": [],
           "items": {
@@ -148,11 +199,6 @@
           },
           "title": "Extensions",
           "type": "array"
-        },
-        "prompts": {
-          "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
-          "title": "Prompts",
-          "type": "string"
         },
         "skills": {
           "default": [],
@@ -176,10 +222,16 @@
           "default": null,
           "title": "System Prefix"
         },
-        "workspace": {
-          "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
-          "title": "Workspace",
-          "type": "string"
+        "acceptance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AcceptanceInputs"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -193,14 +245,6 @@
       "additionalProperties": false,
       "description": "The sandbox declaration of one case.",
       "properties": {
-        "artifacts": {
-          "items": {
-            "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
-            "type": "string"
-          },
-          "title": "Artifacts",
-          "type": "array"
-        },
         "hardware": {
           "title": "Hardware",
           "type": "string"
@@ -212,6 +256,14 @@
           ],
           "title": "Network",
           "type": "string"
+        },
+        "artifacts": {
+          "items": {
+            "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+            "type": "string"
+          },
+          "title": "Artifacts",
+          "type": "array"
         },
         "toolchains": {
           "items": {
@@ -234,12 +286,13 @@
   "additionalProperties": false,
   "description": "The case record. It replaces task.json.",
   "properties": {
-    "expected_output": {
-      "$ref": "#/$defs/ExpectedOutput"
-    },
     "id": {
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
       "title": "Id",
+      "type": "string"
+    },
+    "title": {
+      "title": "Title",
       "type": "string"
     },
     "inputs": {
@@ -248,15 +301,14 @@
     "interface": {
       "$ref": "#/$defs/Interface"
     },
-    "metadata": {
-      "$ref": "#/$defs/Metadata"
-    },
     "sandbox": {
       "$ref": "#/$defs/Sandbox"
     },
-    "title": {
-      "title": "Title",
-      "type": "string"
+    "expected_output": {
+      "$ref": "#/$defs/ExpectedOutput"
+    },
+    "metadata": {
+      "$ref": "#/$defs/Metadata"
     }
   },
   "required": [

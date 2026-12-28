@@ -41,6 +41,7 @@ from satyrn_evals.sandbox.agent import (
     SATYRN_AGENT,
     AgentInputs,
     AgentSpec,
+    acceptance_verification_config,
     agent_for_model,
     completion_followups_config,
 )
@@ -158,6 +159,10 @@ def _input_digests(case: LoadedCase) -> dict[str, dict[str, str]]:
         digests["system_prefix"] = {
             "sha256": hashlib.sha256(case.system_prefix.encode()).hexdigest()
         }
+    if case.acceptance_file is not None and case.acceptance_sha256 is not None:
+        digests["acceptance"] = {
+            case.acceptance_file: case.acceptance_sha256,
+        }
     return digests
 
 
@@ -274,6 +279,11 @@ def prepare_attempt(
         compaction_keep_recent_tokens=config.compaction_keep_recent_tokens,
         apply_model_profile=config.apply_model_profile,
         completion_followups=config.completion_followups,
+        require_verification=config.require_verification,
+        acceptance_goal=config.acceptance_goal,
+        acceptance_file=case.acceptance_file,
+        acceptance_sha256=case.acceptance_sha256,
+        acceptance_command=case.acceptance_command,
     )
     input_digests = _input_digests(case)
     inputs_sha256 = _inputs_sha256(input_digests)
@@ -300,6 +310,14 @@ def prepare_attempt(
         agent_config["apply_model_profile"] = True
     if config.completion_followups:
         agent_config["completion_followups"] = completion_followups_config()
+    if config.require_verification or config.acceptance_goal:
+        agent_config["acceptance_verification"] = acceptance_verification_config(
+            require_verification=config.require_verification,
+            acceptance_goal=config.acceptance_goal,
+            acceptance_file=case.acceptance_file,
+            acceptance_sha256=case.acceptance_sha256,
+            acceptance_command=case.acceptance_command,
+        )
     (artifacts / "agent-config.json").write_text(
         json.dumps(agent_config, indent=2) + "\n"
     )
@@ -368,6 +386,8 @@ def status_for(  # noqa: PLR0911 - the status rules are one ordered table
     agent_exit_code: int | None,
     grade: GradeBlock,
     error: ErrorBlock | None = None,
+    *,
+    goal_exhausted: bool = False,
 ) -> Status:
     """Report the trial outcome from the sandbox, the agent, and the checks."""
     stage = error.stage if error is not None else None
@@ -387,6 +407,8 @@ def status_for(  # noqa: PLR0911 - the status rules are one ordered table
         return "stopped"
     if stage == "verifier":
         return "grader_failed"
+    if goal_exhausted and agent_exit_code == 1 and error is None:
+        return "failed"
     if stage == "agent" or agent_exit_code not in {0, None}:
         return "agent_failed"
     if stage == "engine":
@@ -399,12 +421,14 @@ def status_for(  # noqa: PLR0911 - the status rules are one ordered table
     return "passed" if grade.all_passed and grade.checks else "failed"
 
 
-def mechanical_status_for(
+def mechanical_status_for(  # noqa: PLR0913 - the status rule reads the full trial state
     agent_exit_code: int | None,
     grade: GradeBlock,
     expected_checks: tuple[CheckId, ...],
     error: ErrorBlock | None = None,
     sandbox_metadata: SandboxMetadata | None = None,
+    *,
+    goal_exhausted: bool = False,
 ) -> MechanicalStatus:
     """Report what the sandbox and the harness did, apart from the result.
 
@@ -414,7 +438,9 @@ def mechanical_status_for(
     stage = error.stage if error is not None else None
     if stage in MECHANICAL_FAILURES:
         return "invalid"
-    if agent_exit_code not in {0, None}:
+    if agent_exit_code not in {0, None} and not (
+        goal_exhausted and agent_exit_code == 1
+    ):
         return "invalid"
     exit_codes = [check.exit_code for check in grade.checks.values()]
     if any(
@@ -468,6 +494,9 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
         attempt.artifacts,
         context_window=attempt.config.model_profile.settings.context_window,
     )
+    goal_exhausted = (
+        isinstance(metrics.goal_exhaustions, int) and metrics.goal_exhaustions > 0
+    )
     runtime_configuration = _runtime_configuration(attempt)
     error = attempt.error
     if error is None and attempt.agent_cleanup_error is not None:
@@ -490,13 +519,19 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
         case_sha256=attempt.case.sha256,
         engine=attempt.engine,
         run_id=attempt.run_id,
-        status=status_for(attempt.agent_exit_code, attempt.grade, error),
+        status=status_for(
+            attempt.agent_exit_code,
+            attempt.grade,
+            error,
+            goal_exhausted=goal_exhausted,
+        ),
         mechanical_status=mechanical_status_for(
             attempt.agent_exit_code,
             attempt.grade,
             attempt.case.expected_checks,
             error,
             attempt.sandbox_metadata,
+            goal_exhausted=goal_exhausted,
         ),
         check_status=check_status_for(attempt.grade),
         agent=AgentBlock(

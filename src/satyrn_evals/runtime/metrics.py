@@ -14,17 +14,21 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import BaseModel, ConfigDict
 
 from satyrn_evals.runtime.trajectory import (
+    AcceptanceCheckEvent,
     BudgetPeakEvent,
     CapabilityRegisteredEvent,
     CompactionEnd,
     CompletionCheckEvent,
     CompletionFollowupEvent,
+    CompletionUnverifiedTraceEvent,
+    GoalEvent,
     GuardrailInterventionEvent,
     MessageEnd,
     TokenRateEvent,
     ToolExecutionEnd,
     TraceFormatError,
     TurnEnd,
+    VerificationRedirectEvent,
     parse_trace,
 )
 
@@ -113,6 +117,14 @@ class RunMetrics(BaseModel):
     empty_turns: Measured[int] = "missing"
     refused_finishes: Measured[int] = "missing"
     question_turns: Measured[int] = "missing"
+    verification_redirects: Measured[int] = "missing"
+    completion_unverified: Measured[int] = "missing"
+    acceptance_checks: Measured[int] = "missing"
+    acceptance_check_failures: Measured[int] = "missing"
+    acceptance_check_timeouts: Measured[int] = "missing"
+    goal_accepts: Measured[int] = "missing"
+    goal_rejections: Measured[int] = "missing"
+    goal_exhaustions: Measured[int] = "missing"
     tokens: Measured[TokenCounts]
     tokens_per_second: Measured[TokenRate]
     budget: Measured[BudgetPeak]
@@ -138,6 +150,14 @@ class _TraceMetrics:
     empty_turns: Measured[int] = "missing"
     refused_finishes: Measured[int] = "missing"
     question_turns: Measured[int] = "missing"
+    verification_redirects: Measured[int] = "missing"
+    completion_unverified: Measured[int] = "missing"
+    acceptance_checks: Measured[int] = "missing"
+    acceptance_check_failures: Measured[int] = "missing"
+    acceptance_check_timeouts: Measured[int] = "missing"
+    goal_accepts: Measured[int] = "missing"
+    goal_rejections: Measured[int] = "missing"
+    goal_exhaustions: Measured[int] = "missing"
 
 
 _MISSING_TRACE: _TraceMetrics = _TraceMetrics(
@@ -220,6 +240,14 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:  # noqa: C901, PLR0912, PL
     empty_turns = 0
     refused_finishes = 0
     question_turns = 0
+    verification_redirects = 0
+    completion_unverified = 0
+    acceptance_checks = 0
+    acceptance_check_failures = 0
+    acceptance_check_timeouts = 0
+    goal_accepts = 0
+    goal_rejections = 0
+    goal_exhaustions = 0
     compactions = 0
     exercised = False
     input_tokens = 0
@@ -256,6 +284,23 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:  # noqa: C901, PLR0912, PL
                 question_turns += 1
         elif isinstance(event, CompletionFollowupEvent):
             followups += 1
+        elif isinstance(event, VerificationRedirectEvent):
+            verification_redirects += 1
+        elif isinstance(event, CompletionUnverifiedTraceEvent):
+            completion_unverified += 1
+        elif isinstance(event, AcceptanceCheckEvent):
+            acceptance_checks += 1
+            if not event.passed:
+                acceptance_check_failures += 1
+            if event.timed_out:
+                acceptance_check_timeouts += 1
+        elif isinstance(event, GoalEvent):
+            if event.type == "goal_accepted":
+                goal_accepts += 1
+            elif event.type == "goal_rejected":
+                goal_rejections += 1
+            else:
+                goal_exhaustions += 1
         elif isinstance(event, CompactionEnd):
             # One compaction writes a start event and an end event. Count the
             # completed cycle, and record that the path was exercised.
@@ -311,6 +356,14 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:  # noqa: C901, PLR0912, PL
         empty_turns=empty_turns,
         refused_finishes=refused_finishes,
         question_turns=question_turns,
+        verification_redirects=verification_redirects,
+        completion_unverified=completion_unverified,
+        acceptance_checks=acceptance_checks,
+        acceptance_check_failures=acceptance_check_failures,
+        acceptance_check_timeouts=acceptance_check_timeouts,
+        goal_accepts=goal_accepts,
+        goal_rejections=goal_rejections,
+        goal_exhaustions=goal_exhaustions,
         tokens=tokens,
         compactions=Compactions(count=compactions, exercised=exercised),
         rate=rate,
@@ -395,6 +448,14 @@ def run_metrics(trial: Path, *, context_window: int) -> RunMetrics:
         empty_turns=trace_metrics.empty_turns,
         refused_finishes=trace_metrics.refused_finishes,
         question_turns=trace_metrics.question_turns,
+        verification_redirects=trace_metrics.verification_redirects,
+        completion_unverified=trace_metrics.completion_unverified,
+        acceptance_checks=trace_metrics.acceptance_checks,
+        acceptance_check_failures=trace_metrics.acceptance_check_failures,
+        acceptance_check_timeouts=trace_metrics.acceptance_check_timeouts,
+        goal_accepts=trace_metrics.goal_accepts,
+        goal_rejections=trace_metrics.goal_rejections,
+        goal_exhaustions=trace_metrics.goal_exhaustions,
         tokens=trace_metrics.tokens,
         tokens_per_second=rate,
         budget=budget,

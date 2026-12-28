@@ -131,6 +131,44 @@ class CompletionFollowupEvent:
 
 
 @dataclass(frozen=True)
+class VerificationRedirectEvent:
+    """One RequireVerification redirect of a run."""
+
+    type: Literal["verification_redirect"]
+    attempt: int | None
+    max_attempts: int | None
+
+
+@dataclass(frozen=True)
+class CompletionUnverifiedTraceEvent:
+    """One RequireVerification unverified ending."""
+
+    type: Literal["completion_unverified"]
+    attempts: int | None
+    failed_commands: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class AcceptanceCheckEvent:
+    """One acceptance command result reported by the completion gate."""
+
+    type: Literal["acceptance_check"]
+    passed: bool
+    exit_code: int | None
+    timed_out: bool
+    digest_ok: bool
+    duration_seconds: float | None
+
+
+@dataclass(frozen=True)
+class GoalEvent:
+    """One completion goal acceptance, rejection, or exhaustion event."""
+
+    type: Literal["goal_accepted", "goal_rejected", "goal_exhausted"]
+    reason: str = ""
+
+
+@dataclass(frozen=True)
 class OtherEvent:
     """An event that the metrics do not model. The type is still available."""
 
@@ -148,6 +186,10 @@ type TraceEvent = (
     | GuardrailInterventionEvent
     | CompletionCheckEvent
     | CompletionFollowupEvent
+    | VerificationRedirectEvent
+    | CompletionUnverifiedTraceEvent
+    | AcceptanceCheckEvent
+    | GoalEvent
     | OtherEvent
 )
 
@@ -221,7 +263,7 @@ def _completion_event(
     return None
 
 
-def _event(line: str) -> TraceEvent:  # noqa: PLR0911, PLR0912 - one branch per trace event
+def _event(line: str) -> TraceEvent:  # noqa: C901, PLR0911, PLR0912 - one branch per trace event
     # json.loads returns Any. This cast is the one place where a trace line
     # enters the package, and every event below gets a typed class.
     data = cast("JsonValue", json.loads(line))
@@ -289,6 +331,40 @@ def _event(line: str) -> TraceEvent:  # noqa: PLR0911, PLR0912 - one branch per 
             reason=reason if isinstance(reason, str) else "",
             prompt=prompt if isinstance(prompt, str) else "",
             count=_int(event.get("count")),
+        )
+    if name == "verification_redirect":
+        return VerificationRedirectEvent(
+            type="verification_redirect",
+            attempt=_int(event.get("attempt")),
+            max_attempts=_int(event.get("max_attempts")),
+        )
+    if name == "completion_unverified":
+        return CompletionUnverifiedTraceEvent(
+            type="completion_unverified",
+            attempts=_int(event.get("attempts")),
+            failed_commands=_strings(event.get("failed_commands")),
+        )
+    if name == "acceptance_check":
+        return AcceptanceCheckEvent(
+            type="acceptance_check",
+            passed=event.get("passed") is True,
+            exit_code=_int(event.get("exit_code")),
+            timed_out=event.get("timed_out") is True,
+            digest_ok=event.get("digest_ok") is True,
+            duration_seconds=_number(event.get("duration_seconds")),
+        )
+    if name in {"goal_accepted", "goal_rejected", "goal_exhausted"}:
+        goal_kind: Literal["goal_accepted", "goal_rejected", "goal_exhausted"] = (
+            "goal_accepted"
+            if name == "goal_accepted"
+            else "goal_rejected"
+            if name == "goal_rejected"
+            else "goal_exhausted"
+        )
+        reason = event.get("reason")
+        return GoalEvent(
+            type=goal_kind,
+            reason=reason if isinstance(reason, str) else "",
         )
     if name in {"guardrail_block", "guardrail_replace"}:
         guardrail = event.get("guardrail")

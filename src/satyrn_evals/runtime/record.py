@@ -133,6 +133,21 @@ class RuntimeCompletionFollowupsBlock(BaseModel):
     skip_questions_prompt: NonEmptyStr
 
 
+class RuntimeAcceptanceVerificationBlock(BaseModel):
+    """The fixed acceptance verification policy that the agent reported."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    require_verification: bool
+    acceptance_goal: bool
+    verification_max_attempts: int
+    goal_output_retries: int
+    acceptance_file: NonEmptyStr
+    acceptance_sha256: Sha256Hex
+    acceptance_command_sha256: Sha256Hex
+    acceptance_timeout_seconds: int
+
+
 class RuntimeConfigurationBlock(BaseModel):
     """The effective agent settings that the agent reported at runtime."""
 
@@ -147,6 +162,7 @@ class RuntimeConfigurationBlock(BaseModel):
     compaction_keep_recent_tokens: int | None = None
     model_profile: RuntimeModelProfileBlock | None = None
     completion_followups: RuntimeCompletionFollowupsBlock | None = None
+    acceptance_verification: RuntimeAcceptanceVerificationBlock | None = None
 
 
 class ConfigurationBlock(BaseModel):
@@ -314,6 +330,8 @@ def write_record(record: PublicRecord, path: Path) -> None:
             runtime_excluded["model_profile"] = True
         if runtime.completion_followups is None:
             runtime_excluded["completion_followups"] = True
+        if runtime.acceptance_verification is None:
+            runtime_excluded["acceptance_verification"] = True
     if runtime_excluded:
         excluded["configuration"] = {"runtime": runtime_excluded}
     path.write_text(

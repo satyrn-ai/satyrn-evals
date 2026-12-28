@@ -484,6 +484,11 @@ class AttemptSandbox:
             ),
             apply_model_profile=self.attempt.config.apply_model_profile,
             completion_followups=self.attempt.config.completion_followups,
+            require_verification=self.attempt.config.require_verification,
+            acceptance_goal=self.attempt.config.acceptance_goal,
+            acceptance_file=self.attempt.case.acceptance_file,
+            acceptance_sha256=self.attempt.case.acceptance_sha256,
+            acceptance_command=self.attempt.case.acceptance_command,
         )
         commands = agent.commands_for(
             executable, instructions, state_dir, inputs=inputs

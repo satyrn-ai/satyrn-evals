@@ -29,3 +29,5 @@ class EngineConfig:
     compaction_keep_recent_tokens: int | None = None
     apply_model_profile: bool = False
     completion_followups: bool = False
+    require_verification: bool = False
+    acceptance_goal: bool = False

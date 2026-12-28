@@ -138,6 +138,39 @@ def completion_followups_config() -> dict[str, object]:
     return dict(COMPLETION_FOLLOWUPS)
 
 
+ACCEPTANCE_VERIFICATION_MAX_ATTEMPTS: int = 2
+GOAL_OUTPUT_RETRIES: int = 2
+ACCEPTANCE_CHECK_TIMEOUT_SECONDS: int = 60
+
+
+def acceptance_command_sha256(command: tuple[str, ...]) -> str:
+    """Return the stable digest of one declared acceptance command."""
+    return hashlib.sha256("\0".join(command).encode()).hexdigest()
+
+
+def acceptance_verification_config(
+    *,
+    require_verification: bool,
+    acceptance_goal: bool,
+    acceptance_file: str | None,
+    acceptance_sha256: str | None,
+    acceptance_command: tuple[str, ...],
+) -> dict[str, object]:
+    """Return the fixed acceptance verification configuration evidence."""
+    if acceptance_file is None or acceptance_sha256 is None:
+        raise ValueError("Acceptance verification requires an acceptance declaration")
+    return {
+        "require_verification": require_verification,
+        "acceptance_goal": acceptance_goal,
+        "verification_max_attempts": ACCEPTANCE_VERIFICATION_MAX_ATTEMPTS,
+        "goal_output_retries": GOAL_OUTPUT_RETRIES,
+        "acceptance_file": acceptance_file,
+        "acceptance_sha256": acceptance_sha256,
+        "acceptance_command_sha256": acceptance_command_sha256(acceptance_command),
+        "acceptance_timeout_seconds": ACCEPTANCE_CHECK_TIMEOUT_SECONDS,
+    }
+
+
 @dataclass(frozen=True)
 class AgentInputs:
     """Explicit case inputs and optional Satyrn Agent policy values."""
@@ -149,6 +182,11 @@ class AgentInputs:
     compaction_keep_recent_tokens: int | None = None
     apply_model_profile: bool = False
     completion_followups: bool = False
+    require_verification: bool = False
+    acceptance_goal: bool = False
+    acceptance_file: str | None = None
+    acceptance_sha256: str | None = None
+    acceptance_command: tuple[str, ...] = ()
 
     @property
     def declared(self) -> bool:
@@ -161,6 +199,9 @@ class AgentInputs:
             or self.compaction_keep_recent_tokens is not None
             or self.apply_model_profile
             or self.completion_followups
+            or self.require_verification
+            or self.acceptance_goal
+            or self.acceptance_file is not None
         )
 
 
@@ -206,6 +247,14 @@ def _explicit_input_arguments(inputs: AgentInputs) -> tuple[str, ...]:
     if inputs.completion_followups:
         raise ValueError(
             "Pi does not support completion follow-ups; --completion-followups is supported only with --agent satyrn-agent"
+        )
+    if (
+        inputs.require_verification
+        or inputs.acceptance_goal
+        or inputs.acceptance_file is not None
+    ):
+        raise ValueError(
+            "Pi does not support acceptance verification; --require-verification and --acceptance-goal are supported only with --agent satyrn-agent"
         )
     flags: list[str] = []
     for extension in inputs.extensions:
@@ -484,6 +533,16 @@ def _satyrn_agent_input_arguments(
         )
     if inputs.completion_followups:
         flags.append("--completion-followups")
+    if inputs.acceptance_file is not None:
+        flags.extend(("--acceptance-file", inputs.acceptance_file))
+    if inputs.acceptance_sha256 is not None:
+        flags.extend(("--acceptance-sha256", inputs.acceptance_sha256))
+    for token in inputs.acceptance_command:
+        flags.append(f"--acceptance-command={token}")
+    if inputs.require_verification:
+        flags.append("--require-verification")
+    if inputs.acceptance_goal:
+        flags.append("--acceptance-goal")
     return tuple(flags)
 
 

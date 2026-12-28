@@ -56,6 +56,32 @@ CheckId = Annotated[str, Field(pattern=r"^[^\s]+\.py::[^\s]+$")]
 EngineName = Literal["pydantic-evals"]
 """The one engine that ships."""
 
+AcceptanceToken = Annotated[str, StringConstraints(min_length=1)]
+"""One non-empty token in the acceptance check command."""
+
+
+class AcceptanceInputs(BaseModel):
+    """The public acceptance check file and command of one case."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    file: RelativePosixPath
+    command: tuple[AcceptanceToken, ...] = Field(
+        min_length=1,
+        json_schema_extra={"contains": {"type": "string", "pattern": r"\{python\}"}},
+    )
+
+    @field_validator("command")
+    @classmethod
+    def _command_is_complete(cls, command: tuple[str, ...]) -> tuple[str, ...]:
+        if not command:
+            raise ValueError("acceptance.command must not be empty")
+        if any(not token for token in command):
+            raise ValueError("acceptance.command must not contain an empty token")
+        if not any("{python}" in token for token in command):
+            raise ValueError("acceptance.command must include a {python} placeholder")
+        return command
+
 
 class InstructionInputs(BaseModel):
     """The instruction file and the workspace directory of one case."""
@@ -67,6 +93,7 @@ class InstructionInputs(BaseModel):
     extensions: tuple[RelativePosixPath, ...] = ()
     skills: tuple[RelativePosixPath, ...] = ()
     system_prefix: RelativePosixPath | None = None
+    acceptance: AcceptanceInputs | None = None
 
 
 class PromptsInputs(BaseModel):
@@ -79,6 +106,7 @@ class PromptsInputs(BaseModel):
     extensions: tuple[RelativePosixPath, ...] = ()
     skills: tuple[RelativePosixPath, ...] = ()
     system_prefix: RelativePosixPath | None = None
+    acceptance: AcceptanceInputs | None = None
 
 
 type Inputs = InstructionInputs | PromptsInputs

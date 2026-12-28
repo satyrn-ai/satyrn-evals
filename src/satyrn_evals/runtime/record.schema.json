@@ -468,6 +468,18 @@
       "additionalProperties": false,
       "description": "The run capture metrics that the public record holds.",
       "properties": {
+        "acceptance_check_failures": {
+          "$ref": "#/$defs/Measured_int_",
+          "default": "missing"
+        },
+        "acceptance_check_timeouts": {
+          "$ref": "#/$defs/Measured_int_",
+          "default": "missing"
+        },
+        "acceptance_checks": {
+          "$ref": "#/$defs/Measured_int_",
+          "default": "missing"
+        },
         "budget": {
           "$ref": "#/$defs/Measured_BudgetPeak_"
         },
@@ -482,6 +494,10 @@
         "compactions": {
           "$ref": "#/$defs/Compactions"
         },
+        "completion_unverified": {
+          "$ref": "#/$defs/Measured_int_",
+          "default": "missing"
+        },
         "empty_turns": {
           "$ref": "#/$defs/Measured_int_",
           "default": "missing"
@@ -490,6 +506,18 @@
           "$ref": "#/$defs/Measured_int_"
         },
         "followups": {
+          "$ref": "#/$defs/Measured_int_",
+          "default": "missing"
+        },
+        "goal_accepts": {
+          "$ref": "#/$defs/Measured_int_",
+          "default": "missing"
+        },
+        "goal_exhaustions": {
+          "$ref": "#/$defs/Measured_int_",
+          "default": "missing"
+        },
+        "goal_rejections": {
           "$ref": "#/$defs/Measured_int_",
           "default": "missing"
         },
@@ -528,6 +556,10 @@
         },
         "turns": {
           "$ref": "#/$defs/Measured_int_"
+        },
+        "verification_redirects": {
+          "$ref": "#/$defs/Measured_int_",
+          "default": "missing"
         }
       },
       "required": [
@@ -540,6 +572,59 @@
         "compactions"
       ],
       "title": "RunMetrics",
+      "type": "object"
+    },
+    "RuntimeAcceptanceVerificationBlock": {
+      "additionalProperties": false,
+      "description": "The fixed acceptance verification policy that the agent reported.",
+      "properties": {
+        "acceptance_command_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Acceptance Command Sha256",
+          "type": "string"
+        },
+        "acceptance_file": {
+          "minLength": 1,
+          "title": "Acceptance File",
+          "type": "string"
+        },
+        "acceptance_goal": {
+          "title": "Acceptance Goal",
+          "type": "boolean"
+        },
+        "acceptance_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Acceptance Sha256",
+          "type": "string"
+        },
+        "acceptance_timeout_seconds": {
+          "title": "Acceptance Timeout Seconds",
+          "type": "integer"
+        },
+        "goal_output_retries": {
+          "title": "Goal Output Retries",
+          "type": "integer"
+        },
+        "require_verification": {
+          "title": "Require Verification",
+          "type": "boolean"
+        },
+        "verification_max_attempts": {
+          "title": "Verification Max Attempts",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "require_verification",
+        "acceptance_goal",
+        "verification_max_attempts",
+        "goal_output_retries",
+        "acceptance_file",
+        "acceptance_sha256",
+        "acceptance_command_sha256",
+        "acceptance_timeout_seconds"
+      ],
+      "title": "RuntimeAcceptanceVerificationBlock",
       "type": "object"
     },
     "RuntimeCompletionFollowupsBlock": {
@@ -583,6 +668,17 @@
       "additionalProperties": false,
       "description": "The effective agent settings that the agent reported at runtime.",
       "properties": {
+        "acceptance_verification": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeAcceptanceVerificationBlock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "compaction_keep_recent_tokens": {
           "anyOf": [
             {

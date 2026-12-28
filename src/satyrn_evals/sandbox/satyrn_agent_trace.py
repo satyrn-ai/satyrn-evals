@@ -40,6 +40,12 @@ def _int(value: JsonValue) -> int | None:
     return None
 
 
+def _number(value: JsonValue) -> float | None:
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        return float(value)
+    return None
+
+
 def _strings(value: JsonValue) -> tuple[str, ...]:
     if not isinstance(value, list):
         return ()
@@ -205,6 +211,42 @@ def _completion_followups(payload: dict[str, JsonValue]) -> dict[str, object] | 
     }
 
 
+def _acceptance_verification(payload: dict[str, JsonValue]) -> dict[str, object] | None:
+    """Return one complete acceptance verification policy block, if present."""
+    raw = payload.get("acceptance_verification")
+    if not isinstance(raw, dict):
+        return None
+    require_verification = raw.get("require_verification")
+    acceptance_goal = raw.get("acceptance_goal")
+    verification_max_attempts = _int(raw.get("verification_max_attempts"))
+    goal_output_retries = _int(raw.get("goal_output_retries"))
+    acceptance_file = _string(raw.get("acceptance_file"))
+    acceptance_sha256 = _string(raw.get("acceptance_sha256"))
+    acceptance_command_sha256 = _string(raw.get("acceptance_command_sha256"))
+    acceptance_timeout_seconds = _int(raw.get("acceptance_timeout_seconds"))
+    if (
+        not isinstance(require_verification, bool)
+        or not isinstance(acceptance_goal, bool)
+        or verification_max_attempts is None
+        or goal_output_retries is None
+        or not acceptance_file
+        or not acceptance_sha256
+        or not acceptance_command_sha256
+        or acceptance_timeout_seconds is None
+    ):
+        return None
+    return {
+        "require_verification": require_verification,
+        "acceptance_goal": acceptance_goal,
+        "verification_max_attempts": verification_max_attempts,
+        "goal_output_retries": goal_output_retries,
+        "acceptance_file": acceptance_file,
+        "acceptance_sha256": acceptance_sha256,
+        "acceptance_command_sha256": acceptance_command_sha256,
+        "acceptance_timeout_seconds": acceptance_timeout_seconds,
+    }
+
+
 def _configuration_event(payload: dict[str, JsonValue]) -> dict[str, object]:
     """Return one mapped configuration event with an optional tool allowlist."""
     configuration: dict[str, object] = {
@@ -229,6 +271,9 @@ def _configuration_event(payload: dict[str, JsonValue]) -> dict[str, object]:
     completion_followups = _completion_followups(payload)
     if completion_followups is not None:
         configuration["completion_followups"] = completion_followups
+    acceptance_verification = _acceptance_verification(payload)
+    if acceptance_verification is not None:
+        configuration["acceptance_verification"] = acceptance_verification
     return configuration
 
 
@@ -322,6 +367,50 @@ def _lines(events_path: Path) -> list[str]:  # noqa: C901, PLR0912 - one branch 
                     }
                 )
             )
+        elif kind == "verification_redirect":
+            lines.append(
+                json.dumps(
+                    {
+                        "type": "verification_redirect",
+                        "attempt": _int(payload.get("attempt")),
+                        "max_attempts": _int(payload.get("max_attempts")),
+                    }
+                )
+            )
+        elif kind == "completion_unverified":
+            lines.append(
+                json.dumps(
+                    {
+                        "type": "completion_unverified",
+                        "attempts": _int(payload.get("attempts")),
+                        "failed_commands": list(
+                            _strings(payload.get("failed_commands"))
+                        ),
+                    }
+                )
+            )
+        elif kind == "acceptance_check":
+            lines.append(
+                json.dumps(
+                    {
+                        "type": "acceptance_check",
+                        "passed": payload.get("passed") is True,
+                        "exit_code": _int(payload.get("exit_code")),
+                        "timed_out": payload.get("timed_out") is True,
+                        "digest_ok": payload.get("digest_ok") is True,
+                        "duration_seconds": _number(payload.get("duration_seconds")),
+                    }
+                )
+            )
+        elif kind in {"goal_accepted", "goal_rejected", "goal_exhausted"}:
+            lines.append(
+                json.dumps(
+                    {
+                        "type": kind,
+                        "reason": _string(payload.get("reason")),
+                    }
+                )
+            )
         elif kind == "run_end":
             lines.append(json.dumps({"type": "agent_end"}))
     return [f"{line}\n" for line in lines]
@@ -380,6 +469,9 @@ def read_satyrn_agent_effective_configuration(
         completion_followups = _completion_followups(payload)
         if completion_followups is not None:
             configuration["completion_followups"] = completion_followups
+        acceptance_verification = _acceptance_verification(payload)
+        if acceptance_verification is not None:
+            configuration["acceptance_verification"] = acceptance_verification
     return configuration
 
 

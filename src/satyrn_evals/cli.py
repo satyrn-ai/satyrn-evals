@@ -260,6 +260,16 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Run the fixed capped completion follow-up rule in Satyrn Agent; default off.",
     )
+    run.add_argument(
+        "--require-verification",
+        action="store_true",
+        help="Run Harness RequireVerification in Satyrn Agent; default off.",
+    )
+    run.add_argument(
+        "--acceptance-goal",
+        action="store_true",
+        help="Run Harness Goal against the case acceptance check; default off.",
+    )
     return parser
 
 
@@ -496,6 +506,23 @@ def _run(values: dict[str, object]) -> int:
         raise ValueError(
             "--completion-followups is supported only with --agent satyrn-agent"
         )
+    require_verification = bool(values.get("require_verification"))
+    if require_verification and agent.toolchain != "satyrn-agent":
+        raise ValueError(
+            "--require-verification is supported only with --agent satyrn-agent"
+        )
+    acceptance_goal = bool(values.get("acceptance_goal"))
+    if acceptance_goal and agent.toolchain != "satyrn-agent":
+        raise ValueError(
+            "--acceptance-goal is supported only with --agent satyrn-agent"
+        )
+    if require_verification or acceptance_goal:
+        registry = Registry.load(Path.cwd())
+        chosen = load_case(registry.entry(case_id), Path.cwd())
+        if chosen.acceptance_file is None:
+            raise ValueError(
+                "--require-verification and --acceptance-goal require a case with an acceptance declaration"
+            )
     records = evaluate(
         [case_id],
         run_root,
@@ -509,6 +536,8 @@ def _run(values: dict[str, object]) -> int:
         compaction_keep_recent_tokens=keep_recent_tokens,
         apply_model_profile=apply_model_profile,
         completion_followups=completion_followups,
+        require_verification=require_verification,
+        acceptance_goal=acceptance_goal,
     )
     for record in records:
         record_path = run_root / record.artifacts.root / RECORD_FILE
