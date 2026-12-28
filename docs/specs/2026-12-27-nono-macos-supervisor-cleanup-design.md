@@ -42,8 +42,8 @@ and the removal of the tracker must thus land in one pull request.
 3. Stop descendants that call `setsid` and descendants that double-fork.
 4. Prevent a command from starting later when a stop occurs before its start.
 5. Record a cleanup error and return exit code 125 when cleanup fails, its
-   result is malformed, or its result is absent after the worker reports that
-   the command reached the sandbox.
+   result is malformed, or its result is absent after a normal worker result
+   proves that `sandboxed_exec()` returned.
 6. Keep an unrelated process alive during command cleanup.
 7. Remove the Satyrn macOS process tracker and simplify the shared cleanup
    contract.
@@ -67,8 +67,8 @@ and the removal of the tracker must thus land in one pull request.
 
 1. The Satyrn tracker and the Nono supervisor must not operate together.
 2. A command with a failed or malformed cleanup result must not produce a valid
-   command result. A missing result after the worker returned from the sandbox
-   has the same rule.
+   command result. A missing result after a normal worker result has the same
+   rule.
 3. A skipped real sandbox test must not count as evidence on either platform.
 4. Satyrn code must not find, track, or signal macOS descendants after this
    change.
@@ -89,8 +89,9 @@ and the removal of the tracker must thus land in one pull request.
 6. Preserve the narrow Darwin type boundaries from pull request #79 if that
    work merges first or needs a rebase.
 7. Use GitHub-hosted `ubuntu-latest` and `macos-latest` runners for real sandbox
-   evidence. Linux unit tests and test doubles can cover platform-independent
-   logic, but they cannot prove supervisor behavior.
+   evidence. Run the pinned fork's real macOS lifecycle suite before Satyrn
+   runner implementation starts. Linux unit tests and test doubles can cover
+   platform-independent logic, but they cannot prove supervisor behavior.
 8. Keep the existing read-only workflow permissions, commit-pinned actions, and
    disabled credential persistence. The sandbox workflow needs no repository
    secrets.
@@ -184,16 +185,16 @@ cancellation, explicit stop, and failed start. On macOS, it does these steps:
 1. Kill only the Python worker. Do not signal a descendant in Satyrn code.
 2. Reap the worker with the existing worker-exit deadline. Continue lifecycle
    cleanup after a worker kill or reap error.
-3. Read the worker result. A normal result or an error other than a proxy-stage
-   error means that the command reached the sandbox. A proxy-stage error means
-   that it did not. No worker result gives no evidence that it reached the
-   sandbox.
+3. Read the worker result. Only a result without `error_stage` proves that
+   `sandboxed_exec()` returned. Any error stage, including `sandbox`, can occur
+   before the command starts. An error result or no worker result gives no proof
+   of a normal sandbox return.
 4. Create `status.json` with exclusive creation. If another process created it
    first, read that file instead.
-5. If exclusive creation succeeds and the worker result says that the command
-   reached the sandbox, record a cleanup error because the supervisor result is
-   absent. Otherwise, finish without a lifecycle error. No command has started,
-   and none can start later.
+5. If exclusive creation succeeds and the worker has a normal result, record a
+   cleanup error because the supervisor result is absent. With an error result
+   or no result, finish without a new missing-status error. The primary error
+   remains, and no command can start later.
 6. If the state is `starting`, `running`, or `cleaning`, wait for a later state
    while the same supervisor process is alive.
 7. If the supervisor is dead while the state is not final, read `status.json`
@@ -282,6 +283,11 @@ the implementation fixes their exact text.
 
 ### GitHub sandbox workflow
 
+Before runner implementation, add a temporary `fork-macos` job that checks out
+the pinned fork and runs its real `tests/test_darwin_lifecycle.py` on
+`macos-latest`. Record this early evidence in the pull request. Replace that
+job with the full Satyrn sandbox matrix after the runner and tests are ready.
+
 Add a `sandbox` job to `.github/workflows/ci.yml`. Use a matrix with
 `ubuntu-latest` and `macos-latest`. The job uses the existing pull request,
 `main` push, and manual triggers. Both matrix legs are required evidence for
@@ -320,16 +326,18 @@ fork.
 Add focused unit tests for the worker argument, control location, private
 directory creation, status parsing, exclusive creation, the file-creation race,
 every terminal and nonterminal state, supervisor identity and death, malformed
-status, and timeout behavior. Cover both missing-file cases: no worker result
-means that exclusive creation can finish safely, but a result that names a
-sandbox attempt requires a cleanup error. Add tests that make sure that failed
+status, and timeout behavior. Cover both missing-file cases: an error result or
+no worker result means that exclusive creation can finish safely, but a normal
+worker result requires a cleanup error. Add tests that make sure that failed
 or malformed cleanup produces exit code 125 and a cleanup error. Keep
 meaningful Linux regression tests unchanged where possible.
 
 Fix `_process_running()` in `tests/behavior_matrix.py` before the matrix uses
-it. On macOS, a successful `os.kill(pid, 0)` means that the process exists. Use
-`/proc` only on Linux to detect a zombie. A `/proc` read error must surface an
-error or a live result, never a stopped result.
+it. `os.kill(pid, 0)` also succeeds for a zombie on macOS. On macOS, query
+`/bin/ps -o stat= -p <pid>` after the existence check, count a state that starts
+with `Z` as stopped, and count another nonempty state as live. Use `/proc` only
+on Linux to detect a zombie. A process-state query error must surface an error
+or a live result, never a stopped result.
 
 Add real macOS tests that use the pinned fork and real processes. Their coverage
 includes:
@@ -341,8 +349,8 @@ includes:
    `sandboxed_exec()` attempt, so the test proves that the fork refuses the
    later start.
 4. An unrelated process that remains alive.
-5. A failed lifecycle result, or a missing result after a sandbox attempt, that
-   produces exit code 125 and a cleanup error.
+5. A failed lifecycle result, or a missing result after a normal worker result,
+   that produces exit code 125 and a cleanup error.
 6. A verifier command that can write its stdout directory but cannot write or
    move the lifecycle directory.
 7. A hardware-agent command that can write `/tmp` but cannot write or move the
@@ -383,7 +391,7 @@ source build.
    and double-forked descendants.
 4. An early stop prevents a later command start.
 5. A failed or malformed cleanup result returns exit code 125 with a cleanup
-   error. A missing result after a sandbox attempt has the same result.
+   error. A missing result after a normal worker result has the same result.
 6. An unrelated process survives cleanup.
 7. The locked sync builds the fork and its locked Rust dependencies on Linux
    and macOS.

@@ -25,6 +25,7 @@
 - Keep Linux cgroup v2, pidfd behavior, its two-second cleanup deadline, and its preflight unchanged.
 - Remove `darwin.py` and every Satyrn mechanism that tracks or signals macOS descendants.
 - Include the neutral shared names from #54 and preserve the narrow pidfd type boundaries from PR #79.
+- Run the pinned fork's real `tests/test_darwin_lifecycle.py` on `macos-latest` in Task 1, before Satyrn runner implementation starts.
 - Run real Nono tests on `ubuntu-latest` and `macos-latest`. Deselect only the two documented Linux-only tests on macOS. No remaining selected test may skip.
 - Set the `quality`, `unit`, `sandbox`, and `site` job timeouts to 60 minutes.
 - Write public documentation in ASD-STE100 Strict mode. Do not change identifiers, commands, or verbatim errors to satisfy language rules.
@@ -32,10 +33,10 @@
 
 ## Review Focus
 
-1. A missing status after a proxy error is different from a missing status after a sandbox attempt. Task 3 pins both cases, and Task 4 pins the caller result.
+1. Only a normal worker result proves that `sandboxed_exec()` returned. Task 3 pins missing status after normal, `sandbox`-error, `proxy`-error, and absent worker results, and Task 4 pins the caller result.
 2. A reused supervisor PID must not look alive, and a terminal status published during the liveness check must not become a false failure. Task 3 compares all identity fields and re-reads the status after a failed liveness check.
 3. A verifier or hardware agent must not alter lifecycle state. Task 2 pins the trusted control location, and Task 6 exercises writable verifier logs and `/tmp` grants.
-4. Missing `/proc` data must not turn a live process into a stopped process. Task 6 pins the platform-specific process check.
+4. Missing `/proc` data or a macOS zombie must not corrupt the process result. Task 6 pins Linux `/proc` handling and macOS `ps` state handling, including `Z`.
 5. CI must not pass through skipped real tests or an unlocked Rust build. Task 1 verifies the Rust lock, and Task 7 fails on skipped selected tests and builds both matrix legs.
 
 ### Task 1: Lock the Fork and Update the Dependency
@@ -45,6 +46,7 @@
 - Modify: `pyproject.toml`
 - Modify: `uv.lock`
 - Modify: `devenv.nix`
+- Modify: `.github/workflows/ci.yml`
 - Modify: `src/satyrn_evals/SOURCE.json`
 - Modify: `docs/host-profile.example.json`
 - Modify: version expectations in `tests/test_nono_*.py` and other affected tests
@@ -78,13 +80,27 @@ Expected: `0.16.0+satyrn.1`.
 Run the affected version and host-profile tests.
 Expected: PASS with no stale `0.16.0` expectation.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 5: Add early macOS fork qualification**
+
+Add a temporary `fork-macos` job to `.github/workflows/ci.yml` with a 60-minute timeout on `macos-latest`. Check out Satyrn and `<NONO_PY_REV>` from `rochecompaan/nono-py` into `nono-fork`, with commit-pinned actions and disabled credential persistence. After the locked Satyrn sync, run:
 
 ```bash
-git add pyproject.toml uv.lock devenv.nix src/satyrn_evals/SOURCE.json docs/host-profile.example.json
-git add -u -- tests
-git commit -m "build(nono): pin the locked supervisor fork"
+devenv shell -- uv run --frozen python -m pytest -q nono-fork/tests/test_darwin_lifecycle.py
 ```
+
+Require a nonempty result and no skipped selected tests. This run proves the pinned supervisor, probe capabilities, lifecycle states, caller death, `setsid`, and double-fork behavior before Satyrn runner changes start.
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add pyproject.toml uv.lock devenv.nix .github/workflows/ci.yml src/satyrn_evals/SOURCE.json docs/host-profile.example.json
+git add -u -- tests
+git commit -m "build(nono): pin and qualify the locked supervisor fork"
+```
+
+- [ ] **Step 7: Obtain macOS evidence before implementation**
+
+After human confirmation, push the branch and dispatch `ci.yml`. Use `gh run watch --exit-status` and confirm that `fork-macos` passes with real tests and no skips. Record the run URL and commit in the pull request. Do not start Task 2 until this evidence exists.
 
 ### Task 2: Secure the Control Directory and Worker Argument
 
@@ -161,15 +177,15 @@ Cover every valid state, malformed JSON, a non-object document, missing fields, 
 # Exclusive creation with no worker result: safe success.
 await finish_lifecycle(status_path, None)
 
-# A proxy error never reached the sandbox: safe exclusive-creation success.
+# Proxy and sandbox errors can precede command start: safe exclusive creation.
 await finish_lifecycle(status_path, {"error_stage": "proxy", "error": "denied"})
+await finish_lifecycle(status_path, {"error_stage": "sandbox", "error": "bad profile"})
 
-# A normal result or sandbox error requires supervisor status: LifecycleError.
+# Only a normal result proves a sandbox return: missing status is LifecycleError.
 await finish_lifecycle(status_path, {"exit_code": 0})
-await finish_lifecycle(status_path, {"error_stage": "sandbox", "error": "failed"})
 ```
 
-For the two error cases, assert that exclusive creation still prevents a later start and that the error names the missing supervisor result.
+For the normal-result case, assert that exclusive creation still prevents a later start and that the error names the missing supervisor result. For each error result, assert that its primary error remains and no new missing-status error is added.
 
 - [ ] **Step 2: Write failing final-state and supervisor-death tests**
 
@@ -184,7 +200,7 @@ Expected: collection fails because `satyrn_evals.nono.lifecycle` does not exist.
 
 - [ ] **Step 4: Implement status parsing and exclusive creation**
 
-Parse only version 1 documents with a known state and a valid supervisor identity. Use exclusive creation for an absent file. Treat `worker_result is not None and worker_result.get("error_stage") != "proxy"` as evidence that the command reached the sandbox. Successful exclusive creation with that evidence raises `LifecycleError`; without it, return safely.
+Parse only version 1 documents with a known state and a valid supervisor identity. Use exclusive creation for an absent file. Treat only `worker_result is not None and worker_result.get("error_stage") is None` as proof that `sandboxed_exec()` returned. Successful exclusive creation with that proof raises `LifecycleError`. With any error stage or no worker result, return without a new missing-status error; the primary error remains.
 
 - [ ] **Step 5: Implement bounded final-state waits and identity checks**
 
@@ -316,11 +332,11 @@ git commit -m "fix(nono): probe the macOS supervisor lifecycle"
 
 - [ ] **Step 1: Write failing platform process-check tests**
 
-Patch `os.kill()` and `/proc` reads. Assert that a successful `os.kill(pid, 0)` on Darwin returns `True` without reading `/proc`. On Linux, retain zombie detection. Assert that a `/proc` read error raises or returns `True`, never `False`.
+Patch `os.kill()`, `/proc` reads, and `subprocess.run()` for `/bin/ps`. On Darwin, assert that `os.kill(pid, 0)` is followed by `/bin/ps -o stat= -p <pid>`, never `/proc`. Assert that a `Z...` state returns `False`, another nonempty state returns `True`, and an empty result or command error raises rather than returning `False`. On Linux, retain `/proc` zombie detection. Assert that a `/proc` read error raises or returns `True`, never `False`.
 
 - [ ] **Step 2: Fix `_process_running()` and run its tests**
 
-Use `os.kill(pid, 0)` for existence and `/proc` only on Linux for zombie state. Surface a Linux `/proc` read error instead of converting it to a stopped result. Run `tests/test_behavior_matrix.py`. Expected: PASS.
+Use `os.kill(pid, 0)` for existence. On Darwin, query `/bin/ps -o stat= -p <pid>`, return `False` for a state that starts with `Z`, return `True` for another nonempty state, and surface an empty or failed query. Use `/proc` only on Linux for zombie state and surface a `/proc` read error instead of converting it to a stopped result. Run `tests/test_behavior_matrix.py`. Expected: PASS.
 
 - [ ] **Step 3: Add real lifecycle scenarios**
 
@@ -364,7 +380,7 @@ git commit -m "test(nono): cover real macOS supervisor cleanup"
 
 - [ ] **Step 1: Add the sandbox matrix job**
 
-Add a `sandbox` job with `os: [ubuntu-latest, macos-latest]`, a 60-minute timeout, read-only permissions, commit-pinned actions, and `persist-credentials: false`. Reuse the existing checkout, Nix, and devenv setup. Raise `quality` and `unit` to 60 minutes. Raise the site build to 60 minutes too.
+Replace the temporary `fork-macos` qualification job with a `sandbox` job using `os: [ubuntu-latest, macos-latest]`, a 60-minute timeout, read-only permissions, commit-pinned actions, and `persist-credentials: false`. Preserve the Task 1 run URL as early fork evidence. Reuse the existing checkout, Nix, and devenv setup. Raise `quality` and `unit` to 60 minutes. Raise the site build to 60 minutes too.
 
 - [ ] **Step 2: Prepare the real host on each matrix leg**
 
