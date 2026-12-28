@@ -54,6 +54,7 @@ nav = [
     "specs/2026-12-06-m1-sdd-process-design.md",
   ] },
   { "Plans" = [
+    "plans/2026-12-27-nono-macos-supervisor-cleanup.md",
     "plans/archive/2026-12-25-verifier-isolation.md",
     "plans/archive/2026-12-25-satyrn-agent-eval-support.md",
     "plans/archive/2026-12-24-explicit-model-profile.md",
