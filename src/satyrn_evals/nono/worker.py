@@ -8,6 +8,7 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
+from typing import TypedDict
 
 from nono_py import AccessMode, ProxyConfig, sandboxed_exec, start_proxy
 
@@ -15,6 +16,16 @@ from satyrn_evals.nono.cgroup import COMMAND_CGROUP_ENV, join_command_cgroup
 from satyrn_evals.nono.profile import capabilities_from_profile
 from satyrn_evals.runtime.json import JsonValue, read_json
 from satyrn_evals.sandbox.fields import require_object, require_string
+
+
+class _SandboxOptions(TypedDict, total=False):
+    """Keyword options that the worker passes to the pinned sandbox."""
+
+    cwd: str
+    env: list[tuple[str, str]]
+    inherit_env: bool
+    enforcement_mode: str
+    lifecycle_dir: str
 
 
 def _launcher_runtime(scratch: Path) -> Path:
@@ -117,30 +128,17 @@ def _execute(request_path: Path) -> dict[str, JsonValue]:
             "satyrn_evals.nono.launcher",
             str(request_path),
         ]
-        cwd = require_string(request.get("cwd"), "cwd")
-        environment_values = list(environment.items())
-        enforcement_mode = require_string(
-            profile.get("enforcement_mode"), "enforcement_mode"
-        )
-        if lifecycle_dir is None:
-            executed = sandboxed_exec(
-                capabilities,
-                command,
-                cwd=cwd,
-                env=environment_values,
-                inherit_env=False,
-                enforcement_mode=enforcement_mode,
-            )
-        else:
-            executed = sandboxed_exec(
-                capabilities,
-                command,
-                cwd=cwd,
-                env=environment_values,
-                inherit_env=False,
-                enforcement_mode=enforcement_mode,
-                lifecycle_dir=lifecycle_dir,
-            )
+        options: _SandboxOptions = {
+            "cwd": require_string(request.get("cwd"), "cwd"),
+            "env": list(environment.items()),
+            "inherit_env": False,
+            "enforcement_mode": require_string(
+                profile.get("enforcement_mode"), "enforcement_mode"
+            ),
+        }
+        if lifecycle_dir is not None:
+            options["lifecycle_dir"] = lifecycle_dir
+        executed = sandboxed_exec(capabilities, command, **options)
         result = {"exit_code": executed.exit_code}
     except Exception as error:  # noqa: BLE001 - the worker records every failure
         result = {

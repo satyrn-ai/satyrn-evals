@@ -299,17 +299,15 @@ def _prepare_control(
     request.stderr_path.parent.mkdir(parents=True, exist_ok=True)
     request.stdout_path.touch(exist_ok=True)
     request.stderr_path.touch(exist_ok=True)
+    control_name = f"nono-{uuid.uuid4().hex}"
     if system == "Darwin":
-        control_parent = request.profile_path.parent
-    else:
-        control_parent = request.stdout_path.parent
-    control = control_parent / f"nono-{uuid.uuid4().hex}"
-    if system == "Darwin":
+        control = request.profile_path.parent / control_name
         control.mkdir(mode=0o700, parents=True)
         lifecycle = control / "lifecycle"
         lifecycle.mkdir(mode=0o700)
         lifecycle_dir: Path | None = Path(os.path.realpath(lifecycle))
     else:
+        control = request.stdout_path.parent / control_name
         control.mkdir(parents=True)
         lifecycle_dir = None
     worker_request: dict[str, JsonValue] = {

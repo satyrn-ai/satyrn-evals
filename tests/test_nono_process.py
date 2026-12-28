@@ -15,7 +15,10 @@ from typing import cast, override
 from unittest.mock import patch
 
 from satyrn_evals.nono.cgroup import COMMAND_CGROUP_ENV, CgroupUnavailableError
-from satyrn_evals.nono.process import NonoProcessRunner
+from satyrn_evals.nono.process import (
+    NonoProcessRunner,
+    _prepare_control,  # pyright: ignore[reportPrivateUsage]
+)
 from satyrn_evals.nono.profile import build_profile
 from satyrn_evals.runtime.json import JsonValue
 from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
@@ -632,3 +635,58 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         result = await self.run_command(FakeWorkerProcess({"exit_code": 0}))
         self.assertEqual(result.exit_code, 125)
         self.assertIn("injected", result.cleanup_error or "")
+
+
+class PrepareControlTests(unittest.TestCase):
+    @override
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.trusted = self.root / "trusted"
+        self.trusted.mkdir()
+        self.profile = self.trusted / "profile.json"
+        self.profile.write_text("{}")
+        self.stdout = self.root / "verifier" / "logs" / "stdout.log"
+        self.stderr = self.stdout.with_name("stderr.log")
+
+    @override
+    def tearDown(self) -> None:
+        self.temporary.cleanup()
+
+    def request(self, profile: Path | None = None) -> CommandRequest:
+        return CommandRequest(
+            argv=(sys.executable, "-c", "print('ok')"),
+            cwd=self.root,
+            env={},
+            profile_path=profile or self.profile,
+            stdout_path=self.stdout,
+            stderr_path=self.stderr,
+            timeout_seconds=1,
+        )
+
+    def test_darwin_returns_a_resolved_lifecycle_directory(self) -> None:
+        real_trusted = self.root / "trusted-real"
+        real_trusted.mkdir()
+        trusted_link = self.root / "trusted-link"
+        trusted_link.symlink_to(real_trusted, target_is_directory=True)
+        profile = trusted_link / "profile.json"
+        profile.write_text("{}")
+        control, request_path, lifecycle_dir = _prepare_control(
+            self.request(profile), "Darwin"
+        )
+        assert lifecycle_dir is not None
+        self.assertEqual(control.parent, trusted_link)
+        self.assertEqual(lifecycle_dir, Path(os.path.realpath(control / "lifecycle")))
+        self.assertNotEqual(str(lifecycle_dir), str(control / "lifecycle"))
+        self.assertEqual(stat.S_IMODE(control.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(lifecycle_dir.stat().st_mode), 0o700)
+        worker_request = as_object(parse_json(request_path.read_text()))
+        self.assertEqual(worker_request["lifecycle_dir"], str(lifecycle_dir))
+
+    def test_linux_returns_no_lifecycle_directory(self) -> None:
+        control, request_path, lifecycle_dir = _prepare_control(self.request(), "Linux")
+        self.assertIsNone(lifecycle_dir)
+        self.assertFalse((control / "lifecycle").exists())
+        self.assertEqual(control.parent, self.stdout.parent)
+        worker_request = as_object(parse_json(request_path.read_text()))
+        self.assertNotIn("lifecycle_dir", worker_request)
