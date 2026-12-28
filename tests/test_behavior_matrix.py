@@ -70,6 +70,15 @@ class DarwinProcessCheckTests(unittest.TestCase):
         ):
             _process_running(_PID)
 
+    def test_a_ps_failure_after_the_process_disappears_is_stopped(self) -> None:
+        error = subprocess.CalledProcessError(1, _PS_COMMAND)
+        with (
+            patch("os.kill", side_effect=[None, ProcessLookupError]) as kill,
+            patch("subprocess.run", side_effect=error),
+        ):
+            self.assertFalse(_process_running(_PID))
+        self.assertEqual(kill.call_count, 2)
+
     def test_a_missing_process_is_stopped_before_the_query(self) -> None:
         with (
             patch("os.kill", side_effect=ProcessLookupError),
@@ -117,3 +126,14 @@ class LinuxProcessCheckTests(unittest.TestCase):
             self.assertRaises(FileNotFoundError),
         ):
             _process_running(_PID)
+
+    def test_malformed_proc_stat_raises_a_clear_error(self) -> None:
+        for stat in ("4242 (name Z 1 2 3\n", "4242 (name)\n"):
+            with (
+                self.subTest(stat=stat),
+                patch("os.kill"),
+                patch.object(Path, "read_text", return_value=stat),
+                self.assertRaises(RuntimeError) as context,
+            ):
+                _process_running(_PID)
+            self.assertIn("malformed process state", str(context.exception))

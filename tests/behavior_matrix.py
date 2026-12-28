@@ -70,18 +70,33 @@ def _process_running(pid: int) -> bool:
     except PermissionError:
         return True
     if sys.platform == "darwin":
-        result = subprocess.run(
-            ["/bin/ps", "-o", "stat=", "-p", str(pid)],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
+        try:
+            result = subprocess.run(
+                ["/bin/ps", "-o", "stat=", "-p", str(pid)],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+        except subprocess.CalledProcessError:
+            # launchd can reap the process between the existence check and the
+            # state query. Confirm the absence before treating the error as a
+            # stopped process; any other query error still surfaces.
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return False
+            raise
         state = result.stdout.strip()
         if not state:
             raise RuntimeError(f"/bin/ps reported no state for process {pid}")
         return not state.startswith("Z")
-    stat = Path(f"/proc/{pid}/stat").read_text()
-    return stat.rsplit(")", 1)[1].split()[0] != "Z"
+    stat_path = Path(f"/proc/{pid}/stat")
+    stat = stat_path.read_text()
+    _, separator, remainder = stat.rpartition(")")
+    fields = remainder.split()
+    if not separator or not fields:
+        raise RuntimeError(f"malformed process state in {stat_path}")
+    return fields[0] != "Z"
 
 
 _TAMPER_GROUP_CODE = """import json, os, subprocess, sys, time

@@ -69,7 +69,10 @@ _LIFECYCLE_ACCESS_CODE = """import json, sys, time
 from pathlib import Path
 go = Path(sys.argv[1])
 allowed = Path(sys.argv[2])
+deadline = time.monotonic() + 10
 while not go.exists():
+    if time.monotonic() > deadline:
+        raise SystemExit('the lifecycle go file did not appear')
     time.sleep(0.01)
 lifecycle = Path(go.read_text().strip())
 report = {}
@@ -134,6 +137,11 @@ class DarwinIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.temporary = tempfile.TemporaryDirectory(
             prefix="satyrn-darwin-", dir=Path(__file__).resolve().parent
         )
+
+        async def cleanup_temporary() -> None:
+            self.temporary.cleanup()
+
+        self.addAsyncCleanup(cleanup_temporary)
         self.root = Path(self.temporary.name)
         self.trial = self.root / "trial"
         self.workspace = self.trial / "workspace"
@@ -164,10 +172,6 @@ class DarwinIntegrationTests(unittest.IsolatedAsyncioTestCase):
         )
         self.provider = NonoProvider(self.host)
         self.provider.preflight()
-
-    @override
-    async def asyncTearDown(self) -> None:
-        self.temporary.cleanup()
 
     def _verifier_profile(self) -> Path:
         return self._write_profile(
@@ -255,8 +259,8 @@ class DarwinIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self,
     ) -> None:
         profile = self._verifier_profile()
-        setsid_pid = self.workspace / "normal-setsid.pid"
-        double_pid = self.workspace / "normal-double.pid"
+        setsid_pid = self.scratch / "normal-setsid.pid"
+        double_pid = self.scratch / "normal-double.pid"
         request = self._request(
             profile,
             _SPAWN_DESCENDANTS,
@@ -281,8 +285,8 @@ class DarwinIntegrationTests(unittest.IsolatedAsyncioTestCase):
         )
         try:
             profile = self._verifier_profile()
-            setsid_pid = self.workspace / "timeout-setsid.pid"
-            double_pid = self.workspace / "timeout-double.pid"
+            setsid_pid = self.scratch / "timeout-setsid.pid"
+            double_pid = self.scratch / "timeout-double.pid"
             request = self._request(
                 profile,
                 _SPAWN_DESCENDANTS + _hold,
@@ -305,8 +309,8 @@ class DarwinIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_external_stop_stops_descendants(self) -> None:
         profile = self._verifier_profile()
-        setsid_pid = self.workspace / "stop-setsid.pid"
-        double_pid = self.workspace / "stop-double.pid"
+        setsid_pid = self.scratch / "stop-setsid.pid"
+        double_pid = self.scratch / "stop-double.pid"
         request = self._request(
             profile,
             _SPAWN_DESCENDANTS + _hold,
