@@ -14,6 +14,13 @@
       "suite": "agentclinic-workshop"
     },
     {
+      "id": "agentclinic-workshop-01-complaints-board-lpe2-layout",
+      "sha256": "c5fc15dc333a6bbbfffadaa088ab5813a8037269f87a22814cb1889c059b8860",
+      "approved_by": "pauleveritt",
+      "publication": "local-only",
+      "suite": "lpe2"
+    },
+    {
       "id": "agentclinic-workshop-01-complaints-board-lpe5-quiet",
       "sha256": "e8fcd1db48c9d120f7a2f4b52afa31073413a6feaf2fc00245fd3babea13aa09",
       "approved_by": "pauleveritt",
