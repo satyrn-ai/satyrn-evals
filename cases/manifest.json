@@ -117,6 +117,13 @@
       "approved_by": "pauleveritt",
       "publication": "local-only",
       "suite": "lpe-collection"
+    },
+    {
+      "id": "agentclinic-workshop-01-complaints-board-lp5c-acceptance",
+      "sha256": "b742a6974dbff608e737d6e2a5dfdb31d9ffc11ce16c1457442d669ee5b015c2",
+      "approved_by": "pauleveritt",
+      "publication": "local-only",
+      "suite": "lp5c-acceptance"
     }
   ]
 }
