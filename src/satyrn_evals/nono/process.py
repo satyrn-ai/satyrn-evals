@@ -291,14 +291,27 @@ class RunningNonoCommand:
             return self._finish(exit_code)
 
 
-def _prepare_control(request: CommandRequest) -> tuple[Path, Path]:
-    """Create the output files and the control directory for one command."""
+def _prepare_control(
+    request: CommandRequest, system: str
+) -> tuple[Path, Path, Path | None]:
+    """Create the output files, control directory, and lifecycle directory."""
     request.stdout_path.parent.mkdir(parents=True, exist_ok=True)
     request.stderr_path.parent.mkdir(parents=True, exist_ok=True)
     request.stdout_path.touch(exist_ok=True)
     request.stderr_path.touch(exist_ok=True)
-    control = request.stdout_path.parent / f"nono-{uuid.uuid4().hex}"
-    control.mkdir(parents=True)
+    if system == "Darwin":
+        control_parent = request.profile_path.parent
+    else:
+        control_parent = request.stdout_path.parent
+    control = control_parent / f"nono-{uuid.uuid4().hex}"
+    if system == "Darwin":
+        control.mkdir(mode=0o700, parents=True)
+        lifecycle = control / "lifecycle"
+        lifecycle.mkdir(mode=0o700)
+        lifecycle_dir: Path | None = Path(os.path.realpath(lifecycle))
+    else:
+        control.mkdir(parents=True)
+        lifecycle_dir = None
     worker_request: dict[str, JsonValue] = {
         "argv": list(request.argv),
         "cwd": str(request.cwd),
@@ -308,10 +321,12 @@ def _prepare_control(request: CommandRequest) -> tuple[Path, Path]:
         "stderr_path": str(request.stderr_path),
         "result_path": str(control / "result.json"),
     }
+    if lifecycle_dir is not None:
+        worker_request["lifecycle_dir"] = str(lifecycle_dir)
     request_path = control / "request.json"
     request_path.write_text(json.dumps(worker_request, sort_keys=True) + "\n")
     (control / "result.json").touch()
-    return control, request_path
+    return control, request_path, lifecycle_dir
 
 
 async def _drain_cgroup(cgroup: CommandCleanup) -> None:
@@ -362,7 +377,7 @@ class NonoProcessRunner:
         pidfd: int | None = None
         control = request.stdout_path.parent
         try:
-            control, request_path = _prepare_control(request)
+            control, request_path, _ = _prepare_control(request, platform.system())
             environment = {
                 "PATH": os.environ.get("PATH", ""),
                 "PYTHONPATH": str(PACKAGE_ROOT),

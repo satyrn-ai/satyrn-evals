@@ -5,6 +5,7 @@ import contextlib
 import json
 import os
 import signal
+import stat
 import sys
 import tempfile
 import time
@@ -264,14 +265,21 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         self.fake.environment = cast("dict[str, str]", kwargs.get("env", {}))
         return self.fake
 
-    def request(self, timeout_seconds: float = 1) -> CommandRequest:
+    def request(
+        self,
+        timeout_seconds: float = 1,
+        *,
+        profile_path: Path | None = None,
+        stdout_path: Path | None = None,
+    ) -> CommandRequest:
+        stdout = stdout_path or self.root / "stdout.log"
         return CommandRequest(
             argv=(sys.executable, "-c", "print('ok')"),
             cwd=self.root,
             env={},
-            profile_path=self.profile,
-            stdout_path=self.root / "stdout.log",
-            stderr_path=self.root / "stderr.log",
+            profile_path=profile_path or self.profile,
+            stdout_path=stdout,
+            stderr_path=stdout.with_name("stderr.log"),
             timeout_seconds=timeout_seconds,
         )
 
@@ -299,6 +307,43 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
             str(self.cgroup.path),
         )
         self.assertTrue(self.cgroup.removed)
+
+    async def test_linux_control_directory_stays_beside_stdout(self) -> None:
+        result = await self.run_command(FakeWorkerProcess({"exit_code": 0}))
+        self.assertEqual(result.exit_code, 0)
+        control = self.control(self.fake)
+        worker_request = as_object(parse_json((control / "request.json").read_text()))
+        self.assertEqual(control.parent, self.root)
+        self.assertNotIn("lifecycle_dir", worker_request)
+
+    async def test_darwin_control_and_lifecycle_directories_are_private(self) -> None:
+        trusted = self.root / "trusted"
+        trusted.mkdir()
+        profile = trusted / "profile.json"
+        profile.write_text(self.profile.read_text())
+        stdout = self.root / "verifier" / "logs" / "stdout.log"
+        self.fake = FakeWorkerProcess({"exit_code": 0})
+        with (
+            patch("satyrn_evals.nono.process.platform.system", return_value="Darwin"),
+            patch(
+                "satyrn_evals.nono.process.DarwinCommandTree.create",
+                side_effect=self.create_cgroup,
+            ),
+        ):
+            result = await NonoProcessRunner().run(
+                self.request(profile_path=profile, stdout_path=stdout)
+            )
+        self.assertEqual(result.exit_code, 0)
+        control = self.control(self.fake)
+        self.assertEqual(control.parent, profile.parent)
+        self.assertRegex(control.name, r"^nono-[0-9a-f]{32}$")
+        self.assertFalse(control.is_relative_to(stdout.parent))
+        worker_request = as_object(parse_json((control / "request.json").read_text()))
+        lifecycle_dir = Path(as_text(worker_request["lifecycle_dir"]))
+        self.assertEqual(lifecycle_dir, Path(os.path.realpath(control / "lifecycle")))
+        self.assertEqual(stat.S_IMODE(control.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(lifecycle_dir.stat().st_mode), 0o700)
+        self.assertFalse(lifecycle_dir.is_relative_to(stdout.parent))
 
     async def test_start_refuses_unavailable_command_cgroup(self) -> None:
         with (

@@ -61,12 +61,20 @@ def _declared_environment(profile: dict[str, JsonValue]) -> dict[str, str]:
     return _text_map(declared, "environment")
 
 
+def _lifecycle_dir(request: dict[str, JsonValue]) -> str | None:
+    """Return the real lifecycle path when the request declares one."""
+    if "lifecycle_dir" not in request:
+        return None
+    return os.path.realpath(require_string(request["lifecycle_dir"], "lifecycle_dir"))
+
+
 def _execute(request_path: Path) -> dict[str, JsonValue]:
     request = require_object(read_json(request_path), "worker request")
     profile_path = Path(require_string(request.get("profile_path"), "profile_path"))
     profile = require_object(read_json(profile_path), "profile")
     network = require_object(profile.get("network"), "network")
     declared = _text_map(request.get("env"), "env")
+    lifecycle_dir = _lifecycle_dir(request)
     proxy = None
     stage = "sandbox"
     result: dict[str, JsonValue] = {"exit_code": 125}
@@ -109,16 +117,30 @@ def _execute(request_path: Path) -> dict[str, JsonValue]:
             "satyrn_evals.nono.launcher",
             str(request_path),
         ]
-        executed = sandboxed_exec(
-            capabilities,
-            command,
-            cwd=require_string(request.get("cwd"), "cwd"),
-            env=list(environment.items()),
-            inherit_env=False,
-            enforcement_mode=require_string(
-                profile.get("enforcement_mode"), "enforcement_mode"
-            ),
+        cwd = require_string(request.get("cwd"), "cwd")
+        environment_values = list(environment.items())
+        enforcement_mode = require_string(
+            profile.get("enforcement_mode"), "enforcement_mode"
         )
+        if lifecycle_dir is None:
+            executed = sandboxed_exec(
+                capabilities,
+                command,
+                cwd=cwd,
+                env=environment_values,
+                inherit_env=False,
+                enforcement_mode=enforcement_mode,
+            )
+        else:
+            executed = sandboxed_exec(
+                capabilities,
+                command,
+                cwd=cwd,
+                env=environment_values,
+                inherit_env=False,
+                enforcement_mode=enforcement_mode,
+                lifecycle_dir=lifecycle_dir,
+            )
         result = {"exit_code": executed.exit_code}
     except Exception as error:  # noqa: BLE001 - the worker records every failure
         result = {

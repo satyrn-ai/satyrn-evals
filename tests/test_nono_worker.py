@@ -181,6 +181,7 @@ def write_worker_request(
     phase: str = "agent",
     env: dict[str, str] | None = None,
     cwd: Path | None = None,
+    lifecycle_dir: str | None = None,
 ) -> Path:
     profile = root / "profile.json"
     network: dict[str, JsonValue] = {"mode": "block_network"}
@@ -216,6 +217,8 @@ def write_worker_request(
         "stderr_path": str(root / "stderr.log"),
         "result_path": str(root / "result.json"),
     }
+    if lifecycle_dir is not None:
+        request["lifecycle_dir"] = lifecycle_dir
     path = root / "worker-request.json"
     path.write_text(json.dumps(request))
     return path
@@ -239,9 +242,16 @@ class WorkerTests(unittest.TestCase):
         self.temporary.cleanup()
 
     def execute(
-        self, env: dict[str, str] | None = None, cwd: Path | None = None
+        self,
+        env: dict[str, str] | None = None,
+        cwd: Path | None = None,
+        lifecycle_dir: str | None = None,
     ) -> dict[str, JsonValue]:
-        return worker.execute(write_worker_request(self.root, env=env, cwd=cwd))
+        return worker.execute(
+            write_worker_request(
+                self.root, env=env, cwd=cwd, lifecycle_dir=lifecycle_dir
+            )
+        )
 
     def run_sandboxed(
         self, capabilities: object, command: list[str], **declared: object
@@ -282,6 +292,43 @@ class WorkerTests(unittest.TestCase):
         cast("Mock", self.proxy.shutdown).assert_called_once_with()
         result = as_object(parse_json((self.root / "result.json").read_text()))
         self.assertEqual(result["exit_code"], 0)
+
+    def test_lifecycle_directory_passes_its_real_path_to_the_sandbox(self) -> None:
+        lifecycle = self.root / "lifecycle"
+        lifecycle.mkdir(mode=0o700)
+        link = self.root / "lifecycle-link"
+        link.symlink_to(lifecycle, target_is_directory=True)
+        with (
+            patch("satyrn_evals.nono.worker.start_proxy", return_value=self.proxy),
+            patch(
+                "satyrn_evals.nono.worker.capabilities_from_profile",
+                return_value=self.caps,
+            ),
+            patch(
+                "satyrn_evals.nono.worker.sandboxed_exec", return_value=self.exec_result
+            ) as execute,
+        ):
+            self.execute(lifecycle_dir=str(link))
+        self.assertIn("lifecycle_dir", execute.call_args.kwargs)
+        self.assertEqual(
+            execute.call_args.kwargs["lifecycle_dir"],
+            os.path.realpath(link),
+        )
+        self.assertNotEqual(os.path.realpath(link), str(link))
+
+    def test_request_without_lifecycle_directory_omits_the_keyword(self) -> None:
+        with (
+            patch("satyrn_evals.nono.worker.start_proxy", return_value=self.proxy),
+            patch(
+                "satyrn_evals.nono.worker.capabilities_from_profile",
+                return_value=self.caps,
+            ),
+            patch(
+                "satyrn_evals.nono.worker.sandboxed_exec", return_value=self.exec_result
+            ) as execute,
+        ):
+            self.execute()
+        self.assertNotIn("lifecycle_dir", execute.call_args.kwargs)
 
     def test_launcher_runtime_preserves_declared_pythonpath(self) -> None:
         with (
