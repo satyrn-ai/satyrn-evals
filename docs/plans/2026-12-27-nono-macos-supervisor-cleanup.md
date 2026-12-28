@@ -33,7 +33,7 @@
 ## Review Focus
 
 1. A missing status after a proxy error is different from a missing status after a sandbox attempt. Task 3 pins both cases, and Task 4 pins the caller result.
-2. A reused supervisor PID must not look alive. Task 3 compares the PID, unique id, start seconds, and start microseconds.
+2. A reused supervisor PID must not look alive, and a terminal status published during the liveness check must not become a false failure. Task 3 compares all identity fields and re-reads the status after a failed liveness check.
 3. A verifier or hardware agent must not alter lifecycle state. Task 2 pins the trusted control location, and Task 6 exercises writable verifier logs and `/tmp` grants.
 4. Missing `/proc` data must not turn a live process into a stopped process. Task 6 pins the platform-specific process check.
 5. CI must not pass through skipped real tests or an unlocked Rust build. Task 1 verifies the Rust lock, and Task 7 fails on skipped selected tests and builds both matrix legs.
@@ -55,7 +55,7 @@
 
 - [ ] **Step 1: Create the fork lock commit**
 
-Clone `rochecompaan/nono-py` at the base commit on `satyrn/0.16.0`. Generate `Cargo.lock`, remove its ignore rule, and configure the source build to use the lockfile without updating it. Review the lock diff, commit it, and record the new commit as `<NONO_PY_REV>`. Obtain human confirmation before pushing the fork branch.
+Clone `rochecompaan/nono-py` at the base commit on `satyrn/0.16.0`. Generate `Cargo.lock`, remove its ignore rule, and set `locked = true` in `[tool.maturin]` so the outer build requires an up-to-date lockfile. Keep the nested supervisor's existing `cargo build --locked`. Review the lock diff, commit both changes, and record the new commit as `<NONO_PY_REV>`. Obtain human confirmation before pushing the fork branch.
 
 - [ ] **Step 2: Pin Satyrn to the locked fork**
 
@@ -67,8 +67,10 @@ Set `0.16.0+satyrn.1` in `SOURCE.json`, `docs/host-profile.example.json`, and ev
 
 - [ ] **Step 4: Verify the locked source build**
 
-Run: `devenv shell -- uv sync --frozen`
-Expected: the fork builds successfully from `<NONO_PY_REV>` without a lockfile update.
+In the fork clone, run `cargo build --locked` and `uv build`. After each build, require `git diff --exit-code -- Cargo.lock` and an empty `git status --porcelain -- Cargo.lock`. Expected: both builds pass and the lockfile remains unchanged. These commands prove outer and inner lock enforcement.
+
+In the Satyrn worktree, run: `devenv shell -- uv sync --frozen`
+Expected: the fork builds successfully from `<NONO_PY_REV>` with `locked = true`.
 
 Run: `devenv shell -- uv run --frozen python -c "from importlib import metadata; print(metadata.version('nono-py'))"`
 Expected: `0.16.0+satyrn.1`.
@@ -103,7 +105,7 @@ Add tests that use a profile in `root/trusted/profile.json` and stdout in `root/
 
 ```python
 assert control.parent == request.profile_path.parent
-assert lifecycle_dir == control / "lifecycle"
+assert lifecycle_dir == Path(os.path.realpath(control / "lifecycle"))
 assert stat.S_IMODE(control.stat().st_mode) == 0o700
 assert stat.S_IMODE(lifecycle_dir.stat().st_mode) == 0o700
 assert not lifecycle_dir.is_relative_to(Path(stdout_path).parent)
@@ -116,7 +118,7 @@ Expected: the new Darwin assertions fail because control is below stdout and no 
 
 - [ ] **Step 3: Implement trusted control creation**
 
-Change `_prepare_control()` to accept `system`. On Darwin, use `request.profile_path.parent` for the unique control directory and create `lifecycle` with mode `0700`. Add its real path to the worker request. Return `(control, request_path, lifecycle_dir)`. On Linux, preserve the existing stdout-adjacent control directory and return `None` for the lifecycle path. Pass `platform.system()` from `NonoProcessRunner.start()`.
+Change `_prepare_control()` to accept `system`. On Darwin, use `request.profile_path.parent` for the unique control directory and create `lifecycle` with mode `0700`. Add its real path to the worker request. Return `(control, request_path, lifecycle_dir)`, where `lifecycle_dir` is the resolved path. On Linux, preserve the existing stdout-adjacent control directory and return `None` for the lifecycle path. Pass `platform.system()` from `NonoProcessRunner.start()`.
 
 - [ ] **Step 4: Write and run the worker argument test**
 
@@ -148,7 +150,8 @@ git commit -m "fix(nono): protect macOS lifecycle state"
 - Produces: `LifecycleStatus(state: str, supervisor: SupervisorIdentity, error: str | None)`
 - Produces: `read_lifecycle_status(path: Path) -> LifecycleStatus`
 - Produces: `finish_lifecycle(status_path: Path, worker_result: dict[str, JsonValue] | None, timeout_seconds: float = LIFECYCLE_TIMEOUT_SECONDS) -> None`
-- Produces: `_supervisor_alive(identity: SupervisorIdentity) -> bool` as the narrow Darwin query boundary for tests
+- Produces: `_query_supervisor(pid: int) -> tuple[SupervisorIdentity, bool] | None`, returning the current identity and zombie state
+- Produces: `_supervisor_alive(identity: SupervisorIdentity) -> bool`, which compares the queried identity and zombie state
 
 - [ ] **Step 1: Write failing status and missing-file tests**
 
@@ -170,7 +173,9 @@ For the two error cases, assert that exclusive creation still prevents a later s
 
 - [ ] **Step 2: Write failing final-state and supervisor-death tests**
 
-Use temporary status documents and a patched `_supervisor_alive()`. Assert that `succeeded` succeeds, `failed` includes its error text, and nonfinal states wait only while the supervisor is alive. Assert that a dead supervisor raises immediately and does not consume the six-second deadline. Include a PID match with a different `unique_id` or start time, a zombie, and a liveness query error.
+Use temporary status documents and a patched `_query_supervisor()`. Assert that `succeeded` succeeds, `failed` includes its error text, and nonfinal states wait only while the supervisor is alive. Test a PID match with a different `unique_id`, `start_sec`, or `start_usec`, plus a zombie, an absent process, and a query error. Assert that a live supervisor with a nonfinal state raises at the deadline.
+
+Add the late-terminal race: the first read is `cleaning`, the query returns no live supervisor, and the second read is `succeeded`. Assert success and no wait for the deadline. Repeat with second-read `failed` and assert its supervisor error. Only a fresh nonfinal, missing, or malformed document produces the dead-supervisor error.
 
 - [ ] **Step 3: Run the lifecycle tests and confirm RED**
 
@@ -183,7 +188,9 @@ Parse only version 1 documents with a known state and a valid supervisor identit
 
 - [ ] **Step 5: Implement bounded final-state waits and identity checks**
 
-Poll nonfinal states until the supplied deadline. Use `proc_pidinfo` with the Darwin identity structure to compare PID, unique id, start seconds, and start microseconds. Treat an absent process, zombie, identity mismatch, or query error as failed cleanup. Keep this supervisor-only query separate from descendant discovery. Terminal `succeeded` and `failed` states do not need a liveness query.
+Poll nonfinal states until the supplied deadline. Implement `_query_supervisor()` with `proc_pidinfo`, flavor `PROC_PIDT_BSDINFOWITHUNIQID` (18), argument `INCLUDE_ZOMBIES` (1), and a `BsdInfoWithUniqueId` buffer whose exact size the call must return. Read `unique.unique_id`, `bsd.pbi_start_tvsec`, `bsd.pbi_start_tvusec`, and `bsd.pbi_status`; zombie status is `SZOMB` (5). Match the fork's Darwin structure layout. `_supervisor_alive()` requires an identical `SupervisorIdentity` and a non-zombie result.
+
+After a false liveness result or query error, re-read `status.json` once and apply its terminal state. This covers terminal publication between the first read and the query. Raise the dead-supervisor error only when the fresh document is still nonfinal, absent, or malformed. Keep this supervisor-only query separate from descendant discovery. Terminal states found on the first read do not need a liveness query.
 
 - [ ] **Step 6: Run focused tests and commit**
 
@@ -203,6 +210,7 @@ git commit -m "feat(nono): read macOS supervisor cleanup status"
 - Delete: `src/satyrn_evals/nono/darwin.py`
 - Modify: `tests/test_nono_process.py`
 - Modify: `tests/test_nono_worker.py`
+- Modify: `tests/test_nono_cgroup.py`
 - Modify: `tests/nono_process_helpers.py`
 - Modify: `tests/test_nono_darwin.py`, removing tracker tests
 
@@ -214,12 +222,12 @@ git commit -m "feat(nono): read macOS supervisor cleanup status"
 
 - [ ] **Step 1: Write failing runner lifecycle tests**
 
-Patch `finish_lifecycle()` and construct Darwin commands with `cleanup=None`. Assert that stop kills only the worker and passes the lifecycle path plus the parsed worker result to `finish_lifecycle()`. Assert these caller outcomes:
+Patch `finish_lifecycle()` and construct Darwin commands with `cleanup=None`. Assert that stop kills only the worker and passes the lifecycle path plus the parsed worker result to `finish_lifecycle()`. Add a mocked Darwin `NonoProcessRunner.start()` test that asserts no `SATYRN_NONO_CGROUP` environment entry, no tracker factory call, the lifecycle path on `RunningNonoCommand`, and safe failed-start cleanup with `cleanup=None`. Assert these caller outcomes:
 
 ```python
 # Successful lifecycle, explicit stop, no result: 137.
 # Successful lifecycle, timeout: 124.
-# LifecycleError on normal exit or timeout: 125 with cleanup_error.
+# LifecycleError on normal exit or timeout: 125 with cleanup_error, never an exception from wait().
 # A worker kill or reap error does not skip finish_lifecycle().
 ```
 
@@ -230,11 +238,13 @@ Expected: failures because the runner still requires a Darwin tracker and has no
 
 - [ ] **Step 3: Replace Darwin tracker use in the runner**
 
-Return `CommandCgroup` on Linux and `None` on Darwin from platform cleanup creation. Do not call `attach_worker()` or `start_monitoring()`. On Darwin, kill and reap only the worker, then await `finish_lifecycle(lifecycle_dir / "status.json", self._worker_result())`. On Linux, preserve the existing kill, reap, wait, and remove order.
+Return `CommandCgroup` on Linux and `None` on Darwin from platform cleanup creation. Guard every optional cleanup use: `worker_environment()`, `_kill_cleanup()`, `_cleanup_failed_start()`, and `_drain_cleanup()` must accept or avoid `None`. Do not call `attach_worker()` or `start_monitoring()`. On Darwin, kill and reap only the worker, then await `finish_lifecycle(lifecycle_dir / "status.json", self._worker_result())`. Record `LifecycleError` through `_record_cleanup_error()` so `wait()` returns 125 rather than raising. On Linux, preserve the existing kill, reap, wait, and remove order.
 
 - [ ] **Step 4: Remove tracker-only contracts and rename shared symbols**
 
-Delete `darwin.py` and its tracker tests. Remove `owns_worker_kill`, `attach_worker`, and `start_monitoring` from `CommandCleanup` and `CommandCgroup`. Rename shared process symbols to `cleanup`, `_kill_cleanup`, `_finish_cleanup`, `_drain_cleanup`, and `_CLEANUP_TIMEOUT_SECONDS`. Keep the Linux timeout value at 2.0 and preserve PR #79's narrow pidfd type boundaries.
+Delete `darwin.py` and its tracker tests. In the same change, remove its import and the Darwin branch from `cgroup.py`, and remove the Darwin dispatch test from `tests/test_nono_cgroup.py`. Task 5 owns the replacement profile routing test.
+
+Remove `owns_worker_kill`, `attach_worker`, and `start_monitoring` from `CommandCleanup` and `CommandCgroup`. Rename shared process symbols to `cleanup`, `_kill_cleanup`, `_finish_cleanup`, `_drain_cleanup`, and `_CLEANUP_TIMEOUT_SECONDS`. Update `CommandCleanup`, `RunningNonoCommand`, and `stop()` docstrings so they do not describe every backend as a cgroup. Keep the Linux timeout value at 2.0 and preserve PR #79's narrow pidfd type boundaries.
 
 - [ ] **Step 5: Update test doubles and remove obsolete seams**
 
@@ -246,7 +256,7 @@ Run: `devenv shell -- uv run --frozen pytest tests/test_nono_process.py tests/te
 Expected: PASS, with no `DarwinCommandTree` import or tracker test remaining.
 
 ```bash
-git add src/satyrn_evals/nono tests/test_nono_process.py tests/test_nono_worker.py tests/test_nono_darwin.py tests/nono_process_helpers.py
+git add src/satyrn_evals/nono tests/test_nono_process.py tests/test_nono_worker.py tests/test_nono_cgroup.py tests/test_nono_darwin.py tests/nono_process_helpers.py
 git commit -m "feat(nono): delegate macOS cleanup to the supervisor"
 ```
 
@@ -255,7 +265,6 @@ git commit -m "feat(nono): delegate macOS cleanup to the supervisor"
 **Files:**
 - Modify: `src/satyrn_evals/nono/profile.py`
 - Modify: `src/satyrn_evals/nono/lifecycle.py`
-- Modify: `src/satyrn_evals/nono/cgroup.py`
 - Test: `tests/test_nono_profile.py`
 - Test: `tests/test_nono_lifecycle.py`
 
@@ -266,7 +275,9 @@ git commit -m "feat(nono): delegate macOS cleanup to the supervisor"
 
 - [ ] **Step 1: Write failing preflight tests**
 
-Assert that Darwin preflight calls `probe_darwin_lifecycle(host.source_path.parent, capabilities)` and no longer calls the old tracker probe. For the probe itself, mock `sandboxed_exec()` and assert `/usr/bin/true`, `inherit_env=False`, `timeout_secs=5`, and a real lifecycle path outside `/tmp`. Assert that exit code 0 plus `succeeded` passes, while exceptions, another exit code, `failed`, malformed status, and timeout raise `CommandCleanupUnavailableError` with the required prefix.
+Assert that Darwin preflight calls `probe_darwin_lifecycle(host.source_path.parent, capabilities)` and Linux preflight still calls `probe_command_cgroup()`. Remove the old cgroup Darwin dispatch test in Task 4. For the probe itself, mock `sandboxed_exec()` and use a test-owned root below the repository or another non-`/tmp` location. Assert `/usr/bin/true`, `inherit_env=False`, `timeout_secs=5`, a resolved lifecycle path outside `/tmp` and `/private/tmp`, directory mode `0700`, and directory removal on success and failure. Assert that `/tmp` and `/private/tmp` control roots fail closed before `sandboxed_exec()`.
+
+At the capability-construction boundary, assert read grants for `/usr` and `/System/Library` and a blocked network. Assert that exit code 0 plus `succeeded` passes, while exceptions, another exit code, `failed`, malformed status, and timeout raise `CommandCleanupUnavailableError` with the required prefix. Task 7 supplies the real macOS probe proof.
 
 - [ ] **Step 2: Run the preflight tests and confirm RED**
 
@@ -275,18 +286,18 @@ Expected: failures because the old Darwin probe is still selected.
 
 - [ ] **Step 3: Implement base capabilities and the probe**
 
-Build capabilities from `_base_grants()` and call `block_network()`. Do not use an empty capability set. Create a unique `0700` probe directory below the supplied trusted control root, call `sandboxed_exec()`, and require exit code 0 plus final `succeeded`. Remove the probe directory afterward. Convert probe faults to `CommandCleanupUnavailableError` with `Safe command cleanup requires macOS 14 or later` at the start of the message.
+Build capabilities from `_base_grants()` and call `block_network()`. Do not use an empty capability set. Resolve the supplied control root and reject `/tmp`, `/private/tmp`, and their descendants before any probe starts. Create a unique `0700` probe directory below the safe root, call `sandboxed_exec()`, and require exit code 0 plus final `succeeded`. Remove the probe directory after success and failure. Convert probe faults to `CommandCleanupUnavailableError` with `Safe command cleanup requires macOS 14 or later` at the start of the message.
 
 - [ ] **Step 4: Route preflight by platform**
 
-Call the new probe from `profile.preflight()` on Darwin and retain `probe_command_cgroup()` on Linux. Remove the old `darwin.py` import and Darwin tracker branch from `cgroup.py` without changing Linux behavior.
+Call the new probe from `profile.preflight()` on Darwin and retain `probe_command_cgroup()` on Linux. Task 4 already removed the old Darwin import and branch from `cgroup.py`.
 
 - [ ] **Step 5: Run focused tests and commit**
 
 Run the profile, lifecycle, and cgroup tests. Expected: PASS. Leave real probe proof to Task 7's macOS runner.
 
 ```bash
-git add src/satyrn_evals/nono/profile.py src/satyrn_evals/nono/lifecycle.py src/satyrn_evals/nono/cgroup.py tests/test_nono_profile.py tests/test_nono_lifecycle.py
+git add src/satyrn_evals/nono/profile.py src/satyrn_evals/nono/lifecycle.py tests/test_nono_profile.py tests/test_nono_lifecycle.py
 git commit -m "fix(nono): probe the macOS supervisor lifecycle"
 ```
 
@@ -318,14 +329,16 @@ In `DarwinIntegrationTests`, add real Nono tests named and scoped as follows:
 - `test_normal_exit_stops_setsid_and_double_forked_descendants`
 - `test_timeout_stops_descendants_and_preserves_unrelated`
 - `test_external_stop_stops_descendants`
-- `test_stop_before_start_prevents_later_command`
+- `test_exclusive_claim_prevents_later_command_start`
 - `test_missing_status_after_exit_returns_125`
 - `test_verifier_logs_do_not_expose_lifecycle_directory`
 - `test_hardware_tmp_grant_does_not_expose_lifecycle_directory`
 
-Use marker files and PID files written by real processes. For early stop, wrap subprocess creation in the test so the new worker receives `SIGSTOP` before `start()` returns. Stop and reap it before it can call `sandboxed_exec()`, then assert that exclusive status creation prevents the marker from appearing later. For missing status, start a real command, wait for its worker result and final supervisor status, remove the status as the host, and require exit code 125 when `wait()` finalizes. Do not add a production test hook.
+Use marker files and PID files written by real processes. Place every real-test trial root outside `/tmp` and `/private/tmp`; if the default temporary root would be there, create the trial below a test-owned home or repository directory and remove it afterward.
 
-For the hardware case, use a dummy model-path file only to construct the profile. Do not start inference.
+For early stop, create the real lifecycle directory, call `finish_lifecycle(status_path, None)` so Satyrn exclusively claims `status.json`, and then invoke real `sandboxed_exec()` with the same `lifecycle_dir` and a command that would write a marker. Assert that the fork refuses the later start and the marker never appears. Task 4 separately proves that a runner stop with no worker result returns 137. This composition exercises the barrier without a `SIGSTOP` race or a production test hook.
+
+For missing status, start a real command, wait for its worker result and final supervisor status, remove the status as the host, and require exit code 125 when `wait()` finalizes. For the hardware case, use a dummy model-path file only to construct the profile. Do not start inference.
 
 - [ ] **Step 4: Verify collection on Linux without claiming macOS proof**
 
@@ -366,7 +379,7 @@ RealNonoTests::test_a_child_cannot_select_the_host_cleanup_group
 RealNonoTests::test_agent_cannot_read_harness_environ
 ```
 
-Write a JUnit report for each leg and fail the job if any selected testcase contains a `skipped` element. Print the selected test count with the report.
+Use `set -euo pipefail` and propagate pytest's exit status directly. Require a nonempty JUnit report for each leg, a testcase count greater than zero, and zero `skipped` elements. Fail if the report is absent or empty, collection selects zero tests, pytest fails, or any selected testcase skips. Print the selected test count with the report.
 
 - [ ] **Step 4: Verify workflow syntax and hooks locally**
 
@@ -398,7 +411,7 @@ After human confirmation, push the branch. Dispatch `ci.yml` on the feature bran
 
 - [ ] **Step 1: Update the operator guide**
 
-State macOS 14 or later, the pinned fork and required host-profile regeneration, supervisor cleanup behavior, all lifecycle limits from the spec, and the implemented cleanup error messages. Replace the old parent-scan limit and old Darwin preflight troubleshooting entry. Include the macOS 14 CI limitation and the lack of a controlling terminal.
+State macOS 14 or later, the pinned fork and required host-profile regeneration, supervisor cleanup behavior, all lifecycle limits from the spec, and the implemented cleanup error messages. Replace the old parent-scan limit and old Darwin preflight troubleshooting entry. Include the macOS 14 CI limitation, the lack of a controlling terminal, and the opt-in local macOS real-test command beside the existing Nono test commands.
 
 - [ ] **Step 2: Close the plan record**
 
@@ -426,7 +439,7 @@ Expected: every command passes. Record counts and skips exactly. Do not count lo
 
 - [ ] **Step 5: Confirm CI evidence on the final head**
 
-Run the required CI jobs again because the head changed after Task 7. Confirm that both sandbox legs, quality, and unit pass on the exact final source commit. Record the run URL and commit in the pull request.
+Run the required CI jobs again because the head changed after Task 7. Confirm that both sandbox legs, quality, unit, and the strict site workflow pass on the exact final source commit. Record the run URLs and commit in the pull request.
 
 - [ ] **Step 6: Run the required review loop**
 

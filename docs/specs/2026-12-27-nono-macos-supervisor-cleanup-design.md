@@ -117,9 +117,10 @@ tracked `Cargo.lock`.
 
 The base commit ignores `Cargo.lock`, so its commit pin does not lock the Rust
 dependencies. Generate the lockfile from the base commit, review it, and commit
-it to the fork. The source build must use that lockfile without updating it.
-Record the final fork commit in `pyproject.toml`, `uv.lock`, and the pull
-request.
+it to the fork. Set `locked = true` in the fork's `[tool.maturin]` configuration
+so the outer build requires an up-to-date lockfile. The nested supervisor build
+already uses `cargo build --locked`. Record the final fork commit in
+`pyproject.toml`, `uv.lock`, and the pull request.
 
 Regenerate `uv.lock` from that configuration. The lock must identify the same
 commit and version. Add the Rust compiler and Cargo to the devenv shell so the
@@ -195,10 +196,14 @@ cancellation, explicit stop, and failed start. On macOS, it does these steps:
    and none can start later.
 6. If the state is `starting`, `running`, or `cleaning`, wait for a later state
    while the same supervisor process is alive.
-7. If the supervisor is dead while the state is not final, record a cleanup
-   error immediately. Compare its PID, unique id, start seconds, and start
-   microseconds through `proc_pidinfo`. Treat a zombie, an absent process, an
-   identity mismatch, or a liveness query error as a failed cleanup.
+7. If the supervisor is dead while the state is not final, read `status.json`
+   once more. The supervisor can publish a terminal state between the first
+   read and the liveness query. Accept a fresh terminal state under the normal
+   rules. Record a dead-supervisor cleanup error only if the fresh state is
+   still nonfinal, or the fresh document is absent or malformed. Compare the
+   PID, unique id, start seconds, and start microseconds through `proc_pidinfo`.
+   Treat a zombie, an absent process, an identity mismatch, or a liveness query
+   error as a failed liveness check.
 8. If the state is `succeeded`, finish without a cleanup error.
 9. If the state is `failed`, record a cleanup error. Include the supervisor
    error text when it is available.
@@ -240,7 +245,9 @@ with one short `sandboxed_exec()` call. Build its `CapabilitySet` from the same
 read-only base grants that a real profile uses, including `/usr` and
 `/System/Library`, and block its network. Do not use an empty capability set.
 The probe uses `/usr/bin/true`, no inherited environment, a five-second command
-timeout, and a new private lifecycle directory outside `/tmp`.
+timeout, and a new private lifecycle directory outside `/tmp`. Resolve the
+supplied control root and fail closed if it is `/tmp`, `/private/tmp`, or below
+either path.
 
 The probe passes only when the command returns exit code 0 and `status.json`
 ends in `succeeded`. An exception, another exit code, a failed or malformed
@@ -330,6 +337,9 @@ includes:
 1. Normal exit, timeout, and explicit stop, with no command process left alive.
 2. A descendant that calls `setsid` and a descendant that double-forks.
 3. A stop before command start, with proof that the command never starts later.
+   Compose Satyrn's real exclusive-creation barrier with a later real
+   `sandboxed_exec()` attempt, so the test proves that the fork refuses the
+   later start.
 4. An unrelated process that remains alive.
 5. A failed lifecycle result, or a missing result after a sandbox attempt, that
    produces exit code 125 and a cleanup error.
