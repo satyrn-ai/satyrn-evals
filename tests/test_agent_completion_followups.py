@@ -186,10 +186,13 @@ def test_completion_followups_runtime_identity_differs_from_plain(
 
     plain_config = cast("dict[str, object]", plain_stored["configuration"])
     configured_config = cast("dict[str, object]", configured_stored["configuration"])
-    assert "completion_followups" not in cast("dict[str, object]", plain_config["runtime"])
-    assert cast("dict[str, object]", configured_config["runtime"])[
-        "completion_followups"
-    ] == completion_followups_config()
+    assert "completion_followups" not in cast(
+        "dict[str, object]", plain_config["runtime"]
+    )
+    assert (
+        cast("dict[str, object]", configured_config["runtime"])["completion_followups"]
+        == completion_followups_config()
+    )
     assert (
         plain_record.configuration.effective_sha256
         != configured_record.configuration.effective_sha256
@@ -203,7 +206,8 @@ def test_trace_reader_maps_completion_followups_and_caps(
     events = state_root / "sessions" / "session-one" / "events.jsonl"
     events.parent.mkdir(parents=True)
     events.write_text(
-        _config_event(completion_followups=completion_followups_config()), encoding="utf-8"
+        _config_event(completion_followups=completion_followups_config()),
+        encoding="utf-8",
     )
     destination = tmp_path / "agent.trace.jsonl"
 
