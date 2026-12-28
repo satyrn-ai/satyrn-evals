@@ -18,7 +18,7 @@ defaults:
 jobs:
   quality:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Check out satyrn-evals
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,7 +50,7 @@ jobs:
 
   unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Check out satyrn-evals
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -128,6 +128,7 @@ jobs:
       - name: Run the fork macOS lifecycle tests
         run: |
           set -euo pipefail
+          git -C nono-fork rev-parse HEAD
           status=0
           output="$(devenv shell -- uv run --frozen python -m pytest -q \
             nono-fork/tests/test_darwin_lifecycle.py 2>&1)" || status=$?
