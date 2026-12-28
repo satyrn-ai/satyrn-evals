@@ -120,6 +120,6 @@ jobs:
 
       - name: Build the macOS shell and check the version
         run: |
-          version="$(devenv shell -- llama-server --version)"
+          version="$(devenv shell -- llama-server --version 2>&1)"
           printf '%s\n' "$version"
           [[ "$version" == *'9190 (b64739e'* ]]
