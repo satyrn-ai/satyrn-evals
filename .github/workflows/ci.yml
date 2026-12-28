@@ -89,3 +89,57 @@ jobs:
             exit 0
           fi
           exit "$status"
+
+  # Temporary early qualification of the pinned nono-py fork. Task 7 of the
+  # macOS supervisor cleanup cycle replaces this job with the full sandbox
+  # matrix.
+  fork-macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out satyrn-evals
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the pinned nono-py fork
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: rochecompaan/nono-py
+          ref: 2f80d9b05a0fe38023aeb7a86a025fb205e4e2c2
+          path: nono-fork
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@d9186cbdca7adedf113a159fa91f725a27866771 # v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            accept-flake-config = true
+
+      - name: Install devenv
+        run: >-
+          nix profile add --accept-flake-config
+          "github:NixOS/nixpkgs/8edc0c72e3a38faf5434e40d1f19431125fe4b30#devenv"
+
+      - name: Sync the locked dependencies
+        run: devenv shell -- uv sync --frozen
+
+      - name: Run the fork macOS lifecycle tests
+        run: |
+          set -euo pipefail
+          status=0
+          output="$(devenv shell -- uv run --frozen python -m pytest -q \
+            nono-fork/tests/test_darwin_lifecycle.py 2>&1)" || status=$?
+          printf '%s\n' "$output"
+          if [ "$status" -ne 0 ]; then
+            exit "$status"
+          fi
+          if ! grep -Eq '[1-9][0-9]* passed' <<<"$output"; then
+            echo "The fork lifecycle run selected no passing tests." >&2
+            exit 1
+          fi
+          if grep -Eq '[1-9][0-9]* skipped' <<<"$output"; then
+            echo "The fork lifecycle run skipped selected tests." >&2
+            exit 1
+          fi

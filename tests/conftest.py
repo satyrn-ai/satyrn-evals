@@ -17,7 +17,7 @@ def host_profile(tmp_path: Path) -> Path:
     """Write a host profile with absolute paths and no model fields."""
     profile = {
         "schema_version": 3,
-        "providers": {"nono": {"package_revision": "0.16.0"}},
+        "providers": {"nono": {"package_revision": "0.16.0+satyrn.1"}},
         "inference_executable": str(tmp_path / "llama-server"),
         "inference_package_revision": "b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
         "toolchain_paths": {

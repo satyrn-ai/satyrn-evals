@@ -94,7 +94,7 @@ def _host(root: Path) -> HostProfile:
     model = root / "model.gguf"
     model.write_bytes(b"fixture model")
     return HostProfile(
-        providers={"nono": NonoProviderConfig(package_revision="0.16.0")},
+        providers={"nono": NonoProviderConfig(package_revision="0.16.0+satyrn.1")},
         inference_executable=executables["llama-server"],
         inference_package_revision="fixture+revision",
         toolchain_paths={
@@ -211,7 +211,7 @@ class FakeProofProvider:
         self.preflight_calls += 1
         return PreflightResult(
             version="fixture",
-            package_revision="0.16.0",
+            package_revision="0.16.0+satyrn.1",
             capabilities=("fixture",),
         )
 
@@ -223,7 +223,7 @@ class FakeProofProvider:
         return self.runner
 
     def package_revision(self) -> str:
-        return "0.16.0"
+        return "0.16.0+satyrn.1"
 
 
 def _proof(tmp_path: Path, case: LoadedCase) -> tuple[LoadedCase, FakeProofProvider]:

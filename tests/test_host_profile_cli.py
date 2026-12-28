@@ -45,7 +45,7 @@ def test_host_profile_command_writes_a_schema_three_profile_from_the_fragment(
     }
     profile = cast("dict[str, object]", json.loads(setup.output.read_text()))
     assert profile["schema_version"] == 3
-    assert profile["providers"] == {"nono": {"package_revision": "0.16.0"}}
+    assert profile["providers"] == {"nono": {"package_revision": "0.16.0+satyrn.1"}}
     assert profile["inference_executable"] == str(setup.inference_executable)
     assert profile["inference_package_revision"] == setup.revisions["inference"]
     assert "model_path" not in profile
@@ -56,7 +56,7 @@ def test_host_profile_command_writes_a_schema_three_profile_from_the_fragment(
     }
     assert "model_id" not in profile
     loaded = load_host_profile(setup.output)
-    assert loaded.providers["nono"].package_revision == "0.16.0"
+    assert loaded.providers["nono"].package_revision == "0.16.0+satyrn.1"
     assert loaded.inference_executable == setup.inference_executable
     assert loaded.inference_package_revision == setup.revisions["inference"]
     assert loaded.toolchain_paths == setup.expected_toolchain_paths()

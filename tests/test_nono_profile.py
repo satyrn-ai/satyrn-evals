@@ -32,7 +32,7 @@ class NonoProfileTests(unittest.TestCase):
         self.model = self.root / "model.gguf"
         self.model.write_bytes(b"model")
         self.host = HostProfile(
-            providers={"nono": NonoProviderConfig("0.16.0")},
+            providers={"nono": NonoProviderConfig("0.16.0+satyrn.1")},
             inference_executable=self.root / "llama-server",
             inference_package_revision="b9190+commit",
             toolchain_paths={
@@ -361,7 +361,7 @@ class NonoPreflightTests(unittest.TestCase):
     @override
     def setUp(self) -> None:
         self.host = HostProfile(
-            providers={"nono": NonoProviderConfig("0.16.0")},
+            providers={"nono": NonoProviderConfig("0.16.0+satyrn.1")},
             inference_executable=Path("/llama-server"),
             inference_package_revision="b9190+commit",
             toolchain_paths={
@@ -375,22 +375,28 @@ class NonoPreflightTests(unittest.TestCase):
 
     def test_accepts_declared_installed_revision_without_cli(self) -> None:
         with (
-            patch("satyrn_evals.nono.profile.metadata.version", return_value="0.16.0"),
+            patch(
+                "satyrn_evals.nono.profile.metadata.version",
+                return_value="0.16.0+satyrn.1",
+            ),
             patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
             patch("satyrn_evals.nono.profile.probe_command_cgroup") as probe,
             patch("nono_py.limited.run") as limited_run,
             patch("subprocess.run") as subprocess_run,
         ):
             result = preflight(self.host)
-        self.assertEqual(result.version, "0.16.0")
-        self.assertEqual(result.package_revision, "0.16.0")
+        self.assertEqual(result.version, "0.16.0+satyrn.1")
+        self.assertEqual(result.package_revision, "0.16.0+satyrn.1")
         probe.assert_called_once_with()
         limited_run.assert_not_called()
         subprocess_run.assert_not_called()
 
     def test_rejects_unavailable_command_cgroup_delegation(self) -> None:
         with (
-            patch("satyrn_evals.nono.profile.metadata.version", return_value="0.16.0"),
+            patch(
+                "satyrn_evals.nono.profile.metadata.version",
+                return_value="0.16.0+satyrn.1",
+            ),
             patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
             patch(
                 "satyrn_evals.nono.profile.probe_command_cgroup",
@@ -412,7 +418,10 @@ class NonoPreflightTests(unittest.TestCase):
 
     def test_rejects_unsupported_platform(self) -> None:
         with (
-            patch("satyrn_evals.nono.profile.metadata.version", return_value="0.16.0"),
+            patch(
+                "satyrn_evals.nono.profile.metadata.version",
+                return_value="0.16.0+satyrn.1",
+            ),
             patch("satyrn_evals.nono.profile.platform.system", return_value="FreeBSD"),
             self.assertRaisesRegex(RuntimeError, "platform"),
         ):

@@ -139,7 +139,7 @@ class NonoRuntimeDeclarationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             host = HostProfile(
-                providers={"nono": NonoProviderConfig("0.16.0")},
+                providers={"nono": NonoProviderConfig("0.16.0+satyrn.1")},
                 inference_executable=root / "llama-server",
                 inference_package_revision="b9190+commit",
                 toolchain_paths={

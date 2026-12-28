@@ -86,7 +86,7 @@ def sandbox_block() -> SandboxMetadata:
     """Return one complete -- qualified sandbox block for a record."""
     return SandboxMetadata(
         provider="nono",
-        package_revision="0.16.0",
+        package_revision="0.16.0+satyrn.1",
         inference_package_revision="b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
         agent_profile_sha256="a" * 64,
         verifier_profile_sha256="b" * 64,
@@ -249,7 +249,7 @@ def write_sandbox_host(
         json.dumps(
             {
                 "schema_version": 3,
-                "providers": {"nono": {"package_revision": "0.16.0"}},
+                "providers": {"nono": {"package_revision": "0.16.0+satyrn.1"}},
                 "inference_executable": str(executables["llama-server"]),
                 "inference_package_revision": (
                     "b9190+b64739ea393b3c9d07cc9907e0a611f707838051"

@@ -38,7 +38,7 @@ class StubProvider:
         self.runner = StubRunner()
 
     def preflight(self) -> PreflightResult:
-        return PreflightResult("1", "0.16.0", ("stub",))
+        return PreflightResult("1", "0.16.0+satyrn.1", ("stub",))
 
     def write_profile(self, request: ProfileRequest, destination: Path) -> str:
         destination.write_text(json.dumps({"phase": request.phase}) + "\n")
@@ -48,7 +48,7 @@ class StubProvider:
         return self.runner
 
     def package_revision(self) -> str:
-        return "0.16.0"
+        return "0.16.0+satyrn.1"
 
 
 class StubRunner(OneShotRunner):
@@ -191,7 +191,7 @@ class QualificationRecordTests(unittest.TestCase):
 
         self.assertEqual(document["schema_version"], 2)
         self.assertEqual(document["kind"], "cuda")
-        self.assertEqual(document["package_revision"], "0.16.0")
+        self.assertEqual(document["package_revision"], "0.16.0+satyrn.1")
         self.assertEqual(
             document["inference_package_revision"],
             self.host.inference_package_revision,

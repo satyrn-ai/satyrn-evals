@@ -58,7 +58,9 @@ in
   };
 
   packages = [
+    pkgs.cargo
     pkgs.git
+    pkgs.rustc
     llama-cpp-b9190
     pi
   ];

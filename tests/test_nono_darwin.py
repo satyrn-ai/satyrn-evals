@@ -872,7 +872,7 @@ class DarwinIntegrationTests(unittest.IsolatedAsyncioTestCase):
             (self.verifier / name).mkdir()
         self.profile = self.trial / "verifier.json"
         host = HostProfile(
-            providers={"nono": NonoProviderConfig("0.16.0")},
+            providers={"nono": NonoProviderConfig("0.16.0+satyrn.1")},
             inference_executable=Path(sys.executable),
             inference_package_revision="b9190+test",
             toolchain_paths={

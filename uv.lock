@@ -532,18 +532,11 @@ wheels = [
 
 [[package]]
 name = "nono-py"
-version = "0.16.0"
-source = { registry = "https://pypi.org/simple" }
+version = "0.16.0+satyrn.1"
+source = { git = "https://github.com/rochecompaan/nono-py?rev=2f80d9b05a0fe38023aeb7a86a025fb205e4e2c2#2f80d9b05a0fe38023aeb7a86a025fb205e4e2c2" }
 dependencies = [
     { name = "cryptography" },
     { name = "pydantic" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/e6/87/8c62d2f2b308ce905734b2840c4bab6a9a13f219c54f7817d39ccae32721/nono_py-0.16.0.tar.gz", hash = "sha256:61bc8063c7874bc20ff6e3a94daea605ec2efecb3b27ee564f11d8f380ff741a", size = 289982, upload-time = "2026-08-24T08:22:55.727Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/1a/0d/7397b5dbbed9f061f4c4acc58b6bc3588ce70550c5a1dd889728b1ac70e8/nono_py-0.16.0-cp314-cp314-macosx_10_12_x86_64.whl", hash = "sha256:513fccef78998564ddc019338852600a4ae564386ee66b80d86ec44f0cd9355b", size = 8338841, upload-time = "2026-08-24T08:22:48.449Z" },
-    { url = "https://files.pythonhosted.org/packages/a2/44/98343dbf39c9b3da59243934d2d036a0b703c855881d745a9b7893a808f2/nono_py-0.16.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:52f685565df8732a6406d2aabfec47618234f6759b5c2cae22f1559b5caf2c90", size = 8089529, upload-time = "2026-08-24T08:22:50.014Z" },
-    { url = "https://files.pythonhosted.org/packages/66/c3/07741aceeb39028d1ce1bb8686499c434c0b8fd98ba6cce6beff9bf9fbe7/nono_py-0.16.0-cp314-cp314-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:ff58f014203384ec27d86b842dfb58fe70930375763fb1777dee58be35e8f20c", size = 10674881, upload-time = "2026-08-24T08:22:51.788Z" },
-    { url = "https://files.pythonhosted.org/packages/9d/49/5cdb08cd72411423baabae84fcc3569bf96712c214d4421830a58e9b009e/nono_py-0.16.0-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:65bcaa5327066e4963a505c443ce0cb843d556b962f3e85fee6875d9e4e270f4", size = 10481538, upload-time = "2026-08-24T08:22:53.718Z" },
 ]
 
 [[package]]
@@ -990,7 +983,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "nono-py", specifier = "==0.16.0" },
+    { name = "nono-py", git = "https://github.com/rochecompaan/nono-py?rev=2f80d9b05a0fe38023aeb7a86a025fb205e4e2c2" },
     { name = "pydantic", specifier = ">=2.14" },
     { name = "pydantic-evals", specifier = ">=2.81" },
     { name = "pyyaml", specifier = ">=6.0" },
