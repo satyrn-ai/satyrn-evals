@@ -46,6 +46,7 @@ and the removal of the tracker must thus land in one pull request.
 7. Remove the Satyrn macOS process tracker and simplify the shared cleanup
    contract.
 8. Keep Linux cgroup v2 and pidfd behavior unchanged.
+9. Operate real sandbox tests in GitHub Actions on Linux and macOS.
 
 ## Non-goals
 
@@ -57,15 +58,15 @@ and the removal of the tracker must thus land in one pull request.
    schema.
 4. This design does not stop work that another service starts for the command,
    such as a `launchd` job.
-5. This design does not add a macOS runner to the current Linux-only CI
-   configuration.
+5. This design does not operate a model or an eval case in the sandbox
+   workflow.
 
 ## Anti-goals
 
 1. The Satyrn tracker and the Nono supervisor must not operate together.
 2. A command with a failed or missing cleanup result must not produce a valid
    command result.
-3. A skipped macOS test must not count as evidence that macOS cleanup works.
+3. A skipped real sandbox test must not count as evidence on either platform.
 4. Satyrn code must not find, track, or signal macOS descendants after this
    change.
 
@@ -82,8 +83,12 @@ and the removal of the tracker must thus land in one pull request.
    command cannot write to or move.
 6. Preserve the narrow Darwin type boundaries from pull request #79 if that
    work merges first or needs a rebase.
-7. Record macOS evidence on a macOS host. Linux unit tests and test doubles can
-   cover platform-independent logic, but they cannot prove supervisor behavior.
+7. Use GitHub-hosted `ubuntu-latest` and `macos-latest` runners for real sandbox
+   evidence. Linux unit tests and test doubles can cover platform-independent
+   logic, but they cannot prove supervisor behavior.
+8. Keep the existing read-only workflow permissions, commit-pinned actions, and
+   disabled credential persistence. The sandbox workflow needs no repository
+   secrets.
 
 ## Approaches
 
@@ -229,6 +234,29 @@ Replace the old parent-scan limit and the old Darwin preflight troubleshooting
 entry. Add the new lifecycle cleanup errors to the troubleshooting table after
 the implementation fixes their exact text.
 
+### GitHub sandbox workflow
+
+Add a `sandbox` job to `.github/workflows/ci.yml`. Use a matrix with
+`ubuntu-latest` and `macos-latest`. The job uses the existing pull request,
+`main` push, and manual triggers. Both matrix legs are required evidence for
+this cycle.
+
+Each leg enters the devenv shell and operates `uv sync --frozen`, so the job
+builds the pinned fork from source. It generates a host profile with
+`satyrn-evals host-profile` and sets `SATYRN_HOST_PROFILE` to that profile. It
+sets `SATYRN_REAL_NONO=1` and selects the real Nono behavior tests. The macOS
+leg also selects the real lifecycle tests. A selected test must not skip.
+
+The Linux leg prepares a writable cgroup v2 delegation for the runner user
+before the preflight. It must not disable the cgroup checks or replace the real
+provider with a test double. The macOS leg uses the Nono supervisor without a
+local machine or a manual test run.
+
+The workflow needs no model profile, model weights, inference server, or eval
+case. A failed preflight, sandbox assertion, cleanup assertion, or test
+collection fails the job. Record the workflow URL and tested commit in the pull
+request.
+
 ### Tests and evidence
 
 Add focused unit tests for the worker argument, private directory creation,
@@ -247,22 +275,23 @@ includes:
 5. A failed or missing lifecycle result that produces exit code 125 and a
    cleanup error.
 
-The real macOS tests remain opt-in through `SATYRN_REAL_NONO=1`. Record the host
-version, commands, and results in the pull request. Do not describe skipped rows
-as passes.
+The real tests remain opt-in through `SATYRN_REAL_NONO=1` for local development.
+The GitHub sandbox job sets that variable and is mandatory on both platforms.
+Do not describe skipped rows as passes.
 
 On Linux, record `devenv shell` followed by `uv sync --frozen`, the complete
-unit suite, the complete quality gate, and the strict documentation build. On
-macOS, record the same locked sync and the focused real-process tests. If you
-do the full macOS quality gate, record its result too.
+unit suite, the complete quality gate, and the strict documentation build.
+GitHub Actions supplies the locked-sync and real-process evidence for Linux and
+macOS. Record both matrix results in the pull request.
 
 ## Builder decisions
 
 The builder can choose private helper structure, status polling intervals, and
 test helper organization. The builder can choose exact cleanup diagnostic text
 if it identifies the failed condition and matches the operator guide. The
-builder can resolve small conflicts with pull request #79 without changing its
-narrow type boundaries.
+builder can choose the Linux delegation commands and workflow step layout if
+the selected real tests operate without skips. The builder can resolve small
+conflicts with pull request #79 without changing its narrow type boundaries.
 
 The builder must not change the selected commit, package version, lifecycle
 safety rules, six-second macOS deadline, Linux behavior, or evidence
@@ -283,3 +312,5 @@ requirements without a design change.
 7. The locked sync builds the fork on Linux and macOS.
 8. Linux tests and the Linux quality gate pass.
 9. The operator guide states the new requirements, limits, and cleanup errors.
+10. The GitHub sandbox job completes the selected real Nono tests without
+    skips on `ubuntu-latest` and `macos-latest`.
