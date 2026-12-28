@@ -30,7 +30,7 @@ token so that you can revoke it without stopping CI.
 1. Clone the repository and select the revision that you intend to publish.
 
    ```bash
-   git clone git@github.com:satyrn-ai/satyrn-evals.git
+   git clone https://github.com/satyrn-ai/satyrn-evals.git
    cd satyrn-evals
    git switch main
    ```
