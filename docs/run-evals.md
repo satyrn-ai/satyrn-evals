@@ -78,8 +78,8 @@ absent. Do not use a minimal fake grader environment as evidence.
    writes that digest in the profile. Qwen is one example model. The package
    supplies no default model id, weights digest, or context window.
 
-   The command has four generic sampling defaults. The operator can override
-   each one with its option.
+   The command has six generic model defaults. The operator can override each
+   one with its option.
 
    | Setting | Option | Default |
    | --- | --- | --- |
@@ -87,6 +87,12 @@ absent. Do not use a minimal fake grader environment as evidence.
    | Seed | `--seed` | 1 |
    | Temperature | `--temperature` | 0 |
    | Top-p | `--top-p` | 1 |
+   | Top-k | `--top-k` | 0 |
+   | Thinking level | `--thinking` | `off` |
+
+   The thinking level is one of `off`, `low`, `medium`, `high`, or `max`. Older
+   schema version 1 profiles without `top_k` or `thinking` still load. They use
+   `top_k: 0` and `thinking: off`.
 
    `--model-sha256` is an optional expected digest. Use it to make sure that
    the weights file is the intended one. When the measured digest differs from
@@ -614,6 +620,8 @@ command, the declared input paths and their content hashes, and the model
 arguments that the harness adds for Satyrn Agent. `inputs_sha256` covers the
 declared extension and skill paths and their content hashes. `runtime` holds
 the settings that the agent reported, or `null` when it reported none.
+`runtime.model_profile` holds the effective model settings when Satyrn Agent
+reports them.
 `effective_sha256` is the digest of the arm, agent and model settings, command
 and input digests, runtime settings, and registered capabilities. It does not
 include host paths or the host profile hash. Old records without the block
@@ -827,6 +835,14 @@ rejects the option. When the option is present, `agent-config.json` and
 `configuration.runtime.compaction_keep_recent_tokens` record the value. The
 default keeps the ds4-py tail budget and leaves the existing command and
 identity unchanged.
+
+An explicit `satyrn-evals run --apply-model-profile` option applies the
+selected model profile output limit, seed, sampling values, and thinking level
+to Satyrn Agent. The default is off. Pi rejects the option. When the option is
+present, `agent-config.json` records `apply_model_profile: true`, and Satyrn
+Agent reports the effective model settings in
+`configuration.runtime.model_profile`. The default leaves the existing command
+and identity unchanged.
 
 The record writes the selected input paths and their SHA-256 digests into
 `agent-config.json`. The command digest changes when the inputs, the tool

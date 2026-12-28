@@ -562,6 +562,17 @@
           "title": "Extension Paths",
           "type": "array"
         },
+        "model_profile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuntimeModelProfileBlock"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "remediations": {
           "anyOf": [
             {
@@ -611,6 +622,68 @@
         }
       },
       "title": "RuntimeConfigurationBlock",
+      "type": "object"
+    },
+    "RuntimeModelProfileBlock": {
+      "additionalProperties": false,
+      "description": "The effective model settings that the agent reported at runtime.",
+      "properties": {
+        "context_window": {
+          "title": "Context Window",
+          "type": "integer"
+        },
+        "max_output_tokens": {
+          "title": "Max Output Tokens",
+          "type": "integer"
+        },
+        "min_p": {
+          "title": "Min P",
+          "type": "number"
+        },
+        "presence_penalty": {
+          "title": "Presence Penalty",
+          "type": "number"
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Seed"
+        },
+        "temperature": {
+          "title": "Temperature",
+          "type": "number"
+        },
+        "thinking": {
+          "title": "Thinking",
+          "type": "string"
+        },
+        "top_k": {
+          "title": "Top K",
+          "type": "integer"
+        },
+        "top_p": {
+          "title": "Top P",
+          "type": "number"
+        }
+      },
+      "required": [
+        "context_window",
+        "max_output_tokens",
+        "seed",
+        "temperature",
+        "top_p",
+        "top_k",
+        "min_p",
+        "presence_penalty",
+        "thinking"
+      ],
+      "title": "RuntimeModelProfileBlock",
       "type": "object"
     },
     "SandboxMetadata": {

@@ -37,8 +37,12 @@ _MODEL_FIELDS: frozenset[str] = frozenset(
         "seed",
         "temperature",
         "top_p",
+        "top_k",
+        "thinking",
     }
 )
+_REQUIRED_MODEL_FIELDS: frozenset[str] = _MODEL_FIELDS - {"top_k", "thinking"}
+THINKING_LEVELS: tuple[str, ...] = ("off", "low", "medium", "high", "max")
 _PROFILE_FIELDS: frozenset[str] = frozenset({"schema_version", "model"})
 _DIGEST_RE = re.compile(r"[0-9a-f]{64}")
 
@@ -70,6 +74,12 @@ class ModelSettings:
 
     top_p: float
     """The nucleus sampling value that every request uses."""
+
+    top_k: int = 0
+    """The top-k sampling limit that every request uses."""
+
+    thinking: str = "off"
+    """The thinking level that the trial requests."""
 
     def chat_payload(
         self,
@@ -181,9 +191,30 @@ def _top_p(value: JsonValue) -> float:
     return number
 
 
+def _top_k(value: JsonValue) -> int:
+    number = require_int(value, "model.top_k")
+    if number < 0:
+        raise ValueError("model.top_k must be a non-negative integer")
+    return number
+
+
+def _thinking(value: JsonValue) -> str:
+    text = require_string(value, "model.thinking")
+    if text not in THINKING_LEVELS:
+        allowed = ", ".join(THINKING_LEVELS)
+        raise ValueError(f"model.thinking must be one of: {allowed}")
+    return text
+
+
 def _parse_model(raw: JsonValue) -> ModelSettings:
     model = require_object(raw, "model")
-    _exact_fields(model, "model", required=_MODEL_FIELDS)
+    keys = set(model)
+    unknown = sorted(keys - _MODEL_FIELDS)
+    if unknown:
+        raise ValueError(f"model has unknown fields: {', '.join(unknown)}")
+    missing = sorted(_REQUIRED_MODEL_FIELDS - keys)
+    if missing:
+        raise ValueError(f"model lacks required fields: {', '.join(missing)}")
     return ModelSettings(
         id=_model_id(model["id"]),
         sha256=_digest(model["sha256"]),
@@ -194,6 +225,8 @@ def _parse_model(raw: JsonValue) -> ModelSettings:
         seed=_non_negative_int(model["seed"], "model.seed"),
         temperature=_temperature(model["temperature"]),
         top_p=_top_p(model["top_p"]),
+        top_k=_top_k(model.get("top_k", 0)),
+        thinking=_thinking(model.get("thinking", "off")),
     )
 
 
@@ -218,6 +251,8 @@ def _profile_payload(settings: ModelSettings, path: Path) -> dict[str, JsonValue
             "seed": settings.seed,
             "temperature": settings.temperature,
             "top_p": settings.top_p,
+            "top_k": settings.top_k,
+            "thinking": settings.thinking,
         },
     }
 
@@ -253,6 +288,8 @@ def write_generated_model_profile(  # noqa: PLR0913 - one profile names every se
     seed: int = 1,
     temperature: float = 0.0,
     top_p: float = 1.0,
+    top_k: int = 0,
+    thinking: str = "off",
     expected_sha256: str | None = None,
 ) -> Path:
     """Measure the supplied weights and atomically write their model profile."""
@@ -262,6 +299,8 @@ def write_generated_model_profile(  # noqa: PLR0913 - one profile names every se
     sampling_seed = _non_negative_int(seed, "model.seed")
     sampling_temperature = _temperature(temperature)
     sampling_top_p = _top_p(top_p)
+    sampling_top_k = _top_k(top_k)
+    sampling_thinking = _thinking(thinking)
     path = _model_path(str(model_path))
     require_profile_output_alias_free(
         output, [("model_path", path), ("SOURCE.json", SOURCE_PATH)]
@@ -281,6 +320,8 @@ def write_generated_model_profile(  # noqa: PLR0913 - one profile names every se
         seed=sampling_seed,
         temperature=sampling_temperature,
         top_p=sampling_top_p,
+        top_k=sampling_top_k,
+        thinking=sampling_thinking,
     )
     write_profile_atomically(_profile_payload(selected, path), output)
     return output

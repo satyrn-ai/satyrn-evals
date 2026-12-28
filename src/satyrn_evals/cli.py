@@ -35,6 +35,7 @@ from satyrn_evals.sandbox.inference_check import (
     check_inference as run_inference_check,
 )
 from satyrn_evals.sandbox.model_profile import (
+    THINKING_LEVELS,
     load_model_profile,
     write_generated_model_profile,
 )
@@ -130,6 +131,15 @@ def _parser() -> argparse.ArgumentParser:
     )
     model_profile.add_argument(
         "--top-p", type=float, default=1.0, help="The top-p value (default: 1)."
+    )
+    model_profile.add_argument(
+        "--top-k", type=int, default=0, help="The top-k value (default: 0)."
+    )
+    model_profile.add_argument(
+        "--thinking",
+        choices=THINKING_LEVELS,
+        default="off",
+        help="The thinking level (default: off).",
     )
     model_profile.add_argument(
         "--output", required=True, type=Path, help="The model profile output path."
@@ -239,6 +249,11 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--compaction-keep-recent-tokens",
         help="Retain this many recent tokens after Satyrn Agent automatic compaction; default uses the ds4-py tail budget.",
+    )
+    run.add_argument(
+        "--apply-model-profile",
+        action="store_true",
+        help="Apply the model profile output limit, seed, sampling, and thinking level to Satyrn Agent; default keeps its existing settings.",
     )
     return parser
 
@@ -376,6 +391,8 @@ def _model_profile(values: dict[str, object]) -> int:
         seed=_int(values, "seed"),
         temperature=_float(values, "temperature"),
         top_p=_float(values, "top_p"),
+        top_k=_int(values, "top_k"),
+        thinking=_text(values, "thinking"),
         expected_sha256=_optional_text(values, "model_sha256"),
     )
     _print_json({"model_profile": str(written.resolve())})
@@ -464,6 +481,11 @@ def _run(values: dict[str, object]) -> int:
         raise ValueError(
             "--compaction-keep-recent-tokens must be smaller than the model context window"
         )
+    apply_model_profile = bool(values.get("apply_model_profile"))
+    if apply_model_profile and agent.toolchain != "satyrn-agent":
+        raise ValueError(
+            "--apply-model-profile is supported only with --agent satyrn-agent"
+        )
     records = evaluate(
         [case_id],
         run_root,
@@ -475,6 +497,7 @@ def _run(values: dict[str, object]) -> int:
         arm=arm,
         tool_allowlist=tool_allowlist,
         compaction_keep_recent_tokens=keep_recent_tokens,
+        apply_model_profile=apply_model_profile,
     )
     for record in records:
         record_path = run_root / record.artifacts.root / RECORD_FILE

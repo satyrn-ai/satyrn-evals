@@ -324,6 +324,8 @@ def test_generation_uses_documented_sampling_defaults(tmp_path: Path) -> None:
         "seed": 1,
         "temperature": 0.0,
         "top_p": 1.0,
+        "top_k": 0,
+        "thinking": "off",
     }
 
 
@@ -371,6 +373,8 @@ def test_generation_supports_a_non_qwen_model(tmp_path: Path) -> None:
         "seed": 42,
         "temperature": 0.6,
         "top_p": 0.95,
+        "top_k": 0,
+        "thinking": "off",
     }
     assert "qwen" not in output.read_text().lower()
     assert 32768 not in model.values()

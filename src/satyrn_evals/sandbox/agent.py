@@ -129,6 +129,7 @@ class AgentInputs:
     system_prefix: str | None = None
     tool_allowlist: tuple[str, ...] | None = None
     compaction_keep_recent_tokens: int | None = None
+    apply_model_profile: bool = False
 
     @property
     def declared(self) -> bool:
@@ -139,6 +140,7 @@ class AgentInputs:
             or self.system_prefix is not None
             or self.tool_allowlist is not None
             or self.compaction_keep_recent_tokens is not None
+            or self.apply_model_profile
         )
 
 
@@ -177,6 +179,10 @@ def _explicit_input_arguments(inputs: AgentInputs) -> tuple[str, ...]:
         )
     if inputs.compaction_keep_recent_tokens is not None:
         raise ValueError("Pi does not expose the Satyrn Agent compaction window")
+    if inputs.apply_model_profile:
+        raise ValueError(
+            "Pi keeps its fixed model profile settings; --apply-model-profile is supported only with --agent satyrn-agent"
+        )
     flags: list[str] = []
     for extension in inputs.extensions:
         flags.extend(("--extension", extension))
@@ -411,7 +417,15 @@ SATYRN_AGENT_REQUEST_LIMIT: int = 200
 """The satyrn-agent model request limit for one eval trial."""
 
 
-def _satyrn_agent_input_arguments(inputs: AgentInputs) -> tuple[str, ...]:
+def _thinking_arguments(thinking: str) -> tuple[str, ...]:
+    if thinking == "off":
+        return ("--nothink",)
+    return ("--think", thinking)
+
+
+def _satyrn_agent_input_arguments(
+    inputs: AgentInputs, settings: ModelSettings | None = None
+) -> tuple[str, ...]:
     flags: list[str] = []
     for skill in inputs.skills:
         flags.extend(("--skill", skill))
@@ -428,16 +442,34 @@ def _satyrn_agent_input_arguments(inputs: AgentInputs) -> tuple[str, ...]:
                 str(inputs.compaction_keep_recent_tokens),
             )
         )
+    if inputs.apply_model_profile and settings is not None:
+        flags.extend(
+            (
+                "--record-model-profile",
+                "--tokens",
+                str(settings.max_output_tokens),
+                "--seed",
+                str(settings.seed),
+                "--temp",
+                str(settings.temperature),
+                "--top-p",
+                str(settings.top_p),
+                "--top-k",
+                str(settings.top_k),
+            )
+        )
     return tuple(flags)
 
 
-def _satyrn_agent_command(executable: Path, instruction: str) -> tuple[str, ...]:
+def _satyrn_agent_command(
+    executable: Path, instruction: str, *, thinking: str = "off"
+) -> tuple[str, ...]:
     return (
         str(executable),
         "--non-interactive",
         "--prompt",
         instruction,
-        "--nothink",
+        *_thinking_arguments(thinking),
         "--request-limit",
         str(SATYRN_AGENT_REQUEST_LIMIT),
         "--no-context-files",
@@ -446,11 +478,19 @@ def _satyrn_agent_command(executable: Path, instruction: str) -> tuple[str, ...]
 
 
 def _satyrn_agent_input_command(
-    executable: Path, instruction: str, inputs: AgentInputs
+    executable: Path,
+    instruction: str,
+    inputs: AgentInputs,
+    settings: ModelSettings | None = None,
 ) -> tuple[str, ...]:
+    thinking = (
+        settings.thinking
+        if inputs.apply_model_profile and settings is not None
+        else "off"
+    )
     return (
-        *_satyrn_agent_command(executable, instruction),
-        *_satyrn_agent_input_arguments(inputs),
+        *_satyrn_agent_command(executable, instruction, thinking=thinking),
+        *_satyrn_agent_input_arguments(inputs, settings),
     )
 
 
@@ -458,6 +498,8 @@ def _satyrn_agent_sequence_commands(
     executable: Path,
     prompts: tuple[str, ...],
     state_dir: Path,
+    *,
+    thinking: str = "off",
 ) -> tuple[tuple[str, ...], ...]:
     del prompts
     sequence_file = state_dir / "prompts.json"
@@ -467,7 +509,7 @@ def _satyrn_agent_sequence_commands(
             "--non-interactive",
             "--prompt-sequence-file",
             str(sequence_file),
-            "--nothink",
+            *_thinking_arguments(thinking),
             "--request-limit",
             str(SATYRN_AGENT_REQUEST_LIMIT),
             "--no-context-files",
@@ -481,9 +523,17 @@ def _satyrn_agent_input_sequence_commands(
     prompts: tuple[str, ...],
     state_dir: Path,
     inputs: AgentInputs,
+    settings: ModelSettings | None = None,
 ) -> tuple[tuple[str, ...], ...]:
-    command = _satyrn_agent_sequence_commands(executable, prompts, state_dir)[0]
-    return ((*command, *_satyrn_agent_input_arguments(inputs)),)
+    thinking = (
+        settings.thinking
+        if inputs.apply_model_profile and settings is not None
+        else "off"
+    )
+    command = _satyrn_agent_sequence_commands(
+        executable, prompts, state_dir, thinking=thinking
+    )[0]
+    return ((*command, *_satyrn_agent_input_arguments(inputs, settings)),)
 
 
 def _substitute_command(executable: Path, instruction: str) -> tuple[str, ...]:
@@ -551,7 +601,33 @@ AGENTS: dict[str, AgentSpec] = {
 
 
 def satyrn_agent_for_model(model: ModelSettings) -> AgentSpec:
-    """Return the satyrn-agent spec with the selected model id."""
+    """Return the satyrn-agent spec with the selected model id and settings."""
+
+    def command(executable: Path, instruction: str) -> tuple[str, ...]:
+        return _satyrn_agent_command(executable, instruction)
+
+    def sequence_command(
+        executable: Path,
+        prompts: tuple[str, ...],
+        state_dir: Path,
+    ) -> tuple[tuple[str, ...], ...]:
+        return _satyrn_agent_sequence_commands(executable, prompts, state_dir)
+
+    def input_command(
+        executable: Path, instruction: str, inputs: AgentInputs
+    ) -> tuple[str, ...]:
+        return _satyrn_agent_input_command(executable, instruction, inputs, model)
+
+    def input_sequence(
+        executable: Path,
+        prompts: tuple[str, ...],
+        state_dir: Path,
+        inputs: AgentInputs,
+    ) -> tuple[tuple[str, ...], ...]:
+        return _satyrn_agent_input_sequence_commands(
+            executable, prompts, state_dir, inputs, model
+        )
+
     return AgentSpec(
         name=SATYRN_AGENT.name,
         version=SATYRN_AGENT.version,
@@ -559,12 +635,12 @@ def satyrn_agent_for_model(model: ModelSettings) -> AgentSpec:
         reasoning=SATYRN_AGENT.reasoning,
         toolchain=SATYRN_AGENT.toolchain,
         timeout_seconds=SATYRN_AGENT.timeout_seconds,
-        command_factory=SATYRN_AGENT.command_factory,
+        command_factory=command,
         requires_inference=SATYRN_AGENT.requires_inference,
         agent_hardware=SATYRN_AGENT.agent_hardware,
-        sequence_commands=SATYRN_AGENT.sequence_commands,
-        input_commands=SATYRN_AGENT.input_commands,
-        input_sequence_commands=SATYRN_AGENT.input_sequence_commands,
+        sequence_commands=sequence_command,
+        input_commands=input_command,
+        input_sequence_commands=input_sequence,
     )
 
 

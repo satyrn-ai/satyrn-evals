@@ -271,6 +271,7 @@ def prepare_attempt(
         system_prefix=case.system_prefix,
         tool_allowlist=config.tool_allowlist,
         compaction_keep_recent_tokens=config.compaction_keep_recent_tokens,
+        apply_model_profile=config.apply_model_profile,
     )
     input_digests = _input_digests(case)
     inputs_sha256 = _inputs_sha256(input_digests)
@@ -293,6 +294,8 @@ def prepare_attempt(
         agent_config["compaction_keep_recent_tokens"] = (
             config.compaction_keep_recent_tokens
         )
+    if config.apply_model_profile:
+        agent_config["apply_model_profile"] = True
     (artifacts / "agent-config.json").write_text(
         json.dumps(agent_config, indent=2) + "\n"
     )

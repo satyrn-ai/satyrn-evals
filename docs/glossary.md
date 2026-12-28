@@ -91,8 +91,8 @@ The approved list of [case](#case) ids, content hashes, and approver names in
 ## Model profile
 
 The run input that fixes the model id, weights digest, context window, output
-limit, and sampling values for a trial. It is separate from a [case](#case)
-and a [host profile](#host-profile).
+limit, sampling values, top-k value, and thinking level for a trial. It is
+separate from a [case](#case) and a [host profile](#host-profile).
 
 Related: [public record](#public-record).
 

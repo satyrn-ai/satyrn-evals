@@ -27,3 +27,4 @@ class EngineConfig:
     arm: str | None = None
     tool_allowlist: tuple[str, ...] | None = None
     compaction_keep_recent_tokens: int | None = None
+    apply_model_profile: bool = False

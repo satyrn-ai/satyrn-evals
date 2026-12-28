@@ -482,6 +482,7 @@ class AttemptSandbox:
             compaction_keep_recent_tokens=(
                 self.attempt.config.compaction_keep_recent_tokens
             ),
+            apply_model_profile=self.attempt.config.apply_model_profile,
         )
         commands = agent.commands_for(
             executable, instructions, state_dir, inputs=inputs

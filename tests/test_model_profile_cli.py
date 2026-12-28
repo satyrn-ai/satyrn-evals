@@ -70,6 +70,8 @@ def test_model_profile_command_uses_documented_sampling_defaults(
         "seed": 1,
         "temperature": 0.0,
         "top_p": 1.0,
+        "top_k": 0,
+        "thinking": "off",
     }
 
 
@@ -95,6 +97,10 @@ def test_model_profile_command_writes_a_complete_custom_profile(
                 "0.25",
                 "--top-p",
                 "0.9",
+                "--top-k",
+                "20",
+                "--thinking",
+                "high",
             ],
         )
     )
@@ -112,6 +118,8 @@ def test_model_profile_command_writes_a_complete_custom_profile(
         "seed": 7,
         "temperature": 0.25,
         "top_p": 0.9,
+        "top_k": 20,
+        "thinking": "high",
     }
 
 
@@ -159,7 +167,12 @@ def test_model_profile_command_rejects_invalid_custom_values(
 
 @pytest.mark.parametrize(
     ("flag", "value"),
-    [("--seed", "-1"), ("--temperature", "-0.1"), ("--top-p", "0")],
+    [
+        ("--seed", "-1"),
+        ("--temperature", "-0.1"),
+        ("--top-p", "0"),
+        ("--top-k", "-1"),
+    ],
 )
 def test_model_profile_command_rejects_invalid_sampling_values(
     flag: str,

@@ -135,6 +135,49 @@ def _records(events_path: Path) -> Iterator[dict[str, JsonValue]]:
         yield loaded
 
 
+def _model_profile(payload: dict[str, JsonValue]) -> dict[str, object] | None:
+    """Return one complete effective model profile, if the payload has one."""
+    raw = payload.get("model_profile")
+    if not isinstance(raw, dict):
+        return None
+    context_window = _int(raw.get("context_window"))
+    max_output_tokens = _int(raw.get("max_output_tokens"))
+    seed_value = raw.get("seed")
+    if seed_value is not None:
+        seed = _int(seed_value)
+        if seed is None:
+            return None
+    else:
+        seed = None
+    top_k = _int(raw.get("top_k"))
+    numbers: dict[str, float] = {}
+    for name in ("temperature", "top_p", "min_p", "presence_penalty"):
+        value = raw.get(name)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        numbers[name] = float(value)
+    thinking = raw.get("thinking")
+    if (
+        context_window is None
+        or max_output_tokens is None
+        or top_k is None
+        or not isinstance(thinking, str)
+        or not thinking
+    ):
+        return None
+    return {
+        "context_window": context_window,
+        "max_output_tokens": max_output_tokens,
+        "seed": seed,
+        "temperature": numbers["temperature"],
+        "top_p": numbers["top_p"],
+        "top_k": top_k,
+        "min_p": numbers["min_p"],
+        "presence_penalty": numbers["presence_penalty"],
+        "thinking": thinking,
+    }
+
+
 def _configuration_event(payload: dict[str, JsonValue]) -> dict[str, object]:
     """Return one mapped configuration event with an optional tool allowlist."""
     configuration: dict[str, object] = {
@@ -153,6 +196,9 @@ def _configuration_event(payload: dict[str, JsonValue]) -> dict[str, object]:
     keep_recent = _int(payload.get("compaction_keep_recent_tokens"))
     if keep_recent is not None:
         configuration["compaction_keep_recent_tokens"] = keep_recent
+    model_profile = _model_profile(payload)
+    if model_profile is not None:
+        configuration["model_profile"] = model_profile
     return configuration
 
 
@@ -278,6 +324,9 @@ def read_satyrn_agent_effective_configuration(
         keep_recent = _int(payload.get("compaction_keep_recent_tokens"))
         if keep_recent is not None:
             configuration["compaction_keep_recent_tokens"] = keep_recent
+        model_profile = _model_profile(payload)
+        if model_profile is not None:
+            configuration["model_profile"] = model_profile
     return configuration
 
 

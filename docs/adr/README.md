@@ -24,6 +24,7 @@ proposal that is under review. Update the existing record instead.
 | [0012 - Allow declared case agent inputs](0012-allow-declared-case-agent-inputs.md) | 2026-12-27 | Cases may declare workspace paths for explicit extensions and skills; discovery stays disabled. |
 | [0013 - Allow an explicit Satyrn Agent tool allowlist](0013-allow-explicit-satyrn-agent-tool-allowlist.md) | 2026-12-28 | An eval may select a fixed Satyrn Agent tool allowlist; the default and Pi keep their tool sets. |
 | [0014 - Allow an explicit Satyrn Agent compaction window](0014-allow-explicit-satyrn-agent-compaction-window.md) | 2026-12-28 | An eval may set the Satyrn Agent recent-context compaction window; the default and Pi keep their settings. |
+| [0015 - Allow an explicit Satyrn Agent model profile](0015-allow-explicit-satyrn-agent-model-profile.md) | 2026-12-28 | An eval may apply a declared model profile to Satyrn Agent; the default and Pi keep their settings. |
 
 ## File rules
 

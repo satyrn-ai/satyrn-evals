@@ -105,6 +105,22 @@ class AgentBlock(BaseModel):
     reasoning: str
 
 
+class RuntimeModelProfileBlock(BaseModel):
+    """The effective model settings that the agent reported at runtime."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    context_window: int
+    max_output_tokens: int
+    seed: int | None
+    temperature: float
+    top_p: float
+    top_k: int
+    min_p: float
+    presence_penalty: float
+    thinking: str
+
+
 class RuntimeConfigurationBlock(BaseModel):
     """The effective agent settings that the agent reported at runtime."""
 
@@ -117,6 +133,7 @@ class RuntimeConfigurationBlock(BaseModel):
     extension_paths: tuple[str, ...] = ()
     tool_allowlist: tuple[str, ...] | None = None
     compaction_keep_recent_tokens: int | None = None
+    model_profile: RuntimeModelProfileBlock | None = None
 
 
 class ConfigurationBlock(BaseModel):
@@ -280,6 +297,8 @@ def write_record(record: PublicRecord, path: Path) -> None:
             runtime_excluded["tool_allowlist"] = True
         if runtime.compaction_keep_recent_tokens is None:
             runtime_excluded["compaction_keep_recent_tokens"] = True
+        if runtime.model_profile is None:
+            runtime_excluded["model_profile"] = True
     if runtime_excluded:
         excluded["configuration"] = {"runtime": runtime_excluded}
     path.write_text(
