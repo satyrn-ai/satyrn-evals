@@ -263,3 +263,39 @@ def test_a_pi_binary_that_reports_another_version_stops_at_preflight(
     assert stored_error["stage"] == "preflight"
     assert "1.6.1" in str(stored_error["message"])
     assert PI_AGENT.version in str(stored_error["message"])
+
+
+def test_agent_cleanup_error_is_preserved_in_the_record(
+    loaded_case: LoadedCase, host_profile: Path, tmp_path: Path
+) -> None:
+    make_host_executables(host_profile)
+    config = EngineConfig(
+        sandbox_provider="nono",
+        host_profile_path=host_profile,
+        run_root=tmp_path / "run",
+        model_profile=fixture_model_profile(tmp_path),
+    )
+    attempt = prepare_attempt("pydantic-evals", config, loaded_case)
+    runner = FakeRunner()
+    runner.agent_cleanup_error = "worker kill failed"
+    provider = FakeProvider(runner)
+    server = FakeServer()
+
+    with patch(
+        "satyrn_evals.runtime.sandbox.LocalModelServer.start",
+        new=AsyncMock(return_value=server),
+    ):
+        attempt.sandbox = AttemptSandbox(attempt, provider)
+        asyncio.run(run_agent_async(attempt, provider))
+        asyncio.run(grade_attempt_async(attempt, provider))
+        asyncio.run(close_attempt(attempt))
+
+    record = write_public_record(attempt)
+
+    assert record.status == "sandbox_failed"
+    assert record.mechanical_status == "invalid"
+    assert record.agent_exit_code == 0
+    assert record.error is not None
+    assert record.error.stage == "cleanup"
+    assert record.error.message == "worker kill failed"
+    validate_record(stored_record(attempt))

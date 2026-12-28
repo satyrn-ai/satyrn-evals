@@ -93,6 +93,7 @@ class Attempt:
     started_at: datetime | None = None
     finished_at: datetime | None = None
     agent_exit_code: int | None = None
+    agent_cleanup_error: str | None = None
     grade: GradeBlock | None = None
     sandbox: AttemptSandbox | None = None
     sandbox_metadata: SandboxMetadata | None = None
@@ -300,6 +301,7 @@ async def run_agent_async(attempt: Attempt, provider: SandboxProvider) -> None:
     await attempt.sandbox.start()
     result = await attempt.sandbox.run_agent(attempt.case.prompts)
     attempt.agent_exit_code = result.exit_code
+    attempt.agent_cleanup_error = result.cleanup_error
 
 
 def empty_grade() -> GradeBlock:
@@ -442,6 +444,9 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
         context_window=attempt.config.model_profile.settings.context_window,
     )
     runtime_configuration = _runtime_configuration(attempt)
+    error = attempt.error
+    if error is None and attempt.agent_cleanup_error is not None:
+        error = ErrorBlock(stage="cleanup", message=attempt.agent_cleanup_error)
     capability_ids = (
         metrics.capability_ids if isinstance(metrics.capability_ids, tuple) else None
     )
@@ -460,12 +465,12 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
         case_sha256=attempt.case.sha256,
         engine=attempt.engine,
         run_id=attempt.run_id,
-        status=status_for(attempt.agent_exit_code, attempt.grade, attempt.error),
+        status=status_for(attempt.agent_exit_code, attempt.grade, error),
         mechanical_status=mechanical_status_for(
             attempt.agent_exit_code,
             attempt.grade,
             attempt.case.expected_checks,
-            attempt.error,
+            error,
             attempt.sandbox_metadata,
         ),
         check_status=check_status_for(attempt.grade),
@@ -495,7 +500,7 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
         ),
         metrics=metrics,
         configuration=configuration,
-        error=attempt.error,
+        error=error,
     )
     write_record(record, attempt.artifacts / "result.json")
     return record
