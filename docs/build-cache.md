@@ -1,9 +1,9 @@
 # Update the build cache manually
 
 Satyrn Evals stores build outputs in the public `satyrn-evals` Cachix cache.
-Devenv downloads from this cache. CI uploads new outputs after a trusted build.
-Use this guide when a supported machine must build and upload the pinned
-llama.cpp package manually.
+Devenv downloads from this cache. CI uploads new Linux outputs after a
+trusted build. macOS outputs use the manual steps below. Use this guide when a
+supported machine must build and upload the pinned llama.cpp package manually.
 
 The cache separates outputs by operating system and processor architecture. A
 Linux build does not populate the macOS cache. An Intel Mac build does not
