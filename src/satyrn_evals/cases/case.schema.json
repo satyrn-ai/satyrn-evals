@@ -57,6 +57,24 @@
       "title": "InstructionInputs",
       "type": "object"
     },
+    "Interface": {
+      "additionalProperties": false,
+      "description": "The HTTP test interface of one case.",
+      "properties": {
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Command",
+          "type": "array"
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "title": "Interface",
+      "type": "object"
+    },
     "Metadata": {
       "additionalProperties": false,
       "description": "The tags and the provenance file of one case.",
@@ -159,6 +177,9 @@
     "inputs": {
       "$ref": "#/$defs/Inputs"
     },
+    "interface": {
+      "$ref": "#/$defs/Interface"
+    },
     "metadata": {
       "$ref": "#/$defs/Metadata"
     },
@@ -174,6 +195,7 @@
     "id",
     "title",
     "inputs",
+    "interface",
     "sandbox",
     "expected_output",
     "metadata"

@@ -113,6 +113,7 @@ class RunningNonoCommand:
         self._cleanup_error: str | None = None
         self._error_stage: CommandErrorStage | None = None
         self._stopped = False
+        self._exited_before_stop = False
         self._cleanup_task: asyncio.Task[None] | None = None
         self._wait_lock = asyncio.Lock()
         self._stop_lock = asyncio.Lock()
@@ -182,6 +183,7 @@ class RunningNonoCommand:
             self._record_cleanup_error(f"worker cleanup did not finish: {error}")
 
     async def _cleanup(self) -> None:
+        self._exited_before_stop = self._process.returncode is not None
         if self._cgroup.owns_worker_kill:
             self._kill_cgroup()
             if self._cleanup_error is not None:
@@ -243,7 +245,7 @@ class RunningNonoCommand:
     def _result_exit_code(self, worker_exit: int) -> int:
         result = self._worker_result()
         if result is None:
-            if self._stopped:
+            if self._stopped and not self._exited_before_stop:
                 return 137
             self._record_cleanup_error(f"worker exited {worker_exit} without a result")
             return 125
@@ -257,6 +259,10 @@ class RunningNonoCommand:
             self._record_cleanup_error(f"{resolved_stage}: {message}")
             return 125
         return exit_code
+
+    def exited(self) -> bool:
+        """Return true when the worker process has exited."""
+        return self._result is not None or self._process.returncode is not None
 
     async def wait(self) -> CommandResult:
         async with self._wait_lock:

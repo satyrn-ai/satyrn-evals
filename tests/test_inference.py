@@ -36,6 +36,9 @@ class LauncherCommand:
         self._process = process
         self._started_at = datetime.now(UTC).isoformat()
 
+    def exited(self) -> bool:
+        return self._process.returncode is not None
+
     async def wait(self) -> CommandResult:
         exit_code = await self._process.wait()
         return CommandResult(
@@ -141,6 +144,7 @@ class InferenceTests(unittest.IsolatedAsyncioTestCase):
         evidence: str = "auto",
         startup_delay: float = 0,
         version: str = "9190",
+        version_line: str | None = None,
     ) -> None:
         script = """#!/usr/bin/env python3
 import json
@@ -153,11 +157,11 @@ from pathlib import Path
 MODE = "__MODE__"
 EVIDENCE = "__EVIDENCE__"
 STARTUP_DELAY = __STARTUP_DELAY__
-VERSION = "__VERSION__"
+VERSION_LINE = "__VERSION_LINE__"
 CHILD_PID_FILE = Path("__CHILD_PID_FILE__")
 ARGV_FILE = Path("__ARGV_FILE__")
 if "--version" in sys.argv:
-    print("version: " + VERSION + " (b64739ea393b3c9d07cc9907e0a611f707838051)")
+    print(VERSION_LINE)
     raise SystemExit(0)
 ARGV_FILE.write_text(json.dumps(sys.argv))
 port = int(sys.argv[sys.argv.index("--port") + 1])
@@ -204,25 +208,31 @@ elif EVIDENCE in ("cuda-two-cycles", "metal-two-cycles"):
     print(f"llm_load_tensors: {backend} KV buffer size =  2048.00 MiB", file=sys.stderr, flush=True)
     for index in range(40):
         print(f"llm_load_tensors: {backend} filler line {index}", file=sys.stderr, flush=True)
-elif EVIDENCE == "runtime-error":
+elif EVIDENCE in ("runtime-error", "runtime-error-alive"):
     print(
         "0.10.590.345 E ggml_backend_cuda_buffer_type_alloc_buffer: "
         "allocating 2048.00 MiB on device 0: cudaMalloc failed: out of memory",
         file=sys.stderr,
         flush=True,
     )
-    raise SystemExit(1)
+    if EVIDENCE == "runtime-error":
+        raise SystemExit(1)
 elif EVIDENCE == "metal":
     print("llm_load_tensors: offloaded 49/49 layers to Metal", file=sys.stderr, flush=True)
 HTTPServer((host, port), Handler).serve_forever()
 """
         script = script.replace("#!/usr/bin/env python3", "#!" + sys.executable, 1)
         default_evidence = "metal" if sys.platform == "darwin" else "cuda"
+        selected_line = (
+            version_line
+            if version_line is not None
+            else f"version: {version} (b64739ea393b3c9d07cc9907e0a611f707838051)"
+        )
         replacements = {
             "__MODE__": mode,
             "__EVIDENCE__": default_evidence if evidence == "auto" else evidence,
             "__STARTUP_DELAY__": repr(startup_delay),
-            "__VERSION__": version,
+            "__VERSION_LINE__": selected_line,
             "__CHILD_PID_FILE__": str(self.root / "child.pid"),
             "__ARGV_FILE__": str(self.root / "argv.json"),
         }
@@ -294,6 +304,30 @@ HTTPServer((host, port), Handler).serve_forever()
             self.assertIn("all", argv)
             self.assertIn(str(self.model), argv)
             self.assertIn(str(self.model_profile().settings.context_window), argv)
+        finally:
+            await server.close()
+
+    async def test_the_prism_server_revision_and_version_are_accepted(self) -> None:
+        self.fake_server(
+            version_line="version: 0.7.0-dev (build 12335, commit 2a9effa08)"
+        )
+        host = replace(
+            self.host(),
+            inference_package_revision="prism-b12335-2a9effa+2a9effa08",
+        )
+        port = free_port()
+        server = await LocalModelServer.start(
+            host,
+            self.model_profile(),
+            self.runner,
+            self.profile,
+            self.root,
+            port,
+            ready_timeout_seconds=2,
+        )
+        try:
+            result = await server.generate("Return SATYRN_LOCAL_OK", 2)
+            self.assertEqual(result.response_text, "SATYRN_LOCAL_OK")
         finally:
             await server.close()
 
@@ -414,10 +448,18 @@ HTTPServer((host, port), Handler).serve_forever()
             await server.close()
 
     async def test_readiness_failure_reports_the_runtime_error(self) -> None:
+        self.fake_server(evidence="runtime-error-alive")
+        port = free_port()
+        with self.assertRaisesRegex(RuntimeError, "readiness failed.*out of memory"):
+            await self.start(port, ready_timeout=0.3)
+
+    async def test_early_runtime_exit_fails_before_the_readiness_timeout(self) -> None:
         self.fake_server(evidence="runtime-error")
         port = free_port()
-        with self.assertRaisesRegex(RuntimeError, "out of memory"):
-            await self.start(port, ready_timeout=0.3)
+        with self.assertRaisesRegex(
+            RuntimeError, "exited before it was ready.*out of memory"
+        ):
+            await self.start(port, ready_timeout=3)
 
     async def test_missing_offload_evidence_fails_and_cleans_up(self) -> None:
         self.fake_server(evidence="none")

@@ -56,6 +56,12 @@ absent. Do not use a minimal fake grader environment as evidence.
    exit code 0. The [host profile example](host-profile.example.json) shows the
    schema of the generated file.
 
+   To use a model whose PQ2_0 weights require the PrismML llama.cpp fork, pass
+   `--inference-executable <path>` with the PrismML `llama-server`. The
+   server must report build `12335` and commit `2a9effa08`. The profile
+   records revision `prism-b12335-2a9effa+2a9effa08` and grants the executable
+   and its directory. The upstream llama.cpp server remains the default.
+
 4. Supply the absolute weights path, the model id, and the context window.
    Generate one model profile for each model.
 
@@ -200,7 +206,11 @@ the read-only runtime and system paths that the sandbox requires (for example
 `/usr`, `/etc`, `/nix/store`, `/System/Library`, `/dev`, `/proc`, and `/sys`).
 It denies other host paths and external network access, and it allows only the
 local inference server on loopback. The grader runs in a separate verifier
-sandbox. This
+sandbox. The agent application runs in a third application sandbox. That
+sandbox gets a copy of the workspace, a temporary directory, the Python
+toolchain, and one loopback HTTP port. The verifier sandbox connects to that
+port and runs the hidden tests over HTTP. It does not import application code
+and does not render agent templates. This
 private environment keeps the approved case input unchanged, keeps trials
 independent, and keeps the hidden grader, credentials, and unlisted host files
 out of the agent sandbox. The `/proc` limit remains tracked in issue #33.
@@ -464,6 +474,8 @@ trial writes these files with its own run id:
 | `<run-root>/runs/<run-id>/agent.stderr.log` | The agent standard error |
 | `<run-root>/runs/<run-id>/inference.stdout.log` | The inference server standard output |
 | `<run-root>/runs/<run-id>/inference.stderr.log` | The inference server standard error |
+| `<run-root>/runs/<run-id>/application-<n>.stdout.log` | The application standard output for check `n` |
+| `<run-root>/runs/<run-id>/application-<n>.stderr.log` | The application standard error for check `n` |
 | `<run-root>/runs/<run-id>/grader.json` | The grader result |
 | `<run-root>/runs/<run-id>/grader-<n>.stdout.log` | The standard output of check `n` |
 | `<run-root>/runs/<run-id>/grader-<n>.stderr.log` | The standard error of check `n` |
@@ -504,6 +516,38 @@ Read `grader-<n>.stdout.log` and `grader-<n>.stderr.log` for a failed check.
 Read `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log` for an
 agent or inference fault. There is no separate `analyze` command: read the
 statistics from `result.json` and the trace.
+
+## Compare arms and repeats
+
+Use the `report` command to compare the trial records below a run root:
+
+```bash
+uv run --frozen satyrn-evals report --run-root <run-root>
+```
+
+The command reads only `<run-root>/runs/*/result.json` and writes one JSON arm
+comparison report to stdout. It groups records by arm (model, model digest,
+model profile digest, host profile digest, and agent metadata), case id, and
+`case_sha256`. Each case entry reports repeat counts, valid and invalid trials,
+pass and fail counts, pass rates, mean valid duration, per-check pass rates, a
+ranking, and `best_observed`. `best_observed` holds the ids of the arms with the
+highest pass rate among valid trials. It is an empty list when no arm has a
+valid trial, and it uses no lower ranking key. Arms rank by pass rate, then
+fewer invalid trials, then mean duration. The report is descriptive and makes
+no comparative claim without a preregistered decision rule. A missing or
+invalid record exits 1.
+
+## Raw evidence retention
+
+Do not commit raw trial evidence or large local evidence directories to Git.
+
+There is no permanent retention strategy yet. Until there is one, operators
+keep raw evidence on a best-effort basis, and a research record must not
+depend on raw evidence staying available. Put the results and sanitized
+excerpts that support a conclusion in the record itself.
+
+The [raw evidence ADR](adr/0006-store-raw-evidence-outside-git.md) states this
+rule.
 
 ## Model-free and sandbox tests
 
@@ -550,22 +594,18 @@ fixture proof when the profiles are not set.
 
 ## Current limits
 
-1. Issue [#29](https://github.com/satyrn-ai/satyrn-evals/issues/29): the
-   verifier runs agent code in its own process. An agent can read the hidden
-   grader and can stop the verifier. As a result, a check outcome cannot judge
-   model quality yet.
-2. Issue [#33](https://github.com/satyrn-ai/satyrn-evals/issues/33) tracks
+1. Issue [#33](https://github.com/satyrn-ai/satyrn-evals/issues/33) tracks
    `/proc` isolation for processes that share a user id.
-3. Issue [#36](https://github.com/satyrn-ai/satyrn-evals/issues/36) tracks a
+2. Issue [#36](https://github.com/satyrn-ai/satyrn-evals/issues/36) tracks a
    fresh real trial of the fourteen-check case.
-4. On macOS, command cleanup covers descendants that keep a parent link to a
+3. On macOS, command cleanup covers descendants that keep a parent link to a
    live tracked process, including `setsid` descendants. A process that
    double-forks and reparents to `launchd` before the tracker finds it can stay
    alive. Linux cgroup cleanup does not have this limit.
 
 The [harness verification note](research/2026-12-13-m3.3-harness-verification.md)
-holds the current evidence and the security limitation. Read it before you
-treat a check outcome as a claim about a model.
+holds historical evidence. Issue `#33` states the remaining process isolation
+limit. Read both before you treat a check outcome as model evidence.
 
 ## Troubleshooting
 

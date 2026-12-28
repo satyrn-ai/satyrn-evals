@@ -3,6 +3,23 @@
 This file defines project-specific or potentially ambiguous terms used across
 Satyrn Evals documentation.
 
+## Application sandbox
+
+The Nono sandbox that runs the agent application behind its HTTP test
+interface. It receives only the workspace copy, a temporary directory, the
+Python toolchain, and one loopback port, with no verifier root or hidden grader.
+
+Related: [verifier isolation design](specs/2026-12-25-verifier-isolation-design.md) and [test interface](#test-interface).
+
+## Arm
+
+One exact configuration that the trials of a case are compared in: the model,
+the model weights digest, the model profile digest, the host profile digest, and
+the agent metadata. A report groups the trials of one case into arms.
+
+Related: [public record](#public-record) and the
+[arm comparison report](specs/2026-12-25-arm-comparison-report-design.md).
+
 ## Case
 
 One directory that holds the instruction, the workspace, the grader, the
@@ -123,6 +140,14 @@ turns, tool calls, tokens, and token rate. A source that holds no value reports
 `missing` and not `0`.
 
 Related: [trace state](#trace-state).
+
+## Test interface
+
+The required `interface` record in a [case](#case). Its command starts the
+application on the reserved loopback port, and hidden tests connect through
+`SATYRN_APPLICATION_URL`.
+
+Related: [verifier isolation design](specs/2026-12-25-verifier-isolation-design.md) and [application sandbox](#application-sandbox).
 
 ## Trace state
 

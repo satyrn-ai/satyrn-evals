@@ -9,7 +9,7 @@ import unittest
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal, override
+from typing import Literal, Self, override
 from unittest.mock import AsyncMock, patch
 
 from satyrn_evals.cases.loader import LoadedCase, load_case
@@ -358,20 +358,17 @@ def stored_record(attempt: Attempt) -> dict[str, JsonValue]:
     return object_value(read_json(attempt.artifacts / "result.json"))
 
 
-class FakeRunner:
-    """Run commands without a sandbox, and fail a selected phase on demand."""
+class OneShotRunner:
+    """Base for fakes that answer run() and never keep a command running."""
 
     def __init__(self) -> None:
         self.requests: list[CommandRequest] = []
-        self.fail_phase: Literal["agent", "verifier"] | None = None
-        self.proxy_error: bool = False
-        self.proxy_empty_error: bool = False
-        self.sandbox_empty_error: bool = False
-        self.agent_cleanup_error: str | None = None
-        self.exit_code: int = 0
 
-    async def start(self, request: CommandRequest) -> FakeRunner:
+    async def start(self, request: CommandRequest) -> Self:
         return self
+
+    def exited(self) -> bool:
+        return False
 
     async def wait(self) -> CommandResult:
         raise NotImplementedError
@@ -379,11 +376,55 @@ class FakeRunner:
     async def stop(self) -> None:
         return
 
+
+class FakeRunner(OneShotRunner):
+    """Run commands without a sandbox, and fail a selected phase on demand."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.events: list[str] = []
+        self.fail_phase: Literal["agent", "verifier"] | None = None
+        self.proxy_error: bool = False
+        self.proxy_empty_error: bool = False
+        self.sandbox_empty_error: bool = False
+        self.agent_cleanup_error: str | None = None
+        self.application_cleanup_error: str | None = None
+        self.application_error_stage: Literal["proxy", "sandbox", "worker"] | None = (
+            None
+        )
+        self.exit_code: int = 0
+
+    @override
+    async def start(self, request: CommandRequest) -> Self:
+        self.requests.append(request)
+        self.events.append("application")
+        return self
+
+    @override
+    async def wait(self) -> CommandResult:
+        """Return the result that the provider records for the application.
+
+        A provider records a cleanup fault instead of raising it, and `wait()`
+        collects that fault and a worker fault into the one result.
+        """
+        return CommandResult(
+            0,
+            "start",
+            "stop",
+            self.application_cleanup_error,
+            error_stage=self.application_error_stage,
+        )
+
+    @override
+    async def stop(self) -> None:
+        self.events.append("stop")
+
     async def run(self, request: CommandRequest) -> CommandResult:
         self.requests.append(request)
         phase: Literal["agent", "verifier"] = (
             "verifier" if "pytest" in request.argv else "agent"
         )
+        self.events.append(phase)
         if self.fail_phase == phase:
             raise RuntimeError(f"{phase} failed")
         if self.proxy_error and phase == "agent":

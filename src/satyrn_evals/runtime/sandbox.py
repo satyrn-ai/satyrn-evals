@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import platform
+import shlex
 import shutil
 import subprocess
 import uuid
@@ -18,8 +19,13 @@ from satyrn_evals.runtime.record import (
     SandboxMetadata,
 )
 from satyrn_evals.runtime.verifier import (
+    APPLICATION_TMP_NAME,
+    APPLICATION_WORKSPACE_NAME,
     VERIFIER_WORKSPACE_NAME,
+    ApplicationFault,
     VerifierPaths,
+    application_request,
+    run_with_application,
     verifier_paths,
     verifier_request,
 )
@@ -31,12 +37,19 @@ from satyrn_evals.sandbox.agent import (
     require_satyrn_agent_version,
 )
 from satyrn_evals.sandbox.contract import HostProfile, load_host_profile
-from satyrn_evals.sandbox.inference import LocalModelServer
+from satyrn_evals.sandbox.inference import (
+    LocalModelServer,
+    expected_inference_package_revisions,
+)
 from satyrn_evals.sandbox.loopback import loopback_port
 from satyrn_evals.sandbox.model_profile import require_weights_digest
 from satyrn_evals.sandbox.pi_config import write_pi_models
-from satyrn_evals.sandbox.process import CommandRequest, CommandResult, ProcessRunner
-from satyrn_evals.sandbox.profile import ProfileRequest
+from satyrn_evals.sandbox.process import (
+    CommandRequest,
+    CommandResult,
+    ProcessRunner,
+)
+from satyrn_evals.sandbox.profile import AGENT_BIN_DIRECTORY, ProfileRequest
 from satyrn_evals.sandbox.satyrn_agent_trace import (
     read_satyrn_agent_offload_evidence,
     write_satyrn_agent_trace,
@@ -109,12 +122,14 @@ class AttemptSandbox:
         self.server: LocalModelServer | None = None
         self.agent_profile_path = attempt.artifacts / "sandbox-agent.json"
         self.verifier_profile_path = attempt.artifacts / "sandbox-verifier.json"
+        self.application_profile_path = attempt.artifacts / "sandbox-application.json"
         self.inference_profile_path = attempt.artifacts / "sandbox-inference.json"
         self.verifier_root = attempt.artifacts / "verifier"
         self.verifier_workspace = self.verifier_root / VERIFIER_WORKSPACE_NAME
         self.scratch = attempt.artifacts / "scratch"
         self.pi_state = attempt.artifacts / "pi"
         self.port: int | None = None
+        self.application_port: int | None = None
         self._verifier_paths: VerifierPaths | None = None
         self._provider_revision = "unavailable"
         self._inference_package_revision = "unavailable"
@@ -189,12 +204,22 @@ class AttemptSandbox:
         model = self.attempt.config.model_profile
         require_weights_digest(model.settings, model.path)
 
+    def _check_inference_revision(self, host: HostProfile) -> None:
+        """Refuse a host profile with an inference revision that differs from the pin."""
+        if (
+            host.inference_package_revision
+            not in expected_inference_package_revisions()
+        ):
+            raise AttemptStageError("preflight", "inference package revision mismatch")
+
     async def start_verifier(self) -> None:
         """Prepare all profiles without starting inference or an agent."""
         try:
             self._check_weights()
             host = load_host_profile(self.host_profile_path)
             self._check_case(host)
+            if self.attempt.agent.requires_inference:
+                self._check_inference_revision(host)
             self.host = host
             self._check_agent_version()
             provider = self.provider
@@ -208,6 +233,7 @@ class AttemptSandbox:
                 qualified=True, capabilities=tuple(result.capabilities)
             )
             self.port = loopback_port()
+            self.application_port = loopback_port()
             self.scratch.mkdir(parents=True, exist_ok=True)
             self.pi_state.mkdir(parents=True, exist_ok=True)
             agent_toolchain = self.attempt.agent.toolchain
@@ -237,12 +263,28 @@ class AttemptSandbox:
                 pi_state=None,
                 inference_port=None,
                 hardware=False,
+                application_port=self.application_port,
+            )
+            application_profile_request = ProfileRequest(
+                phase="application",
+                trial_root=self.attempt.artifacts,
+                workspace=self.verifier_root / APPLICATION_WORKSPACE_NAME,
+                verifier_root=None,
+                scratch_root=self.verifier_root / APPLICATION_TMP_NAME,
+                pi_state=None,
+                inference_port=None,
+                hardware=False,
+                toolchains=("python",),
+                application_port=self.application_port,
             )
             self._agent_profile_sha256 = provider.write_profile(
                 agent_request, self.agent_profile_path
             )
             self._verifier_profile_sha256 = provider.write_profile(
                 verifier_request, self.verifier_profile_path
+            )
+            provider.write_profile(
+                application_profile_request, self.application_profile_path
             )
             if self.attempt.agent.requires_inference:
                 inference_request = ProfileRequest(
@@ -568,7 +610,9 @@ class AttemptSandbox:
 
         The sandbox has no package index. A project with a lock file gets a
         cached environment built on the host, copied into the scratch space,
-        and pinned with UV_OFFLINE so the agent can run its tests.
+        and pinned with UV_OFFLINE so the agent can run its tests. This method
+        also writes the scratch/bin/uv wrapper that exports the seeded venv and
+        offline values to agent shells through PATH.
         """
         lock = self.attempt.workspace / "uv.lock"
         if not lock.exists():
@@ -577,6 +621,18 @@ class AttemptSandbox:
         interpreter = toolchain_executable(host, "python")
         cache = self._seed_cache(lock, interpreter)
         target = self.scratch / "agent-venv"
+        uv = next(
+            (
+                path
+                for path in host.toolchain_paths["python"]
+                if path.name == "uv" and path.is_file()
+            ),
+            None,
+        )
+        if uv is None:
+            raise AttemptStageError(
+                "preflight", "The host profile names no uv executable"
+            )
         if not cache.is_dir():
             build = self.scratch / "venv-build"
             shutil.copytree(
@@ -584,18 +640,6 @@ class AttemptSandbox:
                 build,
                 ignore=shutil.ignore_patterns(".venv", "agent-venv"),
             )
-            uv = next(
-                (
-                    path
-                    for path in host.toolchain_paths["python"]
-                    if path.name == "uv" and path.is_file()
-                ),
-                None,
-            )
-            if uv is None:
-                raise AttemptStageError(
-                    "preflight", "The host profile names no uv executable"
-                )
             try:
                 subprocess.run(  # noqa: S603 - the host profile names the executable
                     [
@@ -617,6 +661,17 @@ class AttemptSandbox:
             self._publish_seed(build / ".venv", cache)
             shutil.rmtree(build, ignore_errors=True)
         shutil.copytree(cache, target, symlinks=True, dirs_exist_ok=True)
+        bin_dir = self.scratch / AGENT_BIN_DIRECTORY
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        wrapper = bin_dir / "uv"
+        wrapper.write_text(
+            "#!/bin/sh\n"
+            f"export UV_PROJECT_ENVIRONMENT={shlex.quote(str(target))}\n"
+            "export UV_OFFLINE=1\n"
+            f"export UV_CACHE_DIR={shlex.quote(str(self.scratch / 'uv-cache'))}\n"
+            f'exec {shlex.quote(str(uv))} "$@"\n'
+        )
+        wrapper.chmod(0o755)
         return {"UV_OFFLINE": "1"}
 
     def _publish_seed(self, environment: Path, cache: Path) -> None:
@@ -652,23 +707,49 @@ class AttemptSandbox:
             self.attempt.workspace,
             self.verifier_profile_path,
             self.attempt.artifacts,
+            self.application_profile_path,
         )
+
+    def _require_application_port(self) -> int:
+        if self.application_port is None:
+            raise AttemptStageError(
+                "preflight", "No application loopback port was reserved"
+            )
+        return self.application_port
 
     async def run_grader(self, node_id: CheckId, index: int) -> CommandResult:
         try:
             self._prepare_verifier_snapshot()
+            paths = self._require_verifier_paths()
+            host = self._require_host()
+            python = self._executable("python")
+            application_port = self._require_application_port()
+            runner = self._require_runner("verifier")
             request = verifier_request(
-                self._require_verifier_paths(),
+                paths,
                 node_id,
                 index,
-                self._require_host(),
-                self._executable("python"),
+                host,
+                python,
+                application_port,
             )
-            return await self._require_runner("verifier").run(request)
-        except Exception as error:
-            if isinstance(error, AttemptStageError):
-                raise
-            raise AttemptStageError("verifier", str(error)) from error
+            application = application_request(
+                paths,
+                self.attempt.case.spec.interface.command,
+                index,
+                host,
+                python,
+                application_port,
+            )
+            return await run_with_application(runner, application, request)
+        except AttemptStageError:
+            raise
+        except ApplicationFault as caught:
+            raise AttemptStageError(
+                "verifier" if caught.kind == "sandbox" else "cleanup", str(caught)
+            ) from caught
+        except Exception as caught:
+            raise AttemptStageError("verifier", str(caught)) from caught
 
     async def close(self) -> None:
         try:

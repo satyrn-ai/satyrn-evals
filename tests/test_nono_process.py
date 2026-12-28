@@ -314,6 +314,18 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
             await NonoProcessRunner().start(self.request(1))
         create.assert_not_called()
 
+    async def test_stop_after_unresulted_worker_exit_keeps_the_fault(self) -> None:
+        fake = FakeWorkerProcess(hang=True)
+        self.fake = fake
+        running = await NonoProcessRunner().start(self.request(30))
+        fake.finish(1)
+        await running.stop()
+        result = await running.wait()
+        self.assertEqual(result.exit_code, 125)
+        self.assertIsNotNone(result.cleanup_error)
+        assert result.cleanup_error is not None
+        self.assertIn("without a result", result.cleanup_error)
+
     async def test_explicit_stop_terminates_the_whole_command_cgroup(self) -> None:
         fake = FakeWorkerProcess(hang=True)
         self.fake = fake

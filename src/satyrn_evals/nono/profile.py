@@ -19,6 +19,7 @@ from satyrn_evals.sandbox.contract import (
 )
 from satyrn_evals.sandbox.pinned import pinned_block, pinned_string
 from satyrn_evals.sandbox.profile import (
+    AGENT_BIN_DIRECTORY,
     PreflightResult,
     ProfileRequest,
     agent_toolchains,
@@ -81,6 +82,8 @@ def _base_grants() -> list[JsonValue]:
         Path(sys.base_prefix),
         Path(sys.prefix),
         Path(sys.executable).resolve().parent.parent,
+        # The agent shell runs /bin/sh. macOS resolves it through /private/var/select.
+        Path("/bin"),
         Path("/usr"),
         Path("/lib"),
         Path("/lib64"),
@@ -94,6 +97,7 @@ def _base_grants() -> list[JsonValue]:
         Path("/run"),
         Path("/System/Library"),
         Path("/Library/Frameworks"),
+        Path("/private/var/select"),
     }
     grants: list[JsonValue] = []
     for path in sorted(paths):
@@ -126,7 +130,7 @@ def _present(value: Path | None, field: str) -> Path:
 
 def _validate(request: ProfileRequest) -> None:
     """Reject a request that names a capability its phase cannot have."""
-    if request.phase not in ("agent", "verifier", "inference"):
+    if request.phase not in ("agent", "verifier", "application", "inference"):
         raise ValueError(f"Unsupported phase: {request.phase}")
     if request.hardware and request.phase not in ("agent", "inference"):
         raise ValueError(
@@ -138,11 +142,19 @@ def _validate(request: ProfileRequest) -> None:
         raise ValueError("The agent requires Pi state and an inference port")
     if request.phase == "inference" and request.inference_port is None:
         raise ValueError("Inference requires an inference port")
-    if request.phase == "verifier" and request.verifier_root is None:
-        raise ValueError("The verifier requires a verifier root")
+    if request.phase == "verifier" and (
+        request.verifier_root is None or request.application_port is None
+    ):
+        raise ValueError(
+            "The verifier requires a verifier root and an application port"
+        )
+    if request.phase == "application" and request.application_port is None:
+        raise ValueError("The application requires an application port")
 
 
-def build_profile(request: ProfileRequest, host: HostProfile) -> dict[str, JsonValue]:
+def build_profile(  # noqa: PLR0912 - the phase branches are one ordered table
+    request: ProfileRequest, host: HostProfile
+) -> dict[str, JsonValue]:
     """Build one declaration with no engine-specific permissions."""
     _validate(request)
     system = _system()
@@ -180,8 +192,15 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict[str, JsonV
             "allowed_hosts": ["127.0.0.1", "localhost"],
         }
         # Nono replaces the environment it receives, so the agent profile
-        # carries the one search path that every phase shares.
-        environment = {"NO_PROXY": "", "no_proxy": "", "PATH": toolchain_path(host)}
+        # carries the one search path that every phase shares. The scratch bin
+        # first exposes the seeded project tools to the agent shell.
+        environment = {
+            "NO_PROXY": "",
+            "no_proxy": "",
+            "PATH": os.pathsep.join(
+                [str(request.scratch_root / AGENT_BIN_DIRECTORY), toolchain_path(host)]
+            ),
+        }
     elif request.phase == "verifier":
         verifier_root = _present(request.verifier_root, "verifier_root")
         filesystem = [
@@ -200,7 +219,29 @@ def build_profile(request: ProfileRequest, host: HostProfile) -> dict[str, JsonV
                 require_toolchains(request, ("python",), host.toolchain_paths),
             ),
         ]
-        network = {"mode": "block_network"}
+        application_port = request.application_port
+        if application_port is None:
+            raise ValueError("The verifier requires an application port")
+        network = {
+            "mode": "block_network",
+            "loopback_ports": [application_port],
+        }
+    elif request.phase == "application":
+        if request.application_port is None:
+            raise ValueError("The application requires an application port")
+        filesystem = [
+            *_base_grants(),
+            _grant(request.workspace, "read_write"),
+            _grant(request.scratch_root, "read_write"),
+            *_toolchain_grants(
+                host,
+                require_toolchains(request, ("python",), host.toolchain_paths),
+            ),
+        ]
+        network = {
+            "mode": "block_network",
+            "loopback_ports": [request.application_port],
+        }
     else:
         filesystem = [
             *_base_grants(),
