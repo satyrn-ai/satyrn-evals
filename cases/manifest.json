@@ -28,6 +28,13 @@
       "suite": "lpe3"
     },
     {
+      "id": "agentclinic-workshop-01-complaints-board-lpe3-developer-frame-system-prefix",
+      "sha256": "d4395d836ac06384f347b441fb4b9f4c6019d0a8a60bc3a502ff6eb8d426209d",
+      "approved_by": "pauleveritt",
+      "publication": "local-only",
+      "suite": "lpe3"
+    },
+    {
       "id": "agentclinic-workshop-01-complaints-board-lpe5-quiet",
       "sha256": "e8fcd1db48c9d120f7a2f4b52afa31073413a6feaf2fc00245fd3babea13aa09",
       "approved_by": "pauleveritt",
