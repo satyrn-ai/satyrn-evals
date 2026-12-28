@@ -533,7 +533,7 @@ wheels = [
 [[package]]
 name = "nono-py"
 version = "0.16.0+satyrn.1"
-source = { git = "https://github.com/rochecompaan/nono-py?rev=2f80d9b05a0fe38023aeb7a86a025fb205e4e2c2#2f80d9b05a0fe38023aeb7a86a025fb205e4e2c2" }
+source = { git = "https://github.com/rochecompaan/nono-py?rev=2c7aac518446ea779443a12e84bba98453048411#2c7aac518446ea779443a12e84bba98453048411" }
 dependencies = [
     { name = "cryptography" },
     { name = "pydantic" },
@@ -983,7 +983,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "nono-py", git = "https://github.com/rochecompaan/nono-py?rev=2f80d9b05a0fe38023aeb7a86a025fb205e4e2c2" },
+    { name = "nono-py", git = "https://github.com/rochecompaan/nono-py?rev=2c7aac518446ea779443a12e84bba98453048411" },
     { name = "pydantic", specifier = ">=2.14" },
     { name = "pydantic-evals", specifier = ">=2.81" },
     { name = "pyyaml", specifier = ">=6.0" },

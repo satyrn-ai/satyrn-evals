@@ -32,7 +32,7 @@ dev = [
 build.targets.wheel.packages = [ "src/satyrn_evals" ]
 
 [tool.uv]
-sources.nono-py = { git = "https://github.com/rochecompaan/nono-py", rev = "2f80d9b05a0fe38023aeb7a86a025fb205e4e2c2" }
+sources.nono-py = { git = "https://github.com/rochecompaan/nono-py", rev = "2c7aac518446ea779443a12e84bba98453048411" }
 
 [tool.ruff]
 line-length = 88

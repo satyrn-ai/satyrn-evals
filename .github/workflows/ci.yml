@@ -106,7 +106,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: rochecompaan/nono-py
-          ref: 2f80d9b05a0fe38023aeb7a86a025fb205e4e2c2
+          ref: 2c7aac518446ea779443a12e84bba98453048411
           path: nono-fork
           persist-credentials: false
 
