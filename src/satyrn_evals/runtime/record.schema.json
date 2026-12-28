@@ -530,6 +530,18 @@
       "additionalProperties": false,
       "description": "The effective agent settings that the agent reported at runtime.",
       "properties": {
+        "compaction_keep_recent_tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Compaction Keep Recent Tokens"
+        },
         "context_files": {
           "anyOf": [
             {

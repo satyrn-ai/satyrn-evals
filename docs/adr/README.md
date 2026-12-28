@@ -23,6 +23,7 @@ proposal that is under review. Update the existing record instead.
 | [0011 - Defer GitHub issue filing until the user asks](0011-defer-github-issue-filing.md) | 2026-12-26 | Proposed cycles and follow-ups stay in the local report until the user asks to file issues. |
 | [0012 - Allow declared case agent inputs](0012-allow-declared-case-agent-inputs.md) | 2026-12-27 | Cases may declare workspace paths for explicit extensions and skills; discovery stays disabled. |
 | [0013 - Allow an explicit Satyrn Agent tool allowlist](0013-allow-explicit-satyrn-agent-tool-allowlist.md) | 2026-12-28 | An eval may select a fixed Satyrn Agent tool allowlist; the default and Pi keep their tool sets. |
+| [0014 - Allow an explicit Satyrn Agent compaction window](0014-allow-explicit-satyrn-agent-compaction-window.md) | 2026-12-28 | An eval may set the Satyrn Agent recent-context compaction window; the default and Pi keep their settings. |
 
 ## File rules
 

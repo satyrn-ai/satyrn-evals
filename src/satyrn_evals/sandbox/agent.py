@@ -122,21 +122,23 @@ print(json.dumps({
 
 @dataclass(frozen=True)
 class AgentInputs:
-    """Explicit case inputs and the optional Satyrn Agent tool allowlist."""
+    """Explicit case inputs and optional Satyrn Agent policy values."""
 
     extensions: tuple[str, ...] = ()
     skills: tuple[str, ...] = ()
     system_prefix: str | None = None
     tool_allowlist: tuple[str, ...] | None = None
+    compaction_keep_recent_tokens: int | None = None
 
     @property
     def declared(self) -> bool:
-        """Return whether the trial declared inputs or a tool allowlist."""
+        """Return whether the trial declared inputs or agent policy values."""
         return bool(
             self.extensions
             or self.skills
             or self.system_prefix is not None
             or self.tool_allowlist is not None
+            or self.compaction_keep_recent_tokens is not None
         )
 
 
@@ -152,12 +154,29 @@ def parse_tool_allowlist(value: str | None) -> tuple[str, ...] | None:
     return names
 
 
+def parse_keep_recent_tokens(value: str | None) -> int | None:
+    """Parse one positive compaction window and reject other values."""
+    if value is None:
+        return None
+    try:
+        tokens = int(value)
+    except ValueError as error:
+        raise ValueError(
+            "--compaction-keep-recent-tokens must be a positive integer"
+        ) from error
+    if tokens < 1:
+        raise ValueError("--compaction-keep-recent-tokens must be a positive integer")
+    return tokens
+
+
 def _explicit_input_arguments(inputs: AgentInputs) -> tuple[str, ...]:
     """Return explicit Pi input flags; discovery and the tool list stay fixed."""
     if inputs.tool_allowlist is not None:
         raise ValueError(
             "Pi keeps its fixed read, bash, edit, and write tool allowlist"
         )
+    if inputs.compaction_keep_recent_tokens is not None:
+        raise ValueError("Pi does not expose the Satyrn Agent compaction window")
     flags: list[str] = []
     for extension in inputs.extensions:
         flags.extend(("--extension", extension))
@@ -402,6 +421,13 @@ def _satyrn_agent_input_arguments(inputs: AgentInputs) -> tuple[str, ...]:
         flags.extend(("--system-prefix", inputs.system_prefix))
     if inputs.tool_allowlist is not None:
         flags.extend(("--tool-allowlist", ",".join(inputs.tool_allowlist)))
+    if inputs.compaction_keep_recent_tokens is not None:
+        flags.extend(
+            (
+                "--compaction-keep-recent-tokens",
+                str(inputs.compaction_keep_recent_tokens),
+            )
+        )
     return tuple(flags)
 
 

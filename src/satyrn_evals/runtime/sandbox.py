@@ -479,6 +479,9 @@ class AttemptSandbox:
             skills=self.attempt.case.skills,
             system_prefix=self.attempt.case.system_prefix,
             tool_allowlist=self.attempt.config.tool_allowlist,
+            compaction_keep_recent_tokens=(
+                self.attempt.config.compaction_keep_recent_tokens
+            ),
         )
         commands = agent.commands_for(
             executable, instructions, state_dir, inputs=inputs

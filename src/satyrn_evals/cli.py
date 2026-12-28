@@ -21,7 +21,11 @@ from satyrn_evals.runtime.engine import evaluate
 from satyrn_evals.runtime.evidence import index_evidence, manifest_text
 from satyrn_evals.runtime.pi_session import PiSessionError, convert_pi_session
 from satyrn_evals.runtime.report import build_report
-from satyrn_evals.sandbox.agent import parse_tool_allowlist, select_agent
+from satyrn_evals.sandbox.agent import (
+    parse_keep_recent_tokens,
+    parse_tool_allowlist,
+    select_agent,
+)
 from satyrn_evals.sandbox.contract import load_host_profile
 from satyrn_evals.sandbox.host_profile import (
     FRAGMENT_ENV,
@@ -231,6 +235,10 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--tool-allowlist",
         help="Expose only these comma-separated Satyrn Agent tools; default keeps the profile tool set.",
+    )
+    run.add_argument(
+        "--compaction-keep-recent-tokens",
+        help="Retain this many recent tokens after Satyrn Agent automatic compaction; default uses the ds4-py tail budget.",
     )
     return parser
 
@@ -442,6 +450,20 @@ def _run(values: dict[str, object]) -> int:
     tool_allowlist = parse_tool_allowlist(_optional_text(values, "tool_allowlist"))
     if tool_allowlist is not None and agent.toolchain != "satyrn-agent":
         raise ValueError("--tool-allowlist is supported only with --agent satyrn-agent")
+    keep_recent_tokens = parse_keep_recent_tokens(
+        _optional_text(values, "compaction_keep_recent_tokens")
+    )
+    if keep_recent_tokens is not None and agent.toolchain != "satyrn-agent":
+        raise ValueError(
+            "--compaction-keep-recent-tokens is supported only with --agent satyrn-agent"
+        )
+    if (
+        keep_recent_tokens is not None
+        and keep_recent_tokens >= model.settings.context_window
+    ):
+        raise ValueError(
+            "--compaction-keep-recent-tokens must be smaller than the model context window"
+        )
     records = evaluate(
         [case_id],
         run_root,
@@ -452,6 +474,7 @@ def _run(values: dict[str, object]) -> int:
         agent=agent,
         arm=arm,
         tool_allowlist=tool_allowlist,
+        compaction_keep_recent_tokens=keep_recent_tokens,
     )
     for record in records:
         record_path = run_root / record.artifacts.root / RECORD_FILE

@@ -26,3 +26,4 @@ class EngineConfig:
     agent: AgentSpec = PI_AGENT
     arm: str | None = None
     tool_allowlist: tuple[str, ...] | None = None
+    compaction_keep_recent_tokens: int | None = None

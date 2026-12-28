@@ -180,3 +180,9 @@ loads it only when an explicit `--extension` path names it.
 A fixed comma-separated set of Satyrn Agent tool names selected by
 `satyrn-evals run --tool-allowlist NAMES`. The default keeps every tool that
 the selected profile exposes, and Pi keeps its fixed four tools.
+
+## Compaction window
+
+The recent-context token count that Satyrn Agent automatic compaction retains,
+selected by `satyrn-evals run --compaction-keep-recent-tokens N`. The default
+keeps the ds4-py tail budget, and Pi keeps its fixed settings.

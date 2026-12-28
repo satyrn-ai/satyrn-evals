@@ -127,6 +127,7 @@ def evaluate(  # noqa: PLR0913 - the command line names every trial input
     agent: AgentSpec = PI_AGENT,
     arm: str | None = None,
     tool_allowlist: tuple[str, ...] | None = None,
+    compaction_keep_recent_tokens: int | None = None,
 ) -> tuple[PublicRecord, ...]:
     """Run the approved cases serially and return one record for each trial."""
     root = Path.cwd()
@@ -145,6 +146,7 @@ def evaluate(  # noqa: PLR0913 - the command line names every trial input
             agent=agent,
             arm=arm,
             tool_allowlist=tool_allowlist,
+            compaction_keep_recent_tokens=compaction_keep_recent_tokens,
         ),
         provider=sandbox_provider,
         cases=cases,

@@ -270,6 +270,7 @@ def prepare_attempt(
         skills=case.skills,
         system_prefix=case.system_prefix,
         tool_allowlist=config.tool_allowlist,
+        compaction_keep_recent_tokens=config.compaction_keep_recent_tokens,
     )
     input_digests = _input_digests(case)
     inputs_sha256 = _inputs_sha256(input_digests)
@@ -288,6 +289,10 @@ def prepare_attempt(
     }
     if config.tool_allowlist is not None:
         agent_config["tool_allowlist"] = list(config.tool_allowlist)
+    if config.compaction_keep_recent_tokens is not None:
+        agent_config["compaction_keep_recent_tokens"] = (
+            config.compaction_keep_recent_tokens
+        )
     (artifacts / "agent-config.json").write_text(
         json.dumps(agent_config, indent=2) + "\n"
     )

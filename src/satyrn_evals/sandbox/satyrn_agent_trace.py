@@ -150,6 +150,9 @@ def _configuration_event(payload: dict[str, JsonValue]) -> dict[str, object]:
         isinstance(item, str) for item in tool_allowlist
     ):
         configuration["tool_allowlist"] = list(tool_allowlist)
+    keep_recent = _int(payload.get("compaction_keep_recent_tokens"))
+    if keep_recent is not None:
+        configuration["compaction_keep_recent_tokens"] = keep_recent
     return configuration
 
 
@@ -272,6 +275,9 @@ def read_satyrn_agent_effective_configuration(
             isinstance(item, str) for item in tool_allowlist
         ):
             configuration["tool_allowlist"] = list(tool_allowlist)
+        keep_recent = _int(payload.get("compaction_keep_recent_tokens"))
+        if keep_recent is not None:
+            configuration["compaction_keep_recent_tokens"] = keep_recent
     return configuration
 
 

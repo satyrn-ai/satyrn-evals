@@ -1015,6 +1015,131 @@ def test_cli_run_rejects_a_tool_allowlist_for_pi(
     factory.assert_not_called()
 
 
+def test_cli_run_passes_the_explicit_satyrn_agent_compaction_window(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = tmp_path / "repo"
+    temporary_case = write_case(root)
+    monkeypatch.chdir(root)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
+    host = _satyrn_agent_host(host_profile, tmp_path / "host", SATYRN_AGENT_VERSION)
+    runner = SatyrnAgentRunner()
+    provider = FakeProvider(runner)
+
+    with patch("satyrn_evals.runtime.engine.create_provider", return_value=provider):
+        exit_code = main(
+            [
+                "run",
+                "--case",
+                temporary_case.entry.id,
+                "--provider",
+                "nono",
+                "--agent",
+                "satyrn-agent",
+                "--compaction-keep-recent-tokens",
+                "8000",
+                "--host-profile",
+                str(host),
+                "--model-profile",
+                str(model_profile),
+            ]
+        )
+
+    assert exit_code == 0
+    request = runner.requests[0]
+    assert request.argv[request.argv.index("--compaction-keep-recent-tokens") + 1] == (
+        "8000"
+    )
+    record_path = Path(cast("str", json.loads(capsys.readouterr().out)))
+    stored = cast("dict[str, object]", json.loads(record_path.read_text()))
+    configuration = cast("dict[str, object]", stored["configuration"])
+    assert configuration["command_sha256"] is not None
+
+
+def test_cli_run_rejects_a_compaction_window_for_pi(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = tmp_path / "repo"
+    write_case(root)
+    monkeypatch.chdir(root)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
+
+    with patch("satyrn_evals.runtime.engine.create_provider") as factory:
+        exit_code = main(
+            [
+                "run",
+                "--case",
+                CASE_ID,
+                "--provider",
+                "nono",
+                "--compaction-keep-recent-tokens",
+                "8000",
+                "--host-profile",
+                str(host_profile),
+                "--model-profile",
+                str(model_profile),
+            ]
+        )
+
+    assert exit_code == 1
+    assert "only with --agent satyrn-agent" in capsys.readouterr().err
+    factory.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [("0", "positive integer"), ("65536", "smaller than the model context")],
+)
+def test_cli_run_rejects_an_invalid_compaction_window(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    value: str,
+    message: str,
+) -> None:
+    root = tmp_path / "repo"
+    write_case(root)
+    monkeypatch.chdir(root)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
+    host = _satyrn_agent_host(host_profile, tmp_path / "host", SATYRN_AGENT_VERSION)
+
+    with patch("satyrn_evals.runtime.engine.create_provider") as factory:
+        exit_code = main(
+            [
+                "run",
+                "--case",
+                CASE_ID,
+                "--provider",
+                "nono",
+                "--agent",
+                "satyrn-agent",
+                "--compaction-keep-recent-tokens",
+                value,
+                "--host-profile",
+                str(host),
+                "--model-profile",
+                str(model_profile),
+            ]
+        )
+
+    assert exit_code == 1
+    assert message in capsys.readouterr().err
+    factory.assert_not_called()
+
+
 def test_cli_run_fails_a_satyrn_agent_trial_with_no_event_log(
     tmp_path: Path,
     host_profile: Path,

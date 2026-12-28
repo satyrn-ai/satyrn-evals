@@ -396,8 +396,9 @@ release. A live Linux CUDA trial is still pending.
 `satyrn-agent` also emits `configuration_effective` and
 `capability_registered` events. The harness reads them into the public record.
 `configuration_effective` names the remediation mode, the context-file and
-skill policy, the explicit relative skill and extension paths, and the
-`tool_allowlist` list when one is selected.
+skill policy, the explicit relative skill and extension paths, the
+`tool_allowlist` list when one is selected, and the
+`compaction_keep_recent_tokens` integer when a compaction window is selected.
 `capability_registered` names each capability in the final runtime
 composition, its class name, and whether the Pax frontend receives it. The
 harness maps `guardrail_block` and `guardrail_replace` events into the trace
@@ -416,6 +417,25 @@ uv run --frozen satyrn-evals run \
   --provider nono \
   --agent satyrn-agent \
   --tool-allowlist read_file,write_file,edit_file,run_command \
+  --host-profile <host-profile.json> \
+  --model-profile <model-profile.json> \
+  --run-root <run-root>
+```
+
+Add `--compaction-keep-recent-tokens <n>` to set the recent-context tail that
+Satyrn Agent automatic compaction retains. The value is a positive integer
+smaller than the model context window. The option is valid only with
+`--agent satyrn-agent`. When it is absent, the default keeps the ds4-py tail
+budget of `min(ctx // 10, 50000)` tokens. The value stays fixed for the trial
+and changes the command digest and effective configuration identity. For
+example:
+
+```bash
+uv run --frozen satyrn-evals run \
+  --case agentclinic-01-home-page \
+  --provider nono \
+  --agent satyrn-agent \
+  --compaction-keep-recent-tokens 8000 \
   --host-profile <host-profile.json> \
   --model-profile <model-profile.json> \
   --run-root <run-root>
@@ -800,9 +820,17 @@ and rejects the option. When the option is present, `agent-config.json` and
 `configuration.runtime.tool_allowlist` record the list. The default keeps all
 tools and leaves the existing command and identity unchanged.
 
+An explicit `satyrn-evals run --compaction-keep-recent-tokens N` option sets
+the Satyrn Agent recent-context compaction window. The value is a positive
+integer smaller than the model context window. Pi keeps its fixed settings and
+rejects the option. When the option is present, `agent-config.json` and
+`configuration.runtime.compaction_keep_recent_tokens` record the value. The
+default keeps the ds4-py tail budget and leaves the existing command and
+identity unchanged.
+
 The record writes the selected input paths and their SHA-256 digests into
-`agent-config.json`. The command digest changes when the inputs or the tool
-allowlist change.
+`agent-config.json`. The command digest changes when the inputs, the tool
+allowlist, or the compaction window change.
 
 Review extension code before case approval. Extension code runs inside the
 sandbox with the agent's permissions. There is no approval channel, host
