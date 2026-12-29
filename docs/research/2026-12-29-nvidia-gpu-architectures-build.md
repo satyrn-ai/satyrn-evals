@@ -71,8 +71,8 @@ pod image. Nixpkgs CUDA 13.5 has no `cudaPackages.cuobjdump` attribute.
 | Harness revision | `6ec5e85`, with the target list applied to `nix/llama-cpp-b9190.nix` |
 
 The Task 1 build used `main` at `6ec5e85` with the target list applied. The
-branch later rebased onto `bdade30`. That rebase does not change the
-derivation or the harness source.
+branch later rebased onto `main` at `d41d763`. The commits between those
+revisions do not change `nix/llama-cpp-b9190.nix`.
 
 ## Real GPU trials
 

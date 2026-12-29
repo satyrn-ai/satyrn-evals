@@ -2,15 +2,15 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build one pinned Linux `llama-server` with CUDA targets 80, 86, 89, 90, and 120a, and prove the build with real Ada and Ampere trials.
+**Goal:** Build one pinned Linux `llama-server` with CUDA targets 80, 86, 89, 90, and 120a, and record the build measurement. The real Ada and Ampere trials move to a follow-up issue.
 
-**Architecture:** The Linux derivation sets one explicit CUDA architecture list. The public record schema stays at version 5, and the trial record takes the GPU model from `sandbox.hardware.offload_evidence`. The operator guide keeps two separate lists: the compiled CUDA targets and the GPUs that a real trial verified. A research note records the trial evidence and the measured build increase.
+**Architecture:** The Linux derivation sets one explicit CUDA architecture list. The public record schema stays at version 5. The operator guide keeps two separate lists: the compiled CUDA targets and the GPUs that a real trial verified. A research note records the build measurement. This cycle completes no real trial, so the trial-verified GPU list is empty.
 
 **Tech Stack:** Nix, devenv, CUDA 13.5, llama.cpp `b9190`, Nono, Python 3.14, satyrn-evals, Zensical, prek, pytest.
 
 **Spec:** [NVIDIA GPU architectures design](../../specs/2026-12-29-nvidia-gpu-architectures-design.md)
 
-- Status: active
+- Status: closed
 - Date: 2026-12-29
 - Issue: [satyrn-evals#87](https://github.com/satyrn-ai/satyrn-evals/issues/87)
 
@@ -31,10 +31,10 @@
 ## Review Focus
 
 - The new build has device code for every required target and PTX for target 80. Check `cuobjdump --list-elf` and `cuobjdump --list-ptx` in Task 1.
-- The Ada trial record does not name the GPU in `sandbox.hardware.offload_evidence`. Stop the cycle and do not claim support in Task 2.
+- The Ada trial record does not name the GPU in `sandbox.hardware.offload_evidence`. Stop the deferred trial and do not claim support in Task 2.
 - The Ampere regression trial fails the CUDA offload check on the new binary. Stop and do not merge in Task 3.
 - The trial stops before inference and has an empty `sandbox.hardware.offload_evidence`. Do not use that record as GPU support in Task 2 or Task 3.
-- The guide lists a GPU that has no completed real trial, or the compiled target list and the trial-verified GPU list merge into one list. Keep the two lists separate in Task 4.
+- The guide lists a GPU that has no completed real trial, or the compiled target list and the trial-verified GPU list merge into one list. Keep the two lists separate in Task 4. This cycle lists no trial-verified GPU.
 
 ---
 
@@ -47,8 +47,9 @@
 - Consumes: the CUDA target value in the design spec and the existing pinned derivation.
 - Produces: one `llama-cpp-b9190` package for `x86_64-linux` with CUDA targets 80, 86, 89, 90, and 120a and PTX for 80.
 - Produces: the version output, `cuobjdump` target lists, build time, output size, closure size, and `libggml-cuda.so` size for Task 2.
+- Ruling: the measurement uses a fresh `nix build --impure --no-link --print-out-paths --expr ...` timed with the shell `time` builtin. The `--rebuild` command fails for a derivation that is not in the store yet. The `cuobjdump` tool is the CUDA 13.2 tool at `/usr/local/cuda/bin/cuobjdump` in the pod image because Nixpkgs CUDA 13.5 has no `cudaPackages.cuobjdump` attribute.
 
-- [ ] **Step 1: Record the baseline on a Linux x86_64 host before the edit**
+- [x] **Step 1: Record the baseline on a Linux x86_64 host before the edit**
 
 Use the existing derivation in the worktree before the flag change. Use the
 same host and local Nix store for the baseline and the changed build.
@@ -78,7 +79,7 @@ Record the elapsed time from `/usr/bin/time -p`, the output path, the output
 size, the closure size, and the `libggml-cuda.so` size. Keep these values for
 Task 2.
 
-- [ ] **Step 2: Inspect the baseline CUDA targets**
+- [x] **Step 2: Inspect the baseline CUDA targets**
 
 Use `cuobjdump` from the pinned `cuda_nvcc` package. If it is not on `PATH`,
 run it through `nix shell` with `pkgs.cudaPackages.cuda_nvcc`.
@@ -90,7 +91,7 @@ cuobjdump --list-ptx "$package/lib/libggml-cuda.so"
 
 Expected: only target 86 device code and PTX. Record the output for comparison.
 
-- [ ] **Step 3: Set the target list in `nix/llama-cpp-b9190.nix`**
+- [x] **Step 3: Set the target list in `nix/llama-cpp-b9190.nix`**
 
 Replace the Linux flag:
 
@@ -106,7 +107,7 @@ with:
 
 Keep the Darwin branch and every other flag unchanged.
 
-- [ ] **Step 4: Build the changed package and record the sizes**
+- [x] **Step 4: Build the changed package and record the sizes**
 
 Run the same timed build and size commands from Step 1 on the changed file.
 Run the same `cuobjdump --list-elf` and `cuobjdump --list-ptx` commands from
@@ -123,7 +124,7 @@ Expected:
 Compute and keep the increase in build time, output size, closure size, and
 `libggml-cuda.so` size for Task 2.
 
-- [ ] **Step 5: Commit the Nix change**
+- [x] **Step 5: Commit the Nix change**
 
 ```bash
 git diff --check
@@ -131,10 +132,14 @@ git add -- nix/llama-cpp-b9190.nix
 git commit -m "build(gpu): add common NVIDIA CUDA targets"
 ```
 
-### Task 2: Operate the real Ada trial and create the research note
+### Task 2 (deferred): Operate the real Ada trial
+
+This task is not part of this cycle. A suitable GPU was not available during
+the cycle. The follow-up issue owns this task. The checkbox stays open until
+the real trial completes. Do not claim Ada support before then.
 
 **Files:**
-- Create: `docs/research/2026-12-29-nvidia-gpu-architectures-trial.md`
+- Modify: `docs/research/2026-12-29-nvidia-gpu-architectures-build.md`
 - Modify: `zensical.toml`
 
 **Interfaces:**
@@ -216,8 +221,8 @@ record does not contain the GPU model, stop and do not claim Ada support.
 
 - [ ] **Step 5: Write the research note**
 
-Create `docs/research/2026-12-29-nvidia-gpu-architectures-trial.md` with these
-sections:
+Create the trial sections in
+`docs/research/2026-12-29-nvidia-gpu-architectures-build.md`:
 
 - Status and date.
 - Issue link and links to the spec and the design records.
@@ -237,14 +242,18 @@ data. Add the research note to the `Research` list in `zensical.toml`.
 
 ```bash
 git diff --check
-git add -- docs/research/2026-12-29-nvidia-gpu-architectures-trial.md zensical.toml
+git add -- docs/research/2026-12-29-nvidia-gpu-architectures-build.md zensical.toml
 git commit -m "docs(gpu): record Ada trial evidence"
 ```
 
-### Task 3: Operate the Ampere regression trial
+### Task 3 (deferred): Operate the Ampere regression trial
+
+This task is not part of this cycle. A suitable GPU was not available during
+the cycle. The follow-up issue owns this task. The checkbox stays open until
+the real trial completes.
 
 **Files:**
-- Modify: `docs/research/2026-12-29-nvidia-gpu-architectures-trial.md`
+- Modify: `docs/research/2026-12-29-nvidia-gpu-architectures-build.md`
 
 **Interfaces:**
 - Consumes: the changed package from Task 1 and the research note from Task 2.
@@ -294,22 +303,39 @@ exact Ampere GPU model string to the trial-verified GPU list data for Task 4.
 
 ```bash
 git diff --check
-git add -- docs/research/2026-12-29-nvidia-gpu-architectures-trial.md
+git add -- docs/research/2026-12-29-nvidia-gpu-architectures-build.md
 git commit -m "docs(gpu): record Ampere regression trial"
 ```
 
-### Task 4: Update the specifications and the operator guide
+### Task 4: Record the build measurement and update the specifications and the operator guide
 
 **Files:**
+- Create: `docs/research/2026-12-29-nvidia-gpu-architectures-build.md`
 - Modify: `docs/specs/2026-12-15-llama-cpp-b9190-nix-design.md`
 - Modify: `docs/specs/2026-12-20-devenv-host-profile-design.md`
 - Modify: `docs/run-evals.md`
+- Modify: `zensical.toml`
 
 **Interfaces:**
-- Consumes: the target list from the design spec and the exact GPU model strings from Task 2 and Task 3.
-- Produces: the operator guide with the compiled target list, the trial-verified GPU list, the driver rule, and the comparison rule.
+- Consumes: the package, version output, target lists, and size and time values from Task 1.
+- Produces: the build record in `docs/research/` and the operator guide with the compiled target list, the trial-verified GPU list, the driver rule, and the comparison rule.
 
-- [ ] **Step 1: Update the two related specifications**
+- [x] **Step 1: Record the build measurement in the research note**
+
+Create `docs/research/2026-12-29-nvidia-gpu-architectures-build.md` with these
+sections: status and date, issue link and links to the design and the plan,
+purpose, build change, measurement table, device-code check, environment,
+deferred trials, and raw evidence. Do not include credentials, host paths
+that identify a person, or personal data. Add the note to the `Research` list
+in `zensical.toml`.
+
+```bash
+git diff --check
+git add -- docs/research/2026-12-29-nvidia-gpu-architectures-build.md zensical.toml
+git commit -m "docs(gpu): record the build measurement"
+```
+
+- [x] **Step 2: Update the two related specifications**
 
 In `docs/specs/2026-12-15-llama-cpp-b9190-nix-design.md`, update the Linux
 build goal and the Linux CUDA design step to name the target list:
@@ -322,7 +348,7 @@ In `docs/specs/2026-12-20-devenv-host-profile-design.md`, update the Linux
 branch design to name the same target list. Keep the Darwin branch text
 unchanged.
 
-- [ ] **Step 2: Update requirement 2 in `docs/run-evals.md`**
+- [x] **Step 3: Update requirement 2 in `docs/run-evals.md`**
 
 Replace the target 86 sentence in Linux container host requirement 2. State
 these facts:
@@ -331,21 +357,21 @@ these facts:
 - The pinned build includes device code for targets 80, 86, 89, 90, and 120a,
   and PTX for target 80.
 - The examples for each target stay in a table or a short list.
-- The trial-verified GPUs are the exact GPU model strings from the research
-  note in Task 2 and Task 3. Keep this list separate from the compiled target
-  list.
+- The trial-verified GPU list stays separate from the compiled target list.
+  No GPU has a completed real trial yet, so the list is empty. The guide adds a
+  GPU model to the list only after a real trial.
 - CUDA 13 minor version compatibility requires NVIDIA driver branch R580 or
   later (version 580 or later). The pinned CUDA 13.5 toolkit matches branch
   R620, and its new features need R620 or later.
 - The research note records the increase in build time and package size.
 
-- [ ] **Step 3: Add the one-GPU-model comparison rule**
+- [x] **Step 4: Add the one-GPU-model comparison rule**
 
 In the `Compare arms and repeats` section of `docs/run-evals.md`, state that a
 comparison must use one GPU model. State that different GPU architectures can
 give different output and different times, also at temperature 0.
 
-- [ ] **Step 4: Make sure that stale target text is gone and commit**
+- [x] **Step 5: Make sure that stale target text is gone and commit**
 
 Run:
 
@@ -358,7 +384,7 @@ Expected: no output. Historical research notes keep their text.
 ```bash
 git diff --check
 git add -- docs/run-evals.md docs/specs/2026-12-15-llama-cpp-b9190-nix-design.md docs/specs/2026-12-20-devenv-host-profile-design.md
-git commit -m "docs(gpu): document CUDA targets and verified GPUs"
+git commit -m "docs(gpu): document CUDA target list"
 ```
 
 ### Task 5: Verify, close the plan, and prepare the pull request
@@ -372,7 +398,7 @@ git commit -m "docs(gpu): document CUDA targets and verified GPUs"
 - Consumes: all earlier tasks and the trial evidence.
 - Produces: the passing quality gate, the strict documentation build, and the closed plan.
 
-- [ ] **Step 1: Operate the quality gate and the unit suite**
+- [x] **Step 1: Operate the quality gate and the unit suite**
 
 Run on the Linux x86_64 host inside the devenv shell:
 
@@ -386,14 +412,23 @@ Expected: every hook passes, every test passes, and Zensical reports no issues.
 On macOS, `ty check` reports the same 7 `pidfd` diagnostics as `main`. Record
 that result and use the Linux run for the passing gate evidence.
 
-- [ ] **Step 2: Close the plan and update the design status**
+Ruling: this host is macOS x86_64. The devenv shell does not evaluate on this
+host because the locked `llm-agents` input has no `x86_64-darwin` package. The
+host also has no Rust toolchain, and `uv sync --frozen` builds the `nono-py`
+fork from source. The strict documentation build operated with `uvx
+zensical==0.1.7 --with zensical-glossary==1.2.1` and reports no issues. The
+`quality` and `unit` jobs in `.github/workflows/ci.yml` operate the gate and
+the unit suite on `ubuntu-latest` in the devenv shell.
 
-Add a `## Result` section to the plan with the exact trial results, build
-measurements, test count, quality-gate result, and strict-documentation-build
-result. Set the plan status to `closed`. Set the design status in
-`docs/specs/2026-12-29-nvidia-gpu-architectures-design.md` to `implemented`.
+- [x] **Step 2: Close the plan and update the design status**
 
-- [ ] **Step 3: Move the plan and update its links**
+Add a `## Result` section to the plan with the build measurements, the
+deferred-trial status, the test count, the quality-gate result, and the
+strict-documentation-build result. Set the plan status to `closed`. Set the
+design status in `docs/specs/2026-12-29-nvidia-gpu-architectures-design.md` to
+`implemented`.
+
+- [x] **Step 3: Move the plan and update its links**
 
 Move the plan with `git mv` to
 `docs/plans/archive/2026-12-29-nvidia-gpu-architectures.md`. Update its entry
@@ -407,13 +442,37 @@ devenv shell -- uv run --frozen zensical build --strict --clean
 
 Expected: the build passes and no link points to the old plan path.
 
-- [ ] **Step 4: Commit the closure and prepare the pull request description**
+- [x] **Step 4: Commit the closure and prepare the pull request description**
 
 ```bash
 git add -- docs/plans docs/specs/2026-12-29-nvidia-gpu-architectures-design.md zensical.toml
 git commit -m "docs(gpu): close the GPU architecture plan"
 ```
 
-In the pull request description, use `Closes #87`. Link the design spec, the
-closed plan, and the research note. List the stale RTX 3090 check in
-`src/satyrn_evals/sandbox/hardware.py` as a proposed issue.
+In the pull request description, use `Part of #87` because the two trial
+acceptance criteria stay open. Link the design spec, the closed plan, and the
+build record. List two proposed issues: the follow-up issue for the real Ada
+and Ampere trials, and the stale RTX 3090 check in
+`src/satyrn_evals/sandbox/hardware.py`.
+
+## Result
+
+Task 1 completed the CUDA target change. The Linux build contains device code
+for targets 80, 86, 89, 90, and 120a, and PTX for target 80. The measurements
+are in the
+[build record](../../research/2026-12-29-nvidia-gpu-architectures-build.md):
+the build time increases from 16m25.125s to 44m22.702s, the output size
+increases from 85,274,929 bytes to 162,333,329 bytes, the closure size
+increases from 922,848,064 bytes to 999,906,464 bytes, and the
+`libggml-cuda.so` size increases from 64,236,816 bytes to 141,295,208 bytes.
+
+Tasks 2 and 3 (the real Ada trial and the Ampere regression trial) are
+deferred to a follow-up issue. No GPU has a completed real trial with this
+build, and the trial-verified GPU list is empty. The documentation names a GPU
+as trial-verified only after a real trial.
+
+The strict documentation build reports no issues. `git diff --check` reports no
+error. The quality gate and the unit suite did not operate on this host because
+the development shell does not evaluate on macOS x86_64 and the host has no
+Rust toolchain for the `nono-py` fork. The pull request CI jobs `quality` and
+`unit` operate both on Linux in the devenv shell.
