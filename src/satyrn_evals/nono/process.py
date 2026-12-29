@@ -321,7 +321,7 @@ def _prepare_control(
     request.stderr_path.parent.mkdir(parents=True, exist_ok=True)
     request.stdout_path.touch(exist_ok=True)
     request.stderr_path.touch(exist_ok=True)
-    control_name = f"nono-{uuid.uuid4().hex}"
+    control_name = f"nono-{uuid.uuid7().hex}"
     parent = (
         request.profile_path.parent
         if system == "Darwin"
