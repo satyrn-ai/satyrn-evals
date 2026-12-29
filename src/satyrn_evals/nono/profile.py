@@ -158,7 +158,8 @@ def _linux_hardware_grants(gpu_device: str | None) -> list[JsonValue]:
     selected_device = gpu_device or "/dev/nvidia0"
     for path in (selected_device, *_NVIDIA_CONTROL_FILES):
         grants.append(_grant(path, "read_write", "file"))
-    grants.append(_grant("/dev/nvidia-caps", "read"))
+    if _path_exists("/dev/nvidia-caps"):
+        grants.append(_grant("/dev/nvidia-caps", "read"))
     if _path_exists("/run/opengl-driver"):
         grants.append(_grant("/run/opengl-driver", "read"))
     return grants

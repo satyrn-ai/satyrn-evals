@@ -354,6 +354,19 @@ class NonoProfileTests(unittest.TestCase):
             )
         self.assertEqual(grants["/dev/nvidia-caps"]["access"], "read")
 
+    def test_linux_hardware_grants_omit_an_absent_nvidia_caps_path(self) -> None:
+        with (
+            patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
+            patch(
+                "satyrn_evals.nono.profile._path_exists",
+                side_effect=lambda path: path != "/dev/nvidia-caps",
+            ),
+        ):
+            profile = build_profile(self.request("inference", True), self.host)
+        grants = self.grants(profile)
+        self.assertNotIn("/dev/nvidia-caps", grants)
+        self.assertIn("/dev/nvidiactl", grants)
+
     def test_linux_inference_grants_the_selected_gpu_device(self) -> None:
         with (
             patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
