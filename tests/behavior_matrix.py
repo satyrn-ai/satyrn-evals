@@ -50,15 +50,25 @@ print(body.decode())
 """
 
 
-_SPAWN_DESCENDANT = """import subprocess,sys,time
-from pathlib import Path
-child=subprocess.Popen([
-    sys.executable, '-c',
-    'import os,sys,time; from pathlib import Path; os.setsid(); time.sleep(2); Path(sys.argv[1]).write_text("escaped")',
-    sys.argv[2],
-])
-Path(sys.argv[1]).write_text(str(child.pid))
-"""
+def _spawn_descendant(delay: int = 2) -> str:
+    """Return a script that starts a setsid grandchild after the given delay."""
+    grandchild = (
+        "import os,sys,time; from pathlib import Path; os.setsid(); "
+        f"time.sleep({delay}); Path(sys.argv[1]).write_text('escaped')"
+    )
+    return (
+        "import subprocess,sys,time\n"
+        "from pathlib import Path\n"
+        "child=subprocess.Popen([\n"
+        "    sys.executable, '-c',\n"
+        f"    {grandchild!r},\n"
+        "    sys.argv[2],\n"
+        "])\n"
+        "Path(sys.argv[1]).write_text(str(child.pid))\n"
+    )
+
+
+_SPAWN_DESCENDANT = _spawn_descendant()
 
 
 def _process_running(pid: int) -> bool:
@@ -484,25 +494,15 @@ print('trial-done')
         # A ten-second timeout can expire before Python starts under CI load.
         # The grandchild waits twenty seconds so only a surviving descendant
         # writes the marker, and the post-timeout wait still observes it.
-        spawn = """import subprocess, sys
-from pathlib import Path
-child = subprocess.Popen([
-    sys.executable,
-    '-c',
-    'import os, sys, time; from pathlib import Path; os.setsid(); time.sleep(20); Path(sys.argv[1]).write_text("escaped")',
-    sys.argv[2],
-])
-Path(sys.argv[1]).write_text(str(child.pid))
-"""
-        result, _, _ = await self.run_python(
-            spawn + "\ntime.sleep(60)\n",
+        result, _, stderr = await self.run_python(
+            _spawn_descendant(20) + "\ntime.sleep(60)\n",
             str(pid_file),
             str(escaped),
             timeout_seconds=10,
         )
         self.assertTrue(pid_file.exists())
-        self.assertEqual(result.exit_code, 124)
-        await asyncio.sleep(12)
+        self.assertEqual(result.exit_code, 124, stderr.read_text())
+        await asyncio.sleep(20)
         self.assertFalse(escaped.exists(), "grandchild survived timeout cleanup")
 
     async def test_external_cancellation_stops_descendants(self) -> None:
