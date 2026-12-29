@@ -356,6 +356,14 @@
       ],
       "type": "string"
     },
+    "OutcomeReason": {
+      "enum": [
+        "timeout",
+        "parser_error",
+        "request_limit"
+      ],
+      "type": "string"
+    },
     "PreflightBlock": {
       "additionalProperties": false,
       "description": "The preflight result and the capabilities that the provider reported.",
@@ -675,6 +683,17 @@
       "pattern": "^[0-9a-f]{64}$",
       "title": "Model Sha256",
       "type": "string"
+    },
+    "outcome_reason": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OutcomeReason"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "run_id": {
       "title": "Run Id",

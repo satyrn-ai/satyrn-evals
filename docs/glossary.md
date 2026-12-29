@@ -95,6 +95,15 @@ and a [host profile](#host-profile).
 
 Related: [public record](#public-record).
 
+## Outcome reason
+
+An explicit cause in the [public record](#public-record) for an agent
+timeout or a model stop: `timeout`, `parser_error`, or `request_limit`. The
+value is `null` when none of these causes applies.
+
+Related: [harness design](specs/2026-12-13-eval-harness-design.md#outcome-reasons-and-command-diagnostics)
+and [public record](#public-record).
+
 ## Pathology
 
 A failure shape in which the agent and the model get stuck, do the wrong

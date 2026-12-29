@@ -406,7 +406,32 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
             FakeWorkerProcess(hang=True), timeout_seconds=0.05
         )
         self.assertEqual(result.exit_code, 124)
+        self.assertTrue(result.timed_out)
         self.assertTrue(self.cgroup.removed)
+
+    async def test_timeout_with_slow_worker_exit_keeps_124_and_cleanup_error(
+        self,
+    ) -> None:
+        self.finish_on_kill = False
+        self.fake = FakeWorkerProcess(hang=True)
+        with patch("satyrn_evals.nono.process.WORKER_EXIT_TIMEOUT_SECONDS", 0.05):
+            result = await NonoProcessRunner().run(self.request(timeout_seconds=0.05))
+        self.assertEqual(result.exit_code, 124)
+        self.assertTrue(result.timed_out)
+        assert result.cleanup_error is not None
+        self.assertIn("worker did not exit", result.cleanup_error)
+
+    async def test_timeout_with_cleanup_error_keeps_124_and_cleanup_error(
+        self,
+    ) -> None:
+        self.cleanup_error = "Cannot remove the command cgroup: Device or resource busy"
+        result = await self.run_command(
+            FakeWorkerProcess(hang=True), timeout_seconds=0.05
+        )
+        self.assertEqual(result.exit_code, 124)
+        self.assertTrue(result.timed_out)
+        assert result.cleanup_error is not None
+        self.assertIn("Device or resource busy", result.cleanup_error)
 
     async def test_external_cancellation_cleans_and_propagates(self) -> None:
         self.fake = FakeWorkerProcess(hang=True)
@@ -734,13 +759,16 @@ class DarwinLifecycleRunnerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.exit_code, 125)
         self.assertIn("status file missing", result.cleanup_error or "")
 
-    async def test_lifecycle_error_on_timeout_returns_125(self) -> None:
+    async def test_lifecycle_error_on_timeout_keeps_124_and_cleanup_error(
+        self,
+    ) -> None:
         fake = FakeWorkerProcess(hang=True)
         finish = AsyncMock(side_effect=LifecycleError("supervisor died"))
         running = self.running(fake, timeout_seconds=0.05)
         with patch("satyrn_evals.nono.process.finish_lifecycle", finish):
             result = await running.wait()
-        self.assertEqual(result.exit_code, 125)
+        self.assertEqual(result.exit_code, 124)
+        self.assertTrue(result.timed_out)
         self.assertIn("supervisor died", result.cleanup_error or "")
 
     async def test_worker_kill_error_does_not_skip_lifecycle(self) -> None:

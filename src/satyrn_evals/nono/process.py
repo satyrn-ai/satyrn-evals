@@ -127,6 +127,7 @@ class RunningNonoCommand:
         self._result: CommandResult | None = None
         self._cleanup_error: str | None = None
         self._error_stage: CommandErrorStage | None = None
+        self._timed_out = False
         self._stopped = False
         self._exited_before_stop = False
         self._cleanup_task: asyncio.Task[None] | None = None
@@ -264,6 +265,7 @@ class RunningNonoCommand:
                 finished_at=_utc_now(),
                 cleanup_error=self._cleanup_error,
                 error_stage=self._error_stage,
+                timed_out=self._timed_out,
             )
         return self._result
 
@@ -308,8 +310,11 @@ class RunningNonoCommand:
                     timeout=self._request.timeout_seconds,
                 )
             except TimeoutError:
+                # A deadline timeout keeps exit 124 and its timed_out fact.
+                # The cleanup_error field still reports cleanup faults.
+                self._timed_out = True
                 await self.stop()
-                return self._finish(125 if self._cleanup_error is not None else 124)
+                return self._finish(124)
             except asyncio.CancelledError:
                 await self._finalize_after_failure()
                 raise
