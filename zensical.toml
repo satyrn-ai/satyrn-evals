@@ -43,6 +43,7 @@ nav = [
     "adr/template.md",
   ] },
   { "Specifications" = [
+    "specs/2026-12-29-grader-isolation-contract-design.md",
     "specs/2026-12-28-agent-completion-followups-design.md",
     "specs/2026-12-28-agent-model-profile-design.md",
     "specs/2026-12-28-agent-compaction-window-design.md",
@@ -71,6 +72,7 @@ nav = [
     "specs/2026-12-06-m1-sdd-process-design.md",
   ] },
   { "Plans" = [
+    "plans/archive/2026-12-29-grader-isolation-contract.md",
     "plans/archive/2026-12-28-agent-completion-followups.md",
     "plans/archive/2026-12-28-agent-model-profile.md",
     "plans/archive/2026-12-28-agent-compaction-window.md",

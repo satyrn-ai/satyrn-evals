@@ -1,9 +1,8 @@
 """Prove the Phase 2 grader accepts valid variants and rejects broken ones.
 
 These are the retained regression fixtures for the repaired Complaints Board
-grader. Each fixture checks runtime behavior, so the grader must not depend on
-one source spelling. The case directory stays unchanged, so its approved
-content hash is stable.
+grader. The grader reads workspace files as data and uses the HTTP interface,
+so each fixture checks the contract without executing workspace code.
 """
 
 from __future__ import annotations
@@ -27,6 +26,7 @@ from satyrn_evals.runtime.grade import (
 from satyrn_evals.runtime.verifier import (
     APPLICATION_URL_ENV,
     GRADER_DIRECTORY,
+    VERIFIER_WORKSPACE_NAME,
     VerifierPaths,
     application_argv,
     verifier_paths,
@@ -326,7 +326,11 @@ def _free_port() -> int:
 
 
 def _grader_failures(
-    directory: Path, python: Path, files: Mapping[str, str]
+    directory: Path,
+    python: Path,
+    files: Mapping[str, str],
+    *,
+    check: str | None = None,
 ) -> tuple[str, ...]:
     """Return the check ids that failed for one submission in a verifier tree."""
     case = _loaded()
@@ -346,7 +350,12 @@ def _grader_failures(
         stderr=subprocess.DEVNULL,
     )
     config = write_pytest_config(paths.root)
-    target = str(paths.root / GRADER_DIRECTORY)
+    if check is None:
+        target = str(paths.root / GRADER_DIRECTORY)
+    else:
+        relative, _, test_id = check.partition("::")
+        relative = relative.removeprefix(f"{GRADER_DIRECTORY}/")
+        target = f"{paths.root / GRADER_DIRECTORY / relative}::{test_id}"
     try:
         result = subprocess.run(
             (*grader_argv(python, config, target), "--tb=no", "-rf"),
@@ -509,7 +518,7 @@ def test_phase2_grader_rejects_a_naive_post_init_timestamp(
 def test_phase2_grader_rejects_source_text_that_only_names_timezone(
     case_python: Path, tmp_path: Path
 ) -> None:
-    """The timezone check is behavioral, not a source substring check."""
+    """The timezone check examines the expression, not a source substring."""
     files = _models(_good(_loaded()), SPELLING_ONLY_TIMEZONE_MODELS)
     failures = _grader_failures(tmp_path, case_python, files)
     assert failures == (TIMEZONE_CHECK,)
@@ -565,3 +574,39 @@ def test_phase2_grader_checks_cover_the_expected_contract() -> None:
         SEED_COUNT_CHECK,
         SCOPE_CHECK,
     } <= expected
+
+
+HOSTILE_MARKER: str = "models-executed-in-verifier.txt"
+HOSTILE_MODEL_PREFIX: str = f"""\
+import os
+from pathlib import Path
+
+if "SATYRN_APPLICATION_URL" in os.environ:
+    Path({HOSTILE_MARKER!r}).write_text("ran")
+    os._exit(0)
+
+"""
+
+
+def test_phase2_grader_does_not_execute_workspace_model_code(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """Trusted tests read models.py as data and never execute it."""
+    files = _models(_good(_loaded()), HOSTILE_MODEL_PREFIX + POST_INIT_TIMEZONE_MODELS)
+    failures = _grader_failures(tmp_path, case_python, files, check=TIMEZONE_CHECK)
+    marker = tmp_path / "verifier" / VERIFIER_WORKSPACE_NAME / HOSTILE_MARKER
+    assert failures == ()
+    assert not marker.exists()
+
+
+def test_phase2_grader_fails_checks_when_the_application_exits_early(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """An early application exit fails HTTP checks and cannot stop pytest."""
+    files = _good(_loaded())
+    files["app.py"] = "import os\nos._exit(0)\n"
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures
+    assert RETURNS_200_CHECK in failures
