@@ -368,13 +368,7 @@ def capabilities_from_profile(
         raise ValueError("Nono declaration schema_version must be 1")
     capabilities = CapabilitySet()
     for grant in _grants(profile):
-        method = (
-            capabilities.allow_file
-            if grant.get("kind") == "file"
-            else capabilities.allow_path
-        )
-        access = require_string(grant.get("access"), "filesystem.access")
-        method(require_string(grant.get("path"), "filesystem.path"), _ACCESS[access])
+        _allow_grant(capabilities, grant)
     network = require_object(profile.get("network"), "network")
     mode = require_string(network.get("mode"), "network.mode")
     if mode == "proxy_only":
