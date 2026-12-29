@@ -134,9 +134,10 @@ git commit -m "build(gpu): add common NVIDIA CUDA targets"
 
 ### Task 2 (deferred): Operate the real Ada trial
 
-This task is not part of this cycle. A suitable GPU was not available during
-the cycle. The follow-up issue owns this task. The checkbox stays open until
-the real trial completes. Do not claim Ada support before then.
+This task is not part of this cycle. The cycle reduced its scope to the build
+change and the documentation, so no real trial operated. The follow-up issue
+owns this task. The checkbox stays open until the real trial completes. Do not
+claim Ada support before then.
 
 **Files:**
 - Modify: `docs/research/2026-12-29-nvidia-gpu-architectures-build.md`
@@ -248,9 +249,9 @@ git commit -m "docs(gpu): record Ada trial evidence"
 
 ### Task 3 (deferred): Operate the Ampere regression trial
 
-This task is not part of this cycle. A suitable GPU was not available during
-the cycle. The follow-up issue owns this task. The checkbox stays open until
-the real trial completes.
+This task is not part of this cycle. The cycle reduced its scope to the build
+change and the documentation, so no real trial operated. The follow-up issue
+owns this task. The checkbox stays open until the real trial completes.
 
 **Files:**
 - Modify: `docs/research/2026-12-29-nvidia-gpu-architectures-build.md`

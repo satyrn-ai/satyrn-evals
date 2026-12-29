@@ -76,11 +76,13 @@ revisions do not change `nix/llama-cpp-b9190.nix`.
 
 ## Real GPU trials
 
-No real `qualify` or `run` trial operated for this build. A suitable Ada GPU
-and a suitable Ampere GPU were not available while the cycle was active. The
-follow-up issue operates one Ada trial and one Ampere regression trial, then
-updates the trial-verified GPU list in `docs/run-evals.md`. This record does
-not claim that a GPU operates with this build.
+No real `qualify` or `run` trial operated for this build. The Task 1 build
+used an Ada GPU with 24 GB of VRAM. The build pod could not restart after Task
+1 because its host had no free GPU. The cycle then reduced its scope to the
+build change and the documentation. The follow-up issue operates one Ada
+trial and one Ampere regression trial, then updates the trial-verified GPU
+list in `docs/run-evals.md`. This record does not claim that a GPU operates
+with this build.
 
 ## Raw evidence
 

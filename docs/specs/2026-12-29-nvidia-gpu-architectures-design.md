@@ -22,8 +22,8 @@ lists: the targets that the build includes, and the GPUs that a real trial
 showed to operate correctly. The trial evidence supports only the GPUs in the
 second list.
 
-This cycle completes the build change and the documentation. A suitable GPU
-was not available during the cycle, so the real GPU trials move to a follow-up
+This cycle completes the build change and the documentation. The cycle
+reduced its scope to those changes, so the real GPU trials move to a follow-up
 issue. This cycle lists no GPU as trial-verified.
 
 ## Goals
