@@ -7,6 +7,7 @@ import contextlib
 import json
 import os
 import platform
+import shutil
 import signal
 import sys
 import uuid
@@ -18,7 +19,11 @@ from satyrn_evals.nono.cleanup import (
     CommandCleanup,
     CommandCleanupUnavailableError,
 )
-from satyrn_evals.nono.darwin import DarwinCommandTree
+from satyrn_evals.nono.lifecycle import (
+    LIFECYCLE_TIMEOUT_SECONDS,
+    LifecycleError,
+    finish_lifecycle,
+)
 from satyrn_evals.runtime.json import JsonValue, read_json
 from satyrn_evals.sandbox.process import (
     CommandErrorStage,
@@ -27,7 +32,7 @@ from satyrn_evals.sandbox.process import (
 )
 
 WORKER_EXIT_TIMEOUT_SECONDS: float = 5.0
-_CGROUP_CLEANUP_TIMEOUT_SECONDS: float = 2.0
+_CLEANUP_TIMEOUT_SECONDS: float = 2.0
 
 PACKAGE_ROOT: Path = Path(__file__).resolve().parents[2]
 
@@ -93,20 +98,22 @@ async def _await_cleanup(task: asyncio.Task[None]) -> None:
 
 
 class RunningNonoCommand:
-    """One worker in its host-owned command cgroup."""
+    """One worker and the host-owned cleanup for its command tree."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913, PLR0917 - one command names its resources
         self,
         process: asyncio.subprocess.Process,
         request: CommandRequest,
         control: Path,
-        cgroup: CommandCleanup,
+        cleanup: CommandCleanup | None,
         pidfd: int | None = None,
+        lifecycle_dir: Path | None = None,
     ) -> None:
         self._process = process
         self._request = request
         self._control = control
-        self._cgroup = cgroup
+        self._cleanup_backend = cleanup
+        self._lifecycle_dir = lifecycle_dir
         self._pidfd = pidfd
         self._started_at = _utc_now()
         self._result: CommandResult | None = None
@@ -145,22 +152,42 @@ class RunningNonoCommand:
             except OSError as error:
                 self._record_cleanup_error(f"worker kill failed: {error}")
 
-    def _kill_cgroup(self) -> None:
+    def _kill_cleanup(self) -> None:
+        if self._cleanup_backend is None:
+            return
         try:
-            self._cgroup.kill()
+            self._cleanup_backend.kill()
         except Exception as error:  # noqa: BLE001 - cleanup records every fault
             self._record_cleanup_error(error)
 
-    async def _finish_cgroup(self) -> None:
-        self._kill_cgroup()
+    async def _finish_cleanup(self) -> None:
+        if self._cleanup_backend is None:
+            await self._finish_lifecycle()
+            return
+        self._kill_cleanup()
         try:
-            await self._cgroup.wait_empty(_CGROUP_CLEANUP_TIMEOUT_SECONDS)
+            await self._cleanup_backend.wait_empty(_CLEANUP_TIMEOUT_SECONDS)
         except Exception as error:  # noqa: BLE001 - cleanup records every fault
             self._record_cleanup_error(error)
             return
         try:
-            self._cgroup.remove()
+            self._cleanup_backend.remove()
         except Exception as error:  # noqa: BLE001 - cleanup records every fault
+            self._record_cleanup_error(error)
+
+    async def _finish_lifecycle(self) -> None:
+        if self._lifecycle_dir is None:
+            return
+        try:
+            worker_result = self._worker_result()
+            await finish_lifecycle(
+                self._lifecycle_dir / "status.json",
+                worker_result,
+                LIFECYCLE_TIMEOUT_SECONDS,
+            )
+        except LifecycleError as error:
+            self._record_cleanup_error(error)
+        except (OSError, ValueError) as error:
             self._record_cleanup_error(error)
 
     async def _reap_worker(self) -> None:
@@ -184,19 +211,14 @@ class RunningNonoCommand:
 
     async def _cleanup(self) -> None:
         self._exited_before_stop = self._process.returncode is not None
-        if self._cgroup.owns_worker_kill:
-            self._kill_cgroup()
-            if self._cleanup_error is not None:
-                self._kill_worker()
-        else:
-            self._kill_worker()
-            self._kill_cgroup()
+        self._kill_worker()
+        self._kill_cleanup()
         await self._reap_worker()
-        await self._finish_cgroup()
+        await self._finish_cleanup()
         self._stopped = True
 
     async def stop(self) -> None:
-        """Stop the worker and every process in its host-owned cgroup."""
+        """Stop the worker and every process that its command cleanup owns."""
         async with self._stop_lock:
             if self._stopped:
                 return
@@ -291,62 +313,96 @@ class RunningNonoCommand:
             return self._finish(exit_code)
 
 
-def _prepare_control(request: CommandRequest) -> tuple[Path, Path]:
-    """Create the output files and the control directory for one command."""
+def _prepare_control(
+    request: CommandRequest, system: str
+) -> tuple[Path, Path, Path | None]:
+    """Create the output files, control directory, and lifecycle directory."""
     request.stdout_path.parent.mkdir(parents=True, exist_ok=True)
     request.stderr_path.parent.mkdir(parents=True, exist_ok=True)
     request.stdout_path.touch(exist_ok=True)
     request.stderr_path.touch(exist_ok=True)
-    control = request.stdout_path.parent / f"nono-{uuid.uuid4().hex}"
-    control.mkdir(parents=True)
-    worker_request: dict[str, JsonValue] = {
-        "argv": list(request.argv),
-        "cwd": str(request.cwd),
-        "env": dict(request.env),
-        "profile_path": str(request.profile_path),
-        "stdout_path": str(request.stdout_path),
-        "stderr_path": str(request.stderr_path),
-        "result_path": str(control / "result.json"),
-    }
-    request_path = control / "request.json"
-    request_path.write_text(json.dumps(worker_request, sort_keys=True) + "\n")
-    (control / "result.json").touch()
-    return control, request_path
+    control_name = f"nono-{uuid.uuid7().hex}"
+    parent = (
+        request.profile_path.parent
+        if system == "Darwin"
+        else request.stdout_path.parent
+    )
+    control = parent / control_name
+    created = False
+    try:
+        if system == "Darwin":
+            control.mkdir(mode=0o700, parents=True)
+            created = True
+            lifecycle = control / "lifecycle"
+            lifecycle.mkdir(mode=0o700)
+            lifecycle_dir: Path | None = Path(os.path.realpath(lifecycle))
+        else:
+            control.mkdir(parents=True)
+            created = True
+            lifecycle_dir = None
+        worker_request: dict[str, JsonValue] = {
+            "argv": list(request.argv),
+            "cwd": str(request.cwd),
+            "env": dict(request.env),
+            "profile_path": str(request.profile_path),
+            "stdout_path": str(request.stdout_path),
+            "stderr_path": str(request.stderr_path),
+            "result_path": str(control / "result.json"),
+        }
+        if lifecycle_dir is not None:
+            worker_request["lifecycle_dir"] = str(lifecycle_dir)
+        request_path = control / "request.json"
+        request_path.write_text(json.dumps(worker_request, sort_keys=True) + "\n")
+        (control / "result.json").touch()
+    except BaseException:
+        if created:
+            shutil.rmtree(control, ignore_errors=True)
+        raise
+    return control, request_path, lifecycle_dir
 
 
-async def _drain_cgroup(cgroup: CommandCleanup) -> None:
-    """Kill, wait for, and remove one command cgroup without a new fault."""
+async def _drain_cleanup(cleanup: CommandCleanup | None) -> None:
+    """Kill, wait for, and remove one command cleanup without a new fault."""
+    if cleanup is None:
+        return
     with contextlib.suppress(Exception):
-        cgroup.kill()
+        cleanup.kill()
     with contextlib.suppress(Exception):
-        await cgroup.wait_empty(_CGROUP_CLEANUP_TIMEOUT_SECONDS)
+        await cleanup.wait_empty(_CLEANUP_TIMEOUT_SECONDS)
     with contextlib.suppress(Exception):
-        cgroup.remove()
+        cleanup.remove()
 
 
-async def _cleanup_failed_start(
+async def _cleanup_failed_start(  # noqa: PLR0913, PLR0917 - start resources
     process: asyncio.subprocess.Process | None,
     request: CommandRequest,
-    control: Path,
-    cgroup: CommandCleanup,
+    control: Path | None,
+    cleanup: CommandCleanup | None,
     pidfd: int | None,
+    lifecycle_dir: Path | None,
 ) -> None:
     """Remove every resource from a failed start without a new fault."""
-    if process is not None:
-        running = RunningNonoCommand(process, request, control, cgroup, pidfd)
-        await running.stop()
-        return
-    await _await_cleanup(asyncio.create_task(_drain_cgroup(cgroup)))
+    try:
+        if process is not None and control is not None:
+            running = RunningNonoCommand(
+                process, request, control, cleanup, pidfd, lifecycle_dir
+            )
+            await running.stop()
+        elif process is None and cleanup is not None:
+            await _await_cleanup(asyncio.create_task(_drain_cleanup(cleanup)))
+    finally:
+        if cleanup is None and control is not None and process is None:
+            shutil.rmtree(control, ignore_errors=True)
 
 
-def _create_command_cleanup() -> CommandCleanup:
+def _create_command_cleanup() -> CommandCleanup | None:
     system = platform.system()
     if system == "Linux":
         return CommandCgroup.create()
     if system == "Darwin":
-        return DarwinCommandTree.create()
+        return None
     raise CommandCleanupUnavailableError(
-        "Safe command cleanup requires Linux cgroup v2 or macOS process "
+        "Safe command cleanup requires Linux cgroup v2 or macOS supervisor "
         f"cleanup; unsupported platform: {system}"
     )
 
@@ -357,17 +413,22 @@ class NonoProcessRunner:
             raise ValueError("A command argv is required")
         if request.timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
-        cgroup = _create_command_cleanup()
+        system = platform.system()
+        cleanup = _create_command_cleanup()
         process: asyncio.subprocess.Process | None = None
         pidfd: int | None = None
-        control = request.stdout_path.parent
+        control: Path | None = None
+        lifecycle_dir: Path | None = None
         try:
-            control, request_path = _prepare_control(request)
+            control, request_path, lifecycle_dir = _prepare_control(request, system)
+            cleanup_environment = (
+                cleanup.worker_environment() if cleanup is not None else {}
+            )
             environment = {
                 "PATH": os.environ.get("PATH", ""),
                 "PYTHONPATH": str(PACKAGE_ROOT),
                 "PYTHONDONTWRITEBYTECODE": "1",
-                **cgroup.worker_environment(),
+                **cleanup_environment,
             }
             # The worker logs open before the subprocess starts, which is a short
             # blocking step inside the sandbox boundary.
@@ -386,15 +447,17 @@ class NonoProcessRunner:
                     stderr=stderr,
                     start_new_session=True,
                 )
-            cgroup.attach_worker(process)
-            cgroup.start_monitoring()
-            if platform.system() == "Linux" and not cgroup.owns_worker_kill:
+            if cleanup is not None:
                 pidfd = _open_worker_pidfd(process)
         except BaseException:
             with contextlib.suppress(BaseException):
-                await _cleanup_failed_start(process, request, control, cgroup, pidfd)
+                await _cleanup_failed_start(
+                    process, request, control, cleanup, pidfd, lifecycle_dir
+                )
             raise
-        return RunningNonoCommand(process, request, control, cgroup, pidfd)
+        return RunningNonoCommand(
+            process, request, control, cleanup, pidfd, lifecycle_dir
+        )
 
     async def run(self, request: CommandRequest) -> CommandResult:
         running = await self.start(request)

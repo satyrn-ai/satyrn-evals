@@ -338,6 +338,7 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             await self.sandbox.start()
 
         self.assertEqual(caught.exception.stage, "preflight")
+        self.assertEqual(self.provider.preflight_roots, [self.attempt.artifacts])
         self.assertEqual(self.runner.requests, [])
         self.inference_start.assert_not_awaited()
 

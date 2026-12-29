@@ -99,8 +99,8 @@ class QualifyProvider:
         self.runner = QualifyRunner()
         self.profile_requests: list[ProfileRequest] = []
 
-    def preflight(self) -> PreflightResult:
-        return PreflightResult("fixture", "0.16.0", ("fixture",))
+    def preflight(self, trial_root: Path) -> PreflightResult:
+        return PreflightResult("fixture", "0.16.0+satyrn.1", ("fixture",))
 
     def write_profile(self, request: ProfileRequest, destination: Path) -> str:
         self.profile_requests.append(request)
@@ -111,7 +111,7 @@ class QualifyProvider:
         return self.runner
 
     def package_revision(self) -> str:
-        return "0.16.0"
+        return "0.16.0+satyrn.1"
 
 
 def test_cli_exit_code_is_one_on_a_mechanical_fault(

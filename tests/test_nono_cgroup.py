@@ -291,14 +291,6 @@ class CommandCgroupProtocolTests(unittest.IsolatedAsyncioTestCase):
             probe_command_cgroup()
         open_pidfd.assert_not_called()
 
-    def test_probe_dispatches_darwin_to_darwin_probe(self) -> None:
-        with (
-            patch("satyrn_evals.nono.cgroup.platform.system", return_value="Darwin"),
-            patch("satyrn_evals.nono.cgroup.probe_darwin_command_cleanup") as probe,
-        ):
-            probe_command_cgroup()
-        probe.assert_called_once_with()
-
 
 @unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux pidfds")
 class CommandCgroupKernelTests(unittest.IsolatedAsyncioTestCase):

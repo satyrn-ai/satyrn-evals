@@ -243,7 +243,7 @@ HTTPServer((host, port), Handler).serve_forever()
 
     def host(self) -> HostProfile:
         return HostProfile(
-            providers={"nono": NonoProviderConfig("0.16.0")},
+            providers={"nono": NonoProviderConfig("0.16.0+satyrn.1")},
             inference_executable=self.inference,
             inference_package_revision="b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
             toolchain_paths={

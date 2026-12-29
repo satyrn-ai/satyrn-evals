@@ -56,6 +56,11 @@ absent. Do not use a minimal fake grader environment as evidence.
    exit code 0. The [host profile example](host-profile.example.json) shows the
    schema of the generated file.
 
+   The Nono declaration pins `nono-py==0.16.0+satyrn.1`. The host profile
+   records that package revision. Preflight compares the pinned revision, the
+   host profile revision, and the installed version as exact text. If the host
+   profile names another revision, generate the host profile again.
+
    To use a model whose PQ2_0 weights require the PrismML llama.cpp fork, pass
    `--inference-executable <path>` with the PrismML `llama-server`. The
    server must report build `12335` and commit `2a9effa08`. The profile
@@ -113,17 +118,34 @@ absent. Do not use a minimal fake grader environment as evidence.
    profiles.
 
 Use a Linux host with cgroup v2 and a writable delegated cgroup directory, or
-use a supported macOS host. A Linux container host must also meet the
-[container host requirements](#linux-container-hosts). On Linux, the Nono
+use a macOS host with macOS 14 or later. A Linux container host must also meet
+the [container host requirements](#linux-container-hosts). On Linux, the Nono
 provider puts each command in its own cgroup, moves the worker into that
 cgroup before it starts a child, and stops the command tree through the kernel
 cgroup and a pidfd. The preflight opens and closes a pidfd for its own process.
 It also creates, kills, and removes a probe cgroup. On macOS, the Nono provider
-tracks the worker process tree with Mach task-name ports and audit tokens. The
-preflight starts one short helper process. It makes sure that the host can
-find, stop, kill, and wait for the helper process. The preflight fails with
-`Safe command cleanup requires ...` when the host lacks that support. It starts
-no command after that fault.
+uses the pinned `nono-py==0.16.0+satyrn.1` fork. Satyrn kills only the Python
+worker. The Nono supervisor stops the command tree and publishes the cleanup
+result in `status.json`. Satyrn puts the control directory and its `lifecycle`
+directory beside the trusted sandbox profile, with mode `0700`. The sandbox
+profile gives the command no write grant for the control directory or its
+parents. The macOS preflight operates `/usr/bin/true` with the base read-only
+grants, blocked network, no inherited environment, and a five-second command
+timeout. The probe uses a new private lifecycle directory. It passes only when
+the command returns exit code 0 and the status ends in `succeeded`. The
+preflight fails with `Safe command cleanup requires ...` when the host lacks
+that support. It starts no command after that fault.
+
+The macOS supervisor creates `status.json` exclusively and publishes updates
+with atomic replacement. The document has version 1 and a `state` value of
+`starting`, `running`, `cleaning`, `succeeded`, or `failed`. Satyrn treats only
+`succeeded` as successful cleanup. Satyrn waits up to six seconds for a final
+state. If the same supervisor process is not alive while the state is not
+final, Satyrn reads `status.json` again. Satyrn records a cleanup error when
+the fresh document is not final, is absent, or is malformed. The supervisor
+can make two cleanup attempts of two seconds each. The other two seconds cover
+process scheduling and file publication. Linux keeps its two-second cgroup
+deadline.
 
 New runs use Pi `1.10.0`. Historical public records remain Pi `1.6.1`, so do
 not compare new agent results directly with them. The model profile loader
@@ -217,14 +239,17 @@ out of the agent sandbox. The `/proc` limit remains tracked in issue #33.
 
 Choose a writable directory with space for the workspace copies and records.
 Use an absolute path outside the repository, for example
-`/tmp/satyrn-evals-runs`. The harness creates the `runs/` and `workspaces/`
+`$HOME/satyrn-evals-runs`. The harness creates the `runs/` and `workspaces/`
 subdirectories under the root. You do not need to create them. The default
 `runs/` is inside the repository, and `.gitignore` ignores it. A run root
 inside the repository places the workspace copy below the repository. A
 sandboxed `uv run` in the workspace can then try to read the parent repository
 `pyproject.toml` and fail with `Operation not permitted`. An external run root
 prevents this fault and keeps trial data out of the source tree. Keep the root
-for as long as you need the records.
+for as long as you need the records. On macOS, choose a run root outside
+`/tmp` and `/private/tmp`. The trial artifacts hold the control directory and
+its `lifecycle` directory, and a hardware agent receives a write grant for
+`/tmp` on macOS.
 
 ## Prompt sequence cases
 
@@ -391,11 +416,15 @@ startup, model load, agent work, and grading run.
 ## macOS with Metal
 
 The Darwin package uses Metal and Apple SDK 27.0 from the locked nixpkgs. Use an
-Apple silicon Mac with a Metal-capable GPU. The shell builds one pinned server.
-Do not use a different llama.cpp executable. The `host-profile`, `qualify`, and
-`run` commands operate on the Mac when the selected weights are on the Mac. If
-the selected weights are on a Linux host, use that Linux host with cgroup v2
-for steps 4 to 6 and generate the profiles there.
+Apple silicon Mac with macOS 14 or later, a Metal-capable GPU, and the pinned
+`nono-py==0.16.0+satyrn.1` fork. Keep the host profile and the run root outside
+`/tmp` and `/private/tmp`. The macOS preflight uses the trial artifacts
+directory as its probe directory. An unsafe run root fails the preflight before
+model startup. The shell builds one pinned server. Do not use a different
+llama.cpp executable. The `host-profile`, `qualify`, and `run` commands operate
+on the Mac when the selected weights are on the Mac. If the selected weights are
+on a Linux host, use that Linux host with cgroup v2 for steps 4 to 6 and
+generate the profiles there.
 
 1. On the Mac, complete prerequisites steps 1 and 2.
 2. From the repository root on the Mac, make sure that the server has the pinned
@@ -587,10 +616,24 @@ SATYRN_HOST_PROFILE=<host-profile.json> SATYRN_REAL_NONO=1 uv run --frozen pytes
   tests/test_nono_integration.py -v
 ```
 
+The real macOS lifecycle rows are opt-in too. On macOS, operate this command:
+
+```bash
+SATYRN_HOST_PROFILE=<host-profile.json> SATYRN_REAL_NONO=1 uv run --frozen pytest \
+  tests/test_nono_darwin.py::DarwinIntegrationTests -v
+```
+
+On macOS, the CI sandbox job selects `RealNonoTests` and
+`DarwinIntegrationTests`. It deselects only
+`test_a_child_cannot_select_the_host_cleanup_group` and
+`test_agent_cannot_read_harness_environ`, because these two tests need Linux
+cgroup or `/proc` behavior. The CI job fails when a selected test skips.
+
 The fixture proof needs no inference server, no agent, and no GPU. It does not
 operate a model. Without `SATYRN_REAL_NONO=1`, the Nono rows are skipped, and a
-skip is not a pass. Plain `uv run --frozen pytest` skips the rows and the
-fixture proof when the profiles are not set.
+skip is not a pass. The Darwin rows also skip on a host that is not macOS.
+Plain `uv run --frozen pytest` skips the rows and the fixture proof when the
+profiles are not set.
 
 ## Current limits
 
@@ -598,10 +641,18 @@ fixture proof when the profiles are not set.
    `/proc` isolation for processes that share a user id.
 2. Issue [#36](https://github.com/satyrn-ai/satyrn-evals/issues/36) tracks a
    fresh real trial of the fourteen-check case.
-3. On macOS, command cleanup covers descendants that keep a parent link to a
-   live tracked process, including `setsid` descendants. A process that
-   double-forks and reparents to `launchd` before the tracker finds it can stay
-   alive. Linux cgroup cleanup does not have this limit.
+3. On macOS, the Nono supervisor stops descendants that call `setsid` and
+   descendants that double-fork. Work that another service starts for the
+   command, such as a `launchd` job, can survive. Processes can remain if both
+   the caller and the supervisor die before cleanup finishes.
+4. Discovery on macOS uses the private `sandbox_check` interface. Nono makes
+   sure that the interface works before each command starts. Nono has no
+   evidence for programs that macOS puts in a separate sandbox of their own.
+   Continuous process exits during every discovery pass can produce a cleanup
+   error even when no command process remains.
+5. A macOS sandboxed command has no controlling terminal. Nono supports macOS
+   14 or later. The CI sandbox job operates macOS 15 or later because the
+   current GitHub runners do not supply macOS 14.
 
 The [harness verification note](research/2026-12-13-m3.3-harness-verification.md)
 holds historical evidence. Issue `#33` states the remaining process isolation
@@ -630,9 +681,16 @@ limit. Read both before you treat a check outcome as model evidence.
 | `output must not replace the <input> file: ...` | The output path names an input file, a symlink alias, or the weights file | Choose a separate output path. All input files and any existing output stay unchanged |
 | `Safe command cleanup requires a writable cgroup v2 delegation: ...` | The host cannot create a cgroup in its current cgroup directory | Enable cgroup v2 delegation for the user session, or use a host with writable delegation. The preflight fails before it starts a command |
 | `Safe command cleanup requires cgroup v2 and /proc/self/cgroup: ...` | The host does not expose cgroup v2 | Use a Linux host with cgroup v2 |
-| `Safe command cleanup requires Linux cgroup v2 or macOS process cleanup; unsupported platform: ...` | The host is not Linux or macOS | Use a Linux host with cgroup v2 or a supported macOS host for `qualify` and `run` |
+| `Nono declared revision mismatch: ...` | The host profile names a different `nono-py` revision than the project pin | Generate the host profile again with `satyrn-evals host-profile` |
+| `Nono installed revision mismatch: expected ..., got ...` | The installed `nono-py` version disagrees with `package_revision` in the host profile | Enter `devenv shell`, operate `uv sync --frozen`, and generate the host profile again |
+| `Safe command cleanup requires Linux cgroup v2 or macOS supervisor cleanup; unsupported platform: ...` | The host is not Linux or macOS | Use a Linux host with cgroup v2 or a macOS host with macOS 14 or later for `qualify` and `run` |
 | `Safe command cleanup requires Linux pidfd support for the worker: ...` | The host cannot open or close a pidfd | Use a Linux host with pidfd support. The preflight fails before it starts a command |
-| `Safe command cleanup requires macOS process cleanup: ...` | The Mac lacks a required process cleanup interface or the preflight helper faulted | Use a supported macOS host. The preflight fails before it starts a command |
+| `Safe command cleanup requires macOS 14 or later: ...` | The macOS supervisor probe failed, the control root is `/tmp`, `/private/tmp`, or below either path, or the Mac predates macOS 14 | Use macOS 14 or later and keep the host profile and the run root outside `/tmp` and `/private/tmp`. The preflight fails before it starts a command |
+| `macOS command cleanup failed` | The supervisor published state `failed` | Treat the trial as invalid. Read the supervisor error text in `cleanup_error` when the message includes it |
+| `the macOS supervisor published no status at ...` | Exclusive creation of `status.json` succeeded after a normal worker result proved that `sandboxed_exec()` returned | Treat the trial as invalid. Do not use its check result as evidence |
+| `the macOS supervisor is not alive and ... is not final` | The supervisor died while the state was not final, and a second read of `status.json` found no final state | Treat the trial as invalid. Do not use its check result as evidence |
+| `malformed lifecycle status ...` | `status.json` is not a valid version 1 status document | Treat the trial as invalid. Do not use its check result as evidence |
+| `macOS command cleanup did not reach a final state within 6 seconds` | The supervisor stayed alive and did not publish a final state before the six-second deadline | Treat the trial as invalid. Do not use its check result as evidence |
 | `satyrn-evals: skipped grader sync: the case workspace is absent` | The case workspace is absent from the repository copy | Use a repository copy that contains `cases/agentclinic-01-home-page/workspace/uv.lock` for the real grader environment. Do not use a minimal fake grader environment as evidence |
 | `VIRTUAL_ENV=... does not match the project environment path` | An active virtual environment belongs to another checkout | Run `deactivate` or `unset VIRTUAL_ENV` before `devenv shell` or `uv run`. The command still works, but it ignores the active environment |
 | `model.sha256 mismatch: expected ..., got ...` | The `--model-sha256` expected digest or the `model.sha256` value differs from the measured weights file digest | Supply the digest of the selected weights file, or generate the profile again without `--model-sha256` |

@@ -11,6 +11,7 @@ from pathlib import Path
 from nono_py import AccessMode, CapabilitySet, ProxyHandle
 
 from satyrn_evals.nono.cgroup import probe_command_cgroup
+from satyrn_evals.nono.lifecycle import probe_darwin_lifecycle
 from satyrn_evals.runtime.json import JsonValue, read_json
 from satyrn_evals.sandbox.contract import (
     HostProfile,
@@ -77,7 +78,7 @@ def _system() -> str:
     return system
 
 
-def _base_grants() -> list[JsonValue]:
+def _base_grants() -> list[dict[str, JsonValue]]:
     paths = {
         Path(sys.base_prefix),
         Path(sys.prefix),
@@ -99,13 +100,32 @@ def _base_grants() -> list[JsonValue]:
         Path("/Library/Frameworks"),
         Path("/private/var/select"),
     }
-    grants: list[JsonValue] = []
+    grants: list[dict[str, JsonValue]] = []
     for path in sorted(paths):
         if path.is_dir():
             grants.append(_grant(path, "read"))
     grants.append(_grant("/dev/null", "read_write", "file"))
     grants.append(_grant("/dev/urandom", "read", "file"))
     return grants
+
+
+def _allow_grant(capabilities: CapabilitySet, grant: dict[str, JsonValue]) -> None:
+    method = (
+        capabilities.allow_file
+        if grant.get("kind") == "file"
+        else capabilities.allow_path
+    )
+    access = require_string(grant.get("access"), "filesystem.access")
+    method(require_string(grant.get("path"), "filesystem.path"), _ACCESS[access])
+
+
+def _base_capabilities() -> CapabilitySet:
+    """Build the read-only capabilities that every profile starts with."""
+    capabilities = CapabilitySet()
+    for grant in _base_grants():
+        _allow_grant(capabilities, grant)
+    capabilities.block_network()
+    return capabilities
 
 
 def _linux_hardware_grants() -> list[JsonValue]:
@@ -286,7 +306,7 @@ def build_profile(  # noqa: PLR0912 - the phase branches are one ordered table
     return profile
 
 
-def preflight(host: HostProfile) -> PreflightResult:
+def preflight(host: HostProfile, trial_root: Path) -> PreflightResult:
     """Check the installed SDK revision and platform, and run the cleanup probe."""
     system = _system()
     provider = host.provider_config("nono")
@@ -301,7 +321,10 @@ def preflight(host: HostProfile) -> PreflightResult:
             "Nono installed revision mismatch: "
             f"expected {provider.package_revision}, got {installed}"
         )
-    probe_command_cgroup()
+    if system == "Linux":
+        probe_command_cgroup()
+    else:
+        probe_darwin_lifecycle(trial_root, _base_capabilities())
     return PreflightResult(
         version=installed,
         package_revision=provider.package_revision,
@@ -345,13 +368,7 @@ def capabilities_from_profile(
         raise ValueError("Nono declaration schema_version must be 1")
     capabilities = CapabilitySet()
     for grant in _grants(profile):
-        method = (
-            capabilities.allow_file
-            if grant.get("kind") == "file"
-            else capabilities.allow_path
-        )
-        access = require_string(grant.get("access"), "filesystem.access")
-        method(require_string(grant.get("path"), "filesystem.path"), _ACCESS[access])
+        _allow_grant(capabilities, grant)
     network = require_object(profile.get("network"), "network")
     mode = require_string(network.get("mode"), "network.mode")
     if mode == "proxy_only":

@@ -11,7 +11,6 @@ import uuid
 from pathlib import Path
 
 from satyrn_evals.nono.cleanup import CommandCleanupUnavailableError
-from satyrn_evals.nono.darwin import probe_darwin_command_cleanup
 
 COMMAND_CGROUP_ENV: str = "SATYRN_NONO_CGROUP"
 """The environment variable that names a worker's command cgroup."""
@@ -62,20 +61,9 @@ class CommandCgroup:
     def __init__(self, path: Path) -> None:
         self.path = path
 
-    @property
-    def owns_worker_kill(self) -> bool:
-        return False
-
     def worker_environment(self) -> dict[str, str]:
         """Return the worker environment that names this command cgroup."""
         return {COMMAND_CGROUP_ENV: str(self.path)}
-
-    def attach_worker(self, process: asyncio.subprocess.Process) -> None:
-        """The worker joins the cgroup itself through its environment."""
-        del process
-
-    def start_monitoring(self) -> None:
-        """The kernel owns cgroup membership, so no monitor task is needed."""
 
     @classmethod
     def create(cls) -> CommandCgroup:
@@ -187,13 +175,10 @@ def _probe_pidfd() -> None:
 def probe_command_cgroup() -> None:
     """Prove that the host can create, kill, remove, and signal safely."""
     system = platform.system()
-    if system == "Darwin":
-        probe_darwin_command_cleanup()
-        return
     if system != "Linux":
         raise CgroupUnavailableError(
-            "Safe command cleanup requires Linux cgroup v2 or macOS process "
-            f"cleanup; unsupported platform: {system}"
+            "Safe command cleanup requires Linux cgroup v2; "
+            f"unsupported platform: {system}"
         )
     if not hasattr(signal, "pidfd_send_signal"):
         raise CgroupUnavailableError(

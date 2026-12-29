@@ -2,7 +2,7 @@
   "schema_version": 3,
   "providers": {
     "nono": {
-      "package_revision": "0.16.0"
+      "package_revision": "0.16.0+satyrn.1"
     }
   },
   "inference_executable": "/absolute/path/to/llama-server",

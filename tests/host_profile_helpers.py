@@ -86,7 +86,7 @@ def prepare_host_profile_command(
     }
     revisions: dict[str, str] = {
         "pi": "1.10.0",
-        "nono": "0.16.0",
+        "nono": "0.16.0+satyrn.1",
         "inference": INFERENCE_REVISION,
     }
     if revision_overrides is not None:

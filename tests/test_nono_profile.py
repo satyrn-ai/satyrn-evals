@@ -8,8 +8,14 @@ from pathlib import Path
 from typing import Literal, override
 from unittest.mock import patch
 
+from nono_py import AccessMode, CapabilitySet
+
 from satyrn_evals.nono.cgroup import CgroupUnavailableError
-from satyrn_evals.nono.profile import build_profile, preflight
+from satyrn_evals.nono.profile import (
+    _base_capabilities,  # pyright: ignore[reportPrivateUsage]
+    build_profile,
+    preflight,
+)
 from satyrn_evals.runtime.json import JsonValue
 from satyrn_evals.runtime.verifier import verifier_environment
 from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
@@ -32,7 +38,7 @@ class NonoProfileTests(unittest.TestCase):
         self.model = self.root / "model.gguf"
         self.model.write_bytes(b"model")
         self.host = HostProfile(
-            providers={"nono": NonoProviderConfig("0.16.0")},
+            providers={"nono": NonoProviderConfig("0.16.0+satyrn.1")},
             inference_executable=self.root / "llama-server",
             inference_package_revision="b9190+commit",
             toolchain_paths={
@@ -356,12 +362,41 @@ class NonoProfileTests(unittest.TestCase):
         for forbidden in ("/sys/", "/run/opengl-driver", "/dev/nvidia"):
             self.assertNotIn(forbidden, serialized)
 
+    def test_base_capabilities_grant_read_paths_and_block_the_network(self) -> None:
+        """The probe capabilities mirror the read-only base profile grants."""
+        recorded: list[tuple[str, AccessMode]] = []
+        real_allow_path = CapabilitySet.allow_path
+
+        def allow_path(
+            capabilities: CapabilitySet, path: str, access: AccessMode
+        ) -> None:
+            recorded.append((path, access))
+            # Linux has no /System/Library, so record the grant when the
+            # directory cannot exist, and delegate every real path.
+            if Path(path).exists():
+                real_allow_path(capabilities, path, access)
+
+        with (
+            patch("satyrn_evals.nono.profile.Path.is_dir", return_value=True),
+            patch.object(CapabilitySet, "allow_path", allow_path),
+        ):
+            capabilities = _base_capabilities()
+
+        self.assertIn(("/usr", AccessMode.READ), recorded)
+        self.assertIn(("/System/Library", AccessMode.READ), recorded)
+        grants = {
+            str(grant.original): grant.access
+            for grant in capabilities.fs_capabilities()
+        }
+        self.assertEqual(grants["/usr"], AccessMode.READ)
+        self.assertTrue(capabilities.is_network_blocked)
+
 
 class NonoPreflightTests(unittest.TestCase):
     @override
     def setUp(self) -> None:
         self.host = HostProfile(
-            providers={"nono": NonoProviderConfig("0.16.0")},
+            providers={"nono": NonoProviderConfig("0.16.0+satyrn.1")},
             inference_executable=Path("/llama-server"),
             inference_package_revision="b9190+commit",
             toolchain_paths={
@@ -375,22 +410,28 @@ class NonoPreflightTests(unittest.TestCase):
 
     def test_accepts_declared_installed_revision_without_cli(self) -> None:
         with (
-            patch("satyrn_evals.nono.profile.metadata.version", return_value="0.16.0"),
+            patch(
+                "satyrn_evals.nono.profile.metadata.version",
+                return_value="0.16.0+satyrn.1",
+            ),
             patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
             patch("satyrn_evals.nono.profile.probe_command_cgroup") as probe,
             patch("nono_py.limited.run") as limited_run,
             patch("subprocess.run") as subprocess_run,
         ):
-            result = preflight(self.host)
-        self.assertEqual(result.version, "0.16.0")
-        self.assertEqual(result.package_revision, "0.16.0")
+            result = preflight(self.host, Path("/run/artifacts"))
+        self.assertEqual(result.version, "0.16.0+satyrn.1")
+        self.assertEqual(result.package_revision, "0.16.0+satyrn.1")
         probe.assert_called_once_with()
         limited_run.assert_not_called()
         subprocess_run.assert_not_called()
 
     def test_rejects_unavailable_command_cgroup_delegation(self) -> None:
         with (
-            patch("satyrn_evals.nono.profile.metadata.version", return_value="0.16.0"),
+            patch(
+                "satyrn_evals.nono.profile.metadata.version",
+                return_value="0.16.0+satyrn.1",
+            ),
             patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
             patch(
                 "satyrn_evals.nono.profile.probe_command_cgroup",
@@ -400,7 +441,30 @@ class NonoPreflightTests(unittest.TestCase):
             ),
             self.assertRaisesRegex(RuntimeError, "cgroup v2 delegation"),
         ):
-            preflight(self.host)
+            preflight(self.host, Path("/run/artifacts"))
+
+    def test_darwin_preflight_probes_the_supervisor_lifecycle(self) -> None:
+        host = replace(self.host, source_path=Path("/trusted/host.json"))
+        capabilities = CapabilitySet()
+        with (
+            patch(
+                "satyrn_evals.nono.profile.metadata.version",
+                return_value="0.16.0+satyrn.1",
+            ),
+            patch("satyrn_evals.nono.profile.platform.system", return_value="Darwin"),
+            patch(
+                "satyrn_evals.nono.profile._base_capabilities",
+                return_value=capabilities,
+            ) as base_capabilities,
+            patch("satyrn_evals.nono.profile.probe_darwin_lifecycle") as probe,
+            patch("satyrn_evals.nono.profile.probe_command_cgroup") as cgroup_probe,
+        ):
+            result = preflight(host, Path("/run/artifacts"))
+        base_capabilities.assert_called_once_with()
+        probe.assert_called_once_with(Path("/run/artifacts"), capabilities)
+        self.assertNotEqual(probe.call_args.args[0], host.source_path.parent)
+        cgroup_probe.assert_not_called()
+        self.assertEqual(result.capabilities, ("darwin", "python-sdk"))
 
     def test_rejects_installed_revision_drift(self) -> None:
         with (
@@ -408,15 +472,18 @@ class NonoPreflightTests(unittest.TestCase):
             patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
             self.assertRaisesRegex(RuntimeError, "revision"),
         ):
-            preflight(self.host)
+            preflight(self.host, Path("/run/artifacts"))
 
     def test_rejects_unsupported_platform(self) -> None:
         with (
-            patch("satyrn_evals.nono.profile.metadata.version", return_value="0.16.0"),
+            patch(
+                "satyrn_evals.nono.profile.metadata.version",
+                return_value="0.16.0+satyrn.1",
+            ),
             patch("satyrn_evals.nono.profile.platform.system", return_value="FreeBSD"),
             self.assertRaisesRegex(RuntimeError, "platform"),
         ):
-            preflight(self.host)
+            preflight(self.host, Path("/run/artifacts"))
 
 
 if __name__ == "__main__":
