@@ -154,3 +154,21 @@ Related: [verifier isolation design](specs/2026-12-25-verifier-isolation-design.
 The `metrics.trace` value of one [public record](#public-record). It is
 `measured`, `missing`, or `corrupt`, and it tells an absent trace from an
 unreadable one.
+
+## Trial
+
+One eval run that `satyrn-evals qualify` and `satyrn-evals run` operate on a
+[case](#case) with a [host profile](#host-profile) and a
+[model profile](#model-profile). A build measurement is not a trial and does
+not show that a GPU operates.
+
+Related: [run a trial](run-evals.md#run-a-trial) and
+[trial-verified GPU](#trial-verified-gpu).
+
+## Trial-verified GPU
+
+A GPU model that the operator guide lists only after a completed real trial on
+that model with the pinned build. The guide keeps this list separate from the
+compiled CUDA targets.
+
+Related: [operator guide](run-evals.md) and [trial](#trial).
