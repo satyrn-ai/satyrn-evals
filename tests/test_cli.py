@@ -934,6 +934,59 @@ def test_cli_run_selects_the_satyrn_agent_agent(
     assert configuration["effective_sha256"] is not None
 
 
+def test_cli_run_selects_the_satyrn_agent_pax_frontend(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = tmp_path / "repo"
+    temporary_case = write_case(root)
+    monkeypatch.chdir(root)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
+    host = _satyrn_agent_host(host_profile, tmp_path / "host", SATYRN_AGENT_VERSION)
+    runner = SatyrnAgentRunner()
+    provider = FakeProvider(runner)
+
+    with patch("satyrn_evals.runtime.engine.create_provider", return_value=provider):
+        exit_code = main(
+            [
+                "run",
+                "--case",
+                temporary_case.entry.id,
+                "--provider",
+                "nono",
+                "--agent",
+                "satyrn-agent-pax",
+                "--arm",
+                "E-04 Pax",
+                "--host-profile",
+                str(host),
+                "--model-profile",
+                str(model_profile),
+            ]
+        )
+
+    assert exit_code == 0
+    request = runner.requests[0]
+    assert request.argv[:5] == (
+        str(tmp_path / "host" / "satyrn-agent"),
+        "--ui",
+        "pax",
+        "--non-interactive",
+        "--prompt",
+    )
+    assert request.env["DS4_PAX_HOME"].endswith("/pi/pax")
+    record_path = Path(cast("str", json.loads(capsys.readouterr().out)))
+    stored = cast("dict[str, object]", json.loads(record_path.read_text()))
+    agent = cast("dict[str, object]", stored["agent"])
+    assert agent["name"] == "satyrn-agent-pax"
+    configuration = cast("dict[str, object]", stored["configuration"])
+    assert configuration["arm"] == "E-04 Pax"
+
+
 def test_cli_run_passes_the_explicit_satyrn_agent_tool_allowlist(
     tmp_path: Path,
     host_profile: Path,

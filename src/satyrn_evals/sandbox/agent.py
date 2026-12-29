@@ -547,10 +547,16 @@ def _satyrn_agent_input_arguments(
 
 
 def _satyrn_agent_command(
-    executable: Path, instruction: str, *, thinking: str = "off"
+    executable: Path,
+    instruction: str,
+    *,
+    thinking: str = "off",
+    frontend: str = "stock",
 ) -> tuple[str, ...]:
+    pax_arguments = ("--ui", "pax") if frontend == "pax" else ()
     return (
         str(executable),
+        *pax_arguments,
         "--non-interactive",
         "--prompt",
         instruction,
@@ -567,6 +573,8 @@ def _satyrn_agent_input_command(
     instruction: str,
     inputs: AgentInputs,
     settings: ModelSettings | None = None,
+    *,
+    frontend: str = "stock",
 ) -> tuple[str, ...]:
     thinking = (
         settings.thinking
@@ -574,9 +582,23 @@ def _satyrn_agent_input_command(
         else "off"
     )
     return (
-        *_satyrn_agent_command(executable, instruction, thinking=thinking),
+        *_satyrn_agent_command(
+            executable, instruction, thinking=thinking, frontend=frontend
+        ),
         *_satyrn_agent_input_arguments(inputs, settings),
     )
+
+
+def _satyrn_agent_pax_command(executable: Path, instruction: str) -> tuple[str, ...]:
+    return _satyrn_agent_command(executable, instruction, frontend="pax")
+
+
+def _satyrn_agent_pax_input_command(
+    executable: Path,
+    instruction: str,
+    inputs: AgentInputs,
+) -> tuple[str, ...]:
+    return _satyrn_agent_input_command(executable, instruction, inputs, frontend="pax")
 
 
 def _satyrn_agent_sequence_commands(
@@ -660,6 +682,19 @@ SATYRN_AGENT: AgentSpec = AgentSpec(
     input_commands=_satyrn_agent_input_command,
     input_sequence_commands=_satyrn_agent_input_sequence_commands,
 )
+
+SATYRN_AGENT_PAX: AgentSpec = AgentSpec(
+    name="satyrn-agent-pax",
+    version=SATYRN_AGENT_VERSION,
+    model="",
+    reasoning="off",
+    toolchain="satyrn-agent",
+    timeout_seconds=1200,
+    command_factory=_satyrn_agent_pax_command,
+    requires_inference=False,
+    agent_hardware=True,
+    input_commands=_satyrn_agent_pax_input_command,
+)
 """The spike agent. It owns its model process and needs no harness server.
 
 The agent phase owns the GPU grants instead of the inference phase.
@@ -681,15 +716,19 @@ SUBSTITUTE_AGENT: AgentSpec = AgentSpec(
 AGENTS: dict[str, AgentSpec] = {
     "pi": PI_AGENT,
     "satyrn-agent": SATYRN_AGENT,
+    "satyrn-agent-pax": SATYRN_AGENT_PAX,
     "deterministic-substitute": SUBSTITUTE_AGENT,
 }
 
 
-def satyrn_agent_for_model(model: ModelSettings) -> AgentSpec:
-    """Return the satyrn-agent spec with the selected model id and settings."""
+def satyrn_agent_for_model(
+    model: ModelSettings, agent: AgentSpec = SATYRN_AGENT
+) -> AgentSpec:
+    """Return the satyrn-agent frontend spec with the selected model id."""
+    frontend = "pax" if agent.name == SATYRN_AGENT_PAX.name else "stock"
 
     def command(executable: Path, instruction: str) -> tuple[str, ...]:
-        return _satyrn_agent_command(executable, instruction)
+        return _satyrn_agent_command(executable, instruction, frontend=frontend)
 
     def sequence_command(
         executable: Path,
@@ -701,7 +740,9 @@ def satyrn_agent_for_model(model: ModelSettings) -> AgentSpec:
     def input_command(
         executable: Path, instruction: str, inputs: AgentInputs
     ) -> tuple[str, ...]:
-        return _satyrn_agent_input_command(executable, instruction, inputs, model)
+        return _satyrn_agent_input_command(
+            executable, instruction, inputs, model, frontend=frontend
+        )
 
     def input_sequence(
         executable: Path,
@@ -714,18 +755,18 @@ def satyrn_agent_for_model(model: ModelSettings) -> AgentSpec:
         )
 
     return AgentSpec(
-        name=SATYRN_AGENT.name,
-        version=SATYRN_AGENT.version,
+        name=agent.name,
+        version=agent.version,
         model=pi_model_id(model),
-        reasoning=SATYRN_AGENT.reasoning,
-        toolchain=SATYRN_AGENT.toolchain,
-        timeout_seconds=SATYRN_AGENT.timeout_seconds,
+        reasoning=agent.reasoning,
+        toolchain=agent.toolchain,
+        timeout_seconds=agent.timeout_seconds,
         command_factory=command,
-        requires_inference=SATYRN_AGENT.requires_inference,
-        agent_hardware=SATYRN_AGENT.agent_hardware,
-        sequence_commands=sequence_command,
+        requires_inference=agent.requires_inference,
+        agent_hardware=agent.agent_hardware,
+        sequence_commands=None if frontend == "pax" else sequence_command,
         input_commands=input_command,
-        input_sequence_commands=input_sequence,
+        input_sequence_commands=None if frontend == "pax" else input_sequence,
     )
 
 
@@ -734,7 +775,7 @@ def agent_for_model(model: ModelSettings, agent: AgentSpec = PI_AGENT) -> AgentS
     if agent.toolchain == PI_AGENT.toolchain:
         return pi_agent_for_model(model)
     if agent.toolchain == SATYRN_AGENT.toolchain:
-        return satyrn_agent_for_model(model)
+        return satyrn_agent_for_model(model, agent)
     return agent
 
 

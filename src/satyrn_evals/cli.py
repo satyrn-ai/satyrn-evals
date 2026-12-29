@@ -22,6 +22,7 @@ from satyrn_evals.runtime.evidence import index_evidence, manifest_text
 from satyrn_evals.runtime.pi_session import PiSessionError, convert_pi_session
 from satyrn_evals.runtime.report import build_report
 from satyrn_evals.sandbox.agent import (
+    SATYRN_AGENT_PAX,
     parse_keep_recent_tokens,
     parse_tool_allowlist,
     select_agent,
@@ -234,7 +235,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     run.add_argument(
         "--agent",
-        choices=("pi", "satyrn-agent"),
+        choices=("pi", "satyrn-agent", SATYRN_AGENT_PAX.name),
         default="pi",
         help="The coding agent to run (default: pi).",
     )
@@ -505,6 +506,10 @@ def _run(values: dict[str, object]) -> int:
     if completion_followups and agent.toolchain != "satyrn-agent":
         raise ValueError(
             "--completion-followups is supported only with --agent satyrn-agent"
+        )
+    if completion_followups and agent.name == SATYRN_AGENT_PAX.name:
+        raise ValueError(
+            "--completion-followups is not supported with --agent satyrn-agent-pax"
         )
     require_verification = bool(values.get("require_verification"))
     if require_verification and agent.toolchain != "satyrn-agent":

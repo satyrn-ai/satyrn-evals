@@ -31,6 +31,7 @@ from satyrn_evals.runtime.verifier import (
 from satyrn_evals.sandbox.agent import (
     PI_AGENT,
     SATYRN_AGENT,
+    SATYRN_AGENT_PAX,
     AgentInputs,
     AgentVersionError,
     require_pi_version,
@@ -456,6 +457,8 @@ class AttemptSandbox:
             if library is not None:
                 environment["DS4_LIB"] = str(library)
             environment["DS4_LOCK_FILE"] = str(self.scratch / "ds4.lock")
+            if self.attempt.agent.name == SATYRN_AGENT_PAX.name:
+                environment["DS4_PAX_HOME"] = str(self.pi_state / "pax")
         return environment
 
     def _prompt_state(self, instructions: tuple[str, ...]) -> Path:

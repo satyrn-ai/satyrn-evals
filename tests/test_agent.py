@@ -11,6 +11,8 @@ from typing import override
 
 from satyrn_evals.sandbox.agent import (
     PI_AGENT,
+    SATYRN_AGENT,
+    SATYRN_AGENT_PAX,
     SUBSTITUTE_AGENT,
     AgentSpec,
     agent_for_model,
@@ -100,6 +102,38 @@ class PiAgentTests(unittest.TestCase):
             ),
         )
         self.assertNotEqual(first, other.digest())
+
+
+class SatyrnAgentPaxTests(unittest.TestCase):
+    def test_selected_pax_command_uses_the_explicit_ui_and_keeps_identity(self) -> None:
+        stock = agent_for_model(model_settings(), SATYRN_AGENT)
+        pax = agent_for_model(model_settings(), SATYRN_AGENT_PAX)
+        executable = Path("/toolchain/satyrn-agent")
+
+        command = pax.command_factory(executable, "fix the page")
+
+        self.assertEqual(pax.name, SATYRN_AGENT_PAX.name)
+        self.assertEqual(pax.toolchain, SATYRN_AGENT.toolchain)
+        self.assertEqual(pax.metadata()["version"], stock.metadata()["version"])
+        self.assertEqual(
+            command[:5],
+            (
+                str(executable),
+                "--ui",
+                "pax",
+                "--non-interactive",
+                "--prompt",
+            ),
+        )
+        self.assertNotEqual(pax.digest(), stock.digest())
+
+    def test_pax_frontend_rejects_prompt_sequences(self) -> None:
+        selected = agent_for_model(model_settings(), SATYRN_AGENT_PAX)
+
+        with self.assertRaisesRegex(ValueError, "does not support prompt sequences"):
+            selected.commands_for(
+                Path("/toolchain/satyrn-agent"), ("one", "two"), Path("state")
+            )
 
 
 class SubstituteAgentTests(unittest.IsolatedAsyncioTestCase):
