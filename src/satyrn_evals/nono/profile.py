@@ -1,4 +1,4 @@
-"""Build trusted Nono declarations and convert them to SDK capabilities."""
+"""Build trusted Nono declarations."""
 
 from __future__ import annotations
 
@@ -7,16 +7,9 @@ import platform
 import sys
 from importlib import metadata
 from pathlib import Path
-
-from nono_py import AccessMode, CapabilitySet, ProxyHandle
+from typing import TYPE_CHECKING
 
 from satyrn_evals.nono.cgroup import probe_command_cgroup
-from satyrn_evals.runtime.json import JsonValue, read_json
-from satyrn_evals.sandbox.contract import (
-    HostProfile,
-    require_object,
-    require_string,
-)
 from satyrn_evals.sandbox.pinned import pinned_block, pinned_string
 from satyrn_evals.sandbox.profile import (
     AGENT_BIN_DIRECTORY,
@@ -27,11 +20,10 @@ from satyrn_evals.sandbox.profile import (
 )
 from satyrn_evals.sandbox.toolchain import toolchain_path
 
-_ACCESS: dict[str, AccessMode] = {
-    "read": AccessMode.READ,
-    "write": AccessMode.WRITE,
-    "read_write": AccessMode.READ_WRITE,
-}
+if TYPE_CHECKING:
+    from satyrn_evals.runtime.json import JsonValue
+    from satyrn_evals.sandbox.contract import HostProfile
+
 _PROC_RUNTIME_GRANTS: tuple[tuple[str, str], ...] = (
     ("/proc/self", "directory"),
     ("/proc/cpuinfo", "file"),
@@ -92,7 +84,7 @@ def _system() -> str:
     return system
 
 
-def _base_grants() -> list[JsonValue]:
+def _base_grants(*, proc_self_write: bool = False) -> list[JsonValue]:
     paths = {
         Path(sys.base_prefix),
         Path(sys.prefix),
@@ -120,8 +112,10 @@ def _base_grants() -> list[JsonValue]:
     grants.append(_grant("/dev/null", "read_write", "file"))
     grants.append(_grant("/dev/urandom", "read", "file"))
     for path, kind in _PROC_RUNTIME_GRANTS:
-        if _path_exists(path):
-            grants.append(_grant(path, "read", kind))
+        if not _path_exists(path):
+            continue
+        access = "read_write" if path == "/proc/self" and proc_self_write else "read"
+        grants.append(_grant(path, access, kind))
     return grants
 
 
@@ -129,6 +123,9 @@ def _linux_hardware_grants(gpu_device: str | None) -> list[JsonValue]:
     grants: list[JsonValue] = [
         _grant("/sys/devices/system/cpu/online", "read", "file"),
     ]
+    for path in ("/proc/devices", "/proc/sys/vm/mmap_min_addr"):
+        if _path_exists(path):
+            grants.append(_grant(path, "read", "file"))
     if _path_exists("/proc/driver"):
         grants.append(_grant("/proc/driver", "read_write"))
     selected_device = gpu_device or "/dev/nvidia0"
@@ -177,9 +174,10 @@ def build_profile(  # noqa: PLR0912 - one branch per phase and hardware rule
     filesystem: list[JsonValue]
     network: dict[str, JsonValue]
     environment: dict[str, JsonValue] = {}
+    hardware_linux = request.hardware and system == "Linux"
     if request.phase == "agent":
         filesystem = [
-            *_base_grants(),
+            *_base_grants(proc_self_write=hardware_linux),
             _grant(request.workspace, "read_write"),
             _grant(request.scratch_root, "read_write"),
             _grant(_present(request.pi_state, "pi_state"), "read_write"),
@@ -219,7 +217,7 @@ def build_profile(  # noqa: PLR0912 - one branch per phase and hardware rule
     elif request.phase == "verifier":
         verifier_root = _present(request.verifier_root, "verifier_root")
         filesystem = [
-            *_base_grants(),
+            *_base_grants(proc_self_write=hardware_linux),
             _grant(request.scratch_root, "read_write"),
             _grant(verifier_root, "read"),
             # The verifier reads the code under test from the workspace, so
@@ -241,7 +239,7 @@ def build_profile(  # noqa: PLR0912 - one branch per phase and hardware rule
         if request.application_port is None:
             raise ValueError("The application requires an application port")
         filesystem = [
-            *_base_grants(),
+            *_base_grants(proc_self_write=hardware_linux),
             _grant(request.workspace, "read_write"),
             _grant(request.scratch_root, "read_write"),
             *_toolchain_grants(
@@ -255,7 +253,7 @@ def build_profile(  # noqa: PLR0912 - one branch per phase and hardware rule
         }
     else:
         filesystem = [
-            *_base_grants(),
+            *_base_grants(proc_self_write=hardware_linux),
             _grant(request.scratch_root, "read_write"),
             _grant(request.trial_root / "inference.stdout.log", "write", "file"),
             _grant(request.trial_root / "inference.stderr.log", "write", "file"),
@@ -318,73 +316,3 @@ def preflight(host: HostProfile) -> PreflightResult:
         package_revision=provider.package_revision,
         capabilities=(system.lower(), "python-sdk"),
     )
-
-
-def _grants(profile: dict[str, JsonValue]) -> list[dict[str, JsonValue]]:
-    """Return the filesystem grants that the declaration lists."""
-    return [
-        require_object(grant, "filesystem")
-        for grant in _array(profile.get("filesystem"), "filesystem")
-    ]
-
-
-def _array(value: JsonValue, field: str) -> list[JsonValue]:
-    """Return one JSON array, or raise when the field holds another type."""
-    if isinstance(value, list):
-        return value
-    raise ValueError(f"{field} must be an array")
-
-
-def _integer(value: JsonValue, field: str) -> int:
-    """Return one JSON integer, or raise when the field holds another type."""
-    if isinstance(value, int) and not isinstance(value, bool):
-        return value
-    raise ValueError(f"{field} must contain only integers")
-
-
-def _strings(value: JsonValue, field: str) -> list[str]:
-    """Return one JSON array whose values are all strings."""
-    return [require_string(item, field) for item in _array(value, field)]
-
-
-def capabilities_from_profile(
-    path: Path, proxy: ProxyHandle | None = None
-) -> CapabilitySet:
-    """Convert a trusted declaration into the pinned SDK capability value."""
-    profile = require_object(read_json(path), "Nono declaration")
-    if profile.get("schema_version") != 1:
-        raise ValueError("Nono declaration schema_version must be 1")
-    capabilities = CapabilitySet()
-    for grant in _grants(profile):
-        method = (
-            capabilities.allow_file
-            if grant.get("kind") == "file"
-            else capabilities.allow_path
-        )
-        access = require_string(grant.get("access"), "filesystem.access")
-        method(require_string(grant.get("path"), "filesystem.path"), _ACCESS[access])
-    network = require_object(profile.get("network"), "network")
-    mode = require_string(network.get("mode"), "network.mode")
-    if mode == "proxy_only":
-        if proxy is None:
-            raise ValueError("A proxy is required for an agent declaration")
-        capabilities.proxy_only(proxy)
-    elif mode == "block_network":
-        capabilities.block_network()
-        for port in _ports(network.get("loopback_ports")):
-            capabilities.allow_localhost_port(port)
-    else:
-        raise ValueError(f"Unsupported Nono network mode: {mode}")
-    for rule in _strings(profile.get("platform_rules", []), "platform_rules"):
-        capabilities.platform_rule(rule)
-    return capabilities
-
-
-def _ports(value: JsonValue | None) -> list[int]:
-    """Return the loopback ports that the declaration allows."""
-    if value is None:
-        return []
-    return [
-        _integer(port, "network.loopback_ports")
-        for port in _array(value, "network.loopback_ports")
-    ]

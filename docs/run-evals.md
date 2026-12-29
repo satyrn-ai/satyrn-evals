@@ -225,10 +225,14 @@ the read-only runtime and system paths that the sandbox requires (for example
 `/usr`, `/etc`, `/nix/store`, `/System/Library`, `/dev`, and `/sys`). On Linux
 the harness grants only the named runtime proc entries (`/proc/self`,
 `/proc/cpuinfo`, `/proc/filesystems`, `/proc/loadavg`, `/proc/meminfo`,
-`/proc/stat`, and `/proc/version`), not the whole `/proc` directory.
-It denies other host paths and external network access, and it allows only the
-local inference server on loopback. The grader runs in a separate verifier
-sandbox. The agent application runs in a third application sandbox. That
+`/proc/stat`, and `/proc/version`), not the whole `/proc` directory. For
+Linux hardware phases, `/proc/self` has read and write access for the CUDA
+driver, and `/proc/devices` and `/proc/sys/vm/mmap_min_addr` have read access.
+The launcher builds and applies the declaration in its own process before it
+execs the command. Thus `/proc/self` names the sandboxed command. It denies
+other host paths and external network access, and it allows only the local
+inference server on loopback. The grader runs in a separate verifier sandbox.
+The agent application runs in a third application sandbox. That
 sandbox gets a copy of the workspace, a temporary directory, the Python
 toolchain, and one loopback HTTP port. The verifier sandbox connects to that
 port and runs the hidden tests over HTTP. It does not import application code

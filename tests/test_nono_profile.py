@@ -235,6 +235,18 @@ class NonoProfileTests(unittest.TestCase):
         grants = self.grants(profile)
         self.assertEqual(grants[str(self.model)]["access"], "read")
         self.assertIn("/dev/nvidia0", grants)
+        self.assertNotIn("/proc", grants)
+        self.assertEqual(grants["/proc/self"]["access"], "read_write")
+        for path in ("/proc/devices", "/proc/sys/vm/mmap_min_addr"):
+            self.assertEqual(
+                grants[path], {"path": path, "kind": "file", "access": "read"}
+            )
+        proc_self_grants = [
+            grant
+            for grant in as_array(profile["filesystem"])
+            if as_object(grant)["path"] == "/proc/self"
+        ]
+        self.assertEqual(len(proc_self_grants), 1)
 
     def test_a_model_free_inference_phase_omits_the_weights_grant(self) -> None:
         """The fixture proof builds an inference profile with no model weights."""
@@ -325,7 +337,11 @@ class NonoProfileTests(unittest.TestCase):
         )
         self.assertNotIn("/proc", grants)
         self.assertEqual(grants["/proc/driver"]["access"], "read_write")
-        self.assertIn("/proc/self", grants)
+        self.assertEqual(grants["/proc/self"]["access"], "read_write")
+        for path in ("/proc/devices", "/proc/sys/vm/mmap_min_addr"):
+            self.assertEqual(
+                grants[path], {"path": path, "kind": "file", "access": "read"}
+            )
         self.assertEqual(
             grants["/sys/devices/system/cpu/online"],
             {

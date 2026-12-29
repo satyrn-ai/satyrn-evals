@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, cast, override
 from unittest.mock import patch
 
 from satyrn_evals.sandbox.contract import ProviderName, load_host_profile
+from satyrn_evals.sandbox.gpu import available_nvidia_devices, select_nvidia_device
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult
 from satyrn_evals.sandbox.profile import ProfileRequest
 from satyrn_evals.sandbox.provider import create_provider
@@ -520,6 +521,38 @@ print('trial-done')
             if unrelated.returncode is None:
                 unrelated.kill()
                 await unrelated.wait()
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux /proc")
+    async def test_hardware_agent_reads_its_own_proc_entries(self) -> None:
+        model = self.root / "model.gguf"
+        model.write_bytes(b"model")
+        profile = self.root / "hardware-agent.json"
+        self.provider.write_profile(
+            ProfileRequest(
+                phase="agent",
+                trial_root=self.trial,
+                workspace=self.workspace,
+                verifier_root=self.verifier,
+                scratch_root=self.scratch,
+                pi_state=self.pi_state,
+                inference_port=self.port,
+                hardware=True,
+                model_path=model,
+                gpu_device=select_nvidia_device(None, available_nvidia_devices()),
+            ),
+            profile,
+        )
+        code = (
+            "from pathlib import Path\n"
+            "print(Path('/proc/self/status').read_text().splitlines()[0])\n"
+            "print(Path('/proc/devices').read_text().splitlines()[0])\n"
+            "print(Path('/proc/sys/vm/mmap_min_addr').read_text().strip())\n"
+            "Path('/proc/self/comm').write_text('satyrn-probe')\n"
+        )
+        result, stdout, stderr = await self.run_python(code, profile_path=profile)
+        self.assertEqual(result.exit_code, 0, stderr.read_text())
+        self.assertIn("Name:", stdout.read_text())
+        self.assertRegex(stdout.read_text(), r"\n\d+\n")
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux /proc")
     async def test_agent_cannot_read_harness_environ(self) -> None:

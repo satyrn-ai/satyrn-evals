@@ -5,14 +5,14 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-from nono_py import AccessMode, ProxyConfig, sandboxed_exec, start_proxy
+from nono_py import ProxyConfig, start_proxy
 
 from satyrn_evals.nono.cgroup import COMMAND_CGROUP_ENV, join_command_cgroup
-from satyrn_evals.nono.profile import capabilities_from_profile
 from satyrn_evals.runtime.json import JsonValue, read_json
 from satyrn_evals.sandbox.fields import require_object, require_string
 
@@ -23,11 +23,16 @@ def _launcher_runtime(scratch: Path) -> Path:
     runtime = Path(tempfile.mkdtemp(prefix="nono-runtime-", dir=scratch))
     package = runtime / "satyrn_evals"
     module = package / "nono"
+    runtime_package = package / "runtime"
     module.mkdir(parents=True)
+    runtime_package.mkdir(parents=True)
     (package / "__init__.py").touch()
     source = Path(__file__).resolve().parent
-    for name in ("__init__.py", "launcher.py"):
+    for name in ("__init__.py", "launcher.py", "capabilities.py"):
         shutil.copy2(source / name, module / name)
+    runtime_source = source.parent / "runtime"
+    for name in ("__init__.py", "json.py"):
+        shutil.copy2(runtime_source / name, runtime_package / name)
     return runtime
 
 
@@ -61,6 +66,48 @@ def _declared_environment(profile: dict[str, JsonValue]) -> dict[str, str]:
     return _text_map(declared, "environment")
 
 
+def _run_launcher(command: list[str], cwd: str, environment: dict[str, str]) -> int:
+    """Start the trusted launcher and wait for the exec'd command."""
+    completed = subprocess.run(  # noqa: S603 - the worker builds the trusted argv
+        command,
+        cwd=cwd,
+        env=environment,
+        check=False,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return completed.returncode
+
+
+def _launcher_failure(result_path: Path) -> dict[str, JsonValue] | None:
+    """Read the launcher failure record, if the launcher wrote one."""
+    error_path = result_path.with_name("launcher-error.json")
+    try:
+        raw = read_json(error_path)
+    except FileNotFoundError, json.JSONDecodeError:
+        return None
+    if not isinstance(raw, dict):
+        return {
+            "exit_code": 125,
+            "error_stage": "sandbox",
+            "error": "launcher error record must be an object",
+        }
+    error = raw.get("error")
+    stage = raw.get("stage")
+    if stage != "sandbox":
+        return {
+            "exit_code": 125,
+            "error_stage": "workspace",
+            "error": str(error) if error is not None else "launcher failed",
+        }
+    return {
+        "exit_code": 125,
+        "error_stage": "sandbox",
+        "error": str(error) if error is not None else "launcher sandbox failure",
+    }
+
+
 def _execute(request_path: Path) -> dict[str, JsonValue]:
     request = require_object(read_json(request_path), "worker request")
     profile_path = Path(require_string(request.get("profile_path"), "profile_path"))
@@ -70,6 +117,7 @@ def _execute(request_path: Path) -> dict[str, JsonValue]:
     proxy = None
     stage = "sandbox"
     result: dict[str, JsonValue] = {"exit_code": 125}
+    result_path = Path(require_string(request.get("result_path"), "result_path"))
     try:
         if network.get("mode") == "proxy_only":
             stage = "proxy"
@@ -81,12 +129,6 @@ def _execute(request_path: Path) -> dict[str, JsonValue]:
                 )
             )
         stage = "sandbox"
-        capabilities = capabilities_from_profile(profile_path, proxy)
-        capabilities.allow_file(str(request_path), AccessMode.READ)
-        for key in ("stdout_path", "stderr_path"):
-            capabilities.allow_file(
-                require_string(request.get(key), key), AccessMode.READ_WRITE
-            )
         runtime = _launcher_runtime(
             Path(require_string(profile.get("scratch_root"), "scratch_root"))
         )
@@ -109,17 +151,15 @@ def _execute(request_path: Path) -> dict[str, JsonValue]:
             "satyrn_evals.nono.launcher",
             str(request_path),
         ]
-        executed = sandboxed_exec(
-            capabilities,
-            command,
+        if proxy is not None:
+            command.append(str(proxy.port))
+        exit_code = _run_launcher(
+            command=command,
             cwd=require_string(request.get("cwd"), "cwd"),
-            env=list(environment.items()),
-            inherit_env=False,
-            enforcement_mode=require_string(
-                profile.get("enforcement_mode"), "enforcement_mode"
-            ),
+            environment=environment,
         )
-        result = {"exit_code": executed.exit_code}
+        failure = _launcher_failure(result_path)
+        result = failure or {"exit_code": exit_code}
     except Exception as error:  # noqa: BLE001 - the worker records every failure
         result = {
             "exit_code": 125,

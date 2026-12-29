@@ -9,6 +9,9 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import override
+from unittest.mock import Mock, patch
+
+from nono_py import AccessMode
 
 from satyrn_evals.nono.launcher import main
 
@@ -109,6 +112,93 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(exit_code, 0)
         self.assertEqual(self.stdout.read_text(), "earlier line\nlater line\n")
         self.assertTrue(self.stderr.is_file())
+
+
+class SandboxedLauncherTests(unittest.TestCase):
+    @override
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.profile = self.root / "profile.json"
+        self.profile.write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "phase": "agent",
+                    "scratch_root": str(self.root),
+                    "enforcement_mode": "seccomp",
+                    "filesystem": [],
+                    "network": {"mode": "block_network"},
+                }
+            )
+        )
+        self.request = self.root / "request.json"
+        self.stdout = self.root / "stdout.log"
+        self.stderr = self.root / "stderr.log"
+        self.result = self.root / "result.json"
+        self.error = self.root / "launcher-error.json"
+        self.request.write_text(
+            json.dumps(
+                {
+                    "argv": ["/bin/echo", "hello"],
+                    "cwd": str(self.root),
+                    "env": {},
+                    "profile_path": str(self.profile),
+                    "stdout_path": str(self.stdout),
+                    "stderr_path": str(self.stderr),
+                    "result_path": str(self.result),
+                }
+            )
+        )
+
+    @override
+    def tearDown(self) -> None:
+        self.temporary.cleanup()
+
+    def test_profile_launcher_applies_the_sandbox_then_execs_the_command(self) -> None:
+        capabilities = Mock()
+        seen = RuntimeError("exec seen")
+        with (
+            patch(
+                "satyrn_evals.nono.launcher.capabilities_from_declaration",
+                return_value=capabilities,
+            ) as build,
+            patch("satyrn_evals.nono.launcher.apply_capabilities") as apply,
+            patch("satyrn_evals.nono.launcher.os.execvpe", side_effect=seen) as execvpe,
+            patch("satyrn_evals.nono.launcher.os.dup2"),
+            patch("satyrn_evals.nono.launcher.os.chdir"),
+            self.assertRaisesRegex(RuntimeError, "exec seen"),
+        ):
+            main(self.request, proxy_port=1234)
+        build.assert_called_once()
+        self.assertEqual(build.call_args.kwargs["proxy_port"], 1234)
+        capabilities.allow_file.assert_any_call(str(self.request), AccessMode.READ)
+        self.assertGreaterEqual(capabilities.allow_file.call_count, 3)
+        apply.assert_called_once_with(capabilities, "seccomp")
+        execvpe.assert_called_once_with(
+            "/bin/echo", ["/bin/echo", "hello"], dict(os.environ)
+        )
+        self.assertFalse(self.error.exists() and self.error.read_text())
+
+    def test_sandbox_failure_records_the_error_and_does_not_exec(self) -> None:
+        with (
+            patch(
+                "satyrn_evals.nono.launcher.capabilities_from_declaration",
+                return_value=Mock(),
+            ),
+            patch(
+                "satyrn_evals.nono.launcher.apply_capabilities",
+                side_effect=RuntimeError("apply failed"),
+            ),
+            patch("satyrn_evals.nono.launcher.os.execvpe") as execvpe,
+            patch("satyrn_evals.nono.launcher.os.dup2"),
+            patch("satyrn_evals.nono.launcher.os.chdir"),
+        ):
+            exit_code = main(self.request)
+        self.assertEqual(exit_code, 125)
+        execvpe.assert_not_called()
+        self.assertIn("apply failed", self.error.read_text())
+        self.assertIn("sandbox", self.error.read_text())
 
 
 if __name__ == "__main__":
