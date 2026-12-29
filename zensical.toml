@@ -34,6 +34,7 @@ nav = [
     "adr/template.md",
   ] },
   { "Specifications" = [
+    "specs/2026-12-29-nvidia-gpu-architectures-design.md",
     "specs/2026-12-27-nono-macos-supervisor-cleanup-design.md",
     "specs/2026-12-25-verifier-isolation-design.md",
     "specs/2026-12-25-arm-comparison-report-design.md",
@@ -54,6 +55,7 @@ nav = [
     "specs/2026-12-06-m1-sdd-process-design.md",
   ] },
   { "Plans" = [
+    "plans/archive/2026-12-29-nvidia-gpu-architectures.md",
     "plans/archive/2026-12-27-nono-macos-supervisor-cleanup.md",
     "plans/archive/2026-12-25-verifier-isolation.md",
     "plans/archive/2026-12-25-satyrn-agent-eval-support.md",
@@ -74,6 +76,7 @@ nav = [
     "plans/archive/2026-12-06-m1-sdd-process.md",
   ] },
   { "Research" = [
+    "research/2026-12-29-nvidia-gpu-architectures-build.md",
     "research/2026-12-13-eval-framework-verdict.md",
     "research/2026-12-13-m3.3-harness-verification.md",
     "research/2026-12-13-macos-metal-gate.md",
