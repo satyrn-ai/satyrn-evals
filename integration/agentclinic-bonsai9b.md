@@ -9,43 +9,80 @@ workshop work. It combines these repositories on the branch name
   model, the prompt sequences from PR #78 (merged to `main` as `e2b7eb7`) with
   the local satyrn-agent sequence contract, AgentClinic workshop cases, the
   imported MIT medium and hard suites, and the satyrn-agent support spike.
-- satyrn-agent: upstream `main` at `526070f` merged into the integration branch
-  at `040b65a`, with the Bonsai 2 9B Metal and CUDA stack, the TMPDIR patch
-  `0075`, local Pax sequence support, and the local acceptance/telemetry work.
-  The lock pins ds4-py `8b382dc`; the local overlay is ds4-py `03849bb`.
+- satyrn-evals has upstream `main` at `4b4e9bd` merged at `a760b0c` and local
+  docs fix `45b601b`.
+- satyrn-agent: upstream `main` at `300f782` merged at `3350f15`, with the
+  Bonsai 2 9B Metal and CUDA stack, the TMPDIR patch `0075`, local Pax sequence
+  support, local Pax in-process sequence fix `faf06ea`, and the local
+  acceptance/telemetry work. Local Darwin test portability is `caaaadd`. The
+  lock pins ds4-py `8b382dc`; the local overlay is ds4-py `65584c7`.
 - ds4-py: upstream `main` at `8b382dc` merged at `05137c3`, plus the local
-  capability composition and Pax sequence commits through `03849bb`.
+  capability composition and in-process Pax sequence commits through `65584c7`.
 
 The exact commits, model digest, and ACP dependency state are in
 [`agentclinic-bonsai9b.lock.json`](agentclinic-bonsai9b.lock.json).
 
 ## Current verification
 
-- Satyrn Evals integration branch at `411220b` (origin/main `d41d763` merged):
-  full suite 887 passed, 28 skipped, 95 subtests; `prek run --all-files` and
-  `zensical build --strict --clean` passed. The branch retains the Easy and
-  Medium contract repairs, all workshop and local cases, the Goal attribution
-  tests, and the merged Nono supervisor work.
-- Satyrn Agent integration branch at `f6edbd6` (origin/main `526070f` merged):
-  model-free and abnormal suites 813 passed; `prek run --all-files` passed.
-  The prompt sequence route now delegates stock sequences to upstream
-  `ds4py.agent_cli` and keeps local Pax sequence support. The canonical qwen35
-  series is upstream `0001`-`0075` followed by local `0076`-`0122`; duplicate
-  TMPDIR `0122` is gone. `tools/ds4-check.sh --model qwen35` reconstructed the
-  tree, a CPU native build smoke passed, and the materialized tree hash
+- Satyrn Evals integration branch at `45b601b` (origin/main `4b4e9bd` merged at
+  `a760b0c`): full suite 899 passed, 28 skipped, 98 subtests; `prek run
+  --all-files` and `zensical build --strict --clean` passed. The branch retains
+  the Easy and Medium contract repairs, all workshop and local cases, the Goal
+  attribution tests, local configuration and workspace records, and the merged
+  Nono supervisor and timeout contract work.
+- Satyrn Agent integration branch at `caaaadd` (origin/main `300f782` merged at
+  `3350f15`, local Pax fix `faf06ea`): model-free and abnormal suites 837
+  passed; `prek run --all-files` passed. Stock sequences route through upstream
+  `ds4py.agent_cli`; Pax sequences run all prompts in the sandboxed launcher
+  process with one saved conversation. The canonical qwen35 series is upstream
+  `0001`-`0075` followed by local `0076`-`0122`; duplicate TMPDIR `0122` is
+  gone. The materialized tree hash
   `9d1a345bdbcb2691bb3bcbb0ebe800025a445c8e` matches the pre-reorder tree.
-- ds4-py integration branch at `03849bb` (origin/main `8b382dc` merged):
-  full non-live suite 3,353 passed, 4 skipped, 19 deselected with a clean
-  temporary HOME; `prek run --all-files` passed. The upstream parser owns
-  stock prompt-sequence validation, and the local Pax launcher keeps its
-  sequence support.
+- ds4-py integration branch at `65584c7` (origin/main `8b382dc` merged at
+  `05137c3`): full suite 3,356 passed, 23 skipped with a clean temporary HOME;
+  `prek run --all-files` passed. The upstream parser owns stock prompt-sequence
+  validation, and the local Pax launcher runs prompt sequences in the current
+  process through one saved conversation.
 - The Localpowers installer `scripts/install-local-ds4py.sh` expects ds4-py
-  `03849bb` and verifies the installed source files. The Agent lock files record
-  the public upstream pin `8b382dc`; local runs overlay the reviewed worktree.
+  `65584c7`, verifies the installed source files, and runs a model-free
+  four-prompt Pax check. The Agent lock files record the public upstream pin
+  `8b382dc`; local runs overlay the reviewed worktree.
 - Earlier pre-merge verification facts stay in the history below. The old
-  local `fb813a8` pin and the `0122` patch number are superseded.
+  local `fb813a8` pin, `03849bb` overlay, and `0122` patch number are
+  superseded.
 
 ## Merged upstream changes
+
+- satyrn-evals PR #112 (`fix/timeout-cleanup-cause`, closes #101) merged on
+  `main` as `4b4e9bd6006378df4655bb5998abb3112805d710` from head
+  `4297b6bac588aeea943edd8c8db2d09088fb8d87`. It preserves exit 124 on deadline
+  timeout with `CommandResult.timed_out`, writes `outcome_reason: timeout` and
+  `error.stage: stopped` with combined timeout and cleanup diagnostics, marks
+  `parser_error` and `request_limit` as valid model outcomes, and adds
+  `fixed_sample_pass_rate` and `outcome_reasons` to arm reports. The local
+  branch merged it at `a760b0c` and reconciled its earlier cleanup mapping to
+  this single timeout contract. Case files, graders, and manifest hashes stayed
+  unchanged.
+- satyrn-evals PR #110 (`build(gpu): add common NVIDIA CUDA targets`) merged on
+  `main` at `a3db69b`, before `4b4e9bd`, and is included in the same sync. It
+  widens `CMAKE_CUDA_ARCHITECTURES` to
+  `80-virtual;80-real;86-real;89-real;90-real;120a-real` and adds the GPU
+  architecture build records. Local ADR numbering was kept by linking the new
+  pages to local ADR 0008 at `45b601b`.
+- satyrn-agent PR #111 (`fix/pax-child-group-close`, test-only) merged on `main`
+  as `4986c2afa96295070d0db1fa4460e965032bbce4` from approved head
+  `c4457c8a39904533777a1dd3b13e20508d892a98`. It kills the Pax test child group
+  when the test terminal closes. The local branch merged it at `3350f15` and
+  kept the test-only fix.
+- satyrn-agent PR #120 (`fix(agent): repair child-shell TMPDIR and workspace
+  path handling`, closes #118) merged on `main` as
+  `300f7829189154b4d0f920485a7c8aa568571f9d` from head
+  `9127853c6a57f313ee408f7a6a7bc3aa6c437173`. It passes `TMPDIR` to local
+  workspace child shells, normalizes leading-slash tool paths and spill
+  handles, and adds workspace tests. The local branch merged it at `3350f15`,
+  kept both `install_runtime_inputs_hook` and `install_workspace_runtime` in
+  `cli.py`, and added the Darwin `mktemp` template in test code at `caaaadd`.
+  No native patches changed.
 
 - PR #78 `feat/prompt-sequences`, closing #60, merged to `main` as the merge
   commit `e2b7eb7` (base `51a94d5`, head `55494c6`). This branch merged that
@@ -80,17 +117,14 @@ The exact commits, model digest, and ACP dependency state are in
 
 ## Pending upstream merges
 
-The 2026-12-29 integration sync merged the local submission set that upstream
-had accepted. No local integration submission remains pending for Satyrn Evals
-or ds4-py. The Satyrn Evals open PRs #109 and #110 are unrelated to this local
-stack. The Evals issue #33 remains open for the narrowed test-only row.
+No upstream submission from the 2026-12-29 sync remains pending. The three
+newly merged PRs number 111, 112, and 120, and they are in the integration
+branches. Evals issue #33 stays open for its narrowed test-only row, and issue
+#100 stays open.
 
-- satyrn-agent PR #111 `fix/pax-child-group-close` is open. Its local behavior
-  is already carried by the integration branch. Merge `origin/main` into the
-  Agent integration branch when it merges.
-- The local ds4-py overlay commits `fda1c82` and `03849bb` and Agent Pax sequence
-  support remain local until published. Do not rewrite the Agent lock to an
-  unpublished commit; the installer records the overlay.
+- The local ds4-py overlay commits `fda1c82`, `03849bb`, and `65584c7` and the
+  Agent Pax sequence fix remain local until published. Do not rewrite the Agent
+  lock to an unpublished commit; the installer records the overlay.
 
 After each upstream merge, update this record and
 [`agentclinic-bonsai9b.lock.json`](agentclinic-bonsai9b.lock.json). Run the unit
