@@ -408,6 +408,241 @@ def test_agent_failure_without_goal_exhaustion_stays_invalid(tmp_path: Path) -> 
     assert record.mechanical_status == "invalid"
 
 
+def _goal_check(passed: bool) -> str:
+    return _event(
+        "acceptance_check",
+        passed=passed,
+        exit_code=0 if passed else 1,
+        timed_out=False,
+        digest_ok=True,
+        approved_sha256="a" * 64,
+        acceptance_sha256_before="a" * 64,
+        acceptance_sha256_after="a" * 64,
+        duration_seconds=0.01,
+    )
+
+
+def _goal_rejected() -> str:
+    return _event("goal_rejected", reason="acceptance check failed")
+
+
+def _goal_accepted() -> str:
+    return _event("goal_accepted")
+
+
+def _goal_exhausted() -> str:
+    return _event("goal_exhausted", rejections=3)
+
+
+@pytest.mark.parametrize(
+    (
+        "session_events",
+        "expected_trace",
+        "exit_code",
+        "expected_status",
+        "expected_mechanical",
+        "expected_accepts",
+        "expected_rejections",
+        "expected_exhaustions",
+    ),
+    [
+        pytest.param(
+            _goal_check(False)
+            + _goal_rejected()
+            + _goal_check(False)
+            + _goal_rejected()
+            + _goal_check(False)
+            + _goal_rejected()
+            + _goal_exhausted(),
+            [
+                "acceptance_check",
+                "goal_rejected",
+                "acceptance_check",
+                "goal_rejected",
+                "acceptance_check",
+                "goal_rejected",
+                "goal_exhausted",
+            ],
+            1,
+            "failed",
+            "valid",
+            0,
+            3,
+            1,
+            id="three-goal-rejections",
+        ),
+        pytest.param(
+            _goal_check(False) + _goal_rejected(),
+            ["acceptance_check", "goal_rejected"],
+            1,
+            "agent_failed",
+            "invalid",
+            0,
+            1,
+            0,
+            id="two-empty-then-goal-rejection",
+        ),
+        pytest.param(
+            _goal_check(False)
+            + _goal_rejected()
+            + _goal_check(False)
+            + _goal_rejected(),
+            [
+                "acceptance_check",
+                "goal_rejected",
+                "acceptance_check",
+                "goal_rejected",
+            ],
+            1,
+            "agent_failed",
+            "invalid",
+            0,
+            2,
+            0,
+            id="goal-rejection-empty-goal-rejection",
+        ),
+        pytest.param(
+            _goal_check(False) + _goal_rejected(),
+            ["acceptance_check", "goal_rejected"],
+            1,
+            "agent_failed",
+            "invalid",
+            0,
+            1,
+            0,
+            id="goal-rejection-then-two-empty",
+        ),
+        pytest.param(
+            _goal_check(False) + _goal_rejected() + _event("run_end", status="error"),
+            ["acceptance_check", "goal_rejected", "agent_end"],
+            1,
+            "agent_failed",
+            "invalid",
+            0,
+            1,
+            0,
+            id="goal-rejection-then-parser-failure",
+        ),
+        pytest.param(
+            _goal_check(False)
+            + _goal_rejected()
+            + _goal_check(False)
+            + _goal_rejected()
+            + _event("run_end", status="error"),
+            [
+                "acceptance_check",
+                "goal_rejected",
+                "acceptance_check",
+                "goal_rejected",
+                "agent_end",
+            ],
+            1,
+            "agent_failed",
+            "invalid",
+            0,
+            2,
+            0,
+            id="goal-rejections-then-request-limit",
+        ),
+        pytest.param(
+            _goal_check(False)
+            + _goal_rejected()
+            + _goal_check(True)
+            + _goal_accepted(),
+            [
+                "acceptance_check",
+                "goal_rejected",
+                "acceptance_check",
+                "goal_accepted",
+            ],
+            0,
+            "passed",
+            "valid",
+            1,
+            1,
+            0,
+            id="goal-rejection-then-success",
+        ),
+        pytest.param(
+            _goal_check(False)
+            + _goal_rejected()
+            + _goal_check(False)
+            + _goal_rejected()
+            + _goal_check(False)
+            + _goal_rejected()
+            + _goal_exhausted()
+            + _goal_check(False)
+            + _goal_rejected()
+            + _goal_check(False)
+            + _goal_rejected()
+            + _goal_check(False)
+            + _goal_rejected()
+            + _goal_exhausted(),
+            [
+                "acceptance_check",
+                "goal_rejected",
+                "acceptance_check",
+                "goal_rejected",
+                "acceptance_check",
+                "goal_rejected",
+                "goal_exhausted",
+                "acceptance_check",
+                "goal_rejected",
+                "acceptance_check",
+                "goal_rejected",
+                "acceptance_check",
+                "goal_rejected",
+                "goal_exhausted",
+            ],
+            1,
+            "failed",
+            "valid",
+            0,
+            6,
+            2,
+            id="state-reset-between-prompts",
+        ),
+    ],
+)
+def test_goal_attribution_events_determine_public_record(
+    tmp_path: Path,
+    session_events: str,
+    expected_trace: list[str],
+    exit_code: int,
+    expected_status: str,
+    expected_mechanical: str,
+    expected_accepts: int,
+    expected_rejections: int,
+    expected_exhaustions: int,
+) -> None:
+    temporary = write_case(tmp_path / "repo")
+    case = load_case(temporary.entry, temporary.root)
+    attempt = make_attempt(
+        case,
+        tmp_path,
+        agent=SATYRN_AGENT,
+        grade=grade_with(case.expected_checks[0]),
+        agent_exit_code=exit_code,
+        sandbox_metadata=sandbox_block(),
+    )
+    _write_session_events(attempt, session_events)
+    record = write_public_record(attempt)
+
+    trace = [
+        json.loads(line)["type"]
+        for line in (attempt.artifacts / "agent.trace.jsonl").read_text().splitlines()
+    ]
+    assert trace == expected_trace
+    assert record.agent_exit_code == exit_code
+    assert record.status == expected_status
+    assert record.mechanical_status == expected_mechanical
+    assert record.metrics.goal_accepts == expected_accepts
+    assert record.metrics.goal_rejections == expected_rejections
+    assert record.metrics.goal_exhaustions == expected_exhaustions
+    stored = json.loads((attempt.artifacts / "result.json").read_text())
+    validate_record(as_object(stored))
+
+
 def test_cleanup_fault_stays_invalid_even_with_goal_exhaustion(
     tmp_path: Path,
 ) -> None:
