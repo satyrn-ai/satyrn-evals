@@ -41,7 +41,9 @@ PHASE4_MODULE: str = "grader_tests/test_phase4_resolve_reopen.py"
 
 RETURNS_200_CHECK: str = f"{PHASE1_MODULE}::test_home_still_returns_200_and_tagline"
 DOCTYPE_CHECK: str = f"{PHASE1_MODULE}::test_home_has_html5_doctype"
-LANGUAGE_CHECK: str = f"{PHASE1_MODULE}::test_home_html_element_declares_english_language"
+LANGUAGE_CHECK: str = (
+    f"{PHASE1_MODULE}::test_home_html_element_declares_english_language"
+)
 NAV_CHECK: str = f"{PHASE1_MODULE}::test_home_still_has_navigation_links"
 
 HEADING_CHECK: str = f"{PHASE2_MODULE}::test_complaints_board_still_has_its_heading"
@@ -60,8 +62,12 @@ MODEL_CONTRACT_CHECK: str = (
 SEED_COUNT_CHECK: str = f"{PHASE2_MODULE}::test_seed_complaint_count_is_preserved"
 
 FORM_CHECK: str = f"{PHASE3_MODULE}::test_complaints_board_renders_add_complaint_form"
-REDIRECT_CHECK: str = f"{PHASE3_MODULE}::test_post_complaint_redirects_to_complaints_board"
-POSTED_CHECK: str = f"{PHASE3_MODULE}::test_posted_complaint_appears_on_complaints_board"
+REDIRECT_CHECK: str = (
+    f"{PHASE3_MODULE}::test_post_complaint_redirects_to_complaints_board"
+)
+POSTED_CHECK: str = (
+    f"{PHASE3_MODULE}::test_posted_complaint_appears_on_complaints_board"
+)
 
 IDENTITY_CHECK: str = (
     f"{PHASE4_MODULE}::test_complaint_identity_is_stable_and_keyword_only"
@@ -70,7 +76,9 @@ SEED_IDS_CHECK: str = f"{PHASE4_MODULE}::test_seed_complaints_have_distinct_ids"
 RESOLVE_CHECK: str = (
     f"{PHASE4_MODULE}::test_resolve_route_marks_complaint_resolved_and_redirects"
 )
-REOPEN_CHECK: str = f"{PHASE4_MODULE}::test_reopen_route_marks_complaint_open_and_redirects"
+REOPEN_CHECK: str = (
+    f"{PHASE4_MODULE}::test_reopen_route_marks_complaint_open_and_redirects"
+)
 ORDER_CHECK: str = f"{PHASE4_MODULE}::test_resolve_reopen_does_not_reorder_the_board"
 
 

@@ -356,9 +356,7 @@ def test_medium_grader_accepts_post_init_timestamp(
     assert grader_failures(tmp_path, case_python, files) == ()
 
 
-def test_medium_grader_accepts_keyword_seeds(
-    case_python: Path, tmp_path: Path
-) -> None:
+def test_medium_grader_accepts_keyword_seeds(case_python: Path, tmp_path: Path) -> None:
     files = models_files(_good(), KEYWORD_SEEDS_MODELS)
     assert grader_failures(tmp_path, case_python, files) == ()
 
@@ -390,9 +388,7 @@ def test_medium_grader_accepts_iso_datetime_card_dates(
     assert grader_failures(tmp_path, case_python, files) == ()
 
 
-def test_medium_grader_rejects_a_plain_class(
-    case_python: Path, tmp_path: Path
-) -> None:
+def test_medium_grader_rejects_a_plain_class(case_python: Path, tmp_path: Path) -> None:
     files = models_files(_good(), PLAIN_CLASS_MODELS)
     failures = grader_failures(tmp_path, case_python, files)
     assert MODEL_CONTRACT_CHECK in failures
@@ -489,9 +485,13 @@ def test_medium_grader_rejects_loss_of_an_earlier_board_route(
     failures = grader_failures(tmp_path, case_python, files)
     assert failures
     assert all(
-        failure.startswith("grader_tests/test_phase2_board.py")
-        or failure.startswith("grader_tests/test_phase3_add.py")
-        or failure.startswith("grader_tests/test_phase4_resolve_reopen.py")
+        failure.startswith(
+            (
+                "grader_tests/test_phase2_board.py",
+                "grader_tests/test_phase3_add.py",
+                "grader_tests/test_phase4_resolve_reopen.py",
+            )
+        )
         for failure in failures
     )
 
@@ -532,9 +532,7 @@ def test_medium_grader_does_not_execute_workspace_model_code(
     case_python: Path, tmp_path: Path
 ) -> None:
     files = models_files(_good(), HOSTILE_MODEL_PREFIX + NAMED_FACTORY_MODELS)
-    failures = grader_failures(
-        tmp_path, case_python, files, check=MODEL_CONTRACT_CHECK
-    )
+    failures = grader_failures(tmp_path, case_python, files, check=MODEL_CONTRACT_CHECK)
     marker = tmp_path / "verifier" / VERIFIER_WORKSPACE_NAME / HOSTILE_MARKER
     assert failures == ()
     assert not marker.exists()
