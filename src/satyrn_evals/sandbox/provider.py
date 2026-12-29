@@ -15,8 +15,8 @@ if TYPE_CHECKING:
 class SandboxProvider(Protocol):
     """Provider-specific preflight, profiles, and process execution."""
 
-    def preflight(self) -> PreflightResult:
-        """Qualify the selected provider on this host."""
+    def preflight(self, trial_root: Path) -> PreflightResult:
+        """Qualify the selected provider on this host for one trial root."""
         ...
 
     def write_profile(self, request: ProfileRequest, destination: Path) -> str:

@@ -239,7 +239,7 @@ out of the agent sandbox. The `/proc` limit remains tracked in issue #33.
 
 Choose a writable directory with space for the workspace copies and records.
 Use an absolute path outside the repository, for example
-`/tmp/satyrn-evals-runs`. The harness creates the `runs/` and `workspaces/`
+`$HOME/satyrn-evals-runs`. The harness creates the `runs/` and `workspaces/`
 subdirectories under the root. You do not need to create them. The default
 `runs/` is inside the repository, and `.gitignore` ignores it. A run root
 inside the repository places the workspace copy below the repository. A
@@ -417,13 +417,14 @@ startup, model load, agent work, and grading run.
 
 The Darwin package uses Metal and Apple SDK 27.0 from the locked nixpkgs. Use an
 Apple silicon Mac with macOS 14 or later, a Metal-capable GPU, and the pinned
-`nono-py==0.16.0+satyrn.1` fork. Keep the host profile outside `/tmp` and
-`/private/tmp`. The macOS preflight creates its probe directory beside the host
-profile. The shell builds one pinned server. Do not use a different llama.cpp
-executable. The `host-profile`, `qualify`, and `run` commands operate on the Mac
-when the selected weights are on the Mac. If the selected weights are on a Linux
-host, use that Linux host with cgroup v2 for steps 4 to 6 and generate the
-profiles there.
+`nono-py==0.16.0+satyrn.1` fork. Keep the host profile and the run root outside
+`/tmp` and `/private/tmp`. The macOS preflight uses the trial artifacts
+directory as its probe directory. An unsafe run root fails the preflight before
+model startup. The shell builds one pinned server. Do not use a different
+llama.cpp executable. The `host-profile`, `qualify`, and `run` commands operate
+on the Mac when the selected weights are on the Mac. If the selected weights are
+on a Linux host, use that Linux host with cgroup v2 for steps 4 to 6 and
+generate the profiles there.
 
 1. On the Mac, complete prerequisites steps 1 and 2.
 2. From the repository root on the Mac, make sure that the server has the pinned
@@ -684,7 +685,7 @@ limit. Read both before you treat a check outcome as model evidence.
 | `Nono installed revision mismatch: expected ..., got ...` | The installed `nono-py` version disagrees with `package_revision` in the host profile | Enter `devenv shell`, operate `uv sync --frozen`, and generate the host profile again |
 | `Safe command cleanup requires Linux cgroup v2 or macOS supervisor cleanup; unsupported platform: ...` | The host is not Linux or macOS | Use a Linux host with cgroup v2 or a macOS host with macOS 14 or later for `qualify` and `run` |
 | `Safe command cleanup requires Linux pidfd support for the worker: ...` | The host cannot open or close a pidfd | Use a Linux host with pidfd support. The preflight fails before it starts a command |
-| `Safe command cleanup requires macOS 14 or later: ...` | The macOS supervisor probe failed, the control root is `/tmp`, `/private/tmp`, or below either path, or the Mac predates macOS 14 | Use macOS 14 or later and keep the host profile outside `/tmp` and `/private/tmp`. The preflight fails before it starts a command |
+| `Safe command cleanup requires macOS 14 or later: ...` | The macOS supervisor probe failed, the control root is `/tmp`, `/private/tmp`, or below either path, or the Mac predates macOS 14 | Use macOS 14 or later and keep the host profile and the run root outside `/tmp` and `/private/tmp`. The preflight fails before it starts a command |
 | `macOS command cleanup failed` | The supervisor published state `failed` | Treat the trial as invalid. Read the supervisor error text in `cleanup_error` when the message includes it |
 | `the macOS supervisor published no status at ...` | Exclusive creation of `status.json` succeeded after a normal worker result proved that `sandboxed_exec()` returned | Treat the trial as invalid. Do not use its check result as evidence |
 | `the macOS supervisor is not alive and ... is not final` | The supervisor died while the state was not final, and a second read of `status.json` found no final state | Treat the trial as invalid. Do not use its check result as evidence |

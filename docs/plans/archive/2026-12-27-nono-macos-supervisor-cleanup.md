@@ -471,7 +471,8 @@ directory and its `lifecycle` directory beside the trusted profile with mode
 `0700`, kills only the Python worker, and waits up to six seconds for the
 supervisor status. The macOS preflight operates a real sandboxed probe and
 fails with `Safe command cleanup requires macOS 14 or later` when the probe
-does not pass. Linux cgroup v2, pidfd behavior, and the two-second cleanup
+does not pass. Review moved the preflight probe to the actual trial artifacts
+directory. Linux cgroup v2, pidfd behavior, and the two-second cleanup
 deadline do not change.
 
 Direct evidence:

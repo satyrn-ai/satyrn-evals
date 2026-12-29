@@ -37,7 +37,7 @@ class StubProvider:
     def __init__(self) -> None:
         self.runner = StubRunner()
 
-    def preflight(self) -> PreflightResult:
+    def preflight(self, trial_root: Path) -> PreflightResult:
         return PreflightResult("1", "0.16.0+satyrn.1", ("stub",))
 
     def write_profile(self, request: ProfileRequest, destination: Path) -> str:

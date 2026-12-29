@@ -41,11 +41,13 @@ uv run --frozen satyrn-evals host-profile \
   --output <host-profile.json>
 ```
 
-The host profile must be outside `/tmp` and `/private/tmp`. Satyrn puts the
-control directory and its `lifecycle` directory beside the trusted sandbox
-profile with mode `0700`. The sandbox profile gives the command no write grant
-for these directories or their parents. Set `SATYRN_HOST_PROFILE` and
-`SATYRN_REAL_NONO` to operate the real test rows on Linux and macOS.
+The host profile and the run root must be outside `/tmp` and `/private/tmp`.
+Satyrn puts the control directory and its `lifecycle` directory beside the
+phase profile in the trial artifacts directory, with mode `0700`. The macOS
+preflight uses that trial artifacts directory as the supplied control root. The
+sandbox profile gives the command no write grant for these directories or their
+parents. Set `SATYRN_HOST_PROFILE` and `SATYRN_REAL_NONO` to operate the real
+test rows on Linux and macOS.
 
 The macOS preflight stops with `Safe command cleanup requires macOS 14 or
 later: ...` when its probe fails, when the control root is `/tmp`,
@@ -302,7 +304,9 @@ read-only base grants that a real profile uses, including `/usr` and
 The probe uses `/usr/bin/true`, no inherited environment, a five-second command
 timeout, and a new private lifecycle directory outside `/tmp`. Resolve the
 supplied control root and fail closed if it is `/tmp`, `/private/tmp`, or below
-either path.
+either path. The supplied control root is the trial artifacts directory that
+holds the trusted phase profiles. The trial artifacts directory is below the
+run root, so the run root must be outside `/tmp` and `/private/tmp`.
 
 The probe passes only when the command returns exit code 0 and `status.json`
 ends in `succeeded`. An exception, another exit code, a failed or malformed

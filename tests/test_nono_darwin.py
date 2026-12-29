@@ -171,7 +171,7 @@ class DarwinIntegrationTests(unittest.IsolatedAsyncioTestCase):
             source_path=Path(__file__).resolve(),
         )
         self.provider = NonoProvider(self.host)
-        self.provider.preflight()
+        self.provider.preflight(self.trial)
 
     def _verifier_profile(self) -> Path:
         return self._write_profile(

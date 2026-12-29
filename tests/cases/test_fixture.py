@@ -207,7 +207,7 @@ class FakeProofProvider:
         self.profile_requests: list[ProfileRequest] = []
         self._profiles = NonoProvider(host)
 
-    def preflight(self) -> PreflightResult:
+    def preflight(self, trial_root: Path) -> PreflightResult:
         self.preflight_calls += 1
         return PreflightResult(
             version="fixture",

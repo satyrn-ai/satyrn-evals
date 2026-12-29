@@ -306,7 +306,7 @@ def build_profile(  # noqa: PLR0912 - the phase branches are one ordered table
     return profile
 
 
-def preflight(host: HostProfile) -> PreflightResult:
+def preflight(host: HostProfile, trial_root: Path) -> PreflightResult:
     """Check the installed SDK revision and platform, and run the cleanup probe."""
     system = _system()
     provider = host.provider_config("nono")
@@ -322,7 +322,7 @@ def preflight(host: HostProfile) -> PreflightResult:
             f"expected {provider.package_revision}, got {installed}"
         )
     if system == "Darwin":
-        probe_darwin_lifecycle(host.source_path.parent, _base_capabilities())
+        probe_darwin_lifecycle(trial_root, _base_capabilities())
     else:
         probe_command_cgroup()
     return PreflightResult(

@@ -419,7 +419,7 @@ class NonoPreflightTests(unittest.TestCase):
             patch("nono_py.limited.run") as limited_run,
             patch("subprocess.run") as subprocess_run,
         ):
-            result = preflight(self.host)
+            result = preflight(self.host, Path("/run/artifacts"))
         self.assertEqual(result.version, "0.16.0+satyrn.1")
         self.assertEqual(result.package_revision, "0.16.0+satyrn.1")
         probe.assert_called_once_with()
@@ -441,7 +441,7 @@ class NonoPreflightTests(unittest.TestCase):
             ),
             self.assertRaisesRegex(RuntimeError, "cgroup v2 delegation"),
         ):
-            preflight(self.host)
+            preflight(self.host, Path("/run/artifacts"))
 
     def test_darwin_preflight_probes_the_supervisor_lifecycle(self) -> None:
         host = replace(self.host, source_path=Path("/trusted/host.json"))
@@ -459,9 +459,10 @@ class NonoPreflightTests(unittest.TestCase):
             patch("satyrn_evals.nono.profile.probe_darwin_lifecycle") as probe,
             patch("satyrn_evals.nono.profile.probe_command_cgroup") as cgroup_probe,
         ):
-            result = preflight(host)
+            result = preflight(host, Path("/run/artifacts"))
         base_capabilities.assert_called_once_with()
-        probe.assert_called_once_with(Path("/trusted"), capabilities)
+        probe.assert_called_once_with(Path("/run/artifacts"), capabilities)
+        self.assertNotEqual(probe.call_args.args[0], host.source_path.parent)
         cgroup_probe.assert_not_called()
         self.assertEqual(result.capabilities, ("darwin", "python-sdk"))
 
@@ -471,7 +472,7 @@ class NonoPreflightTests(unittest.TestCase):
             patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
             self.assertRaisesRegex(RuntimeError, "revision"),
         ):
-            preflight(self.host)
+            preflight(self.host, Path("/run/artifacts"))
 
     def test_rejects_unsupported_platform(self) -> None:
         with (
@@ -482,7 +483,7 @@ class NonoPreflightTests(unittest.TestCase):
             patch("satyrn_evals.nono.profile.platform.system", return_value="FreeBSD"),
             self.assertRaisesRegex(RuntimeError, "platform"),
         ):
-            preflight(self.host)
+            preflight(self.host, Path("/run/artifacts"))
 
 
 if __name__ == "__main__":

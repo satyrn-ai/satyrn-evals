@@ -23,8 +23,8 @@ class NonoProvider:
         self.host = host
         self.config: NonoProviderConfig = host.provider_config("nono")
 
-    def preflight(self) -> PreflightResult:
-        return preflight(self.host)
+    def preflight(self, trial_root: Path) -> PreflightResult:
+        return preflight(self.host, trial_root)
 
     def write_profile(self, request: ProfileRequest, destination: Path) -> str:
         return write_canonical_profile(build_profile(request, self.host), destination)

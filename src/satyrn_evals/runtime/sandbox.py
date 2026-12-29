@@ -228,7 +228,7 @@ class AttemptSandbox:
             self._host_profile_sha256 = hashlib.sha256(
                 self.host_profile_path.read_bytes()
             ).hexdigest()
-            result = provider.preflight()
+            result = provider.preflight(self.attempt.artifacts)
             self._preflight = PreflightBlock(
                 qualified=True, capabilities=tuple(result.capabilities)
             )

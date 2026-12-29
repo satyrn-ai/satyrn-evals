@@ -183,9 +183,12 @@ class SandboxIntegrationMixin(_MixinBase):
             raise RuntimeError("SATYRN_HOST_PROFILE is required for real qualification")
         self.host = load_host_profile(Path(profile_path))
         self.provider = create_provider(self.provider_name, self.host)
-        self.provider.preflight()
+        temporary_parent = (
+            self.host.source_path.parent if sys.platform == "darwin" else None
+        )
         self.temporary = tempfile.TemporaryDirectory(
-            prefix=f"satyrn-real-{self.provider_name}-"
+            prefix=f"satyrn-real-{self.provider_name}-",
+            dir=temporary_parent,
         )
         self.root = Path(self.temporary.name)
         self.trial = self.root / "trial"
@@ -195,6 +198,7 @@ class SandboxIntegrationMixin(_MixinBase):
         self.verifier = self.trial / "verifier"
         for path in (self.workspace, self.scratch, self.pi_state, self.verifier):
             path.mkdir(parents=True, exist_ok=True)
+        self.provider.preflight(self.trial)
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             # socket.getsockname is untyped in typeshed.

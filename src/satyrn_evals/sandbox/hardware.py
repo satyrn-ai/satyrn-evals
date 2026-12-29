@@ -124,8 +124,10 @@ async def qualify_hardware(  # noqa: PLR0915 - one qualification records in orde
     records: list[JsonValue] = []
     profiles: dict[str, str] = {}
     server: LocalModelServer | None = None
+    temporary_parent = host_path.parent if platform.system() == "Darwin" else None
     with tempfile.TemporaryDirectory(
-        prefix=f"satyrn-{provider_name}-hardware-"
+        prefix=f"satyrn-{provider_name}-hardware-",
+        dir=temporary_parent,
     ) as temporary:
         root = Path(temporary)
         workspace = root / "workspace"
@@ -139,7 +141,7 @@ async def qualify_hardware(  # noqa: PLR0915 - one qualification records in orde
         inference_profile = root / "inference.json"
         runtime_log = root / "inference.stderr.log"
         try:
-            provider.preflight()
+            provider.preflight(root)
             profiles["agent_profile_sha256"] = provider.write_profile(
                 ProfileRequest(
                     phase="agent",

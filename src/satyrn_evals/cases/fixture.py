@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import platform
 import shutil
 import tempfile
 from dataclasses import dataclass
@@ -178,7 +179,7 @@ def _write_profiles(  # noqa: PLR0913, PLR0917 - one proof names its phase value
 ) -> tuple[Path, Path]:
     """Build the inference, verifier, and application profiles."""
     try:
-        provider.preflight()
+        provider.preflight(root)
     except Exception as error:
         raise ProofFault(
             "provider", f"The provider failed preflight: {error}"
@@ -285,7 +286,12 @@ async def _prove_fixture_async(
     baseline: Path,
     hardware: bool,  # noqa: FBT001 - the approved proof interface names it
 ) -> tuple[CheckResult, ...]:
-    with tempfile.TemporaryDirectory(prefix="satyrn-fixture-proof-") as temporary:
+    temporary_parent = (
+        host.source_path.parent if platform.system() == "Darwin" else None
+    )
+    with tempfile.TemporaryDirectory(
+        prefix="satyrn-fixture-proof-", dir=temporary_parent
+    ) as temporary:
         root = Path(temporary)
         workspace = root / "workspace"
         _copy_workspace(case, workspace)

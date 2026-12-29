@@ -99,7 +99,7 @@ class QualifyProvider:
         self.runner = QualifyRunner()
         self.profile_requests: list[ProfileRequest] = []
 
-    def preflight(self) -> PreflightResult:
+    def preflight(self, trial_root: Path) -> PreflightResult:
         return PreflightResult("fixture", "0.16.0+satyrn.1", ("fixture",))
 
     def write_profile(self, request: ProfileRequest, destination: Path) -> str:

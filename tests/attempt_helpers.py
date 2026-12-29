@@ -449,9 +449,11 @@ class FakeProvider:
         self.runner = runner
         self.preflight_error: str | None = None
         self.preflight_calls: int = 0
+        self.preflight_roots: list[Path] = []
         self.profile_writes: list[ProfileRequest] = []
 
-    def preflight(self) -> PreflightResult:
+    def preflight(self, trial_root: Path) -> PreflightResult:
+        self.preflight_roots.append(trial_root)
         self.preflight_calls += 1
         if self.preflight_error is not None:
             raise RuntimeError(self.preflight_error)
