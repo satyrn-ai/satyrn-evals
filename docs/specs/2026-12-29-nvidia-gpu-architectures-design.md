@@ -7,7 +7,7 @@
   [devenv host profile design](2026-12-20-devenv-host-profile-design.md),
   [harness design](2026-12-13-eval-harness-design.md),
   [operator guide](../run-evals.md), [ADR 0002](../adr/0002-pydantic-evals-engine-nono-sandbox.md),
-  and [ADR 0006](../adr/0006-store-raw-evidence-outside-git.md).
+  and [ADR 0006](../adr/0008-store-raw-evidence-outside-git-with-a-hash-index.md).
 
 ## Purpose
 

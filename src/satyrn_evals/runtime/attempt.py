@@ -239,6 +239,7 @@ def _effective_configuration_sha256(
     content = json.dumps(document, sort_keys=True).encode()
     return hashlib.sha256(content).hexdigest()
 
+
 PARSER_ERROR_MARKER: str = "model response ended with parser_error"
 """The agent stderr text of a terminal model parser error."""
 

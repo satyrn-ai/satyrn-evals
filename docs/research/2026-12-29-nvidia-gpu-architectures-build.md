@@ -87,6 +87,6 @@ with this build.
 ## Raw evidence
 
 The raw build logs and the pod stay outside Git, per
-[ADR 0006](../adr/0006-store-raw-evidence-outside-git.md).
+[ADR 0006](../adr/0008-store-raw-evidence-outside-git-with-a-hash-index.md).
 
 No tool can guarantee ASD-STE100 compliance.
