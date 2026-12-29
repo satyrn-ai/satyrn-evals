@@ -76,6 +76,7 @@ nav = [
     "plans/archive/2026-12-06-m1-sdd-process.md",
   ] },
   { "Research" = [
+    "research/2026-12-29-nvidia-gpu-architectures-build.md",
     "research/2026-12-13-eval-framework-verdict.md",
     "research/2026-12-13-m3.3-harness-verification.md",
     "research/2026-12-13-macos-metal-gate.md",
