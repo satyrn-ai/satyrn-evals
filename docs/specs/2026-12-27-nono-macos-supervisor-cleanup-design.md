@@ -19,6 +19,60 @@ The change uses a fork of `nono-py` because the required change has no upstream
 release at this time. The fork reports the version `0.16.0+satyrn.1`, so a trial
 record identifies the code that operated the sandbox.
 
+## User-facing behavior
+
+This cycle keeps the `qualify` and `run` commands, options, output, and record
+schema. It changes the macOS requirements, the host profile, and the cleanup
+results and errors that the user sees. The
+[operator guide](../run-evals.md) gives the full steps. The
+[Model-free and sandbox tests](../run-evals.md#model-free-and-sandbox-tests)
+section of the guide gives the real Linux and macOS test commands. The
+[Troubleshooting](../run-evals.md#troubleshooting) table of the guide gives the
+full error list.
+
+Nono on macOS requires macOS 14 or later and the pinned fork
+`nono-py==0.16.0+satyrn.1`. The devenv shell supplies `cargo` and `rustc`. In
+the devenv shell, `uv sync --frozen` builds the fork from source. The package
+revision changed in this cycle, so the operator must generate the host profile
+again:
+
+```bash
+uv run --frozen satyrn-evals host-profile \
+  --output <host-profile.json>
+```
+
+The host profile must be outside `/tmp` and `/private/tmp`. Satyrn puts the
+control directory and its `lifecycle` directory beside the trusted sandbox
+profile with mode `0700`. The sandbox profile gives the command no write grant
+for these directories or their parents. Set `SATYRN_HOST_PROFILE` and
+`SATYRN_REAL_NONO` to operate the real test rows on Linux and macOS.
+
+The macOS preflight stops with `Safe command cleanup requires macOS 14 or
+later: ...` when its probe fails, when the control root is `/tmp`,
+`/private/tmp`, or below either path, or when the host predates macOS 14. The
+preflight starts no command after this error.
+
+On macOS, Satyrn kills only the Python worker, and the Nono supervisor stops
+the command tree. The supervisor publishes the cleanup result in `status.json`,
+and Satyrn waits up to six seconds for a final state. Satyrn treats only
+`succeeded` as successful cleanup. Descendants that call `setsid` or
+double-fork stop with the command. Work that another service starts, such as a
+`launchd` job, can survive. Processes can remain when both the caller and the
+supervisor die before cleanup finishes.
+
+These cleanup conditions record a `cleanup_error` in the trial record:
+
+- `macOS command cleanup failed`
+- `the macOS supervisor published no status at ...`
+- `the macOS supervisor is not alive and ... is not final`
+- `malformed lifecycle status ...`
+- `macOS command cleanup did not reach a final state within 6 seconds`
+
+A normal command with a cleanup error returns exit code 125. A timeout with a
+cleanup error returns exit code 125 instead of 124. A stop with successful
+cleanup and no worker result returns exit code 137. Treat a trial with a
+cleanup error as invalid, and do not use its result as evidence.
+
 ## Current state
 
 `src/satyrn_evals/nono/darwin.py` finds descendants through repeated scans of
