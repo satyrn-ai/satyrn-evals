@@ -44,6 +44,8 @@ make sure that it is sound before a commit or post.
 This record adapts the accepted decision in Satyrn Agent
 `docs/adr/0002-frontier-model-consultation.md` and
 [PR #76](https://github.com/satyrn-ai/satyrn-agent/pull/76) from 2026-12-19.
+[PR #109](https://github.com/satyrn-ai/satyrn-evals/pull/109) contains the
+Satyrn Evals proposal and review.
 
 ADR 0001 banned frontier-lab models from eval inference and from model-assisted
 development and review. That ban addresses terms-of-service risk and the risk
