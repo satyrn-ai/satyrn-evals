@@ -157,10 +157,10 @@ unreadable one.
 
 ## Trial
 
-One eval run that `satyrn-evals run` operates on a [case](#case) with a
-[host profile](#host-profile) and a [model profile](#model-profile) and that
-writes one [public record](#public-record). A build measurement and the
-model-free `qualify` proof are not trials and do not show that a GPU operates.
+One eval run that `satyrn-evals qualify` and `satyrn-evals run` operate on a
+[case](#case) with a [host profile](#host-profile) and a
+[model profile](#model-profile). A build measurement is not a trial and does
+not show that a GPU operates.
 
 Related: [run a trial](run-evals.md#run-a-trial) and
 [trial-verified GPU](#trial-verified-gpu).
