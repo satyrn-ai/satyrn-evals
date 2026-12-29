@@ -34,6 +34,7 @@ nav = [
     "adr/template.md",
   ] },
   { "Specifications" = [
+    "specs/2026-12-29-nvidia-gpu-architectures-design.md",
     "specs/2026-12-27-nono-macos-supervisor-cleanup-design.md",
     "specs/2026-12-25-verifier-isolation-design.md",
     "specs/2026-12-25-arm-comparison-report-design.md",
