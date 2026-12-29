@@ -9,78 +9,38 @@ workshop work. It combines these repositories on the branch name
   model, the prompt sequences from PR #78 (merged to `main` as `e2b7eb7`) with
   the local satyrn-agent sequence contract, AgentClinic workshop cases, the
   imported MIT medium and hard suites, and the satyrn-agent support spike.
-- satyrn-agent: latest `main`, the Bonsai 2 9B Metal and CUDA stack, and the
-  TMPDIR session payload fix. The `ds4py` pin matches the latest `ds4-py`
-  commit `fb813a8`.
-- ds4-py: the latest `main` commit, also named `fb813a8`.
+- satyrn-agent: upstream `main` at `526070f` merged into the integration branch
+  at `040b65a`, with the Bonsai 2 9B Metal and CUDA stack, the TMPDIR patch
+  `0075`, local Pax sequence support, and the local acceptance/telemetry work.
+  The lock pins ds4-py `8b382dc`; the local overlay is ds4-py `03849bb`.
+- ds4-py: upstream `main` at `8b382dc` merged at `05137c3`, plus the local
+  capability composition and Pax sequence commits through `03849bb`.
 
 The exact commits, model digest, and ACP dependency state are in
 [`agentclinic-bonsai9b.lock.json`](agentclinic-bonsai9b.lock.json).
 
 ## Current verification
 
-- `satyrn-evals` integration branch after the PR #57 merge (`29da70b`), the
-  `origin/main` merge (`1e9b350`, base `51a94d5`), and the PR #78 merge into
-  `origin/main` (`e2b7eb7`) merged here in `3dd53c5`: 662 passed, 21 skipped, 34
-  subtests passed. The branch now has 670 passing tests, after the home-page
-  grader accepts Jinja2 Environment templates and the Phase 1 instruction
-  states the `uvicorn.run("app:app", reload=True)` target. The duplicate
-  satyrn-agent section is removed from the operator guide. The strict site build
-  passed and `prek run --all-files` passed every hook, including `ty check`. The
-  three ordered workshop cases are on the branch: Phase 2, Phase 3 Add
-  Complaint, and Phase 4 Resolve a Complaint. `qualify` passes for all three
-  workshop cases. New records use schema 5. Trial records from earlier runs
-  keep schema 4 and stay valid against the archived version 4 schema.
-- The MIT AgentClinic medium and hard suites are on the branch. They use
-  `inputs.prompts`: four prompts for medium and eleven prompts for hard.
-  MIT provenance is recorded in each case. `qualify` passes for both cases.
-  The hard migration idempotence check uses an offline `Migrations` shim over
-  a temporary copy of `data.db`, because the verifier workspace is read-only
-  and offline.
-- Prompt sequences are supported from `main` after the PR #78 merge, with the
-  local satyrn-agent delta on top. A case can name `inputs.prompts`, a
-  directory of ordered Markdown prompts. Pi uses one persistent session and
-  `satyrn-agent` receives one prompt sequence file. Tests cover the loader, the
-  Pi commands, the satyrn-agent commands, the trace combination, and the
-  satyrn-agent prompt file.
-- `satyrn-agent` integration branch at `2cf74a3` (one local test-driver commit
-  above `def6d35`): the model-free suite
-  passed at `c24c392` with 734 passed and 35 skipped. The three later commits
-  add the version probe, model usage events, and offload evidence.
-  A full model-free run at `def6d35` stopped in
-  `tests/e2e/model_free/test_harness_pax.py::test_real_pax_child_interactive_shows_satyrn_banner`.
-  `PaxTerminal.close()` blocked in `os.waitpid` after it killed only the pty
-  child, and the pax child it started kept writing to the pty. With the
-  process-group kill and the bounded wait in
-  `tests/e2e/model_free/_pax_terminal.py`, the run completes on this host:
-  646 passed in 25 seconds. The coverage gate still fails at 98.09 percent.
-  `src/satyrn_agent/cli.py` lines 180 to 195 hold the `--prompt-sequence-file`
-  runner, and no model-free test calls it. `src/satyrn_agent/eval_events.py`
-  lines 56 to 68 hold the CUDA GPU name read from `/proc/driver/nvidia/gpus`,
-  and no macOS test can enter it. Upstream PR #110 makes the CUDA path
-  injectable, so that gap closes when #110 merges. The `_pax_terminal.py`
-  change is local to this branch and is not on upstream `main`.
-- `ds4-py`: the integration branch is at `fb813a8`, which matches
-  `origin/main`.
-- First AgentClinic workshop trial with `satyrn-agent` and Ternary Bonsai 2 9B
-  ran through the macOS Nono sandbox, loaded the model on Metal, produced an
-  agent trace, and ran all 13 grader checks. The trial stopped at the
-  `satyrn-agent` default request limit of 100. Seven checks passed and six
-  failed.
-- The eval command now passes `--request-limit 200` and uses a 1200 second
-  timeout. The second trial reached 116 turns and then stopped with a model
-  parser error. Nine checks passed and four failed because the model named the
-  seeded list `models_complaints` instead of `complaints`.
-- Phase 2 workshop case trial with `satyrn-agent` and Ternary Bonsai 2 9B:
-  `agent_failed` at the 200-request limit after 200 turns and 6 compactions.
-  17 of 19 checks passed. The two failed checks call `POST /complaints`, and
-  `app.py` raises `AttributeError` because it reads `request.form.get(...)`
-  without calling `request.form()`.
-- Phase 3 workshop case trial with `satyrn-agent` and Ternary Bonsai 2 9B:
-  `agent_failed` with `parser_error` after 128 turns and 8 compactions.
-  8 of 22 checks passed. `templates/base.html` has no closing `{% endblock %}`,
-  so page rendering fails, and the resolve-unknown-id check gets 422 instead
-  of 404.
+- Satyrn Evals integration branch at `411220b` (origin/main `d41d763` merged):
+  full suite 887 passed, 28 skipped, 95 subtests; `prek run --all-files` and
+  `zensical build --strict --clean` passed. The branch retains the Easy and
+  Medium contract repairs, all workshop and local cases, the Goal attribution
+  tests, and the merged Nono supervisor work.
+- Satyrn Agent integration branch at `1972abc` (origin/main `526070f` merged):
+  model-free and abnormal suites 813 passed; `prek run --all-files` passed.
+  The prompt sequence route now delegates stock sequences to upstream
+  `ds4py.agent_cli` and keeps local Pax sequence support. Patch `0122` was
+  removed after upstream `0075` arrived.
+- ds4-py integration branch at `03849bb` (origin/main `8b382dc` merged):
+  full non-live suite 3,353 passed, 4 skipped, 19 deselected with a clean
+  temporary HOME; `prek run --all-files` passed. The upstream parser owns
+  stock prompt-sequence validation, and the local Pax launcher keeps its
+  sequence support.
+- The Localpowers installer `scripts/install-local-ds4py.sh` expects ds4-py
+  `03849bb` and verifies the installed source files. The Agent lock files record
+  the public upstream pin `8b382dc`; local runs overlay the reviewed worktree.
+- Earlier pre-merge verification facts stay in the history below. The old
+  local `fb813a8` pin and the `0122` patch number are superseded.
 
 ## Merged upstream changes
 
@@ -117,47 +77,21 @@ The exact commits, model digest, and ACP dependency state are in
 
 ## Pending upstream merges
 
-Ten upstream pull requests are still open. They touch files in this branch or
-hold local work. Merge `origin/main` into the matching integration branch when
-each one merges. Do not rebase the integration branches.
+The 2026-12-29 integration sync merged the local submission set that upstream
+had accepted. No local integration submission remains pending for Satyrn Evals
+or ds4-py. The Satyrn Evals open PRs #109 and #110 are unrelated to this local
+stack. The Evals issue #33 remains open for the narrowed test-only row.
 
-- PR #68 `feat/trace-throughput-budget-metrics`: open. This branch holds that
-  branch through `4a07649`. The five later commits (`11eba62`, `00508f8`,
-  `3b21623`, `5d12d07`, `1d9e5e4`) are not in this branch. They harden trace
-  metric events and correct two documentation sentences. No workshop case
-  depends on them.
-- PR #67 `fix/agent-shell-seed-env`: open at `9147dc9`. This branch holds the
-  seeded agent environment through local merge `4bcb9e3` (`ece72aa` and
-  follow-ups). The pull request has four commits. Take the upstream version
-  when #67 merges.
-- PR #81 `upstream/proc-isolation`: open at `33fb0c8`. This branch holds the
-  local commit `ddb6b9d`. Take the upstream version when #81 merges.
-- PR #85 `upstream/verifier-isolation`: open at `8f16827`, with merge state
-  `CLEAN`. This branch holds the original commit `da2a443`. The pull request
-  has two commits. Take the upstream version when #85 merges.
-- PR #89 `upstream/arm-comparison-report`: open at `9b9745f`. This branch
-  holds the local report commit `5beb545`. The pull request has three commits.
-  Take the upstream version when #89 merges.
-- PR #90 `upstream/evidence-retention-policy`: open at `a75bda3`, with merge
-  state `UNSTABLE`. This branch holds the local evidence commit `37771f8`. The
-  pull request has five commits. Take the upstream version when #90 merges.
-- PR #91 `upstream/inference-failfast`: open at `9367a63`. This branch holds
-  the local inference commit `200aa0d`. The pull request has two commits.
-  Take the upstream version when #91 merges.
-- satyrn-agent PR #111 `fix/pax-child-group-close`: open at `9304338`. The
-  satyrn-agent integration branch holds the local commit `2cf74a3`. The pull
-  request has two commits. Take the upstream version when #111 merges.
-- satyrn-agent PR #112 `upstream/prompt-sequences`: open at `b812d83`. The
-  satyrn-agent integration branch holds `c24c392`, which carries the local
-  sequence support of `2b8228c` and `2d9b156`. The pull request has 13
-  commits. Take the upstream version when #112 merges.
-- rochecompaan/ds4-py PR #94 `fix/restore-repeated-message`: open at `daa712d`.
-  The pinned `ds4-py` commit `fb813a8` does not contain it.
+- satyrn-agent PR #111 `fix/pax-child-group-close` is open. Its local behavior
+  is already carried by the integration branch. Merge `origin/main` into the
+  Agent integration branch when it merges.
+- The local ds4-py overlay commits `fda1c82` and `03849bb` and Agent Pax sequence
+  support remain local until published. Do not rewrite the Agent lock to an
+  unpublished commit; the installer records the overlay.
 
-After each merge, update this record and
+After each upstream merge, update this record and
 [`agentclinic-bonsai9b.lock.json`](agentclinic-bonsai9b.lock.json). Run the unit
-tests and the strict site build after each merge. Run the six AgentClinic
-`qualify` proofs when the local LP.3 host profile is at hand.
+tests and the strict site build after each merge.
 
 ## Case series permission and qualification
 

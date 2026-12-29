@@ -7,15 +7,9 @@
       "branch": "integration/agentclinic-bonsai9b",
       "base_commit": "598c1b08ff3a5baa4ce88b559a65d32272069225",
       "includes": [
-        "PR #57 multi-model runs (explicit model profiles; squash-merged to main as 51a94d5, merged from branch 777b97c in 29da70b, origin/main merged in 1e9b350)",
-        "PR #66 Darwin shell grants",
-        "PR #67 seeded agent environment",
-        "PR #68 trace throughput and budget events through 4a07649; the later commits 11eba62, 00508f8, 3b21623, 5d12d07, 1d9e5e4 are not in this branch",
-        "PR #78 prompt sequence support for inputs.prompts (merged to main as e2b7eb7, merged here in 3dd53c5) with the local satyrn-agent --prompt-sequence-file delta",
-        "prototype case agentclinic-workshop-01-complaints-board",
-        "PR #88 satyrn-agent eval contract (merged to main as 598c1b0, merged here in dae2fd7) with the local --prompt-sequence-file, --request-limit 200, and 1200 second timeout delta",
-        "imported MIT AgentClinic medium and hard suites",
-        "home-page grader accepts Jinja2 Environment templates and states the uvicorn app:app target"
+        "Local integration work through 7e90951: prompt sequences, explicit model profiles, AgentClinic workshop cases, imported MIT medium and hard suites, Satyrn Agent and Pax support, tool allowlist, compaction window, completion follow-ups, acceptance declaration, setup and outcome traces, license and permission state, suite metadata, effective configuration evidence, evidence indexing, Pi session conversion, local LP.5c and LPE cases, grader isolation and Easy/Medium contract repairs, Goal exhaustion attribution tests, and the fixed nono launch path.",
+        "Merged origin/main d41d763 including PRs #57, #58, #66, #67, #68, #79, #80, #81, #83, #85, #89, #90, #91, #92, #93, #94, #95, #106, and #108. This adopts the Nono macOS supervisor with nono-py==0.16.0+satyrn.1, the cgroup cleanup race fix, verifier isolation, arm comparison report, inference fail-fast and revision checks, PrismML support, and the Darwin type-check fix.",
+        "Local integration deltas kept after the merge: Easy/Medium grader contracts and cases; explicit Satyrn Agent and Pax input/policy flags; local evidence index and Pi session commands; local launcher exec-in-place and Linux /proc self handling on top of the upstream supervisor; local `/proc` narrowing and GPU device selection."
       ],
       "cases": [
         "agentclinic-workshop-01-complaints-board",
@@ -23,108 +17,47 @@
         "agentclinic-workshop-03-resolve-complaint",
         "agentclinic-medium",
         "agentclinic-hard"
-      ]
+      ],
+      "origin_main_commit": "d41d76354c80e55bae363d831ef3c93c15dbc300",
+      "integration_commit": "411220bbdef10b8cf1ec12bd6f14407eb679fc09"
     },
     "satyrn-agent": {
       "url": "https://github.com/satyrn-ai/satyrn-agent.git",
       "branch": "integration/agentclinic-bonsai9b",
-      "commit": "584a722",
-      "ds4py_commit": "fb813a8eef1d5f2c444bedc84b5bc289e81eb7be",
+      "commit": "1972abc8b8da5b75f59b0d74c24112ed51816e9e",
+      "ds4py_commit": "8b382dc33370b1a0b582d4684527a50b3fd7ab19",
       "pydantic_ai_harness": "0.82.1.dev113+396e93f27",
       "pydantic_ai_pax": "0.82.1.dev113+396e93f27",
       "includes": [
-        "latest main",
-        "Bonsai 2.5 Metal stack PRs #51, #52, #90",
-        "Bonsai 2 9B Metal and CUDA PRs #106, #107",
-        "PR #108 TMPDIR session payload staging, renumbered patch 0122",
-        "PR #110 eval metadata: version probe, model usage events, and offload evidence (merged to main as 1d0a0c6, merged here in 584a722)",
-        "local test-driver fix: kill the pax child process group when a test terminal closes (2cf74a3)"
-      ]
+        "Latest upstream main 526070f merged at 040b65a: PR #112 ordered prompt sequence through ds4py.agent_cli and PR #108 TMPDIR session payload staging from nono-py==0.16.0+satyrn.1.",
+        "Upstream patch 0075 carries the TMPDIR fix; the duplicate local patch 0122 was removed at 1972abc.",
+        "Bonsai 2.5 Metal, Bonsai 2 9B Metal and CUDA stacks, PR #110 eval metadata, and local acceptance, Goal attribution, input policy, tool allowlist, compaction, model profile, completion follow-up, ACP, and Pax sequence launcher changes.",
+        "The lock pins ds4-py 8b382dc. The local integration overlay is ds4-py 03849bb; it adds CapabilityAgentExtension/compose_capabilities and Pax prompt sequence support while keeping upstream stock prompt sequences."
+      ],
+      "ds4py_local_overlay": "03849bba1cbad8a0644edba341ba23e2ab73df4a"
     },
     "ds4-py": {
       "url": "https://github.com/rochecompaan/ds4-py.git",
       "branch": "integration/agentclinic-bonsai9b",
-      "commit": "fb813a8eef1d5f2c444bedc84b5bc289e81eb7be"
+      "commit": "03849bba1cbad8a0644edba341ba23e2ab73df4a",
+      "includes": [
+        "Upstream main merged at 05137c3: PR #94 repeated-message key preservation and PR #97 ordered prompt sequence CLI.",
+        "Local delta kept at fda1c82 and 03849bb: Pax per-prompt sequence child launcher resuming a session, capability composition extension hook, instruction capability rendering, and isolation/compaction fixes.",
+        "The shared agent CLI now validates prompt sequences with upstream parser rules and keeps Pax sequence acceptance when the Pax launcher supports it."
+      ]
     }
   },
   "pending_upstream": {
-    "satyrn-evals": [
-      {
-        "pr": 68,
-        "branch": "feat/trace-throughput-budget-metrics",
-        "head": "1d9e5e4",
-        "state": "open",
-        "in_branch_through": "4a07649"
-      },
-      {
-        "pr": 67,
-        "branch": "fix/agent-shell-seed-env",
-        "head": "9147dc9",
-        "state": "open",
-        "in_branch_through": "4bcb9e3"
-      },
-      {
-        "pr": 81,
-        "branch": "upstream/proc-isolation",
-        "head": "33fb0c8",
-        "state": "open",
-        "local_commit": "ddb6b9d"
-      },
-      {
-        "pr": 85,
-        "branch": "upstream/verifier-isolation",
-        "head": "8f16827",
-        "state": "open",
-        "in_branch_through": "da2a443",
-        "merge_state": "clean"
-      },
-      {
-        "pr": 89,
-        "branch": "upstream/arm-comparison-report",
-        "head": "9b9745f",
-        "state": "open",
-        "local_commit": "5beb545"
-      },
-      {
-        "pr": 90,
-        "branch": "upstream/evidence-retention-policy",
-        "head": "a75bda3",
-        "state": "open",
-        "local_commit": "37771f8"
-      },
-      {
-        "pr": 91,
-        "branch": "upstream/inference-failfast",
-        "head": "9367a63",
-        "state": "open",
-        "local_commit": "200aa0d"
-      }
-    ],
+    "satyrn-evals": [],
     "satyrn-agent": [
       {
         "pr": 111,
         "branch": "fix/pax-child-group-close",
-        "head": "9304338",
         "state": "open",
-        "local_commit": "2cf74a3"
-      },
-      {
-        "pr": 112,
-        "branch": "upstream/prompt-sequences",
-        "head": "b812d83",
-        "state": "open",
-        "local_commit": "c24c392"
+        "note": "test-only parent close fix; local worktree code is already integrated"
       }
     ],
-    "ds4-py": [
-      {
-        "pr": 94,
-        "branch": "fix/restore-repeated-message",
-        "head": "daa712d",
-        "state": "open",
-        "note": "not in pinned commit fb813a8"
-      }
-    ]
+    "ds4-py": []
   },
   "model": {
     "id": "ternary-bonsai-2-9b",
@@ -144,7 +77,7 @@
   "prompt_sequences": {
     "case_input": "inputs.prompts directory of ordered markdown files",
     "pi": "one persistent session with --session-dir and --session-id",
-    "satyrn_agent": "one process with --prompt-sequence-file (local delta)",
+    "satyrn_agent": "one process with --prompt-sequence-file (upstream #112 for stock; local pax_launcher sequence support for --ui pax)",
     "adr": "docs/adr/0007-keep-sequence-runs-extension-free-and-non-interactive.md"
   }
 }
