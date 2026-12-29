@@ -18,7 +18,12 @@ if TYPE_CHECKING:
 
 REPOSITORY_ROOT: Path = Path(__file__).parents[2]
 CASE_ID: str = "agentclinic-workshop-01-complaints-board-lp5c-acceptance-r2"
-CHECK_COMMAND: tuple[str, ...] = ("-m", "pytest", "-q", "acceptance/test_phase2_acceptance.py")
+CHECK_COMMAND: tuple[str, ...] = (
+    "-m",
+    "pytest",
+    "-q",
+    "acceptance/test_phase2_acceptance.py",
+)
 SHADOW_MODELS: str = """\
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -50,7 +55,15 @@ def case_python(tmp_path_factory: pytest.TempPathFactory) -> Path:
         shutil.copy2(case.workspace / name, directory / name)
     environment = {**os.environ, "UV_PROJECT_ENVIRONMENT": str(directory / ".venv")}
     result = subprocess.run(
-        (uv, "sync", "--frozen", "--offline", "--no-install-project", "--project", str(directory)),
+        (
+            uv,
+            "sync",
+            "--frozen",
+            "--offline",
+            "--no-install-project",
+            "--project",
+            str(directory),
+        ),
         cwd=directory,
         env=environment,
         capture_output=True,
@@ -70,7 +83,9 @@ def _workspace(directory: Path, baseline: str | None, extra: Mapping[str, str]) 
     if baseline is not None:
         for source in sorted((case.root / "baseline" / baseline).rglob("*")):
             if source.is_file():
-                target = workspace / source.relative_to(case.root / "baseline" / baseline)
+                target = workspace / source.relative_to(
+                    case.root / "baseline" / baseline
+                )
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, target)
     for relative, content in extra.items():
