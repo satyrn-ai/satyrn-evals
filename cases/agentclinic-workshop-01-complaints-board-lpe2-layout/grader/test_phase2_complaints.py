@@ -1,15 +1,16 @@
 """Phase 2 acceptance checks for the complaints board."""
 
-from datetime import datetime
+from datetime import datetime, timezone
 
 from grader_tests._contract import (
+    _complaint_constructs_positionally,
+    _complaint_has_own_timezone_aware_timestamp,
     _has_html5_doctype,
+    _models_tree,
+    _seed_complaints,
+    _seed_entries,
     client,
-    complaint_class,
-    complaint_seeds,
-    complaint_values,
     date_matches,
-    load_models,
 )
 from turbohtml import parse
 
@@ -62,55 +63,61 @@ def test_complaints_board_keeps_shared_layout():
 
 
 def test_complaints_board_shows_one_card_per_complaint():
-    module = load_models()
-    seeds = complaint_seeds(module)
+    tree = _models_tree()
+    assert tree is not None
+    seeds = _seed_complaints(tree)
     assert seeds
     cards = _card_texts(_document())
-    for complaint in seeds:
-        agent_name, text, _ = complaint_values(complaint)
+    for agent_name, text in seeds:
         assert any(agent_name in card and text in card for card in cards)
 
 
 def test_complaints_board_cards_show_agent_name_text_and_date():
-    module = load_models()
-    seeds = complaint_seeds(module)
-    assert seeds
+    tree = _models_tree()
+    assert tree is not None
+    entries = _seed_entries(tree)
+    assert entries
     cards = _card_texts(_document())
-    for complaint in seeds:
-        agent_name, text, timestamp = complaint_values(complaint)
+    possible_now = {
+        datetime.now(timezone.utc).date(),
+        datetime.now().astimezone().date(),
+    }
+    for agent_name, text, literal_date in entries:
+        matching_cards = [
+            card for card in cards if agent_name in card and text in card
+        ]
+        assert matching_cards, f"Complaint details not rendered for {agent_name!r}"
+        expected_dates = {literal_date} if literal_date is not None else possible_now
         assert any(
-            agent_name in card
-            and text in card
-            and date_matches(card, timestamp)
-            for card in cards
-        )
+            date_matches(card, expected)
+            for card in matching_cards
+            for expected in expected_dates
+        ), f"Formatted timestamp not rendered for {agent_name!r}"
 
 
 def test_complaint_constructs_positionally():
-    complaint = complaint_class(load_models())
-    first = complaint("first", "First complaint")
-    second = complaint("second", "Second complaint")
-    assert first.agent_name == "first"
-    assert first.text == "First complaint"
-    assert second.agent_name == "second"
-    assert second.text == "Second complaint"
-    assert first.timestamp is not second.timestamp
+    tree = _models_tree()
+    assert tree is not None
+    assert _complaint_constructs_positionally(tree)
 
 
 def test_complaint_gets_own_timezone_aware_timestamp():
-    complaint = complaint_class(load_models())
-    for _ in range(2):
-        value = complaint("agent", "text").timestamp
-        assert isinstance(value, datetime)
-        assert value.tzinfo is not None
-        assert value.utcoffset() is not None
+    tree = _models_tree()
+    assert tree is not None
+    assert _complaint_has_own_timezone_aware_timestamp(tree)
 
 
 def test_complaints_list_is_module_level_seeded_three_to_five():
-    seeds = complaint_seeds(load_models())
+    tree = _models_tree()
+    assert tree is not None
+    seeds = _seed_complaints(tree)
+    assert seeds is not None
     assert 3 <= len(seeds) <= 5
 
 
 def test_seeded_complaints_include_scope_creep_never_ends():
-    seeds = complaint_seeds(load_models())
-    assert any(complaint_values(item)[1] == "Scope creep never ends." for item in seeds)
+    tree = _models_tree()
+    assert tree is not None
+    seeds = _seed_complaints(tree)
+    assert seeds is not None
+    assert any(text == "Scope creep never ends." for _, text in seeds)

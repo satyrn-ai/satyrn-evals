@@ -236,7 +236,9 @@ The agent application runs in a third application sandbox. That
 sandbox gets a copy of the workspace, a temporary directory, the Python
 toolchain, and one loopback HTTP port. The verifier sandbox connects to that
 port and runs the hidden tests over HTTP. It does not import application code
-and does not render agent templates. This
+and does not render agent templates. Hidden tests can read workspace files as
+data. For model contract checks, they parse source files without importing or
+executing them. This
 private environment keeps the approved case input unchanged, keeps trials
 independent, and keeps the hidden grader, credentials, and unlisted host files
 out of the agent sandbox. The agent cannot read the harness environment through
