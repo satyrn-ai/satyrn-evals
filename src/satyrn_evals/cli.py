@@ -10,6 +10,7 @@ import argparse
 import asyncio
 import json
 import os
+import platform
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -28,6 +29,7 @@ from satyrn_evals.sandbox.agent import (
     select_agent,
 )
 from satyrn_evals.sandbox.contract import load_host_profile
+from satyrn_evals.sandbox.gpu import available_nvidia_devices, select_nvidia_device
 from satyrn_evals.sandbox.host_profile import (
     FRAGMENT_ENV,
     write_generated_host_profile,
@@ -56,6 +58,80 @@ DEFAULT_RUN_ROOT: Path = Path("runs")
 
 RECORD_FILE: str = "result.json"
 """The public record file name below one trial artifact directory."""
+
+
+def _add_run_arguments(run: argparse.ArgumentParser) -> None:
+    run.add_argument("--case", required=True, help="The approved case id.")
+    run.add_argument(
+        "--provider",
+        required=True,
+        choices=(PROVIDER,),
+        help="The sandbox provider.",
+    )
+    run.add_argument(
+        "--host-profile", required=True, type=Path, help="The host profile path."
+    )
+    run.add_argument(
+        "--model-profile",
+        required=True,
+        type=Path,
+        help="The schema version 1 model profile path.",
+    )
+    run.add_argument(
+        "--run-root",
+        type=Path,
+        default=DEFAULT_RUN_ROOT,
+        help="The directory that holds workspaces and records (default: runs/).",
+    )
+    run.add_argument(
+        "--runs",
+        type=_positive_int,
+        default=1,
+        help="The number of independent trials (default: 1).",
+    )
+    run.add_argument(
+        "--agent",
+        choices=("pi", "satyrn-agent", SATYRN_AGENT_PAX.name),
+        default="pi",
+        help="The coding agent to run (default: pi).",
+    )
+    run.add_argument(
+        "--gpu-device",
+        type=_non_negative_int,
+        help="The Linux NVIDIA GPU device index to grant; default selects the only device or prompts on a terminal.",
+    )
+    run.add_argument(
+        "--arm",
+        help="The experiment arm label to record with the trial.",
+    )
+    run.add_argument(
+        "--tool-allowlist",
+        help="Expose only these comma-separated Satyrn Agent tools; default keeps the profile tool set.",
+    )
+    run.add_argument(
+        "--compaction-keep-recent-tokens",
+        help="Retain this many recent tokens after Satyrn Agent automatic compaction; default uses the ds4-py tail budget.",
+    )
+    run.add_argument(
+        "--apply-model-profile",
+        action="store_true",
+        help="Apply the model profile output limit, seed, sampling, and thinking level to Satyrn Agent; default keeps its existing settings.",
+    )
+    run.add_argument(
+        "--completion-followups",
+        action="store_true",
+        help="Run the fixed capped completion follow-up rule in Satyrn Agent; default off.",
+    )
+    run.add_argument(
+        "--require-verification",
+        action="store_true",
+        help="Run Harness RequireVerification in Satyrn Agent; default off.",
+    )
+    run.add_argument(
+        "--acceptance-goal",
+        action="store_true",
+        help="Run Harness Goal against the case acceptance check; default off.",
+    )
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -205,72 +281,7 @@ def _parser() -> argparse.ArgumentParser:
             "mechanical fault."
         ),
     )
-    run.add_argument("--case", required=True, help="The approved case id.")
-    run.add_argument(
-        "--provider",
-        required=True,
-        choices=(PROVIDER,),
-        help="The sandbox provider.",
-    )
-    run.add_argument(
-        "--host-profile", required=True, type=Path, help="The host profile path."
-    )
-    run.add_argument(
-        "--model-profile",
-        required=True,
-        type=Path,
-        help="The schema version 1 model profile path.",
-    )
-    run.add_argument(
-        "--run-root",
-        type=Path,
-        default=DEFAULT_RUN_ROOT,
-        help="The directory that holds workspaces and records (default: runs/).",
-    )
-    run.add_argument(
-        "--runs",
-        type=_positive_int,
-        default=1,
-        help="The number of independent trials (default: 1).",
-    )
-    run.add_argument(
-        "--agent",
-        choices=("pi", "satyrn-agent", SATYRN_AGENT_PAX.name),
-        default="pi",
-        help="The coding agent to run (default: pi).",
-    )
-    run.add_argument(
-        "--arm",
-        help="The experiment arm label to record with the trial.",
-    )
-    run.add_argument(
-        "--tool-allowlist",
-        help="Expose only these comma-separated Satyrn Agent tools; default keeps the profile tool set.",
-    )
-    run.add_argument(
-        "--compaction-keep-recent-tokens",
-        help="Retain this many recent tokens after Satyrn Agent automatic compaction; default uses the ds4-py tail budget.",
-    )
-    run.add_argument(
-        "--apply-model-profile",
-        action="store_true",
-        help="Apply the model profile output limit, seed, sampling, and thinking level to Satyrn Agent; default keeps its existing settings.",
-    )
-    run.add_argument(
-        "--completion-followups",
-        action="store_true",
-        help="Run the fixed capped completion follow-up rule in Satyrn Agent; default off.",
-    )
-    run.add_argument(
-        "--require-verification",
-        action="store_true",
-        help="Run Harness RequireVerification in Satyrn Agent; default off.",
-    )
-    run.add_argument(
-        "--acceptance-goal",
-        action="store_true",
-        help="Run Harness Goal against the case acceptance check; default off.",
-    )
+    _add_run_arguments(run)
     return parser
 
 
@@ -304,6 +315,16 @@ def _positive_int(value: str) -> int:
         raise argparse.ArgumentTypeError("must be a positive integer") from error
     if parsed < 1:
         raise argparse.ArgumentTypeError("must be a positive integer")
+    return parsed
+
+
+def _non_negative_int(value: str) -> int:
+    try:
+        parsed = int(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("must be a non-negative integer") from error
+    if parsed < 0:
+        raise argparse.ArgumentTypeError("must be a non-negative integer")
     return parsed
 
 
@@ -469,6 +490,19 @@ def _pi_session(values: dict[str, object]) -> int:
     return 0
 
 
+def _selected_gpu_device(values: dict[str, object]) -> str | None:
+    gpu_device_index = values.get("gpu_device")
+    if gpu_device_index is not None and not isinstance(gpu_device_index, int):
+        raise TypeError("gpu_device must be an integer")
+    if platform.system() != "Linux":
+        return None
+    return select_nvidia_device(
+        gpu_device_index,
+        available_nvidia_devices(),
+        stdin=sys.stdin,
+    )
+
+
 def _run(values: dict[str, object]) -> int:
     case_id = _case_id(values)
     provider = _provider(values)
@@ -476,6 +510,7 @@ def _run(values: dict[str, object]) -> int:
     run_root = _path(values, "run_root").resolve()
     runs = _int(values, "runs")
     model = load_model_profile(_path(values, "model_profile"))
+    gpu_device = _selected_gpu_device(values)
     agent = select_agent(_text(values, "agent"))
     arm = _optional_text(values, "arm")
     if arm is not None and not arm.strip():
@@ -543,6 +578,7 @@ def _run(values: dict[str, object]) -> int:
         completion_followups=completion_followups,
         require_verification=require_verification,
         acceptance_goal=acceptance_goal,
+        gpu_device=gpu_device,
     )
     for record in records:
         record_path = run_root / record.artifacts.root / RECORD_FILE

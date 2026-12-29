@@ -863,6 +863,18 @@
         "cleanup": {
           "$ref": "#/$defs/CleanupBlock"
         },
+        "gpu_device": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gpu Device"
+        },
         "hardware": {
           "$ref": "#/$defs/HardwareBlock"
         },

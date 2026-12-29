@@ -987,6 +987,87 @@ def test_cli_run_selects_the_satyrn_agent_pax_frontend(
     assert configuration["arm"] == "E-04 Pax"
 
 
+def test_cli_run_selects_the_only_linux_nvidia_device(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = tmp_path / "repo"
+    temporary_case = write_case(root)
+    monkeypatch.chdir(root)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
+    host = _satyrn_agent_host(host_profile, tmp_path / "host", SATYRN_AGENT_VERSION)
+    runner = SatyrnAgentRunner()
+    provider = FakeProvider(runner)
+
+    with (
+        patch("satyrn_evals.cli.platform.system", return_value="Linux"),
+        patch("satyrn_evals.cli.available_nvidia_devices", return_value=(5,)),
+        patch("satyrn_evals.runtime.engine.create_provider", return_value=provider),
+    ):
+        exit_code = main(
+            [
+                "run",
+                "--case",
+                temporary_case.entry.id,
+                "--provider",
+                "nono",
+                "--agent",
+                "satyrn-agent",
+                "--host-profile",
+                str(host),
+                "--model-profile",
+                str(model_profile),
+            ]
+        )
+
+    assert exit_code == 0
+    record_path = Path(cast("str", json.loads(capsys.readouterr().out)))
+    stored = cast("dict[str, object]", json.loads(record_path.read_text()))
+    sandbox = cast("dict[str, object]", stored["sandbox"])
+    assert sandbox["gpu_device"] == "/dev/nvidia5"
+
+
+def test_cli_run_fails_before_provider_when_multiple_linux_gpus_have_no_tty(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = tmp_path / "repo"
+    write_case(root)
+    monkeypatch.chdir(root)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
+
+    with (
+        patch("satyrn_evals.cli.platform.system", return_value="Linux"),
+        patch("satyrn_evals.cli.available_nvidia_devices", return_value=(0, 1)),
+        patch("satyrn_evals.runtime.engine.create_provider") as factory,
+    ):
+        exit_code = main(
+            [
+                "run",
+                "--case",
+                CASE_ID,
+                "--provider",
+                "nono",
+                "--host-profile",
+                str(host_profile),
+                "--model-profile",
+                str(model_profile),
+            ]
+        )
+
+    assert exit_code == 1
+    assert "Multiple NVIDIA GPU device nodes" in capsys.readouterr().err
+    factory.assert_not_called()
+
+
 def test_cli_run_passes_the_explicit_satyrn_agent_tool_allowlist(
     tmp_path: Path,
     host_profile: Path,

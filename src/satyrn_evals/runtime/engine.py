@@ -132,6 +132,7 @@ def evaluate(  # noqa: PLR0913 - the command line names every trial input
     completion_followups: bool = False,
     require_verification: bool = False,
     acceptance_goal: bool = False,
+    gpu_device: str | None = None,
 ) -> tuple[PublicRecord, ...]:
     """Run the approved cases serially and return one record for each trial."""
     root = Path.cwd()
@@ -155,6 +156,7 @@ def evaluate(  # noqa: PLR0913 - the command line names every trial input
             completion_followups=completion_followups,
             require_verification=require_verification,
             acceptance_goal=acceptance_goal,
+            gpu_device=gpu_device,
         ),
         provider=sandbox_provider,
         cases=cases,

@@ -100,7 +100,7 @@ The Linux path must retain the existing configuration:
    `cudaPackages.libcublas` as build inputs.
 4. Use `autoAddDriverRunpath` for the NVIDIA driver runtime path.
 5. Read `GGML_CUDA=ON` from `SOURCE.json` and set
-   `CMAKE_CUDA_ARCHITECTURES=86`.
+   `CMAKE_CUDA_ARCHITECTURES=86;89`.
 6. Add `#include <cuda/iterator>` to `ggml/src/ggml-cuda/top-k.cu` with
    `postPatch`. Newer upstream source has the same include. CCCL 3.5.0 does
    not include this header through `<cub/cub.cuh>`.

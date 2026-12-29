@@ -38,6 +38,8 @@ class ProfileRequest:
     inference-engine profile, such as the fixture proof, omits them.
     """
     application_port: int | None = None
+    gpu_device: str | None = None
+    """The selected Linux NVIDIA device node, such as /dev/nvidia5."""
 
 
 def require_toolchains(

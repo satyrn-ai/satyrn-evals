@@ -92,7 +92,7 @@ effectiveStdenv.mkDerivation {
       "-DGGML_NATIVE=OFF"
     ]
     ++ lib.optionals isLinux [
-      "-DCMAKE_CUDA_ARCHITECTURES=86"
+      "-DCMAKE_CUDA_ARCHITECTURES=86;89"
     ]
     ++ [
       "-DLLAMA_BUILD_NUMBER=${buildNumber}"

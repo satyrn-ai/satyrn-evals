@@ -31,3 +31,4 @@ class EngineConfig:
     completion_followups: bool = False
     require_verification: bool = False
     acceptance_goal: bool = False
+    gpu_device: str | None = None

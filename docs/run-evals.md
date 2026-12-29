@@ -157,16 +157,21 @@ records one container host that needed local workarounds.
 delegated cgroup directory for the user session. The Nono provider creates one
 cgroup for each command. The host must not block cgroup creation or removal.
 2. The GPU must have at least 24 GB of VRAM. The pinned `llama-server` builds
-with `CMAKE_CUDA_ARCHITECTURES=86` in `nix/llama-cpp-b9190.nix`, so the host
-GPU must support that CUDA architecture.
+with `CMAKE_CUDA_ARCHITECTURES=86;89` in `nix/llama-cpp-b9190.nix`, so the host
+GPU must support one of those CUDA architectures.
 3. The pinned `llama-server` resolves the CUDA driver library from
 `/run/opengl-driver/lib`. Expose the host driver library on that path in the
 container.
-4. The inference sandbox grants `/dev/nvidia0`, `/dev/nvidiactl`,
-`/dev/nvidia-uvm`, `/dev/nvidia-uvm-tools`, and `/dev/nvidia-caps`. Expose
-these nodes in the container. The harness uses `/dev/nvidia0` and does not
-discover another GPU device index. A container that exposes the GPU at another
-device index does not run the inference sandbox.
+4. The harness selects one Linux NVIDIA GPU device node that matches
+`/dev/nvidia[0-9]+`. With one device node, it selects that node automatically.
+With several nodes, pass `--gpu-device <index>` to `run`. If stdin is a
+terminal, the command prompts once on stderr. Without a terminal and without
+`--gpu-device`, the command fails and lists the available indices. With no
+device node, the command fails before inference starts. `qualify` needs no
+GPU. The inference and hardware-enabled agent sandboxes grant the selected
+device node, `/dev/nvidiactl`, `/dev/nvidia-uvm`, `/dev/nvidia-uvm-tools`,
+and `/dev/nvidia-caps`. Expose these nodes in the container. The trial record
+names the selected device path.
 5. A container without user namespaces needs a `nixbld` group and Nix build
 users. Create them as root before you enter the development shell. The command
 syntax depends on the distribution. For a Debian-based container:

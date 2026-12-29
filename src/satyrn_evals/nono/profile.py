@@ -48,8 +48,7 @@ whole /proc directory would let same-UID processes read each other's
 environment through /proc/<pid>/environ.
 """
 
-_NVIDIA_FILES: tuple[str, ...] = (
-    "/dev/nvidia0",
+_NVIDIA_CONTROL_FILES: tuple[str, ...] = (
     "/dev/nvidiactl",
     "/dev/nvidia-uvm",
     "/dev/nvidia-uvm-tools",
@@ -126,13 +125,14 @@ def _base_grants() -> list[JsonValue]:
     return grants
 
 
-def _linux_hardware_grants() -> list[JsonValue]:
+def _linux_hardware_grants(gpu_device: str | None) -> list[JsonValue]:
     grants: list[JsonValue] = [
         _grant("/sys/devices/system/cpu/online", "read", "file"),
     ]
     if _path_exists("/proc/driver"):
         grants.append(_grant("/proc/driver", "read_write"))
-    for path in _NVIDIA_FILES:
+    selected_device = gpu_device or "/dev/nvidia0"
+    for path in (selected_device, *_NVIDIA_CONTROL_FILES):
         grants.append(_grant(path, "read_write", "file"))
     grants.append(_grant("/dev/nvidia-caps", "read"))
     if _path_exists("/run/opengl-driver"):
@@ -193,7 +193,7 @@ def build_profile(  # noqa: PLR0912 - one branch per phase and hardware rule
                 raise ValueError("The agent hardware phase requires a model path")
             filesystem.append(_grant(request.model_path, "read", "file"))
             if system == "Linux":
-                filesystem.extend(_linux_hardware_grants())
+                filesystem.extend(_linux_hardware_grants(request.gpu_device))
             else:
                 filesystem.extend(_grant(path, "read") for path in _METAL_DIRECTORIES)
                 # satyrn-agent stages the native session payload in /tmp.
@@ -273,7 +273,7 @@ def build_profile(  # noqa: PLR0912 - one branch per phase and hardware rule
         ]
         if request.hardware:
             if system == "Linux":
-                filesystem.extend(_linux_hardware_grants())
+                filesystem.extend(_linux_hardware_grants(request.gpu_device))
             else:
                 filesystem.extend(_grant(path, "read") for path in _METAL_DIRECTORIES)
         network = {

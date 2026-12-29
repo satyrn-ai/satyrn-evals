@@ -161,6 +161,7 @@ class AttemptSandbox:
             model_profile_sha256=self._model_profile_sha256,
             platform=platform.system(),
             architecture=platform.machine(),
+            gpu_device=self.attempt.config.gpu_device,
             hardware=self._hardware,
             preflight=self._preflight,
             cleanup=self._cleanup,
@@ -254,6 +255,7 @@ class AttemptSandbox:
                 hardware=self.attempt.agent.agent_hardware,
                 toolchains=agent_toolchains,
                 model_path=self.attempt.config.model_profile.path,
+                gpu_device=self.attempt.config.gpu_device,
             )
             verifier_request = ProfileRequest(
                 phase="verifier",
@@ -298,6 +300,7 @@ class AttemptSandbox:
                     inference_port=self.port,
                     hardware=True,
                     model_path=self.attempt.config.model_profile.path,
+                    gpu_device=self.attempt.config.gpu_device,
                 )
                 self._inference_profile_sha256 = provider.write_profile(
                     inference_request, self.inference_profile_path

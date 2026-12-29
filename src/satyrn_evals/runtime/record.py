@@ -233,6 +233,7 @@ class SandboxMetadata(BaseModel):
     model_profile_sha256: Sha256Hex
     platform: NonEmptyStr
     architecture: NonEmptyStr
+    gpu_device: str | None = None
     hardware: HardwareBlock
     preflight: PreflightBlock
     cleanup: CleanupBlock
@@ -319,6 +320,8 @@ def write_record(record: PublicRecord, path: Path) -> None:
     excluded: dict[str, object] = {}
     if record.error is None:
         excluded["error"] = True
+    if record.sandbox.gpu_device is None:
+        excluded["sandbox"] = {"gpu_device": True}
     runtime = record.configuration.runtime
     runtime_excluded: dict[str, object] = {}
     if runtime is not None:

@@ -54,6 +54,7 @@ class NonoProfileTests(unittest.TestCase):
         phase: Literal["agent", "verifier", "application", "inference"],
         hardware: bool = False,
         application_port: int | None = None,
+        gpu_device: str | None = None,
     ) -> ProfileRequest:
         return ProfileRequest(
             phase=phase,
@@ -66,6 +67,7 @@ class NonoProfileTests(unittest.TestCase):
             hardware=hardware,
             model_path=self.model if phase == "inference" else None,
             application_port=application_port,
+            gpu_device=gpu_device,
         )
 
     def grants(self, profile: dict[str, JsonValue]) -> dict[str, dict[str, JsonValue]]:
@@ -353,6 +355,28 @@ class NonoProfileTests(unittest.TestCase):
                 grants[path], {"path": path, "kind": "file", "access": "read_write"}
             )
         self.assertEqual(grants["/dev/nvidia-caps"]["access"], "read")
+
+    def test_linux_inference_grants_the_selected_gpu_device(self) -> None:
+        with (
+            patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
+            patch("satyrn_evals.nono.profile._path_exists", return_value=True),
+        ):
+            profile = build_profile(
+                self.request("inference", True, gpu_device="/dev/nvidia5"),
+                self.host,
+            )
+        grants = self.grants(profile)
+        self.assertIn("/dev/nvidia5", grants)
+        self.assertNotIn("/dev/nvidia0", grants)
+        for path in (
+            "/dev/nvidia5",
+            "/dev/nvidiactl",
+            "/dev/nvidia-uvm",
+            "/dev/nvidia-uvm-tools",
+        ):
+            self.assertEqual(
+                grants[path], {"path": path, "kind": "file", "access": "read_write"}
+            )
 
     def test_macos_inference_uses_default_mode_and_metal_runtime(self) -> None:
         with patch("satyrn_evals.nono.profile.platform.system", return_value="Darwin"):
