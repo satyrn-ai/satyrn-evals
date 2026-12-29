@@ -173,7 +173,7 @@ command. The host must not block cgroup creation or removal.
 2. The GPU must have at least 24 GB of VRAM. On Linux, the pinned
    `llama-server` in `nix/llama-cpp-b9190.nix` sets
    `CMAKE_CUDA_ARCHITECTURES=80-virtual;80-real;86-real;89-real;90-real;120a-real`.
-   The build includes device code for these targets:
+   The build includes device code and PTX for these targets:
 
    - `80-real`: A100.
    - `86-real`: RTX 3090, RTX A5000, A40.
@@ -182,10 +182,12 @@ command. The host must not block cgroup creation or removal.
    - `120a-real`: RTX 5090, RTX PRO 6000 Blackwell.
    - `80-virtual`: PTX for GPUs newer than target 80.
 
-   The trial-verified GPUs are the GPU models with a completed real trial on
-   this build. No GPU has a completed real trial yet. Add a GPU model to this
-   list only after a real trial on that GPU. The
-   [build record](research/2026-12-29-nvidia-gpu-architectures-build.md)
+   Trial-verified GPUs:
+
+   - No trial-verified GPU.
+
+   Add a GPU model to this list only after a real trial on that GPU completes.
+   The [build record](research/2026-12-29-nvidia-gpu-architectures-build.md)
    records the build measurements.
 3. The pinned `llama-server` resolves the CUDA driver library from
 `/run/opengl-driver/lib`. Expose the host driver library on that path in the
