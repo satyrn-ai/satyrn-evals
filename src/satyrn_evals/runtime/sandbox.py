@@ -614,6 +614,7 @@ class AttemptSandbox:
                 (item.error_stage for item in results if item.error_stage is not None),
                 None,
             ),
+            timed_out=any(item.timed_out for item in results),
         )
 
     def _seed_cache(self, lock: Path, interpreter: Path) -> Path:

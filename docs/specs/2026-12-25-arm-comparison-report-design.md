@@ -40,7 +40,8 @@ profile digest, host profile digest, and agent metadata (`name`, `version`,
   - `case`, `case_sha256`
   - `arms`: summaries sorted by `arm_id`, each with the arm identity, trial
     counts, valid and invalid trial counts, passed and failed valid trials,
-    pass rate, mean duration of valid trials, and per-check pass rates
+    pass rate, fixed-sample pass rate, outcome reason counts, mean duration
+    of valid trials, and per-check pass rates
   - `ranking`: arm ids in rank order
   - `best_observed`: the ids of the arms with the highest pass rate among
     valid trials, or an empty list when no arm has a valid trial
@@ -48,6 +49,19 @@ profile digest, host profile digest, and agent metadata (`name`, `version`,
 The check summary counts only mechanically valid trials. A missing check
 outcome in a valid trial counts as failed. The pass rate is `null` when an arm
 has no valid trial.
+
+`pass_rate` is the valid-only pass rate, `passed_trials` divided by
+`valid_trials`, or `null` when `valid_trials` is 0.
+`fixed_sample_pass_rate` is the number of records with `status: passed`
+divided by all `trials` in the arm, or `null` when `trials` is 0. The two
+rates are equal when every trial in the arm is mechanically valid.
+
+`outcome_reasons` maps each non-null `outcome_reason` value that occurs in
+the arm records to its count over all trials of the arm. It omits reasons
+whose count is 0. A model parser error or request-limit exit is a model
+outcome, so it has `mechanical_status: valid` and counts in `valid_trials`.
+When its `status` is `agent_failed`, it counts in `failed_trials` and lowers
+both pass rates.
 
 ## Ranking rule
 

@@ -46,6 +46,8 @@ class ArmSummary(BaseModel):
     passed_trials: int
     failed_trials: int
     pass_rate: float | None
+    fixed_sample_pass_rate: float | None
+    outcome_reasons: dict[str, int]
     mean_duration_seconds: float | None
     checks: dict[str, CheckSummary]
 
@@ -122,6 +124,13 @@ def _summarize_arm(records: Sequence[PublicRecord], arm_id: str) -> ArmSummary:
     passed = sum(1 for record in valid if record.status == "passed")
     failed = len(valid) - passed
     pass_rate = passed / len(valid) if valid else None
+    fixed_sample_passed = sum(1 for record in records if record.status == "passed")
+    fixed_sample_pass_rate = fixed_sample_passed / len(records) if records else None
+    outcome_reasons: dict[str, int] = {}
+    for record in records:
+        if record.outcome_reason is not None:
+            reason = record.outcome_reason
+            outcome_reasons[reason] = outcome_reasons.get(reason, 0) + 1
     mean_duration = (
         sum(record.timing.duration_seconds for record in valid) / len(valid)
         if valid
@@ -157,6 +166,8 @@ def _summarize_arm(records: Sequence[PublicRecord], arm_id: str) -> ArmSummary:
         passed_trials=passed,
         failed_trials=failed,
         pass_rate=pass_rate,
+        fixed_sample_pass_rate=fixed_sample_pass_rate,
+        outcome_reasons=outcome_reasons,
         mean_duration_seconds=mean_duration,
         checks=checks,
     )

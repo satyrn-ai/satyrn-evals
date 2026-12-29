@@ -46,6 +46,9 @@ type Status = Literal[
 type MechanicalStatus = Literal["valid", "invalid"]
 """What the engine and the sandbox did, apart from the result."""
 
+type OutcomeReason = Literal["timeout", "parser_error", "request_limit"]
+"""An explicit agent deadline or model outcome cause."""
+
 type CheckStatus = Literal["passed", "failed", "incomplete"]
 """The outcome of the graded checks only."""
 
@@ -308,6 +311,9 @@ class PublicRecord(BaseModel):
     metrics: RunMetrics
     configuration: ConfigurationBlock = Field(default_factory=ConfigurationBlock)
     workspace: WorkspaceDigestsBlock | None = None
+    outcome_reason: OutcomeReason | None = None
+    """The explicit timeout or model outcome cause, or null for another result."""
+
     error: ErrorBlock | None = None
 
 

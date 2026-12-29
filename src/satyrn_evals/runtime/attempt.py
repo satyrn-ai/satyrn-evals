@@ -67,11 +67,13 @@ if TYPE_CHECKING:
         CheckStatus,
         ErrorStage,
         MechanicalStatus,
+        OutcomeReason,
         SandboxMetadata,
         Status,
     )
     from satyrn_evals.runtime.sandbox import InternalStage
     from satyrn_evals.sandbox.model_profile import ModelProfile
+    from satyrn_evals.sandbox.process import CommandResult
     from satyrn_evals.sandbox.provider import SandboxProvider
 
 
@@ -98,7 +100,7 @@ class Attempt:
     started_at: datetime | None = None
     finished_at: datetime | None = None
     agent_exit_code: int | None = None
-    agent_cleanup_error: str | None = None
+    outcome_reason: OutcomeReason | None = None
     grade: GradeBlock | None = None
     sandbox: AttemptSandbox | None = None
     sandbox_metadata: SandboxMetadata | None = None
@@ -236,6 +238,54 @@ def _effective_configuration_sha256(
     }
     content = json.dumps(document, sort_keys=True).encode()
     return hashlib.sha256(content).hexdigest()
+
+PARSER_ERROR_MARKER: str = "model response ended with parser_error"
+"""The agent stderr text of a terminal model parser error."""
+
+REQUEST_LIMIT_MARKER: str = "exceed the request_limit of"
+"""The agent stderr text of a model request budget exhaustion."""
+
+
+def _timeout_message(timeout_seconds: float) -> str:
+    """Return the deadline diagnostic for one agent timeout."""
+    return f"Agent command timed out after {timeout_seconds:g} seconds"
+
+
+def _stderr_lines(path: Path) -> list[str]:
+    """Return the last non-empty lines of an agent stderr log."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return lines[-200:]
+
+
+def _agent_outcome(
+    result: CommandResult,
+    *,
+    timeout_seconds: float,
+    stderr_lines: list[str],
+) -> tuple[OutcomeReason | None, ErrorBlock | None]:
+    """Return the outcome reason and agent fault block for one command result."""
+    if result.timed_out or result.exit_code == TIMEOUT_EXIT_CODE:
+        message = _timeout_message(timeout_seconds)
+        if result.cleanup_error is not None:
+            message = f"{message}. Cleanup error: {result.cleanup_error}"
+        return "timeout", ErrorBlock(stage="stopped", message=message)
+    if (
+        result.exit_code == 1
+        and result.cleanup_error is None
+        and result.error_stage is None
+    ):
+        for line in reversed(stderr_lines):
+            if PARSER_ERROR_MARKER in line:
+                return "parser_error", ErrorBlock(stage="agent", message=line)
+            if REQUEST_LIMIT_MARKER in line:
+                return "request_limit", ErrorBlock(stage="agent", message=line)
+    if result.cleanup_error is not None and result.error_stage is None:
+        return None, ErrorBlock(stage="cleanup", message=result.cleanup_error)
+    return None, None
 
 
 def _validated_profile_bytes(model_profile: ModelProfile) -> bytes:
@@ -388,7 +438,17 @@ async def run_agent_async(attempt: Attempt, provider: SandboxProvider) -> None:
     await attempt.sandbox.start()
     result = await attempt.sandbox.run_agent(attempt.case.prompts)
     attempt.agent_exit_code = result.exit_code
-    attempt.agent_cleanup_error = result.cleanup_error
+    stderr_path = attempt.artifacts / "agent.stderr.log"
+    stderr_lines = _stderr_lines(stderr_path) if stderr_path.is_file() else []
+    outcome_reason, command_error = _agent_outcome(
+        result,
+        timeout_seconds=attempt.agent.timeout_seconds,
+        stderr_lines=stderr_lines,
+    )
+    attempt.outcome_reason = outcome_reason
+    if command_error is not None and attempt.error is None:
+        # Record the command fault before cleanup so a later close fault cannot replace it.
+        attempt.error = command_error
 
 
 def empty_grade() -> GradeBlock:
@@ -439,16 +499,16 @@ def status_for(  # noqa: PLR0911 - the status rules are one ordered table
         return "sandbox_failed"
     exit_codes = [check.exit_code for check in grade.checks.values()]
     if (
-        agent_exit_code == SANDBOX_FAILURE_EXIT_CODE
-        or SANDBOX_FAILURE_EXIT_CODE in exit_codes
-    ):
-        return "sandbox_failed"
-    if (
         stage == "stopped"
         or agent_exit_code == TIMEOUT_EXIT_CODE
         or TIMEOUT_EXIT_CODE in exit_codes
     ):
         return "stopped"
+    if (
+        agent_exit_code == SANDBOX_FAILURE_EXIT_CODE
+        or SANDBOX_FAILURE_EXIT_CODE in exit_codes
+    ):
+        return "sandbox_failed"
     if stage == "verifier":
         return "grader_failed"
     if goal_exhausted and agent_exit_code == 1 and error is None:
@@ -473,18 +533,22 @@ def mechanical_status_for(  # noqa: PLR0913 - the status rule reads the full tri
     sandbox_metadata: SandboxMetadata | None = None,
     *,
     goal_exhausted: bool = False,
+    outcome_reason: OutcomeReason | None = None,
 ) -> MechanicalStatus:
     """Report what the sandbox and the harness did, apart from the result.
 
     A valid trial shows that the engine and the sandbox completed. It says
-    nothing about the quality of the code the agent wrote.
+    nothing about the quality of the code the agent wrote. A model parser
+    error or request-limit exit is a model outcome, not a harness fault.
     """
     stage = error.stage if error is not None else None
     if stage in MECHANICAL_FAILURES:
         return "invalid"
-    if agent_exit_code not in {0, None} and not (
-        goal_exhausted and agent_exit_code == 1
-    ):
+    model_exit = (
+        outcome_reason in {"parser_error", "request_limit"} and agent_exit_code == 1
+    )
+    goal_exit = goal_exhausted and agent_exit_code == 1
+    if agent_exit_code not in {0, None} and not (model_exit or goal_exit):
         return "invalid"
     exit_codes = [check.exit_code for check in grade.checks.values()]
     if any(
@@ -558,9 +622,6 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
         isinstance(metrics.goal_exhaustions, int) and metrics.goal_exhaustions > 0
     )
     runtime_configuration = _runtime_configuration(attempt)
-    error = attempt.error
-    if error is None and attempt.agent_cleanup_error is not None:
-        error = ErrorBlock(stage="cleanup", message=attempt.agent_cleanup_error)
     capability_ids = (
         metrics.capability_ids if isinstance(metrics.capability_ids, tuple) else None
     )
@@ -573,6 +634,8 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
             attempt, runtime_configuration, capability_ids
         ),
     )
+    error = attempt.error
+    outcome_reason = attempt.outcome_reason
     record = PublicRecord(
         schema_version=5,
         case=attempt.case.spec.id,
@@ -592,6 +655,7 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
             error,
             attempt.sandbox_metadata,
             goal_exhausted=goal_exhausted,
+            outcome_reason=outcome_reason,
         ),
         check_status=check_status_for(attempt.grade),
         agent=AgentBlock(
@@ -621,6 +685,7 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
         metrics=metrics,
         configuration=configuration,
         workspace=workspace_digests,
+        outcome_reason=outcome_reason,
         error=error,
     )
     write_record(record, attempt.artifacts / "result.json")

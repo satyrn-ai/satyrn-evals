@@ -105,6 +105,15 @@ separate from a [case](#case) and a [host profile](#host-profile).
 
 Related: [public record](#public-record).
 
+## Outcome reason
+
+An explicit cause in the [public record](#public-record) for an agent
+timeout or a model stop: `timeout`, `parser_error`, or `request_limit`. The
+value is `null` when none of these causes applies.
+
+Related: [harness design](specs/2026-12-13-eval-harness-design.md#outcome-reasons-and-command-diagnostics)
+and [public record](#public-record).
+
 ## Pathology
 
 A failure shape in which the agent and the model get stuck, do the wrong
@@ -202,3 +211,21 @@ the selected profile exposes, and Pi keeps its fixed four tools.
 The recent-context token count that Satyrn Agent automatic compaction retains,
 selected by `satyrn-evals run --compaction-keep-recent-tokens N`. The default
 keeps the ds4-py tail budget, and Pi keeps its fixed settings.
+
+## Trial
+
+One eval run that `satyrn-evals qualify` and `satyrn-evals run` operate on a
+[case](#case) with a [host profile](#host-profile) and a
+[model profile](#model-profile). A build measurement is not a trial and does
+not show that a GPU operates.
+
+Related: [run a trial](run-evals.md#run-a-trial) and
+[trial-verified GPU](#trial-verified-gpu).
+
+## Trial-verified GPU
+
+A GPU model that the operator guide lists only after a completed real trial on
+that model with the pinned build. The guide keeps this list separate from the
+compiled CUDA targets.
+
+Related: [operator guide](run-evals.md) and [trial](#trial).

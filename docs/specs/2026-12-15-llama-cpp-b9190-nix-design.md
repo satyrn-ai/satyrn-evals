@@ -34,7 +34,8 @@ digest as history and is not an operator recipe.
 The build must:
 
 1. Use commit `b64739ea393b3c9d07cc9907e0a611f707838051`.
-2. Build `llama-server` with CUDA for the RTX 3090 on Linux.
+2. Build `llama-server` with CUDA on Linux for the target list
+   `80-virtual;80-real;86-real;89-real;90-real;120a-real`.
 3. Build `llama-server` with Metal on Darwin.
 4. Read the backend flags for each host from `SOURCE.json`.
 5. Report version `9190` and commit prefix `b64739e`.
@@ -43,7 +44,8 @@ The build must:
    host.
 
 This cycle does not change the model, the case, or the harness pins. It keeps
-the Linux CUDA configuration unchanged. The Darwin follow-up proves the package
+the Linux CUDA configuration unchanged except the target list in
+`nix/llama-cpp-b9190.nix`. The Darwin follow-up proves the package
 and the operator path, not a real macOS trial. An operator must qualify the
 case with a host profile before a trial. The `qualify` command is model-free.
 A selected model profile owns the model weights and digest.
@@ -100,7 +102,7 @@ The Linux path must retain the existing configuration:
    `cudaPackages.libcublas` as build inputs.
 4. Use `autoAddDriverRunpath` for the NVIDIA driver runtime path.
 5. Read `GGML_CUDA=ON` from `SOURCE.json` and set
-   `CMAKE_CUDA_ARCHITECTURES=86;89`.
+   `CMAKE_CUDA_ARCHITECTURES=80-virtual;80-real;86-real;89-real;90-real;120a-real`.
 6. Add `#include <cuda/iterator>` to `ggml/src/ggml-cuda/top-k.cu` with
    `postPatch`. Newer upstream source has the same include. CCCL 3.5.0 does
    not include this header through `<cub/cub.cuh>`.

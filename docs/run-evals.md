@@ -174,12 +174,28 @@ records one container host that needed local workarounds.
 
 ### Linux container host requirements
 
-1. The host kernel must use cgroup v2. The container must have a writable
-delegated cgroup directory for the user session. The Nono provider creates one
-cgroup for each command. The host must not block cgroup creation or removal.
-2. The GPU must have at least 24 GB of VRAM. The pinned `llama-server` builds
-with `CMAKE_CUDA_ARCHITECTURES=86;89` in `nix/llama-cpp-b9190.nix`, so the host
-GPU must support one of those CUDA architectures.
+1. The host kernel must use cgroup v2. The host must delegate a writable cgroup
+directory to the user session. The Nono provider creates one cgroup for each
+command. The host must not block cgroup creation or removal.
+2. The GPU must have at least 24 GB of VRAM. On Linux, the pinned
+   `llama-server` in `nix/llama-cpp-b9190.nix` sets
+   `CMAKE_CUDA_ARCHITECTURES=80-virtual;80-real;86-real;89-real;90-real;120a-real`.
+   The build includes device code and PTX for these targets:
+
+   - `80-real`: A100.
+   - `86-real`: RTX 3090, RTX A5000, A40.
+   - `89-real`: RTX 4090, L4, L40S, RTX 6000 Ada.
+   - `90-real`: H100, H200.
+   - `120a-real`: RTX 5090, RTX PRO 6000 Blackwell.
+   - `80-virtual`: PTX for GPUs newer than target 80.
+
+   Trial-verified GPUs:
+
+   - No trial-verified GPU.
+
+   Add a GPU model to this list only after a real trial on that GPU completes.
+   The [build record](research/2026-12-29-nvidia-gpu-architectures-build.md)
+   records the build measurements.
 3. The pinned `llama-server` resolves the CUDA driver library from
 `/run/opengl-driver/lib`. Expose the host driver library on that path in the
 container.
@@ -216,16 +232,23 @@ Hugging Face, or virtual environment commands:
    export VIRTUALENV_OVERRIDE_APP_DATA=/root/.cache/virtualenv
    ```
 
-7. The default model profile uses the model digest in
-`src/satyrn_evals/SOURCE.json`. If the digest of the model weights file in the
-container differs, read the digest of that file. To make a local pin for that
-weights file, change `model.sha256` in `src/satyrn_evals/SOURCE.json` to the
-digest of that weights file, then generate the model profile again with
-`satyrn-evals model-profile`. The profile and the public record carry the
-changed digest. Do not compare records from a local pin with records from the
-pinned digest, and do not use a changed pin for an evidence run. A separate
-model keeps the pinned `SOURCE.json` unchanged and uses the model profile
-overrides in [prerequisites](#prerequisites) step 4.
+7. Use [prerequisites](#prerequisites) step 4 to generate the model profile for
+   the weights file in the container. The `model-profile` command measures the
+   digest of the supplied weights file.
+
+   The default model profile uses the model digest in
+   `src/satyrn_evals/SOURCE.json`. If the digest of the model weights file in the
+   container differs, read the digest of that file. To make a local pin for that
+   weights file, change `model.sha256` in `src/satyrn_evals/SOURCE.json` to the
+   digest of that weights file, then generate the model profile again with
+   `satyrn-evals model-profile`. The profile and the public record carry the
+   changed digest. Do not compare records from a local pin with records from the
+   pinned digest, and do not use a changed pin for an evidence run. A separate
+   model keeps the pinned `SOURCE.json` unchanged and uses the model profile
+   overrides in [prerequisites](#prerequisites) step 4.
+8. The host NVIDIA driver must be branch R580 or later (version 580 or later)
+   for CUDA 13 minor version compatibility. The pinned CUDA 13.5 toolkit
+   matches branch R620, and the new features in CUDA 13.5 need R620 or later.
 
 ## Warning
 
@@ -392,13 +415,15 @@ uv run --frozen satyrn-evals run \
 
 `--host-profile` and `--model-profile` are both required. `--provider` is
 required and accepts only `nono`. `--run-root` defaults to `runs/`. Use an
-absolute path outside the repository for the run root. `--runs` defaults to 1.
-`--runs` gives the number of independent trials for the case. Each trial has its
-own run id, workspace, and record. The command line refuses 0 and negative
-values. The command prints the absolute path of each record as a JSON string on
-one line. Exit code 0 means every trial is mechanically valid. A failed check is
-a result, not a mechanical fault, so such a trial also returns 0. Exit code 1
-reports a mechanical fault.
+absolute path outside the repository for the run root. `--runs` defaults to
+1.
+`--runs` gives the number of independent trials for the case. Each trial has
+its own run id, workspace, and record. The command line refuses 0 and negative
+values. The command prints the absolute path of each record as a JSON string
+on one line. Exit code 0 means every trial is mechanically valid. A failed
+check is a result, not a mechanical fault, so such a trial also returns 0. A
+model parser error or a request-limit exit is a model outcome, so a trial
+with only that fault also returns 0. Exit code 1 reports a mechanical fault.
 
 ## Preflight identity
 
@@ -726,8 +751,8 @@ Git ignores the default run root, because `.gitignore` lists `/runs/`.
 ## Read the results
 
 Use `result.json` as the authority for one trial. It holds `status`,
-`mechanical_status`, `check_status`, the check outcomes, `metrics`, and
-`timing`.
+`mechanical_status`, `check_status`, the check outcomes, `outcome_reason`,
+`error`, `metrics`, and `timing`.
 
 - `mechanical_status: valid` means the engine and sandbox completed. It does
   not mean the agent passed.
@@ -735,13 +760,28 @@ Use `result.json` as the authority for one trial. It holds `status`,
   `check_status: failed`. Both a passed and a failed valid trial return exit
   code 0 from `run`.
 - `mechanical_status: invalid` reports a trial that is not a usable mechanical
-  result. This includes a non-zero agent exit, an agent timeout, a sandbox or
-  cleanup fault, a grader infrastructure exit, or missing checks. `run` returns
-  exit code 1 in that case.
-- An agent timeout normally reports `status: stopped`, `agent_exit_code: 124`,
-  `mechanical_status: invalid`, and exit code 1. If cleanup also records a
-  fault, it can report `status: sandbox_failed`, `mechanical_status: invalid`,
-  and `agent_exit_code: 125`.
+  result. This includes a non-zero agent exit without a listed model outcome,
+  an agent timeout, a sandbox or cleanup fault, a grader infrastructure exit,
+  or missing checks. `run` returns exit code 1 in that case.
+- An agent deadline timeout reports `status: stopped`,
+  `outcome_reason: timeout`, `agent_exit_code: 124`, and
+  `mechanical_status: invalid`. `run` returns exit code 1. The trial reports
+  `stopped` even when command cleanup records a fault. The `error` block has
+  `stage: stopped` and names the timeout and any cleanup diagnostic.
+- `outcome_reason` names an explicit cause: `timeout`, `parser_error`,
+  `request_limit`, or `null`.
+- A model parser error reports `status: agent_failed`,
+  `outcome_reason: parser_error`, `agent_exit_code: 1`, and `error.stage: agent`.
+  This rule applies when `agent.stderr.log` holds the line
+  `satyrn-agent: model response ended with parser_error` and the agent command
+  had no cleanup fault. If every check ran and sandbox cleanup completed,
+  `mechanical_status` is `valid` and `run` returns 0.
+- A request-limit exit follows the same rule with
+  `outcome_reason: request_limit` and `exceed the request_limit of` in
+  `agent.stderr.log`.
+- A non-timeout command cleanup fault reports `error.stage: cleanup` with
+  the cleanup diagnostic. It keeps `status: sandbox_failed` and
+  `mechanical_status: invalid`.
 
 Read `grader-<n>.stdout.log` and `grader-<n>.stderr.log` for a failed check.
 Read `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log` for an
@@ -780,16 +820,23 @@ Use the `report` command to compare the trial records below a run root:
 uv run --frozen satyrn-evals report --run-root <run-root>
 ```
 
-The command reads only `<run-root>/runs/*/result.json` and writes one JSON
-decision report to stdout. It groups records by the configuration block and by
-model (model, model digest, model profile digest, host profile digest, and
-agent metadata) and by case. Each case reports repeat counts, valid and
-invalid trials, pass and fail counts, pass rates, mean valid duration,
-per-check pass rates, a ranking, and a `leader`, `tie`, or `inconclusive`
-decision. Each arm summary names the arm and its effective configuration hash.
-Arms rank by pass rate, then fewer invalid trials, then mean duration. The
-report is descriptive and makes no comparative claim without a preregistered
-decision rule. A missing or invalid record exits 1.
+The command reads only `<run-root>/runs/*/result.json` and writes one JSON arm
+comparison report to stdout. It groups records by arm (model, model digest,
+model profile digest, host profile digest, and agent metadata), case id, and
+`case_sha256`. Each case entry reports repeat counts, valid and invalid trials,
+pass and fail counts, pass rates, mean valid duration, per-check pass rates, a
+ranking, and `best_observed`. Each arm reports `pass_rate` as the pass rate
+among valid trials. Each arm also reports `fixed_sample_pass_rate` over all
+trials in the arm and `outcome_reasons` counts for each non-null outcome
+reason. `best_observed` holds the ids of the arms with the
+highest pass rate among valid trials. It is an empty list when no arm has a
+valid trial, and it uses no lower ranking key. Arms rank by pass rate, then
+fewer invalid trials, then mean duration. The report is descriptive and makes
+no comparative claim without a preregistered decision rule. A missing or
+invalid record exits 1.
+
+Use one GPU model for a comparison. Different GPU architectures can give
+different output and different times, also at temperature 0.
 
 ## Model-free and sandbox tests
 
@@ -881,7 +928,8 @@ treat a check outcome as a claim about a model.
 | `schema_version must be 3 for a host profile` | The host profile uses a schema version other than 3 | Generate the host profile again with `satyrn-evals host-profile` |
 | `A schema version 3 host profile holds no model fields: ...` | The host profile holds a `model_` field | Remove the model field. It belongs in the model profile |
 | `The command prints no output for a long time` | `run` has no progress output and model load can take time | Wait for the record path. Inspect `agent.trace.jsonl`, `inference.stderr.log`, and the other logs below the run root if you need progress |
-| `status: sandbox_failed` and `agent_exit_code: 125` after a long agent run | The agent reached its timeout or cleanup recorded a fault | Read `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log`. A timeout that also records a cleanup fault reports `sandbox_failed` |
+| `status: stopped` and `outcome_reason: timeout` | The agent reached its deadline | Read `error.message` for the timeout and cleanup diagnostics. A cleanup fault during the timeout keeps `status: stopped` |
+| `status: sandbox_failed` and `agent_exit_code: 125` after an agent run | The agent command or its cleanup recorded a fault | Read `error.message` in `result.json` when present, then `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log` |
 | `inference server exited before it was ready: exit ..., runtime log: ...` | The selected server exited during model load or startup | Read the runtime log error. Use a server that supports the model format, or check the model file and hardware grants. Run `check-inference` before a long batch |
 | `toolchain_paths must contain pi, python, llama.cpp, and shell` | The profile lacks a required toolchain | Generate the profile again, or add the toolchain with an absolute path |
 | `The host profile names no uv executable` | No `toolchain_paths.python` entry names `uv` | Enter `devenv shell` and generate the profile again |
