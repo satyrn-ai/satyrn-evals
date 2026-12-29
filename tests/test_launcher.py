@@ -10,6 +10,9 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import override
+from unittest.mock import Mock, patch
+
+from nono_py import AccessMode
 
 
 class LauncherTests(unittest.TestCase):
@@ -47,7 +50,7 @@ class LauncherTests(unittest.TestCase):
         )
         return completed.returncode
 
-    def test_the_launcher_executes_the_command_in_place(self) -> None:
+    def test_the_launcher_spawns_the_command_by_default(self) -> None:
         code = "import os; print(os.getpid())"
         request = self._request([sys.executable, "-c", code], "pid")
         process = subprocess.Popen(
@@ -55,7 +58,58 @@ class LauncherTests(unittest.TestCase):
             env=os.environ,
         )
         assert process.wait() == 0
-        assert self.stdout.read_text().strip() == str(process.pid)
+        assert int(self.stdout.read_text().strip()) != process.pid
+
+    def test_linux_sandbox_launcher_applies_capabilities_before_exec(self) -> None:
+        from satyrn_evals.nono.launcher import main
+
+        declaration = {
+            "schema_version": 1,
+            "phase": "agent",
+            "scratch_root": str(self.root),
+            "enforcement_mode": "seccomp",
+            "filesystem": [],
+            "network": {"mode": "block_network"},
+        }
+        profile = self.root / "profile.json"
+        profile.write_text(json.dumps(declaration))
+        self.stdout = self.root / "sandbox.out.log"
+        self.stderr = self.root / "sandbox.err.log"
+        request = self.root / "sandbox.json"
+        request.write_text(
+            json.dumps(
+                {
+                    "argv": ["/bin/echo", "hello"],
+                    "cwd": str(self.root),
+                    "profile_path": str(profile),
+                    "stdout_path": str(self.stdout),
+                    "stderr_path": str(self.stderr),
+                    "result_path": str(self.root / "result.json"),
+                }
+            )
+        )
+        capabilities = Mock()
+        with (
+            patch.dict(os.environ, {"SATYRN_NONO_LAUNCHER_APPLY_SANDBOX": "1"}),
+            patch(
+                "satyrn_evals.nono.launcher.capabilities_from_declaration",
+                return_value=capabilities,
+            ) as build,
+            patch("satyrn_evals.nono.launcher.apply_capabilities") as apply,
+            patch(
+                "satyrn_evals.nono.launcher.os.execvpe",
+                side_effect=RuntimeError("exec seen"),
+            ) as execvpe,
+            self.assertRaisesRegex(RuntimeError, "exec seen"),
+        ):
+            main(request)
+        build.assert_called_once_with(declaration, proxy_port=None)
+        capabilities.allow_file.assert_any_call(str(request), AccessMode.READ)
+        apply.assert_called_once_with(capabilities, "seccomp")
+        execvpe.assert_called_once()
+        exec_args = execvpe.call_args.args
+        assert exec_args[:2] == ("/bin/echo", ["/bin/echo", "hello"])
+        assert exec_args[2]["SATYRN_NONO_LAUNCHER_APPLY_SANDBOX"] == "1"
 
     def test_the_launcher_runs_one_command_and_records_its_output(self) -> None:
         code = "import sys; print('launcher out'); print('launcher err', file=sys.stderr); raise SystemExit(3)"

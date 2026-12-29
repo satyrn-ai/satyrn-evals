@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -34,11 +36,16 @@ def _launcher_runtime(scratch: Path) -> Path:
     runtime = Path(tempfile.mkdtemp(prefix="nono-runtime-", dir=scratch))
     package = runtime / "satyrn_evals"
     module = package / "nono"
+    runtime_package = package / "runtime"
     module.mkdir(parents=True)
+    runtime_package.mkdir(parents=True)
     (package / "__init__.py").touch()
     source = Path(__file__).resolve().parent
-    for name in ("__init__.py", "launcher.py"):
+    for name in ("__init__.py", "launcher.py", "capabilities.py"):
         shutil.copy2(source / name, module / name)
+    runtime_source = source.parent / "runtime"
+    for name in ("__init__.py", "json.py"):
+        shutil.copy2(runtime_source / name, runtime_package / name)
     return runtime
 
 
@@ -79,6 +86,69 @@ def _lifecycle_dir(request: dict[str, JsonValue]) -> str | None:
     return os.path.realpath(require_string(request["lifecycle_dir"], "lifecycle_dir"))
 
 
+def _run_launcher(command: list[str], cwd: str, environment: dict[str, str]) -> int:
+    """Start the trusted launcher and wait for the exec'd command."""
+    completed = subprocess.run(  # noqa: S603 - the worker builds the trusted argv
+        command,
+        cwd=cwd,
+        env=environment,
+        check=False,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return completed.returncode
+
+
+def _launcher_failure(result_path: Path) -> dict[str, JsonValue] | None:
+    """Read the launcher failure record, if the launcher wrote one."""
+    error_path = result_path.with_name("launcher-error.json")
+    try:
+        raw = read_json(error_path)
+    except FileNotFoundError, json.JSONDecodeError:
+        return None
+    if not isinstance(raw, dict):
+        return {
+            "exit_code": 125,
+            "error_stage": "sandbox",
+            "error": "launcher error record must be an object",
+        }
+    error = raw.get("error")
+    stage = raw.get("stage")
+    if stage != "sandbox":
+        return {
+            "exit_code": 125,
+            "error_stage": "workspace",
+            "error": str(error) if error is not None else "launcher failed",
+        }
+    return {
+        "exit_code": 125,
+        "error_stage": "sandbox",
+        "error": str(error) if error is not None else "launcher sandbox failure",
+    }
+
+
+def _linux_sandbox_environment(
+    declared: dict[str, str],
+    profile: dict[str, JsonValue],
+    proxy: object,
+    runtime: Path,
+) -> dict[str, str]:
+    """Return the launcher environment for the Linux sandbox-apply path."""
+    environment = dict(declared)
+    environment.update(_declared_environment(profile))
+    if proxy is not None:
+        environment.update(proxy.sandbox_env())
+    environment["NO_PROXY"] = ""
+    environment["no_proxy"] = ""
+    environment["SATYRN_NONO_LAUNCHER_APPLY_SANDBOX"] = "1"
+    pythonpath = [str(runtime)]
+    if bool(declared.get("PYTHONPATH")):
+        pythonpath.append(declared["PYTHONPATH"])
+    environment["PYTHONPATH"] = os.pathsep.join(pythonpath)
+    return environment
+
+
 def _execute(request_path: Path) -> dict[str, JsonValue]:
     request = require_object(read_json(request_path), "worker request")
     profile_path = Path(require_string(request.get("profile_path"), "profile_path"))
@@ -89,6 +159,7 @@ def _execute(request_path: Path) -> dict[str, JsonValue]:
     proxy = None
     stage = "sandbox"
     result: dict[str, JsonValue] = {"exit_code": 125}
+    result_path = Path(require_string(request.get("result_path"), "result_path"))
     try:
         if network.get("mode") == "proxy_only":
             stage = "proxy"
@@ -100,46 +171,63 @@ def _execute(request_path: Path) -> dict[str, JsonValue]:
                 )
             )
         stage = "sandbox"
-        capabilities = capabilities_from_profile(profile_path, proxy)
-        capabilities.allow_file(str(request_path), AccessMode.READ)
-        for key in ("stdout_path", "stderr_path"):
-            capabilities.allow_file(
-                require_string(request.get(key), key), AccessMode.READ_WRITE
-            )
         runtime = _launcher_runtime(
             Path(require_string(profile.get("scratch_root"), "scratch_root"))
         )
-        environment = dict(declared)
-        environment.update(_declared_environment(profile))
-        if proxy is not None:
-            environment.update(proxy.sandbox_env())
-        environment["NO_PROXY"] = ""
-        environment["no_proxy"] = ""
-        pythonpath = [str(runtime)]
-        if bool(declared.get("PYTHONPATH")):
-            pythonpath.append(declared["PYTHONPATH"])
-        environment["PYTHONPATH"] = os.pathsep.join(pythonpath)
-        command = [
-            sys.executable,
-            # The workspace is the cwd, so a safe path keeps it off sys.path
-            # and an agent module cannot stand in for the trusted launcher.
-            "-P",
-            "-m",
-            "satyrn_evals.nono.launcher",
-            str(request_path),
-        ]
-        options: _SandboxOptions = {
-            "cwd": require_string(request.get("cwd"), "cwd"),
-            "env": list(environment.items()),
-            "inherit_env": False,
-            "enforcement_mode": require_string(
-                profile.get("enforcement_mode"), "enforcement_mode"
-            ),
-        }
-        if lifecycle_dir is not None:
-            options["lifecycle_dir"] = lifecycle_dir
-        executed = sandboxed_exec(capabilities, command, **options)
-        result = {"exit_code": executed.exit_code}
+        if platform.system() == "Linux":
+            environment = _linux_sandbox_environment(declared, profile, proxy, runtime)
+            command = [
+                sys.executable,
+                "-P",
+                "-m",
+                "satyrn_evals.nono.launcher",
+                str(request_path),
+            ]
+            if proxy is not None:
+                command.append(str(proxy.port))
+            exit_code = _run_launcher(
+                command=command,
+                cwd=require_string(request.get("cwd"), "cwd"),
+                environment=environment,
+            )
+            failure = _launcher_failure(result_path)
+            result = failure or {"exit_code": exit_code}
+        else:
+            capabilities = capabilities_from_profile(profile_path, proxy)
+            capabilities.allow_file(str(request_path), AccessMode.READ)
+            for key in ("stdout_path", "stderr_path"):
+                capabilities.allow_file(
+                    require_string(request.get(key), key), AccessMode.READ_WRITE
+                )
+            environment = dict(declared)
+            environment.update(_declared_environment(profile))
+            if proxy is not None:
+                environment.update(proxy.sandbox_env())
+            environment["NO_PROXY"] = ""
+            environment["no_proxy"] = ""
+            pythonpath = [str(runtime)]
+            if bool(declared.get("PYTHONPATH")):
+                pythonpath.append(declared["PYTHONPATH"])
+            environment["PYTHONPATH"] = os.pathsep.join(pythonpath)
+            command = [
+                sys.executable,
+                "-P",
+                "-m",
+                "satyrn_evals.nono.launcher",
+                str(request_path),
+            ]
+            options: _SandboxOptions = {
+                "cwd": require_string(request.get("cwd"), "cwd"),
+                "env": list(environment.items()),
+                "inherit_env": False,
+                "enforcement_mode": require_string(
+                    profile.get("enforcement_mode"), "enforcement_mode"
+                ),
+            }
+            if lifecycle_dir is not None:
+                options["lifecycle_dir"] = lifecycle_dir
+            executed = sandboxed_exec(capabilities, command, **options)
+            result = {"exit_code": executed.exit_code}
     except Exception as error:  # noqa: BLE001 - the worker records every failure
         result = {
             "exit_code": 125,
