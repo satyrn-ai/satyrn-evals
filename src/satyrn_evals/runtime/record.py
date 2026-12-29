@@ -261,6 +261,15 @@ class TimingBlock(BaseModel):
     duration_seconds: float
 
 
+class WorkspaceDigestsBlock(BaseModel):
+    """The launch and final workspace digests of one trial."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    launch_sha256: Sha256Hex
+    final_sha256: Sha256Hex
+
+
 class PublicRecord(BaseModel):
     """The public record of one trial. It is the authority on the result."""
 
@@ -298,6 +307,7 @@ class PublicRecord(BaseModel):
     timing: TimingBlock
     metrics: RunMetrics
     configuration: ConfigurationBlock = Field(default_factory=ConfigurationBlock)
+    workspace: WorkspaceDigestsBlock | None = None
     error: ErrorBlock | None = None
 
 
@@ -322,6 +332,8 @@ def write_record(record: PublicRecord, path: Path) -> None:
         excluded["error"] = True
     if record.sandbox.gpu_device is None:
         excluded["sandbox"] = {"gpu_device": True}
+    if record.workspace is None:
+        excluded["workspace"] = True
     runtime = record.configuration.runtime
     runtime_excluded: dict[str, object] = {}
     if runtime is not None:

@@ -96,6 +96,53 @@ def test_preflight_identity_matches_the_trial_identity(
     assert payload["inputs_sha256"] == attempt.inputs_sha256
 
 
+def test_preflight_identity_matches_the_lp5c_acceptance_case(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = Path(__file__).parents[1]
+    monkeypatch.chdir(root)
+    model_path = _write_model_profile(tmp_path / "model.json", tmp_path / "model.gguf")
+    case_id = "agentclinic-workshop-01-complaints-board-lp5c-acceptance-r2"
+    exit_code = main(
+        [
+            "preflight-identity",
+            "--case",
+            case_id,
+            "--model-profile",
+            str(model_path),
+            "--agent",
+            "satyrn-agent",
+            "--arm",
+            "LP5c acceptance gate r2",
+            "--require-verification",
+            "--acceptance-goal",
+        ]
+    )
+    assert exit_code == 0
+    payload = cast("dict[str, object]", json.loads(capsys.readouterr().out))
+    registry = Registry.load(root)
+    entry = registry.entry(case_id)
+    case = load_case(entry, root)
+    assert payload["case"] == case_id
+    assert payload["case_sha256"] == entry.sha256
+    assert (
+        payload["instruction_sha256"]
+        == hashlib.sha256((case.instruction + "\n").encode()).hexdigest()
+    )
+    inputs = cast("dict[str, object]", payload["inputs"])
+    acceptance = cast("dict[str, object]", inputs["acceptance"])
+    assert case.acceptance_file is not None
+    assert acceptance[case.acceptance_file] == case.acceptance_sha256
+    assert (
+        case.acceptance_sha256
+        == hashlib.sha256(
+            (case.workspace / case.acceptance_file).read_bytes()
+        ).hexdigest()
+    )
+
+
 def test_preflight_identity_separates_stock_and_pax(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

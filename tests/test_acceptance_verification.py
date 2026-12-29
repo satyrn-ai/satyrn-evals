@@ -237,6 +237,9 @@ def test_trace_reader_maps_gate_events_and_configuration(tmp_path: Path) -> None
             exit_code=1,
             timed_out=True,
             digest_ok=True,
+            approved_sha256="a" * 64,
+            acceptance_sha256_before="a" * 64,
+            acceptance_sha256_after="a" * 64,
             duration_seconds=0.5,
         )
         + _event(
@@ -245,6 +248,9 @@ def test_trace_reader_maps_gate_events_and_configuration(tmp_path: Path) -> None
             exit_code=0,
             timed_out=False,
             digest_ok=True,
+            approved_sha256="a" * 64,
+            acceptance_sha256_before="a" * 64,
+            acceptance_sha256_after="a" * 64,
             duration_seconds=0.2,
         )
         + _event("goal_rejected", reason="acceptance check failed")
@@ -282,6 +288,10 @@ def test_trace_reader_maps_gate_events_and_configuration(tmp_path: Path) -> None
     assert metrics.goal_accepts == 1
     assert metrics.goal_rejections == 1
     assert metrics.goal_exhaustions == 1
+    check_events = [item for item in trace if item.get("type") == "acceptance_check"]
+    assert check_events[0]["approved_sha256"] == "a" * 64
+    assert check_events[0]["acceptance_sha256_before"] == "a" * 64
+    assert check_events[0]["acceptance_sha256_after"] == "a" * 64
 
 
 def test_acceptance_metrics_are_zero_when_measured_and_missing_without_trace(
@@ -418,6 +428,28 @@ def test_cleanup_fault_stays_invalid_even_with_goal_exhaustion(
     record = write_public_record(attempt)
 
     assert record.mechanical_status == "invalid"
+
+
+def test_record_separates_launch_and_final_workspace_digests(tmp_path: Path) -> None:
+    temporary = _case_with_acceptance(tmp_path / "repo")
+    case = load_case(temporary.entry, temporary.root)
+    attempt = prepare_attempt(
+        "pydantic-evals", _config(tmp_path, temporary), case, agent=SATYRN_AGENT
+    )
+    _write_session_events(attempt, _config_event())
+    (attempt.workspace / "acceptance/test_acceptance.py").write_text(
+        "changed\n", encoding="utf-8"
+    )
+    attempt.grade = grade_with(case.expected_checks[0])
+    attempt.sandbox_metadata = sandbox_block()
+    attempt.agent_exit_code = 0
+    record = write_public_record(attempt)
+    assert record.workspace is not None
+    assert record.workspace.launch_sha256 != record.workspace.final_sha256
+    stored = json.loads((attempt.artifacts / "result.json").read_text())
+    assert stored["workspace"]["launch_sha256"] == record.workspace.launch_sha256
+    assert stored["workspace"]["final_sha256"] == record.workspace.final_sha256
+    validate_record(as_object(stored))
 
 
 def test_acceptance_verification_config_contains_fixed_limits() -> None:

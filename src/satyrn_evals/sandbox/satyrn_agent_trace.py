@@ -399,6 +399,13 @@ def _lines(events_path: Path) -> list[str]:  # noqa: C901, PLR0912 - one branch 
                         "exit_code": _int(payload.get("exit_code")),
                         "timed_out": payload.get("timed_out") is True,
                         "digest_ok": payload.get("digest_ok") is True,
+                        "approved_sha256": _string(payload.get("approved_sha256")),
+                        "acceptance_sha256_before": _string(
+                            payload.get("acceptance_sha256_before")
+                        ),
+                        "acceptance_sha256_after": _string(
+                            payload.get("acceptance_sha256_after")
+                        ),
                         "duration_seconds": _number(payload.get("duration_seconds")),
                     }
                 )

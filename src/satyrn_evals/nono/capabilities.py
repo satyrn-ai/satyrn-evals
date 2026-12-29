@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import nono_py
 from nono_py import AccessMode, CapabilitySet, ProxyHandle
 
 from satyrn_evals.runtime.json import JsonValue, read_json
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 _ACCESS: dict[str, AccessMode] = {
     "read": AccessMode.READ,

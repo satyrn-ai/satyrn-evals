@@ -21,7 +21,9 @@ from satyrn_evals.runtime.grade import (
     build_check_results,
     check_exit_kind,
     layout_report,
+    map_sha256,
     pristine_map,
+    workspace_sha256,
 )
 from satyrn_evals.runtime.metrics import run_metrics
 from satyrn_evals.runtime.record import (
@@ -33,6 +35,7 @@ from satyrn_evals.runtime.record import (
     PublicRecord,
     RuntimeConfigurationBlock,
     TimingBlock,
+    WorkspaceDigestsBlock,
     write_record,
 )
 from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
@@ -102,6 +105,7 @@ class Attempt:
     error: ErrorBlock | None = None
     grader_started: bool = False
     agent: AgentSpec = PI_AGENT
+    workspace_launch_sha256: Sha256Hex | None = None
     arm: str | None = None
     command_sha256: Sha256Hex | None = None
     inputs_sha256: Sha256Hex | None = None
@@ -311,6 +315,8 @@ def prepare_attempt(
     artifacts.mkdir(parents=True)
     copy_declared_tree(case.workspace, workspace)
     pristine = pristine_map(workspace)
+    launch_sha256 = map_sha256(pristine)
+    (artifacts / "workspace-launch.sha256").write_text(launch_sha256 + "\n")
     (artifacts / "instruction.md").write_text(case.instruction + "\n")
     if len(case.prompts) > 1:
         prompt_dir = artifacts / "prompts"
@@ -370,6 +376,7 @@ def prepare_attempt(
         arm=config.arm,
         command_sha256=command_sha256,
         inputs_sha256=inputs_sha256,
+        workspace_launch_sha256=launch_sha256,
     )
 
 
@@ -526,6 +533,22 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
         if attempt.workspace.exists()
         else LayoutReport(created=(), modified=(), out_of_layout=())
     )
+    final_workspace_sha256 = (
+        workspace_sha256(attempt.workspace) if attempt.workspace.exists() else None
+    )
+    if final_workspace_sha256 is not None:
+        (attempt.artifacts / "workspace-final.sha256").write_text(
+            final_workspace_sha256 + "\n"
+        )
+    workspace_digests = (
+        WorkspaceDigestsBlock(
+            launch_sha256=attempt.workspace_launch_sha256,
+            final_sha256=final_workspace_sha256,
+        )
+        if attempt.workspace_launch_sha256 is not None
+        and final_workspace_sha256 is not None
+        else None
+    )
     agent = attempt.agent.metadata()
     metrics = run_metrics(
         attempt.artifacts,
@@ -597,6 +620,7 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
         ),
         metrics=metrics,
         configuration=configuration,
+        workspace=workspace_digests,
         error=error,
     )
     write_record(record, attempt.artifacts / "result.json")

@@ -1033,6 +1033,28 @@
         "corrupt"
       ],
       "type": "string"
+    },
+    "WorkspaceDigestsBlock": {
+      "additionalProperties": false,
+      "description": "The launch and final workspace digests of one trial.",
+      "properties": {
+        "final_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Final Sha256",
+          "type": "string"
+        },
+        "launch_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Launch Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "launch_sha256",
+        "final_sha256"
+      ],
+      "title": "WorkspaceDigestsBlock",
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1133,6 +1155,17 @@
     },
     "timing": {
       "$ref": "#/$defs/TimingBlock"
+    },
+    "workspace": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WorkspaceDigestsBlock"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [

@@ -159,6 +159,22 @@ def pristine_map(workspace: Path) -> dict[str, Sha256Hex]:
     }
 
 
+def map_sha256(files: dict[str, Sha256Hex]) -> Sha256Hex:
+    """Return one digest over a sorted relative-path and file-digest map."""
+    digest = hashlib.sha256()
+    for relative in sorted(files):
+        digest.update(relative.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(files[relative].encode("ascii"))
+        digest.update(b"\n")
+    return digest.hexdigest()
+
+
+def workspace_sha256(workspace: Path) -> Sha256Hex:
+    """Return one digest over every regular file in a workspace."""
+    return map_sha256(pristine_map(workspace))
+
+
 def _matches(relative: str, patterns: tuple[str, ...]) -> bool:
     return any(fnmatch.fnmatch(relative, pattern) for pattern in patterns)
 
