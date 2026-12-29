@@ -46,14 +46,32 @@ would run if trusted tests imported the file.
 
 The instruction requires `Complaint(agent_name, text)` positional construction
 and one timezone-aware timestamp per instance. It does not require dataclass
-syntax. The grader accepts a dataclass or a plain class when the source
-supports both positional construction and a fresh timezone-aware default
-timestamp. A fixed timestamp, a naive timestamp, keyword-only construction, or
-a model class without the required behavior fails the matching check.
+syntax. The grader accepts a dataclass, a plain class, or a Pydantic model when
+the source supports both positional construction and a fresh timezone-aware
+default timestamp.
 
-The module-level `complaints` list can use positional seeds, keyword seeds, and
-appended seeds. It must hold three to five complaints and include the exact
-text `Scope creep never ends.`.
+The static check accepts these retained implementation forms:
+
+- Positional construction with `__init__`, `__new__`, or a `*args` wrapper
+  that passes `agent_name` and `text` to the parent constructor.
+- A fresh aware timestamp from a dataclass field factory, an `__init__` or
+  `__new__` assignment, a Pydantic `Field` factory, a parent constructor
+  keyword, a `timestamp` property, or `__post_init__`.
+- A local variable alias for a fresh timestamp value.
+- A fresh timestamp that uses `astimezone`, `replace(tzinfo=...)`, or
+  `datetime.combine` to add time zone information.
+- A `__post_init__` method that makes a fresh naive factory value aware.
+- A `__post_init__` method that sets `timestamp` without an annotated field.
+
+The static check rejects a fixed or shared timestamp, a naive timestamp, a
+keyword-only constructor, and a model class without the required behavior.
+
+The module-level `complaints` list can use positional seeds, keyword seeds,
+appended seeds, and `extend` calls. It can also use module aliases, list copies,
+helper functions, class methods, `model_validate` dictionary calls, and
+`setattr(sys.modules[__name__], "complaints", ...)`. It must hold three to five
+complaints and include the exact text `Scope creep never ends.`. A list of
+dictionaries or a seed that omits the `text` field fails the seed checks.
 
 ### Medium r2
 
@@ -63,7 +81,9 @@ prompts stay unchanged for the first comparison.
 
 The grader requires dataclass syntax. It accepts `@dataclass` and
 `@dataclasses.dataclass`, and `field` or `dataclasses.field`. It rejects a plain
-class and keyword-only dataclass construction.
+class and keyword-only dataclass construction. Its fresh UTC timestamp check is
+separate from the Easy check. The four retained Easy model forms do not apply
+to its stricter dataclass and UTC contract, so it stays unchanged.
 
 The timestamp must be fresh and UTC. A `default_factory` that calls
 `datetime.now` with a UTC timezone is valid. A `__post_init__` method is valid
@@ -109,7 +129,11 @@ for the local complaints-board cases and Medium r2.
 
 ## Validation
 
-The offline tests cover the contract matrix, hostile model code, early
-application exit, and the shared verifier and application tree. The fixture
-proof qualifies each affected case with the real provider on a qualified host.
-The quality gate and strict site build must pass.
+The offline tests cover the contract matrix, the retained valid model and seed
+forms, negative fixtures for fixed, naive, and wrong-field forms, hostile model
+code, early application exit, and the shared verifier and application tree. The
+static screen over the 272 retained submissions leaves four genuine failures:
+two seed lists without valid `Complaint` values, one shared class timestamp, and
+one fixed epoch timestamp. The fixture proof qualifies each affected case with
+the real provider on a qualified host. The quality gate and strict site build
+must pass.

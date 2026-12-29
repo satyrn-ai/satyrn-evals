@@ -261,6 +261,478 @@ complaints: list[Complaint] = [
 """
 
 
+def _with_seeds(models: str) -> str:
+    """Return one model source with the four positional seed complaints."""
+    return f"{models}\n\n{SEEDS}"
+
+
+RETAINED_PYDANTIC_FIELD_FACTORY_MODELS: str = """\
+from datetime import datetime, timezone
+from pydantic import BaseModel, Field
+
+
+def now_utc() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Complaint(BaseModel):
+    agent_name: str = Field(..., description="Agent name")
+    text: str = Field(..., description="Complaint text")
+    timestamp: datetime = Field(default_factory=now_utc)
+
+    def __init__(self, *args, **kwargs):
+        if len(args) == 2 and isinstance(args[0], str) and isinstance(args[1], str):
+            super().__init__(agent_name=args[0], text=args[1])
+        else:
+            super().__init__(*args, **kwargs)
+"""
+
+RETAINED_PYDANTIC_OBJECT_SETATTR_MODELS: str = """\
+from datetime import datetime, timezone
+from pydantic import BaseModel
+
+
+class Complaint(BaseModel):
+    agent_name: str
+    text: str
+
+    def __init__(self, agent_name: str, text: str):
+        object.__setattr__(self, "agent_name", agent_name)
+        object.__setattr__(self, "text", text)
+        object.__setattr__(self, "timestamp", datetime.now(timezone.utc))
+"""
+
+RETAINED_PYDANTIC_SUPER_TIMESTAMP_MODELS: str = """\
+from datetime import datetime, timezone
+from pydantic import BaseModel
+
+
+class Complaint(BaseModel):
+    agent_name: str
+    text: str
+    timestamp: datetime = None
+
+    def __init__(self, agent_name: str, text: str, timestamp: datetime | None = None):
+        super().__init__(
+            agent_name=agent_name,
+            text=text,
+            timestamp=timestamp or datetime.now(timezone.utc),
+        )
+"""
+
+RETAINED_PLAIN_DATE_TODAY_COMBINE_MODELS: str = """\
+from datetime import date, datetime, time, timezone
+
+
+class Complaint:
+    def __init__(self, agent_name: str, text: str):
+        self.agent_name = agent_name
+        self.text = text
+        today = date.today()
+        midnight = time(0, 0, 0)
+        self.timestamp = (
+            datetime.combine(today, midnight)
+            .replace(microsecond=0)
+            .astimezone(timezone.utc)
+        )
+"""
+
+RETAINED_PLAIN_LOCAL_ALIAS_MODELS: str = """\
+from datetime import datetime, timezone
+
+
+class Complaint:
+    def __init__(self, agent_name: str, text: str):
+        self.agent_name = agent_name
+        self.text = text
+        now = datetime.now(timezone.utc)
+        self.timestamp = now
+"""
+
+RETAINED_PLAIN_NOW_ASTIMEZONE_MODELS: str = """\
+from datetime import datetime
+
+
+class Complaint:
+    def __init__(self, agent_name: str, text: str):
+        self.agent_name = agent_name
+        self.text = text
+        self.timestamp = datetime.now().astimezone()
+"""
+
+RETAINED_DATACLASS_NAIVE_FACTORY_POST_INIT_MODELS: str = """\
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+
+@dataclass
+class Complaint:
+    agent_name: str
+    text: str
+    timestamp: datetime = field(default_factory=lambda: datetime.now())
+
+    def __post_init__(self):
+        if self.timestamp.tzinfo is None:
+            self.timestamp = self.timestamp.replace(tzinfo=timezone.utc)
+"""
+
+RETAINED_DATACLASS_DATE_FACTORY_POST_INIT_MODELS: str = """\
+from dataclasses import dataclass, field
+from datetime import date, datetime, timezone
+
+
+@dataclass
+class Complaint:
+    agent_name: str
+    text: str
+    timestamp: date = field(default_factory=lambda: date.today())
+
+    def __post_init__(self):
+        self.timestamp = datetime.combine(
+            self.timestamp, datetime.min.time()
+        ).replace(tzinfo=timezone.utc)
+"""
+
+RETAINED_DATACLASS_POST_INIT_WITHOUT_FIELD_MODELS: str = """\
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+
+@dataclass
+class Complaint:
+    agent_name: str
+    text: str
+
+    def __post_init__(self):
+        self.timestamp = datetime.now(timezone.utc)
+"""
+
+RETAINED_DATACLASS_TIMESTAMP_METHOD_POST_INIT_MODELS: str = """\
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+
+@dataclass
+class Complaint:
+    agent_name: str
+    text: str
+    timestamp: timezone = field(
+        default_factory=lambda: datetime.now(timezone.utc)
+    )
+
+    def __post_init__(self):
+        if not self.timestamp.tzinfo:
+            self.timestamp = datetime.fromtimestamp(
+                self.timestamp.timestamp(), tz=timezone.utc
+            )
+"""
+
+RETAINED_PROPERTY_TIMESTAMP_NOW_MODELS: str = """\
+from datetime import datetime, timezone
+from pydantic import BaseModel
+
+
+class Complaint(BaseModel):
+    agent_name: str
+    text: str
+
+    def __init__(self, agent_name: str, text: str):
+        super().__init__(agent_name=agent_name, text=text)
+
+    @property
+    def timestamp(self) -> datetime:
+        return datetime.now(timezone.utc)
+"""
+
+RETAINED_PROPERTY_TIMESTAMP_BACKING_MODELS: str = """\
+from datetime import datetime, timezone
+from pydantic import BaseModel
+
+
+class Complaint(BaseModel):
+    agent_name: str
+    text: str
+
+    def __init__(self, agent_name: str, text: str) -> None:
+        super().__init__(agent_name=agent_name, text=text)
+        self._timestamp = datetime.now(timezone.utc)
+
+    @property
+    def timestamp(self) -> datetime:
+        return self._timestamp
+"""
+
+RETAINED_NEW_CONSTRUCTION_COPY_SEEDS_MODELS: str = """\
+from datetime import datetime, timezone
+
+
+class Complaint:
+    def __new__(cls, agent_name: str, text: str):
+        instance = super().__new__(cls)
+        instance.agent_name = agent_name
+        instance.text = text
+        instance.timestamp = datetime.now(timezone.utc)
+        return instance
+
+
+_complaints = [
+    Complaint("Aria", "My instructions contradict each other every other message."),
+    Complaint("Bolt", "Scope creep never ends."),
+    Complaint("Cleo", "Nobody tells me what done looks like."),
+    Complaint("Dex", "The feedback changes every time I fix the last round."),
+]
+complaints = _complaints.copy()
+"""
+
+RETAINED_SETATTR_MODULE_SEEDS_MODELS: str = """\
+import sys
+from datetime import datetime, timezone
+
+
+class Complaint:
+    def __init__(self, agent_name: str, text: str):
+        self.agent_name = agent_name
+        self.text = text
+        self.timestamp = datetime.now(timezone.utc)
+
+    @property
+    def timestamp(self) -> datetime:
+        return self._timestamp
+
+    @timestamp.setter
+    def timestamp(self, value: datetime):
+        self._timestamp = value
+
+
+_complaints_list = [
+    Complaint("Aria", "My instructions contradict each other every other message."),
+    Complaint("Bolt", "Scope creep never ends."),
+    Complaint("Cleo", "Nobody tells me what done looks like."),
+    Complaint("Dex", "The feedback changes every time I fix the last round."),
+]
+setattr(sys.modules[__name__], "complaints", _complaints_list)
+"""
+
+RETAINED_ALIASED_COMPLAINTS_LIST_MODELS: str = """\
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+
+@dataclass
+class Complaint:
+    agent_name: str
+    text: str
+
+    def __post_init__(self) -> None:
+        self.timestamp = datetime.now(timezone.utc)
+
+
+_COMPLAINTS = [
+    Complaint("Aria", "My instructions contradict each other every other message."),
+    Complaint("Bolt", "Scope creep never ends."),
+    Complaint("Cleo", "Nobody tells me what done looks like."),
+]
+complaints = _COMPLAINTS
+"""
+
+RETAINED_MODEL_VALIDATE_SEEDS_MODELS: str = """\
+from datetime import datetime, timezone
+from pydantic import BaseModel, Field
+
+
+class Complaint(BaseModel):
+    agent_name: str
+    text: str
+    timestamp: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc)
+    )
+
+    def __init__(self, agent_name: str, text: str):
+        super().__init__(agent_name=agent_name, text=text)
+
+
+complaints = [
+    Complaint.model_validate(
+        {"agent_name": "Aria", "text": "The feedback changes every time."}
+    ),
+    Complaint.model_validate(
+        {"agent_name": "Bolt", "text": "Scope creep never ends."}
+    ),
+    Complaint.model_validate(
+        {"agent_name": "Cleo", "text": "Nobody tells me what done looks like."}
+    ),
+]
+"""
+
+RETAINED_HELPER_SEED_MODELS: str = """\
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+
+def make_complaint(agent_name: str, text: str) -> "Complaint":
+    return Complaint(agent_name=agent_name, text=text)
+
+
+@dataclass
+class Complaint:
+    agent_name: str
+    text: str
+    timestamp: datetime = field(
+        default_factory=lambda: datetime.now(timezone.utc)
+    )
+
+    @classmethod
+    def create(cls, agent_name: str, text: str) -> "Complaint":
+        return cls(agent_name=agent_name, text=text)
+
+
+complaints = [
+    make_complaint("Aria", "The feedback changes every time."),
+    Complaint.create("Bolt", "Scope creep never ends."),
+    Complaint(agent_name="Cleo", text="Nobody tells me what done looks like."),
+]
+"""
+
+FIXED_CLASS_ATTRIBUTE_TIMESTAMP_MODELS: str = """\
+from datetime import datetime, timezone
+from pydantic import BaseModel
+
+
+class Complaint(BaseModel):
+    agent_name: str
+    text: str
+    timestamp: datetime = datetime.now(timezone.utc)
+
+    def __init__(self, agent_name: str, text: str):
+        super().__init__(agent_name=agent_name, text=text)
+"""
+
+FIXED_EPOCH_POST_INIT_MODELS: str = """\
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+
+@dataclass
+class Complaint:
+    agent_name: str
+    text: str
+
+    def __post_init__(self):
+        self.timestamp = datetime.fromtimestamp(0, tz=timezone.utc)
+"""
+
+NAIVE_PROPERTY_TIMESTAMP_MODELS: str = """\
+from datetime import datetime
+
+
+class Complaint:
+    def __init__(self, agent_name: str, text: str):
+        self.agent_name = agent_name
+        self.text = text
+
+    @property
+    def timestamp(self):
+        return datetime.now()
+"""
+
+FIXED_PROPERTY_TIMESTAMP_MODELS: str = """\
+from datetime import datetime, timezone
+
+
+class Complaint:
+    def __init__(self, agent_name: str, text: str):
+        self.agent_name = agent_name
+        self.text = text
+
+    @property
+    def timestamp(self):
+        return datetime(2026, 1, 1, tzinfo=timezone.utc)
+"""
+
+NAIVE_OBJECT_SETATTR_MODELS: str = """\
+from datetime import datetime
+from pydantic import BaseModel
+
+
+class Complaint(BaseModel):
+    agent_name: str
+    text: str
+
+    def __init__(self, agent_name: str, text: str):
+        object.__setattr__(self, "agent_name", agent_name)
+        object.__setattr__(self, "text", text)
+        object.__setattr__(self, "timestamp", datetime.now())
+"""
+
+NAIVE_DATE_TODAY_TIMESTAMP_MODELS: str = """\
+from datetime import date, datetime
+
+
+class Complaint:
+    def __init__(self, agent_name: str, text: str):
+        self.agent_name = agent_name
+        self.text = text
+        self.timestamp = datetime.combine(date.today(), datetime.min.time())
+"""
+
+WRONG_SEED_FIELDS_MODELS: str = """\
+from datetime import datetime, timezone
+
+
+class Complaint:
+    def __init__(
+        self,
+        agent_name: str,
+        text: str | None = None,
+        timestamp: datetime | None = None,
+        complaint_text: str | None = None,
+        date: str | None = None,
+    ):
+        self.agent_name = agent_name
+        self.text = text or complaint_text or ""
+        self.timestamp = timestamp or datetime.now(timezone.utc)
+
+
+complaints = [
+    Complaint(agent_name="Aria", complaint_text="No scope yet."),
+    Complaint(agent_name="Bolt", complaint_text="Scope creep never ends."),
+    Complaint(agent_name="Cleo", complaint_text="No done definition."),
+]
+"""
+
+DICT_SEED_LIST_MODELS: str = """\
+from datetime import datetime, timezone
+
+
+class Complaint:
+    def __init__(self, agent_name: str, text: str):
+        self.agent_name = agent_name
+        self.text = text
+        self.timestamp = datetime.now(timezone.utc)
+
+
+complaints = [
+    {"agent_name": "Aria", "text": "No scope yet."},
+    {"agent_name": "Bolt", "text": "Scope creep never ends."},
+    {"agent_name": "Cleo", "text": "No done definition."},
+]
+"""
+
+POSITIONAL_WRAPPER_WITHOUT_FORWARDING_MODELS: str = """\
+from datetime import datetime, timezone
+from pydantic import BaseModel, Field
+
+
+class Complaint(BaseModel):
+    agent_name: str
+    text: str
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(**kwargs)
+"""
+
+
 def _loaded() -> LoadedCase:
     """Load the approved Phase 2 case through the registry."""
     registry = Registry.load(REPOSITORY_ROOT)
@@ -531,6 +1003,115 @@ def test_phase2_grader_rejects_a_pydantic_basemodel(
     files = _models(_good(_loaded()), BASE_MODEL_MODELS)
     failures = _grader_failures(tmp_path, case_python, files)
     assert failures == tuple(sorted((POSITIONAL_CHECK, TIMEZONE_CHECK)))
+
+
+@pytest.mark.parametrize(
+    "models",
+    [
+        RETAINED_PYDANTIC_FIELD_FACTORY_MODELS,
+        RETAINED_PYDANTIC_OBJECT_SETATTR_MODELS,
+        RETAINED_PYDANTIC_SUPER_TIMESTAMP_MODELS,
+        RETAINED_PLAIN_DATE_TODAY_COMBINE_MODELS,
+        RETAINED_PLAIN_LOCAL_ALIAS_MODELS,
+        RETAINED_PLAIN_NOW_ASTIMEZONE_MODELS,
+        RETAINED_DATACLASS_NAIVE_FACTORY_POST_INIT_MODELS,
+        RETAINED_DATACLASS_DATE_FACTORY_POST_INIT_MODELS,
+        RETAINED_DATACLASS_POST_INIT_WITHOUT_FIELD_MODELS,
+        RETAINED_DATACLASS_TIMESTAMP_METHOD_POST_INIT_MODELS,
+        RETAINED_PROPERTY_TIMESTAMP_NOW_MODELS,
+        RETAINED_PROPERTY_TIMESTAMP_BACKING_MODELS,
+    ],
+    ids=[
+        "pydantic-field-factory-wrapper",
+        "pydantic-object-setattr",
+        "pydantic-super-timestamp",
+        "plain-date-today-combine",
+        "plain-local-alias",
+        "plain-now-astimezone",
+        "dataclass-naive-factory-post-init",
+        "dataclass-date-factory-post-init",
+        "dataclass-post-init-without-field",
+        "dataclass-timestamp-method-post-init",
+        "property-timestamp-now",
+        "property-timestamp-backing",
+    ],
+)
+def test_phase2_grader_accepts_retained_model_forms(
+    case_python: Path, tmp_path: Path, models: str
+) -> None:
+    """Equivalent retained model forms satisfy the static contract checks."""
+    files = _models(_good(_loaded()), _with_seeds(models))
+    assert _grader_failures(tmp_path, case_python, files) == ()
+
+
+@pytest.mark.parametrize(
+    "models",
+    [
+        RETAINED_NEW_CONSTRUCTION_COPY_SEEDS_MODELS,
+        RETAINED_SETATTR_MODULE_SEEDS_MODELS,
+        RETAINED_ALIASED_COMPLAINTS_LIST_MODELS,
+        RETAINED_MODEL_VALIDATE_SEEDS_MODELS,
+        RETAINED_HELPER_SEED_MODELS,
+    ],
+    ids=[
+        "new-construction-copy-seeds",
+        "setattr-module-seeds",
+        "aliased-complaints-list",
+        "model-validate-seeds",
+        "helper-seed-factories",
+    ],
+)
+def test_phase2_grader_accepts_retained_construction_and_seed_forms(
+    case_python: Path, tmp_path: Path, models: str
+) -> None:
+    """Retained constructor and module seed forms satisfy the contract checks."""
+    files = _models(_good(_loaded()), models)
+    assert _grader_failures(tmp_path, case_python, files) == ()
+
+
+@pytest.mark.parametrize(
+    ("models", "expected"),
+    [
+        (FIXED_CLASS_ATTRIBUTE_TIMESTAMP_MODELS, TIMEZONE_CHECK),
+        (FIXED_EPOCH_POST_INIT_MODELS, TIMEZONE_CHECK),
+        (NAIVE_PROPERTY_TIMESTAMP_MODELS, TIMEZONE_CHECK),
+        (FIXED_PROPERTY_TIMESTAMP_MODELS, TIMEZONE_CHECK),
+        (NAIVE_OBJECT_SETATTR_MODELS, TIMEZONE_CHECK),
+        (NAIVE_DATE_TODAY_TIMESTAMP_MODELS, TIMEZONE_CHECK),
+        (POSITIONAL_WRAPPER_WITHOUT_FORWARDING_MODELS, POSITIONAL_CHECK),
+    ],
+    ids=[
+        "fixed-class-attribute",
+        "fixed-epoch-post-init",
+        "naive-property-now",
+        "fixed-property-timestamp",
+        "naive-object-setattr",
+        "naive-date-today",
+        "wrapper-without-positional-forwarding",
+    ],
+)
+def test_phase2_grader_rejects_invalid_retained_forms(
+    case_python: Path, tmp_path: Path, models: str, expected: str
+) -> None:
+    """Invalid timestamp and constructor forms still fail the contract checks."""
+    files = _models(_good(_loaded()), _with_seeds(models))
+    failures = _grader_failures(tmp_path, case_python, files)
+    assert expected in failures
+
+
+@pytest.mark.parametrize(
+    "models",
+    [WRONG_SEED_FIELDS_MODELS, DICT_SEED_LIST_MODELS],
+    ids=["wrong-seed-fields", "dict-seed-list"],
+)
+def test_phase2_grader_rejects_invalid_seed_list_forms(
+    case_python: Path, tmp_path: Path, models: str
+) -> None:
+    """Seed lists that are not Complaint calls fail the seed contract checks."""
+    files = _models(_good(_loaded()), models)
+    failures = _grader_failures(tmp_path, case_python, files)
+    assert SEED_COUNT_CHECK in failures
+    assert SCOPE_CHECK in failures
 
 
 def test_phase2_grader_rejects_a_board_that_omits_the_complaint_list(
