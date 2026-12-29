@@ -11,7 +11,6 @@ from pathlib import Path
 from nono_py import AccessMode, CapabilitySet, ProxyHandle
 
 from satyrn_evals.nono.cgroup import probe_command_cgroup
-from satyrn_evals.nono.cleanup import CommandCleanupUnavailableError
 from satyrn_evals.nono.lifecycle import probe_darwin_lifecycle
 from satyrn_evals.runtime.json import JsonValue, read_json
 from satyrn_evals.sandbox.contract import (
@@ -324,13 +323,8 @@ def preflight(host: HostProfile, trial_root: Path) -> PreflightResult:
         )
     if system == "Linux":
         probe_command_cgroup()
-    elif system == "Darwin":
-        probe_darwin_lifecycle(trial_root, _base_capabilities())
     else:
-        raise CommandCleanupUnavailableError(
-            "Safe command cleanup requires Linux cgroup v2 or macOS supervisor "
-            f"cleanup; unsupported platform: {system}"
-        )
+        probe_darwin_lifecycle(trial_root, _base_capabilities())
     return PreflightResult(
         version=installed,
         package_revision=provider.package_revision,
