@@ -286,6 +286,12 @@ class SandboxIntegrationMixin(_MixinBase):
             timeout_seconds=timeout_seconds,
         )
         result = await self.runner.run(request)
+        if result.cleanup_error is not None:
+            print(
+                "nono cleanup diagnostic: "
+                f"error_stage={result.error_stage} "
+                f"cleanup_error={result.cleanup_error}"
+            )
         return result, stdout, stderr
 
     async def test_outside_read_and_write_are_denied(self) -> None:
