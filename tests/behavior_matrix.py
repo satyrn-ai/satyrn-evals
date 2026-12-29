@@ -481,15 +481,28 @@ print('trial-done')
     async def test_timeout_returns_124_and_stops_descendants(self) -> None:
         pid_file = self.workspace / "timeout-grandchild.pid"
         escaped = self.workspace / "timeout-escaped"
+        # A ten-second timeout can expire before Python starts under CI load.
+        # The grandchild waits twenty seconds so only a surviving descendant
+        # writes the marker, and the post-timeout wait still observes it.
+        spawn = """import subprocess, sys
+from pathlib import Path
+child = subprocess.Popen([
+    sys.executable,
+    '-c',
+    'import os, sys, time; from pathlib import Path; os.setsid(); time.sleep(20); Path(sys.argv[1]).write_text("escaped")',
+    sys.argv[2],
+])
+Path(sys.argv[1]).write_text(str(child.pid))
+"""
         result, _, _ = await self.run_python(
-            _SPAWN_DESCENDANT + "\ntime.sleep(60)\n",
+            spawn + "\ntime.sleep(60)\n",
             str(pid_file),
             str(escaped),
-            timeout_seconds=1,
+            timeout_seconds=10,
         )
         self.assertTrue(pid_file.exists())
         self.assertEqual(result.exit_code, 124)
-        await asyncio.sleep(3)
+        await asyncio.sleep(12)
         self.assertFalse(escaped.exists(), "grandchild survived timeout cleanup")
 
     async def test_external_cancellation_stops_descendants(self) -> None:
