@@ -69,7 +69,7 @@ project derived the big idea before it consulted a frontier lab. The order also
 protects against a claim that the frontier model supplied the design.
 
 The current review providers are DeepSeek and Kimi. A change to a review
-provider or model requires the license and terms review that ADR 0001 requires.
+provider or model requires the license and terms review in this ADR.
 
 Satyrn Evals ADR numbering is independent of Satyrn Agent ADR numbering. This
 record is ADR 0008 in Satyrn Evals and ADR 0002 in Satyrn Agent.
