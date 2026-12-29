@@ -398,7 +398,15 @@ policy flags as `run`. It validates the same agent restrictions.
 `run` selects Pi by default. Add `--agent satyrn-agent` to run the
 `satyrn-agent` command instead. Add `--agent satyrn-agent-pax` to run the
 one-prompt headless Satyrn Agent frontend through Pax. The Pax frontend
-rejects prompt sequences and completion follow-ups until those paths exist:
+rejects prompt sequences and completion follow-ups until those paths exist.
+
+The stock and Pax frontends expose different tool names. The stock Satyrn
+Agent shell tool is `run_command`. The Pax coding profile exposes `shell`
+instead. Declare the frontend-specific allowlist in each arm and record the
+mapping in the preregistration. A headless Pax run sets `run.permissions` to
+`full` and trusts only its isolated workspace. It stores native session events
+below `DS4PY_HOME` when that variable is set, and merges all trusted session
+logs into `agent.trace.jsonl`:
 
 ```bash
 uv run --frozen satyrn-evals run \

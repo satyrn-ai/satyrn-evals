@@ -75,16 +75,17 @@ def _usage_event(payload: dict[str, JsonValue]) -> str | None:
     )
 
 
-def _newest_session_events(state_root: Path) -> Path | None:
-    """Return the newest trusted session event log below one satyrn-agent home.
+def _session_event_paths(state_root: Path) -> tuple[Path, ...]:
+    """Return trusted session event logs below one satyrn-agent home in time order.
 
     The agent phase writes the state root, so a session directory or an event
     log can be a symbolic link, a directory, or a device. The reader accepts
     one regular file below regular directories only, as the metrics reader
-    does for the trace.
+    does for the trace. A Pax run can write setup events in one session and
+    the active run events in the next session, so merge every trusted log.
     """
     if state_root.is_symlink() or not state_root.is_dir():
-        return None
+        return ()
     candidates = [
         path
         for path in state_root.glob("sessions/*/events.jsonl")
@@ -93,9 +94,9 @@ def _newest_session_events(state_root: Path) -> Path | None:
         and not path.parent.is_symlink()
         and not path.parent.parent.is_symlink()
     ]
-    if not candidates:
-        return None
-    return max(candidates, key=lambda path: path.stat().st_mtime)
+    return tuple(
+        sorted(candidates, key=lambda path: (path.stat().st_mtime_ns, path.name))
+    )
 
 
 def _line_body(line: str) -> tuple[str, bool]:
@@ -417,11 +418,11 @@ def _lines(events_path: Path) -> list[str]:  # noqa: C901, PLR0912 - one branch 
 
 
 def write_satyrn_agent_trace(state_root: Path, destination: Path) -> bool:
-    """Write the Pi trace for the newest satyrn-agent session, if one exists."""
-    events_path = _newest_session_events(state_root)
-    if events_path is None:
+    """Write the Pi trace for the trusted satyrn-agent session logs."""
+    events_paths = _session_event_paths(state_root)
+    if not events_paths:
         return False
-    content = "".join(_lines(events_path))
+    content = "".join("".join(_lines(path)) for path in events_paths)
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(content, encoding="utf-8")
     return True
@@ -431,10 +432,18 @@ def read_satyrn_agent_effective_configuration(
     state_root: Path,
 ) -> dict[str, object] | None:
     """Return the newest satyrn-agent effective configuration payload, if any."""
-    events_path = _newest_session_events(state_root)
-    if events_path is None:
+    events_paths = _session_event_paths(state_root)
+    if not events_paths:
         return None
     configuration: dict[str, object] | None = None
+    for events_path in events_paths:
+        configuration = _latest_configuration(events_path, configuration)
+    return configuration
+
+
+def _latest_configuration(
+    events_path: Path, configuration: dict[str, object] | None
+) -> dict[str, object] | None:
     for record in _records(events_path):
         if _string(record.get("kind")) != "configuration_effective":
             continue
@@ -476,20 +485,18 @@ def read_satyrn_agent_effective_configuration(
 
 
 def read_satyrn_agent_offload_evidence(state_root: Path) -> str:
-    """Return offload evidence from the newest satyrn-agent session, or an empty string."""
-    events_path = _newest_session_events(state_root)
-    if events_path is None:
-        return ""
+    """Return offload evidence from the trusted satyrn-agent session logs."""
     evidence = ""
-    for record in _records(events_path):
-        if _string(record.get("kind")) != "offload_evidence":
-            continue
-        payload = _object(record.get("payload"))
-        backend = _string(payload.get("backend"))
-        gpu = _string(payload.get("gpu"))
-        model = _string(payload.get("model"))
-        offload_state = _string(payload.get("offload_state"))
-        if not backend or not gpu or not model or not offload_state:
-            continue
-        evidence = f"{backend}; {gpu}; offload {offload_state}; model {model}"
+    for events_path in _session_event_paths(state_root):
+        for record in _records(events_path):
+            if _string(record.get("kind")) != "offload_evidence":
+                continue
+            payload = _object(record.get("payload"))
+            backend = _string(payload.get("backend"))
+            gpu = _string(payload.get("gpu"))
+            model = _string(payload.get("model"))
+            offload_state = _string(payload.get("offload_state"))
+            if not backend or not gpu or not model or not offload_state:
+                continue
+            evidence = f"{backend}; {gpu}; offload {offload_state}; model {model}"
     return evidence

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,7 @@ from satyrn_evals.runtime.trajectory import parse_trace
 from satyrn_evals.sandbox.agent import SATYRN_AGENT, SATYRN_AGENT_VERSION
 from satyrn_evals.sandbox.satyrn_agent_trace import (
     SatyrnAgentEventError,
+    read_satyrn_agent_effective_configuration,
     read_satyrn_agent_offload_evidence,
     write_satyrn_agent_trace,
 )
@@ -238,6 +240,62 @@ def _events_path(tmp_path: Path, content: str) -> Path:
     events.parent.mkdir(parents=True)
     events.write_text(content, encoding="utf-8")
     return state_root
+
+
+def test_trace_adapter_merges_setup_and_active_sessions(tmp_path: Path) -> None:
+    state_root = tmp_path / "state"
+    setup = state_root / "sessions" / "setup" / "events.jsonl"
+    setup.parent.mkdir(parents=True)
+    setup.write_text(
+        _event(
+            "configuration_effective",
+            remediations="none",
+            context_files=False,
+            skills=False,
+            skill_paths=[],
+            extension_paths=[],
+            tool_allowlist=["read_file", "shell"],
+        ),
+        encoding="utf-8",
+    )
+    os.utime(setup, (1, 1))
+    active = state_root / "sessions" / "active" / "events.jsonl"
+    active.parent.mkdir(parents=True)
+    active.write_text(
+        _event(
+            "offload_evidence",
+            backend="cuda",
+            gpu="NVIDIA GeForce RTX 4090",
+            model="bonsai",
+            offload_state="full",
+        )
+        + _event("run_start")
+        + _event("model_step", step_index=1),
+        encoding="utf-8",
+    )
+    os.utime(active, (2, 2))
+    destination = tmp_path / "agent.trace.jsonl"
+
+    assert write_satyrn_agent_trace(state_root, destination) is True
+
+    events = parse_trace(destination)
+    assert [event.type for event in events] == [
+        "configuration_effective",
+        "agent_start",
+        "turn_end",
+    ]
+    assert read_satyrn_agent_effective_configuration(state_root) == {
+        "remediations": "none",
+        "context_files": False,
+        "skills": False,
+        "skill_paths": [],
+        "extension_paths": [],
+        "tool_allowlist": ["read_file", "shell"],
+    }
+    assert (
+        read_satyrn_agent_offload_evidence(state_root)
+        == "cuda; NVIDIA GeForce RTX 4090; offload full; model bonsai"
+    )
 
 
 def test_trace_adapter_rejects_a_malformed_middle_event_line(tmp_path: Path) -> None:
