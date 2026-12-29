@@ -23,6 +23,7 @@ from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
 from satyrn_evals.sandbox.agent import (
     PI_AGENT,
     SATYRN_AGENT,
+    SATYRN_AGENT_PAX,
     SUBSTITUTE_AGENT,
     agent_for_model,
 )
@@ -211,6 +212,20 @@ def test_satyrn_agent_sequence_uses_one_process(tmp_path: Path) -> None:
         state / "prompts.json"
     )
     assert "--non-interactive" in command
+
+
+def test_satyrn_agent_pax_sequence_keeps_the_pax_ui(tmp_path: Path) -> None:
+    selected = agent_for_model(model_settings(), SATYRN_AGENT_PAX)
+    state = tmp_path / "state"
+    commands = selected.commands_for(
+        Path("/toolchain/satyrn-agent"), (FIRST_PROMPT, SECOND_PROMPT), state
+    )
+    assert len(commands) == 1
+    command = commands[0]
+    assert command[:3] == ("/toolchain/satyrn-agent", "--ui", "pax")
+    assert command[command.index("--prompt-sequence-file") + 1] == str(
+        state / "prompts.json"
+    )
 
 
 def test_pi_single_prompt_keeps_the_frozen_command(tmp_path: Path) -> None:

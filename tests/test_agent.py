@@ -127,13 +127,16 @@ class SatyrnAgentPaxTests(unittest.TestCase):
         )
         self.assertNotEqual(pax.digest(), stock.digest())
 
-    def test_pax_frontend_rejects_prompt_sequences(self) -> None:
+    def test_pax_frontend_supports_prompt_sequences(self) -> None:
         selected = agent_for_model(model_settings(), SATYRN_AGENT_PAX)
 
-        with self.assertRaisesRegex(ValueError, "does not support prompt sequences"):
-            selected.commands_for(
-                Path("/toolchain/satyrn-agent"), ("one", "two"), Path("state")
-            )
+        commands = selected.commands_for(
+            Path("/toolchain/satyrn-agent"), ("one", "two"), Path("state")
+        )
+
+        self.assertEqual(len(commands), 1)
+        self.assertEqual(commands[0][:3], ("/toolchain/satyrn-agent", "--ui", "pax"))
+        self.assertIn("--prompt-sequence-file", commands[0])
 
 
 class SubstituteAgentTests(unittest.IsolatedAsyncioTestCase):

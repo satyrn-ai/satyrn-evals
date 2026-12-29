@@ -607,12 +607,15 @@ def _satyrn_agent_sequence_commands(
     state_dir: Path,
     *,
     thinking: str = "off",
+    frontend: str = "stock",
 ) -> tuple[tuple[str, ...], ...]:
     del prompts
     sequence_file = state_dir / "prompts.json"
+    pax_arguments = ("--ui", "pax") if frontend == "pax" else ()
     return (
         (
             str(executable),
+            *pax_arguments,
             "--non-interactive",
             "--prompt-sequence-file",
             str(sequence_file),
@@ -625,12 +628,14 @@ def _satyrn_agent_sequence_commands(
     )
 
 
-def _satyrn_agent_input_sequence_commands(
+def _satyrn_agent_input_sequence_commands(  # noqa: PLR0913 - mirrors the sequence command builder.
     executable: Path,
     prompts: tuple[str, ...],
     state_dir: Path,
     inputs: AgentInputs,
     settings: ModelSettings | None = None,
+    *,
+    frontend: str = "stock",
 ) -> tuple[tuple[str, ...], ...]:
     thinking = (
         settings.thinking
@@ -638,9 +643,30 @@ def _satyrn_agent_input_sequence_commands(
         else "off"
     )
     command = _satyrn_agent_sequence_commands(
-        executable, prompts, state_dir, thinking=thinking
+        executable, prompts, state_dir, thinking=thinking, frontend=frontend
     )[0]
     return ((*command, *_satyrn_agent_input_arguments(inputs, settings)),)
+
+
+def _satyrn_agent_pax_sequence_commands(
+    executable: Path,
+    prompts: tuple[str, ...],
+    state_dir: Path,
+) -> tuple[tuple[str, ...], ...]:
+    return _satyrn_agent_sequence_commands(
+        executable, prompts, state_dir, frontend="pax"
+    )
+
+
+def _satyrn_agent_pax_input_sequence_commands(
+    executable: Path,
+    prompts: tuple[str, ...],
+    state_dir: Path,
+    inputs: AgentInputs,
+) -> tuple[tuple[str, ...], ...]:
+    return _satyrn_agent_input_sequence_commands(
+        executable, prompts, state_dir, inputs, frontend="pax"
+    )
 
 
 def _substitute_command(executable: Path, instruction: str) -> tuple[str, ...]:
@@ -693,7 +719,9 @@ SATYRN_AGENT_PAX: AgentSpec = AgentSpec(
     command_factory=_satyrn_agent_pax_command,
     requires_inference=False,
     agent_hardware=True,
+    sequence_commands=_satyrn_agent_pax_sequence_commands,
     input_commands=_satyrn_agent_pax_input_command,
+    input_sequence_commands=_satyrn_agent_pax_input_sequence_commands,
 )
 """The spike agent. It owns its model process and needs no harness server.
 
@@ -735,7 +763,9 @@ def satyrn_agent_for_model(
         prompts: tuple[str, ...],
         state_dir: Path,
     ) -> tuple[tuple[str, ...], ...]:
-        return _satyrn_agent_sequence_commands(executable, prompts, state_dir)
+        return _satyrn_agent_sequence_commands(
+            executable, prompts, state_dir, frontend=frontend
+        )
 
     def input_command(
         executable: Path, instruction: str, inputs: AgentInputs
@@ -751,7 +781,7 @@ def satyrn_agent_for_model(
         inputs: AgentInputs,
     ) -> tuple[tuple[str, ...], ...]:
         return _satyrn_agent_input_sequence_commands(
-            executable, prompts, state_dir, inputs, model
+            executable, prompts, state_dir, inputs, model, frontend=frontend
         )
 
     return AgentSpec(
@@ -764,9 +794,9 @@ def satyrn_agent_for_model(
         command_factory=command,
         requires_inference=agent.requires_inference,
         agent_hardware=agent.agent_hardware,
-        sequence_commands=None if frontend == "pax" else sequence_command,
+        sequence_commands=sequence_command,
         input_commands=input_command,
-        input_sequence_commands=None if frontend == "pax" else input_sequence,
+        input_sequence_commands=input_sequence,
     )
 
 

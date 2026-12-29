@@ -397,8 +397,9 @@ policy flags as `run`. It validates the same agent restrictions.
 
 `run` selects Pi by default. Add `--agent satyrn-agent` to run the
 `satyrn-agent` command instead. Add `--agent satyrn-agent-pax` to run the
-one-prompt headless Satyrn Agent frontend through Pax. The Pax frontend
-rejects prompt sequences and completion follow-ups until those paths exist.
+headless Satyrn Agent frontend through Pax. The Pax frontend supports one
+prompt or an ordered prompt sequence in one saved conversation. It still
+rejects completion follow-ups until that path exists.
 
 The stock and Pax frontends expose different tool names. The stock Satyrn
 Agent shell tool is `run_command`. The Pax coding profile exposes `shell`
