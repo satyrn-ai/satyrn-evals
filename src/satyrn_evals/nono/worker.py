@@ -12,7 +12,7 @@ import tempfile
 from pathlib import Path
 from typing import TypedDict
 
-from nono_py import AccessMode, ProxyConfig, sandboxed_exec, start_proxy
+from nono_py import AccessMode, ProxyConfig, ProxyHandle, sandboxed_exec, start_proxy
 
 from satyrn_evals.nono.cgroup import COMMAND_CGROUP_ENV, join_command_cgroup
 from satyrn_evals.nono.profile import capabilities_from_profile
@@ -128,20 +128,19 @@ def _launcher_failure(result_path: Path) -> dict[str, JsonValue] | None:
     }
 
 
-def _linux_sandbox_environment(
+def _command_environment(
     declared: dict[str, str],
     profile: dict[str, JsonValue],
-    proxy: object,
+    proxy: ProxyHandle | None,
     runtime: Path,
 ) -> dict[str, str]:
-    """Return the launcher environment for the Linux sandbox-apply path."""
+    """Return the launcher environment for a sandboxed command."""
     environment = dict(declared)
     environment.update(_declared_environment(profile))
     if proxy is not None:
         environment.update(proxy.sandbox_env())
     environment["NO_PROXY"] = ""
     environment["no_proxy"] = ""
-    environment["SATYRN_NONO_LAUNCHER_APPLY_SANDBOX"] = "1"
     pythonpath = [str(runtime)]
     if bool(declared.get("PYTHONPATH")):
         pythonpath.append(declared["PYTHONPATH"])
@@ -156,7 +155,7 @@ def _execute(request_path: Path) -> dict[str, JsonValue]:
     network = require_object(profile.get("network"), "network")
     declared = _text_map(request.get("env"), "env")
     lifecycle_dir = _lifecycle_dir(request)
-    proxy = None
+    proxy: ProxyHandle | None = None
     stage = "sandbox"
     result: dict[str, JsonValue] = {"exit_code": 125}
     result_path = Path(require_string(request.get("result_path"), "result_path"))
@@ -174,8 +173,9 @@ def _execute(request_path: Path) -> dict[str, JsonValue]:
         runtime = _launcher_runtime(
             Path(require_string(profile.get("scratch_root"), "scratch_root"))
         )
+        environment = _command_environment(declared, profile, proxy, runtime)
         if platform.system() == "Linux":
-            environment = _linux_sandbox_environment(declared, profile, proxy, runtime)
+            environment["SATYRN_NONO_LAUNCHER_APPLY_SANDBOX"] = "1"
             command = [
                 sys.executable,
                 "-P",
@@ -199,16 +199,6 @@ def _execute(request_path: Path) -> dict[str, JsonValue]:
                 capabilities.allow_file(
                     require_string(request.get(key), key), AccessMode.READ_WRITE
                 )
-            environment = dict(declared)
-            environment.update(_declared_environment(profile))
-            if proxy is not None:
-                environment.update(proxy.sandbox_env())
-            environment["NO_PROXY"] = ""
-            environment["no_proxy"] = ""
-            pythonpath = [str(runtime)]
-            if bool(declared.get("PYTHONPATH")):
-                pythonpath.append(declared["PYTHONPATH"])
-            environment["PYTHONPATH"] = os.pathsep.join(pythonpath)
             command = [
                 sys.executable,
                 "-P",
