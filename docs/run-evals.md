@@ -531,11 +531,11 @@ trial writes these files with its own run id:
 | `<run-root>/runs/<run-id>/model-profile.json` | The selected model profile, copied without change |
 
 Start with `result.json`. It holds `status`, `mechanical_status`,
-`check_status`, the outcome of each check, the error block, the run capture
-metrics, the sandbox profile hashes, and the timing. The `metrics.trace` value
-is `measured`, `missing`, or `corrupt`. A malformed terminated final line, a
-blank non-final line, invalid UTF-8, or a trace read error reports `corrupt`
-and missing trace-derived metrics. The record still writes. The
+`check_status`, the outcome of each check, `outcome_reason`, the error block,
+the run capture metrics, the sandbox profile hashes, and the timing. The
+`metrics.trace` value is `measured`, `missing`, or `corrupt`. A malformed
+terminated final line, a blank non-final line, invalid UTF-8, or a trace read
+error reports `corrupt` and missing trace-derived metrics. The record still writes. The
 [harness design](specs/2026-12-13-eval-harness-design.md#the-public-record)
 describes each field.
 

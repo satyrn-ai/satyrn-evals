@@ -335,6 +335,66 @@ def test_a_raising_runner_keeps_the_partial_trace(
     assert trace.read_text().count("turn_end") == 2
 
 
+class _TimeoutRunner(_TraceRunner):
+    """Time out the first agent command with exit 124 and a cleanup fault."""
+
+    @override
+    async def run(self, request: CommandRequest) -> CommandResult:
+        result = await super().run(request)
+        return CommandResult(
+            124,
+            result.started_at,
+            result.finished_at,
+            "kill: cleanup fault",
+            timed_out=True,
+        )
+
+
+def test_sequence_timeout_merge_keeps_timed_out_and_cleanup_fault(
+    host_profile: Path, tmp_path: Path
+) -> None:
+    case = _sequence_case(tmp_path)
+    runner = _TimeoutRunner()
+    attempt, _ = _start_agent(host_profile, tmp_path, case, runner)
+
+    async def run_sequence() -> CommandResult:
+        assert attempt.sandbox is not None
+        await attempt.sandbox.start()
+        return await attempt.sandbox.run_agent(case.prompts)
+
+    with patch(
+        "satyrn_evals.runtime.sandbox.LocalModelServer.start",
+        new=AsyncMock(return_value=FakeServer()),
+    ):
+        result = asyncio.run(run_sequence())
+
+    assert result.timed_out is True
+    assert result.exit_code == 124
+    assert result.cleanup_error == "kill: cleanup fault"
+    assert len(runner.requests) == 1
+
+
+def test_sequence_merge_keeps_earlier_timed_out_over_later_step() -> None:
+    first = CommandResult(124, "t0", "t1", "kill: cleanup fault", timed_out=True)
+    second = CommandResult(0, "t1", "t2", None)
+
+    merged = AttemptSandbox._merge_agent_results([first, second])
+
+    assert merged.timed_out is True
+    assert merged.cleanup_error == "kill: cleanup fault"
+
+
+def test_sequence_merge_without_timeout_keeps_timed_out_false() -> None:
+    results = [
+        CommandResult(0, "t0", "t1", None),
+        CommandResult(0, "t1", "t2", None),
+    ]
+
+    merged = AttemptSandbox._merge_agent_results(results)
+
+    assert merged.timed_out is False
+
+
 def test_scripted_substitute_runs_a_prompt_sequence(tmp_path: Path) -> None:
     prompts = (FIRST_PROMPT, SECOND_PROMPT)
     commands = SUBSTITUTE_AGENT.commands_for(Path(sys.executable), prompts, tmp_path)
