@@ -143,7 +143,8 @@ jobs:
             echo "The cgroup v2 directory is absent: $cgroup_directory" >&2
             exit 1
           fi
-          sudo chown "$(id -u):$(id -g)" "$cgroup_directory"
+          sudo chown "$(id -u):$(id -g)" \
+            "$cgroup_directory" "$cgroup_directory/cgroup.procs"
           if [ ! -w "$cgroup_directory" ]; then
             echo "The cgroup v2 directory is not writable: $cgroup_directory" >&2
             exit 1
