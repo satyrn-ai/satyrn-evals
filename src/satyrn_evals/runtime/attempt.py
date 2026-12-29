@@ -246,6 +246,56 @@ def _validated_profile_bytes(model_profile: ModelProfile) -> bytes:
     return source_bytes
 
 
+def _agent_inputs(case: LoadedCase, config: EngineConfig) -> AgentInputs:
+    """Return the explicit agent inputs and policy values of one trial."""
+    return AgentInputs(
+        extensions=case.extensions,
+        skills=case.skills,
+        system_prefix=case.system_prefix,
+        tool_allowlist=config.tool_allowlist,
+        compaction_keep_recent_tokens=config.compaction_keep_recent_tokens,
+        apply_model_profile=config.apply_model_profile,
+        completion_followups=config.completion_followups,
+        require_verification=config.require_verification,
+        acceptance_goal=config.acceptance_goal,
+        acceptance_file=case.acceptance_file,
+        acceptance_sha256=case.acceptance_sha256,
+        acceptance_command=case.acceptance_command,
+    )
+
+
+def preflight_identity(
+    case: LoadedCase,
+    config: EngineConfig,
+    agent: AgentSpec = SATYRN_AGENT,
+) -> dict[str, object]:
+    """Return the expected identity fields for one trial before it starts."""
+    effective_agent = agent_for_model(config.model_profile.settings, agent)
+    inputs = _agent_inputs(case, config)
+    input_digests = _input_digests(case)
+    inputs_sha256 = _inputs_sha256(input_digests)
+    command_sha256 = effective_agent.digest(
+        inputs=inputs,
+        input_digests=input_digests,
+        extra_arguments=_model_argument_shape(effective_agent, config),
+    )
+    settings = config.model_profile.settings
+    return {
+        "case": case.spec.id,
+        "case_sha256": case.sha256,
+        "instruction_sha256": hashlib.sha256(
+            (case.instruction + "\n").encode()
+        ).hexdigest(),
+        "arm": config.arm,
+        "agent": effective_agent.metadata(),
+        "model": pi_model_id(settings),
+        "model_sha256": settings.sha256,
+        "inputs": input_digests,
+        "inputs_sha256": inputs_sha256,
+        "command_sha256": command_sha256,
+    }
+
+
 def prepare_attempt(
     engine: EngineName,
     config: EngineConfig,
@@ -271,20 +321,7 @@ def prepare_attempt(
     (artifacts / "model-profile.json").write_bytes(
         _validated_profile_bytes(config.model_profile)
     )
-    inputs = AgentInputs(
-        extensions=case.extensions,
-        skills=case.skills,
-        system_prefix=case.system_prefix,
-        tool_allowlist=config.tool_allowlist,
-        compaction_keep_recent_tokens=config.compaction_keep_recent_tokens,
-        apply_model_profile=config.apply_model_profile,
-        completion_followups=config.completion_followups,
-        require_verification=config.require_verification,
-        acceptance_goal=config.acceptance_goal,
-        acceptance_file=case.acceptance_file,
-        acceptance_sha256=case.acceptance_sha256,
-        acceptance_command=case.acceptance_command,
-    )
+    inputs = _agent_inputs(case, config)
     input_digests = _input_digests(case)
     inputs_sha256 = _inputs_sha256(input_digests)
     command_sha256 = effective_agent.digest(

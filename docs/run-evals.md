@@ -372,10 +372,33 @@ one line. Exit code 0 means every trial is mechanically valid. A failed check is
 a result, not a mechanical fault, so such a trial also returns 0. Exit code 1
 reports a mechanical fault.
 
+## Preflight identity
+
+Use `preflight-identity` before the first counted slot to generate the
+expected configuration identity from the qualified case manifest, loaded case
+data, model profile, agent command, and explicit policy flags:
+
+```bash
+uv run --frozen satyrn-evals preflight-identity \
+  --case agentclinic-workshop-01-complaints-board \
+  --model-profile <model-profile.json> \
+  --agent satyrn-agent \
+  --arm <arm-label> \
+  --tool-allowlist read_file,write_file,edit_file,run_command
+```
+
+The command prints one JSON object with the case and instruction digests,
+declared input digests, model identity, agent metadata, and command digest.
+It does not start a sandbox or a model. Compare its fields with the first
+trial record before counting the sample. The command accepts the same agent
+policy flags as `run`. It validates the same agent restrictions.
+
 ## Use the satyrn-agent agent
 
 `run` selects Pi by default. Add `--agent satyrn-agent` to run the
-`satyrn-agent` command instead:
+`satyrn-agent` command instead. Add `--agent satyrn-agent-pax` to run the
+one-prompt headless Satyrn Agent frontend through Pax. The Pax frontend
+rejects prompt sequences and completion follow-ups until those paths exist:
 
 ```bash
 uv run --frozen satyrn-evals run \

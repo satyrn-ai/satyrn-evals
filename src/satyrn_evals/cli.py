@@ -18,6 +18,8 @@ from typing import TYPE_CHECKING, cast
 from satyrn_evals.cases.fixture import ProofFault, prove
 from satyrn_evals.cases.loader import load_case
 from satyrn_evals.cases.registry import Registry
+from satyrn_evals.runtime.attempt import preflight_identity
+from satyrn_evals.runtime.config import EngineConfig
 from satyrn_evals.runtime.engine import evaluate
 from satyrn_evals.runtime.evidence import index_evidence, manifest_text
 from satyrn_evals.runtime.pi_session import PiSessionError, convert_pi_session
@@ -131,6 +133,48 @@ def _add_run_arguments(run: argparse.ArgumentParser) -> None:
         "--acceptance-goal",
         action="store_true",
         help="Run Harness Goal against the case acceptance check; default off.",
+    )
+
+
+def _add_preflight_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--case", required=True, help="The approved case id.")
+    parser.add_argument(
+        "--model-profile",
+        required=True,
+        type=Path,
+        help="The schema version 1 model profile path.",
+    )
+    parser.add_argument(
+        "--agent",
+        choices=("pi", "satyrn-agent", SATYRN_AGENT_PAX.name),
+        default="pi",
+        help="The coding agent to run (default: pi).",
+    )
+    parser.add_argument("--arm", help="The experiment arm label to describe.")
+    parser.add_argument(
+        "--tool-allowlist", help="Expose only these comma-separated Satyrn Agent tools."
+    )
+    parser.add_argument(
+        "--compaction-keep-recent-tokens",
+        help="Retain this many recent tokens after Satyrn Agent compaction.",
+    )
+    parser.add_argument(
+        "--apply-model-profile",
+        action="store_true",
+        help="Apply the model profile to Satyrn Agent.",
+    )
+    parser.add_argument(
+        "--completion-followups",
+        action="store_true",
+        help="Enable Satyrn Agent completion follow-ups.",
+    )
+    parser.add_argument(
+        "--require-verification",
+        action="store_true",
+        help="Enable Harness RequireVerification.",
+    )
+    parser.add_argument(
+        "--acceptance-goal", action="store_true", help="Enable Harness Goal."
     )
 
 
@@ -282,6 +326,11 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     _add_run_arguments(run)
+    preflight = commands.add_parser(
+        "preflight-identity",
+        help="Print the expected configuration identity for one trial before it starts.",
+    )
+    _add_preflight_arguments(preflight)
     return parser
 
 
@@ -586,6 +635,74 @@ def _run(values: dict[str, object]) -> int:
     return 0 if all(record.mechanical_status == "valid" for record in records) else 1
 
 
+def _preflight_identity(values: dict[str, object]) -> int:
+    case_id = _case_id(values)
+    model = load_model_profile(_path(values, "model_profile"))
+    agent = select_agent(_text(values, "agent"))
+    arm = _optional_text(values, "arm")
+    if arm is not None and not arm.strip():
+        raise ValueError("--arm must not be empty")
+    tool_allowlist = parse_tool_allowlist(_optional_text(values, "tool_allowlist"))
+    if tool_allowlist is not None and agent.toolchain != "satyrn-agent":
+        raise ValueError("--tool-allowlist is supported only with --agent satyrn-agent")
+    keep_recent_tokens = parse_keep_recent_tokens(
+        _optional_text(values, "compaction_keep_recent_tokens")
+    )
+    if keep_recent_tokens is not None and agent.toolchain != "satyrn-agent":
+        raise ValueError(
+            "--compaction-keep-recent-tokens is supported only with --agent satyrn-agent"
+        )
+    if (
+        keep_recent_tokens is not None
+        and keep_recent_tokens >= model.settings.context_window
+    ):
+        raise ValueError(
+            "--compaction-keep-recent-tokens must be smaller than the model context window"
+        )
+    apply_model_profile = bool(values.get("apply_model_profile"))
+    if apply_model_profile and agent.toolchain != "satyrn-agent":
+        raise ValueError(
+            "--apply-model-profile is supported only with --agent satyrn-agent"
+        )
+    completion_followups = bool(values.get("completion_followups"))
+    if completion_followups and agent.toolchain != "satyrn-agent":
+        raise ValueError(
+            "--completion-followups is supported only with --agent satyrn-agent"
+        )
+    if completion_followups and agent.name == SATYRN_AGENT_PAX.name:
+        raise ValueError(
+            "--completion-followups is not supported with --agent satyrn-agent-pax"
+        )
+    require_verification = bool(values.get("require_verification"))
+    acceptance_goal = bool(values.get("acceptance_goal"))
+    if (require_verification or acceptance_goal) and agent.toolchain != "satyrn-agent":
+        raise ValueError(
+            "--require-verification and --acceptance-goal are supported only with --agent satyrn-agent"
+        )
+    registry = Registry.load(Path.cwd())
+    case = load_case(registry.entry(case_id), Path.cwd())
+    if (require_verification or acceptance_goal) and case.acceptance_file is None:
+        raise ValueError(
+            "--require-verification and --acceptance-goal require a case with an acceptance declaration"
+        )
+    config = EngineConfig(
+        sandbox_provider=PROVIDER,
+        host_profile_path=Path("preflight-identity-unused.json"),
+        run_root=Path("preflight-identity-unused"),
+        model_profile=model,
+        agent=agent,
+        arm=arm,
+        tool_allowlist=tool_allowlist,
+        compaction_keep_recent_tokens=keep_recent_tokens,
+        apply_model_profile=apply_model_profile,
+        completion_followups=completion_followups,
+        require_verification=require_verification,
+        acceptance_goal=acceptance_goal,
+    )
+    _print_json(preflight_identity(case, config, agent))
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run one subcommand and return its process exit code."""
     values = _values(_parser(), argv)
@@ -598,6 +715,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "list-cases": _list_cases,
         "report": _report,
         "evidence-index": _evidence_index,
+        "preflight-identity": _preflight_identity,
     }
     try:
         handler = handlers.get(_text(values, "command"), _run)
