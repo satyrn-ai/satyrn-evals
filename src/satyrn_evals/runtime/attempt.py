@@ -84,7 +84,6 @@ class Attempt:
     started_at: datetime | None = None
     finished_at: datetime | None = None
     agent_exit_code: int | None = None
-    agent_timed_out: bool = False
     outcome_reason: OutcomeReason | None = None
     grade: GradeBlock | None = None
     sandbox: AttemptSandbox | None = None
@@ -237,7 +236,6 @@ async def run_agent_async(attempt: Attempt, provider: SandboxProvider) -> None:
     await attempt.sandbox.start()
     result = await attempt.sandbox.run_agent(attempt.case.prompts)
     attempt.agent_exit_code = result.exit_code
-    attempt.agent_timed_out = result.timed_out or result.exit_code == TIMEOUT_EXIT_CODE
     stderr_path = attempt.artifacts / "agent.stderr.log"
     stderr_lines = _stderr_lines(stderr_path) if stderr_path.is_file() else []
     outcome_reason, command_error = _agent_outcome(
@@ -394,15 +392,6 @@ def write_public_record(attempt: Attempt) -> PublicRecord:
     agent = attempt.agent.metadata()
     error = attempt.error
     outcome_reason = attempt.outcome_reason
-    if outcome_reason is None and (
-        attempt.agent_timed_out or attempt.agent_exit_code == TIMEOUT_EXIT_CODE
-    ):
-        outcome_reason = "timeout"
-    if error is None and outcome_reason == "timeout":
-        error = ErrorBlock(
-            stage="stopped",
-            message=_timeout_message(attempt.agent.timeout_seconds),
-        )
     record = PublicRecord(
         schema_version=5,
         case=attempt.case.spec.id,
