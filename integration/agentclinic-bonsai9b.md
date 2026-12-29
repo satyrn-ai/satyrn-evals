@@ -26,11 +26,14 @@ The exact commits, model digest, and ACP dependency state are in
   `zensical build --strict --clean` passed. The branch retains the Easy and
   Medium contract repairs, all workshop and local cases, the Goal attribution
   tests, and the merged Nono supervisor work.
-- Satyrn Agent integration branch at `1972abc` (origin/main `526070f` merged):
+- Satyrn Agent integration branch at `f6edbd6` (origin/main `526070f` merged):
   model-free and abnormal suites 813 passed; `prek run --all-files` passed.
   The prompt sequence route now delegates stock sequences to upstream
-  `ds4py.agent_cli` and keeps local Pax sequence support. Patch `0122` was
-  removed after upstream `0075` arrived.
+  `ds4py.agent_cli` and keeps local Pax sequence support. The canonical qwen35
+  series is upstream `0001`-`0075` followed by local `0076`-`0122`; duplicate
+  TMPDIR `0122` is gone. `tools/ds4-check.sh --model qwen35` reconstructed the
+  tree, a CPU native build smoke passed, and the materialized tree hash
+  `9d1a345bdbcb2691bb3bcbb0ebe800025a445c8e` matches the pre-reorder tree.
 - ds4-py integration branch at `03849bb` (origin/main `8b382dc` merged):
   full non-live suite 3,353 passed, 4 skipped, 19 deselected with a clean
   temporary HOME; `prek run --all-files` passed. The upstream parser owns
