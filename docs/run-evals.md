@@ -170,9 +170,23 @@ requirement 2.
 1. The host kernel must use cgroup v2. The host must delegate a writable cgroup
 directory to the user session. The Nono provider creates one cgroup for each
 command. The host must not block cgroup creation or removal.
-2. The GPU must have at least 24 GB of VRAM. The pinned `llama-server` builds
-with `CMAKE_CUDA_ARCHITECTURES=86` in `nix/llama-cpp-b9190.nix`, so the host
-GPU must support that CUDA architecture.
+2. The GPU must have at least 24 GB of VRAM. On Linux, the pinned
+   `llama-server` in `nix/llama-cpp-b9190.nix` sets
+   `CMAKE_CUDA_ARCHITECTURES=80-virtual;80-real;86-real;89-real;90-real;120a-real`.
+   The build includes device code for these targets:
+
+   - `80-real`: A100.
+   - `86-real`: RTX 3090, RTX A5000, A40.
+   - `89-real`: RTX 4090, L4, L40S, RTX 6000 Ada.
+   - `90-real`: H100, H200.
+   - `120a-real`: RTX 5090, RTX PRO 6000 Blackwell.
+   - `80-virtual`: PTX for GPUs newer than target 80.
+
+   The trial-verified GPUs are the GPU models with a completed real trial on
+   this build. No GPU has a completed real trial yet. Add a GPU model to this
+   list only after a real trial on that GPU. The
+   [build record](research/2026-12-29-nvidia-gpu-architectures-build.md)
+   records the build measurements.
 3. The pinned `llama-server` resolves the CUDA driver library from
 `/run/opengl-driver/lib`. Expose the host driver library on that path in the
 container.
@@ -208,6 +222,9 @@ caches at that volume, set writable local cache paths. Do this before you use
 7. Use [prerequisites](#prerequisites) step 4 to generate the model profile for
 the weights file in the container. The `model-profile` command measures the
 digest of the supplied weights file.
+8. The host NVIDIA driver must be branch R580 or later (version 580 or later)
+   for CUDA 13 minor version compatibility. The pinned CUDA 13.5 toolkit
+   matches branch R620, and the new features in CUDA 13.5 need R620 or later.
 
 ## Warning
 
@@ -565,6 +582,9 @@ valid trial, and it uses no lower ranking key. Arms rank by pass rate, then
 fewer invalid trials, then mean duration. The report is descriptive and makes
 no comparative claim without a preregistered decision rule. A missing or
 invalid record exits 1.
+
+Use one GPU model for a comparison. Different GPU architectures can give
+different output and different times, also at temperature 0.
 
 ## Raw evidence retention
 
