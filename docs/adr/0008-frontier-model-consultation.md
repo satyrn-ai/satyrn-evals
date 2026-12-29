@@ -59,8 +59,8 @@ the disclosed Markdown file. Disclosure makes the practice visible in the PR
 review evidence.
 
 This practice has an inbound concern only. Frontier output must not enter the
-Satyrn repository, the review record, or the model-training workflow. The one
-exception is the disclosed Markdown file in the PR review evidence. Sending
+Satyrn Evals repository, the review record, or the model-training workflow.
+The one exception is the disclosed Markdown file in the PR review evidence. Sending
 Satyrn material to a frontier provider for consultation is not the concern of
 this ADR.
 
