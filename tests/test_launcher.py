@@ -96,6 +96,7 @@ class LauncherTests(unittest.TestCase):
                 return_value=capabilities,
             ) as build,
             patch("satyrn_evals.nono.launcher.apply_capabilities") as apply,
+            patch("satyrn_evals.nono.launcher.os.chdir"),
             patch(
                 "satyrn_evals.nono.launcher.os.execvpe",
                 side_effect=RuntimeError("exec seen"),
