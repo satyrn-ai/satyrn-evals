@@ -9,7 +9,7 @@
       "includes": [
         "Local integration work through 45b601b: prompt sequences, explicit model profiles, AgentClinic workshop cases, imported MIT medium and hard suites, Satyrn Agent and Pax support, tool allowlist, compaction window, completion follow-ups, acceptance declaration, setup and outcome traces, license and permission state, suite metadata, effective configuration evidence, evidence indexing, Pi session conversion, local LP.5c and LPE cases, grader isolation and Easy/Medium contract repairs, Goal exhaustion attribution tests, configuration and workspace digests, and the fixed nono launch path.",
         "Merged origin/main d41d763 including PRs #57, #58, #66, #67, #68, #79, #80, #81, #83, #85, #89, #90, #91, #92, #93, #94, #95, #106, and #108. This adopted the Nono macOS supervisor with nono-py==0.16.0+satyrn.1, the cgroup cleanup race fix, verifier isolation, arm comparison report, inference fail-fast and revision checks, PrismML support, and the Darwin type-check fix.",
-        "Merged origin/main 4b4e9bd at a760b0c, including PR #110 (NVIDIA CUDA build targets), PR #112 (closes #101: timeout exit 124 and outcome_reason contract, parser_error and request_limit valid model outcomes, fixed_sample_pass_rate and outcome_reasons in reports), and local docs/ADR alignment at 45b601b. Reconciled local timeout/cleanup handling to the upstream stopped/timeout contract while keeping Goal exhaustion attribution and local configuration records.",
+        "Merged origin/main 4b4e9bd at a760b0c, including PR #110 (NVIDIA CUDA build targets), PR #112 (closes #101: timeout exit 124 and outcome_reason contract, parser_error and request_limit valid model outcomes, fixed_sample_pass_rate and outcome_reasons in reports), and local docs/ADR alignment at 45b601b. Local fix 7e2f888 makes the /dev/nvidia-caps grant conditional on the path existing. The fresh-worker M-01 smoke on 7e2f888, Agent caaaadd, and ds4-py 65584c7 passed qualification and validation; both stock and Pax four-prompt smoke trials were mechanically valid. Reconciled local timeout/cleanup handling to the upstream stopped/timeout contract while keeping Goal exhaustion attribution and local configuration records.",
         "Local integration deltas kept after the merge: Easy/Medium grader contracts and cases; explicit Satyrn Agent and Pax input/policy flags; local evidence index and Pi session commands; local launcher exec-in-place and Linux /proc self handling on top of the upstream supervisor; local `/proc` narrowing and GPU device selection."
       ],
       "cases": [
@@ -20,7 +20,7 @@
         "agentclinic-hard"
       ],
       "origin_main_commit": "4b4e9bd6006378df4655bb5998abb3112805d710",
-      "integration_commit": "45b601bf699e752dc33fafa7395f2c1d657d5971"
+      "integration_commit": "7e2f88842ca4cb05b0473cd457f2eef0019350f4"
     },
     "satyrn-agent": {
       "url": "https://github.com/satyrn-ai/satyrn-agent.git",

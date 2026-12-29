@@ -9,8 +9,8 @@ workshop work. It combines these repositories on the branch name
   model, the prompt sequences from PR #78 (merged to `main` as `e2b7eb7`) with
   the local satyrn-agent sequence contract, AgentClinic workshop cases, the
   imported MIT medium and hard suites, and the satyrn-agent support spike.
-- satyrn-evals has upstream `main` at `4b4e9bd` merged at `a760b0c` and local
-  docs fix `45b601b`.
+- satyrn-evals has upstream `main` at `4b4e9bd` merged at `a760b0c`, local
+  docs fix `45b601b`, and optional `/dev/nvidia-caps` fix `7e2f888`.
 - satyrn-agent: upstream `main` at `300f782` merged at `3350f15`, with the
   Bonsai 2 9B Metal and CUDA stack, the TMPDIR patch `0075`, local Pax sequence
   support, local Pax in-process sequence fix `faf06ea`, and the local
@@ -24,12 +24,17 @@ The exact commits, model digest, and ACP dependency state are in
 
 ## Current verification
 
-- Satyrn Evals integration branch at `45b601b` (origin/main `4b4e9bd` merged at
-  `a760b0c`): full suite 899 passed, 28 skipped, 98 subtests; `prek run
+- Satyrn Evals integration branch at `7e2f888` (origin/main `4b4e9bd` merged at
+  `a760b0c`, local docs fix `45b601b`, optional `/dev/nvidia-caps` fix
+  `7e2f888`): full suite 900 passed, 28 skipped, 98 subtests; `prek run
   --all-files` and `zensical build --strict --clean` passed. The branch retains
   the Easy and Medium contract repairs, all workshop and local cases, the Goal
   attribution tests, local configuration and workspace records, and the merged
-  Nono supervisor and timeout contract work.
+  Nono supervisor and timeout contract work. The fresh-worker M-01 smoke on this
+  Evals commit, Agent `caaaadd`, and ds4-py `65584c7` passed qualification and
+  validation after the optional `/dev/nvidia-caps` fix. Both stock and Pax
+  four-prompt smoke trials were mechanically valid; Pax completed four prompts
+  in one conversation. The two pods were terminated after evidence retrieval.
 - Satyrn Agent integration branch at `caaaadd` (origin/main `300f782` merged at
   `3350f15`, local Pax fix `faf06ea`): model-free and abnormal suites 837
   passed; `prek run --all-files` passed. Stock sequences route through upstream
