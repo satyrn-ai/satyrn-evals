@@ -330,8 +330,9 @@ absolute path outside the repository for the run root. `--runs` defaults to
 its own run id, workspace, and record. The command line refuses 0 and negative
 values. The command prints the absolute path of each record as a JSON string
 on one line. Exit code 0 means every trial is mechanically valid. A failed
-check is a result, not a mechanical fault, so such a trial also returns 0. Exit
-code 1 reports a mechanical fault.
+check is a result, not a mechanical fault, so such a trial also returns 0. A
+model parser error or a request-limit exit is a model outcome, so a trial
+with only that fault also returns 0. Exit code 1 reports a mechanical fault.
 
 ## Use the satyrn-agent agent
 
@@ -524,8 +525,8 @@ Git ignores the default run root, because `.gitignore` lists `/runs/`.
 ## Read the results
 
 Use `result.json` as the authority for one trial. It holds `status`,
-`mechanical_status`, `check_status`, the check outcomes, `metrics`, and
-`timing`.
+`mechanical_status`, `check_status`, the check outcomes, `outcome_reason`,
+`error`, `metrics`, and `timing`.
 
 - `mechanical_status: valid` means the engine and sandbox completed. It does
   not mean the agent passed.
@@ -533,13 +534,28 @@ Use `result.json` as the authority for one trial. It holds `status`,
   `check_status: failed`. Both a passed and a failed valid trial return exit
   code 0 from `run`.
 - `mechanical_status: invalid` reports a trial that is not a usable mechanical
-  result. This includes a non-zero agent exit, an agent timeout, a sandbox or
-  cleanup fault, a grader infrastructure exit, or missing checks. `run` returns
-  exit code 1 in that case.
-- An agent timeout normally reports `status: stopped`, `agent_exit_code: 124`,
-  `mechanical_status: invalid`, and exit code 1. If cleanup also records a
-  fault, it can report `status: sandbox_failed`, `mechanical_status: invalid`,
-  and `agent_exit_code: 125`.
+  result. This includes a non-zero agent exit without a listed model outcome,
+  an agent timeout, a sandbox or cleanup fault, a grader infrastructure exit,
+  or missing checks. `run` returns exit code 1 in that case.
+- An agent deadline timeout reports `status: stopped`,
+  `outcome_reason: timeout`, `agent_exit_code: 124`, and
+  `mechanical_status: invalid`. `run` returns exit code 1. The trial reports
+  `stopped` even when command cleanup records a fault. The `error` block has
+  `stage: stopped` and names the timeout and any cleanup diagnostic.
+- `outcome_reason` names an explicit cause: `timeout`, `parser_error`,
+  `request_limit`, or `null`.
+- A model parser error reports `status: agent_failed`,
+  `outcome_reason: parser_error`, `agent_exit_code: 1`, and `error.stage: agent`.
+  This rule applies when `agent.stderr.log` holds the line
+  `satyrn-agent: model response ended with parser_error` and the agent command
+  had no cleanup fault. If every check ran and sandbox cleanup completed,
+  `mechanical_status` is `valid` and `run` returns 0.
+- A request-limit exit follows the same rule with
+  `outcome_reason: request_limit` and `exceed the request_limit of` in
+  `agent.stderr.log`.
+- A non-timeout command cleanup fault reports `error.stage: cleanup` with
+  the cleanup diagnostic. It keeps `status: sandbox_failed` and
+  `mechanical_status: invalid`.
 
 Read `grader-<n>.stdout.log` and `grader-<n>.stderr.log` for a failed check.
 Read `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log` for an
@@ -559,7 +575,10 @@ comparison report to stdout. It groups records by arm (model, model digest,
 model profile digest, host profile digest, and agent metadata), case id, and
 `case_sha256`. Each case entry reports repeat counts, valid and invalid trials,
 pass and fail counts, pass rates, mean valid duration, per-check pass rates, a
-ranking, and `best_observed`. `best_observed` holds the ids of the arms with the
+ranking, and `best_observed`. Each arm reports `pass_rate` as the pass rate
+among valid trials. Each arm also reports `fixed_sample_pass_rate` over all
+trials in the arm and `outcome_reasons` counts for each non-null outcome
+reason. `best_observed` holds the ids of the arms with the
 highest pass rate among valid trials. It is an empty list when no arm has a
 valid trial, and it uses no lower ranking key. Arms rank by pass rate, then
 fewer invalid trials, then mean duration. The report is descriptive and makes
@@ -699,7 +718,8 @@ limit. Read both before you treat a check outcome as model evidence.
 | `schema_version must be 3 for a host profile` | The host profile uses a schema version other than 3 | Generate the host profile again with `satyrn-evals host-profile` |
 | `A schema version 3 host profile holds no model fields: ...` | The host profile holds a `model_` field | Remove the model field. It belongs in the model profile |
 | `The command prints no output for a long time` | `run` has no progress output and model load can take time | Wait for the record path. Inspect `agent.trace.jsonl`, `inference.stderr.log`, and the other logs below the run root if you need progress |
-| `status: sandbox_failed` and `agent_exit_code: 125` after a long agent run | The agent reached its timeout or cleanup recorded a fault | Read `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log`. A timeout that also records a cleanup fault reports `sandbox_failed` |
+| `status: stopped` and `outcome_reason: timeout` | The agent reached its deadline | Read `error.message` for the timeout and cleanup diagnostics. A cleanup fault during the timeout keeps `status: stopped` |
+| `status: sandbox_failed` and `agent_exit_code: 125` after an agent run | The agent command or its cleanup recorded a fault | Read `error.message` in `result.json` when present, then `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log` |
 | `toolchain_paths must contain pi, python, llama.cpp, and shell` | The profile lacks a required toolchain | Generate the profile again, or add the toolchain with an absolute path |
 | `The host profile names no uv executable` | No `toolchain_paths.python` entry names `uv` | Enter `devenv shell` and generate the profile again |
 | `status: sandbox_failed`, `mechanical_status: invalid`, `error.stage: cleanup`, and `Cannot remove the command cgroup ... Device or resource busy` | This is the Linux cgroup teardown race. Cgroup removal can fail during the short time when the cgroup is still populated after the command tree stops. | Treat the trial as invalid. Do not use its check result as evidence |

@@ -138,6 +138,21 @@ class PublicSchemaTests(unittest.TestCase):
         with self.assertRaises(ValidationError):
             validate_record(record)
 
+    def test_the_model_outcome_reasons_are_accepted(self) -> None:
+        for reason in ("timeout", "parser_error", "request_limit"):
+            with self.subTest(reason=reason):
+                record = public_record()
+                record["outcome_reason"] = reason
+
+                validate_record(record)
+
+    def test_an_unknown_outcome_reason_is_rejected(self) -> None:
+        record = public_record()
+        record["outcome_reason"] = "gpu_fault"
+
+        with self.assertRaises(ValidationError):
+            validate_record(record)
+
     def test_a_version_four_record_is_rejected(self) -> None:
         with self.assertRaises(ValidationError):
             validate_record(public_record(schema_version=4))
