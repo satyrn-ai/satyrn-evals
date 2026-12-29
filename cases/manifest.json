@@ -8,77 +8,77 @@
     },
     {
       "id": "agentclinic-workshop-01-complaints-board",
-      "sha256": "d9e059f549f5a2bf502bc1e7af8ec1b6efa61c5e0fcb201d38b7527dc3e43365",
+      "sha256": "53802b56d877ab9556cba9165625df37ff06b156a1a517546c631b9616370bfc",
       "approved_by": "pauleveritt",
       "publication": "local-only",
       "suite": "agentclinic-workshop"
     },
     {
       "id": "agentclinic-workshop-01-complaints-board-lpe8-scope-in-process",
-      "sha256": "c38fc2a5ada7d4d133205cffb2b755aeb93fd9b915a0d4a1fee73ebac917cb9d",
+      "sha256": "67b777f58893c492b8a5bdf10c95175bc7ad5251a26c65e8a1db16328705b6c5",
       "approved_by": "pauleveritt",
       "publication": "local-only",
       "suite": "lpe8"
     },
     {
       "id": "agentclinic-workshop-01-complaints-board-lpe9-no-bend",
-      "sha256": "5bc8c0f030607c33ba8ba69aa2584aec7a922f2a1beade4ebfca00ddca829a35",
+      "sha256": "b3674dea913c7d369d9262912852979e92c8fb33a82f3d95c80e82166b840ba8",
       "approved_by": "pauleveritt",
       "publication": "local-only",
       "suite": "lpe9"
     },
     {
       "id": "agentclinic-workshop-01-complaints-board-lpe7-short-prompt",
-      "sha256": "4cd37602d409fe68be9356d6a672335005c87c2078e1f409beb2420641c62cdc",
+      "sha256": "c8d0ed49c8c61d65b255359e7baff61d8c6a39512746ce6790bbf70244a36f6b",
       "approved_by": "pauleveritt",
       "publication": "local-only",
       "suite": "lpe7"
     },
     {
       "id": "agentclinic-workshop-01-complaints-board-lpe4-verify-spec",
-      "sha256": "573f35d0e560c6cd0edf3a218de9f61f529e218259042acb898125f4f88707bb",
+      "sha256": "85e32d304b444f03ccaa827c899d1ccdefce6026e6e6bbf5d661c0895a273756",
       "approved_by": "pauleveritt",
       "publication": "local-only",
       "suite": "lpe4"
     },
     {
       "id": "agentclinic-workshop-01-complaints-board-lpe2-layout",
-      "sha256": "a082a978dc204f347e1e60516205acda187b48e348b5e1f8ecf9ca5c6e96bb70",
+      "sha256": "286a9f87c845593f8e834d071f774daa61908b73a9b2471639b1b42f675b2c72",
       "approved_by": "pauleveritt",
       "publication": "local-only",
       "suite": "lpe2"
     },
     {
       "id": "agentclinic-workshop-01-complaints-board-lpe3-developer-frame",
-      "sha256": "66532383a760f1cff41b0dc94dc78a7768779ed1a9956b7cee60c8519e252d1b",
+      "sha256": "cee3c319fb71234a484bf34971f770de09381670919caf13333475a8da2c2900",
       "approved_by": "pauleveritt",
       "publication": "local-only",
       "suite": "lpe3"
     },
     {
       "id": "agentclinic-workshop-01-complaints-board-lpe3-developer-frame-system-prefix",
-      "sha256": "b167b48009288ba9f7003fcbeb944b7f96160d950715001153a2fd3d3685a096",
+      "sha256": "3575f308d51a1b250716a6b2032071f724be36dceb5f61ac85c2b7b1500b0f62",
       "approved_by": "pauleveritt",
       "publication": "local-only",
       "suite": "lpe3"
     },
     {
       "id": "agentclinic-workshop-01-complaints-board-lpe5-quiet",
-      "sha256": "270687a39a041c422e0a14365482024fac7d689108456753cf8b8dcada141aa5",
+      "sha256": "79a6257d741076e3056c425c6c9cf53fad5767ab17c0fc653d90b8d9b8bba440",
       "approved_by": "pauleveritt",
       "publication": "local-only",
       "suite": "lpe5"
     },
     {
       "id": "agentclinic-workshop-01-complaints-board-lpe1-control",
-      "sha256": "4e0697cddfa7dd5a0163c8704558716466c580e9d722f7f3b447ea1bcbc22393",
+      "sha256": "9d157fc78d2bfa855865037a94fce8e050df78adc783c4d9f8a9968f2409ca42",
       "approved_by": "pauleveritt",
       "publication": "local-only",
       "suite": "lpe1"
     },
     {
       "id": "agentclinic-workshop-01-complaints-board-lpe1-facts",
-      "sha256": "4e73af90bd533eae86731b3dc6e2013c8d5ee12cb2073e179c76ebca2e737b2e",
+      "sha256": "246a7d0f12ddb7ba5e2178768b235d9b731cad20594e7957f9b1a32bb849b1d7",
       "approved_by": "pauleveritt",
       "publication": "local-only",
       "suite": "lpe1"
@@ -113,21 +113,21 @@
     },
     {
       "id": "agentclinic-workshop-01-complaints-board-lpe-collection",
-      "sha256": "85e118e22ef62f178be69368465b6c80ba2ec153a1886b66ff7015be4a537aed",
+      "sha256": "2004b1433558ed4022a3f52961e214184e8cbf8f2f01c9b0bb102b66f9916e9b",
       "approved_by": "pauleveritt",
       "publication": "local-only",
       "suite": "lpe-collection"
     },
     {
       "id": "agentclinic-workshop-01-complaints-board-lp5c-acceptance",
-      "sha256": "e92015998a9ca4142b4d6681155e6f60acd3a7f21567edabfdf603484cb882c1",
+      "sha256": "11e18686f45e94291fd1730ad3da67c8abb1750d59d17b0eff8bcd6b549dd945",
       "approved_by": "pauleveritt",
       "publication": "local-only",
       "suite": "lp5c-acceptance"
     },
     {
       "id": "agentclinic-workshop-01-complaints-board-lp5c-acceptance-r2",
-      "sha256": "03952a890b667199a63f16e47779e675c694bb6a729d4d7ba4c77ac6213ee149",
+      "sha256": "b252ea86ecf126d520639fb1901c686a6b7cf82e8ca059667f399cc74497dd4e",
       "approved_by": "pauleveritt",
       "publication": "local-only",
       "suite": "lp5c-acceptance-r2"

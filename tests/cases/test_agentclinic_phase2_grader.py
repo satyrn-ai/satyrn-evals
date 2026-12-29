@@ -732,6 +732,44 @@ class Complaint(BaseModel):
         super().__init__(**kwargs)
 """
 
+DATACLASS_REQUIRED_TIMESTAMP_MODELS: str = """\
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+
+@dataclass
+class Complaint:
+    agent_name: str
+    text: str
+    timestamp: datetime
+
+    def __post_init__(self):
+        if self.timestamp is None:
+            self.timestamp = datetime.now(timezone.utc)
+"""
+
+PLAIN_CLASS_EXTRA_REQUIRED_ARG_MODELS: str = """\
+from datetime import datetime, timezone
+
+
+class Complaint:
+    def __init__(self, agent_name: str, text: str, timestamp: datetime | None):
+        self.agent_name = agent_name
+        self.text = text
+        self.timestamp = timestamp or datetime.now(timezone.utc)
+"""
+
+PLAIN_CLASS_YESTERDAY_TIMESTAMP_MODELS: str = """\
+from datetime import datetime, timedelta, timezone
+
+
+class Complaint:
+    def __init__(self, agent_name: str, text: str):
+        self.agent_name = agent_name
+        self.text = text
+        self.timestamp = datetime.now(timezone.utc) - timedelta(hours=24)
+"""
+
 
 def _loaded() -> LoadedCase:
     """Load the approved Phase 2 case through the registry."""
@@ -964,6 +1002,39 @@ def test_phase2_grader_accepts_iso_datetime_card_dates(
         "{{ complaint.timestamp.isoformat() }}",
     )
     assert "isoformat" in files["templates/complaints.html"]
+    failures = _grader_failures(tmp_path, case_python, files)
+    assert failures == ()
+
+
+def test_phase2_grader_rejects_a_required_dataclass_timestamp(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A two-argument constructor cannot build a dataclass with required timestamp."""
+    files = _models(_good(_loaded()), _with_seeds(DATACLASS_REQUIRED_TIMESTAMP_MODELS))
+    failures = _grader_failures(tmp_path, case_python, files)
+    assert POSITIONAL_CHECK in failures
+    assert TIMEZONE_CHECK in failures
+
+
+def test_phase2_grader_rejects_an_extra_required_positional_argument(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A two-argument constructor cannot build a class with a third required argument."""
+    files = _models(
+        _good(_loaded()), _with_seeds(PLAIN_CLASS_EXTRA_REQUIRED_ARG_MODELS)
+    )
+    failures = _grader_failures(tmp_path, case_python, files)
+    assert POSITIONAL_CHECK in failures
+    assert TIMEZONE_CHECK in failures
+
+
+def test_phase2_grader_accepts_a_fresh_timestamp_shifted_by_a_timedelta(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A fresh timezone-aware timestamp shifted by one day still renders its date."""
+    files = _models(
+        _good(_loaded()), _with_seeds(PLAIN_CLASS_YESTERDAY_TIMESTAMP_MODELS)
+    )
     failures = _grader_failures(tmp_path, case_python, files)
     assert failures == ()
 

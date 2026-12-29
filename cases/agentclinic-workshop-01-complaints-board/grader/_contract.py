@@ -4,7 +4,7 @@ import ast
 import os
 import re
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -676,11 +676,29 @@ def _plain_class_timestamp_is_fresh(tree, node):
 
 def _complaint_has_own_timezone_aware_timestamp(tree):
     node = _complaint_class_node(tree)
-    if node is None:
+    if node is None or not _complaint_constructs_positionally(tree):
         return False
     if _is_dataclass_node(node):
         return _dataclass_timestamp_is_fresh(tree, node)
     return _plain_class_timestamp_is_fresh(tree, node)
+
+
+def _dataclass_field_is_optional(node, name):
+    statement = _field_statement(node, name)
+    if statement is None:
+        return True
+    value = statement.value
+    if value is None:
+        return False
+    if not (isinstance(value, ast.Call) and _call_name(value) == "field"):
+        return True
+    for keyword in value.keywords:
+        if keyword.arg == "init" and isinstance(keyword.value, ast.Constant):
+            if keyword.value.value is False:
+                return True
+        if keyword.arg in {"default", "default_factory"}:
+            return True
+    return False
 
 
 def _accepts_two_positional(function):
@@ -690,6 +708,16 @@ def _accepts_two_positional(function):
     if len(positional) >= 2 and [
         parameter.arg for parameter in positional[:2]
     ] == ["agent_name", "text"]:
+        defaults = [None] * (len(positional) - len(function.args.defaults)) + list(
+            function.args.defaults
+        )
+        if any(
+            default is None
+            for default in defaults[2:]
+        ):
+            return False
+        if any(default is None for default in function.args.kw_defaults):
+            return False
         return True
     if function.args.vararg is None:
         return False
@@ -718,7 +746,9 @@ def _complaint_constructs_positionally(tree):
         if _dataclass_kw_only(node):
             return False
         fields = _dataclass_fields(node)
-        return len(fields) >= 2 and fields[:2] == ["agent_name", "text"]
+        if len(fields) < 2 or fields[:2] != ["agent_name", "text"]:
+            return False
+        return all(_dataclass_field_is_optional(node, name) for name in fields[2:])
     for method_name in ("__init__", "__new__"):
         function = _method_def(node, method_name)
         if function is not None:
@@ -1039,14 +1069,105 @@ def _default_timestamp_expression(tree, node):
     if node is None:
         return None
     value = _field_value(node, "timestamp")
-    if value is None:
+    if value is not None:
+        if _is_field_call(value):
+            factory = _field_keyword(value, "default_factory")
+            if factory is not None:
+                return factory
+            return _field_keyword(value, "default")
+        return value
+    for method_name in ("__init__", "__new__"):
+        function = _method_def(node, method_name)
+        if function is not None:
+            expressions = _instance_assignments(function).get("timestamp")
+            if expressions:
+                return expressions[-1]
+    getter = _property_getter(node)
+    if getter is not None:
+        returns = _return_expressions(getter)
+        if returns:
+            return returns[0]
+    post_init = _method_def(node, "__post_init__")
+    if post_init is not None:
+        expressions = _instance_assignments(post_init).get("timestamp")
+        if expressions:
+            return expressions[-1]
+    return None
+
+
+def _number_constant(node):
+    if (
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, (int, float))
+        and not isinstance(node.value, bool)
+    ):
+        return float(node.value)
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+        value = _number_constant(node.operand)
+        return None if value is None else -value
+    return None
+
+
+def _timedelta_value(node):
+    if not (isinstance(node, ast.Call) and _call_name(node) == "timedelta"):
         return None
-    if _is_field_call(value):
-        factory = _field_keyword(value, "default_factory")
-        if factory is not None:
-            return factory
-        return _field_keyword(value, "default")
-    return value
+    names = ("weeks", "days", "hours", "minutes", "seconds", "milliseconds", "microseconds")
+    values = {name: 0.0 for name in names}
+    for name, argument in zip(names, node.args):
+        value = _number_constant(argument)
+        if value is None:
+            return None
+        values[name] = value
+    for keyword in node.keywords:
+        if keyword.arg in values:
+            value = _number_constant(keyword.value)
+            if value is None:
+                return None
+            values[keyword.arg] = value
+    try:
+        return timedelta(**values)
+    except (OverflowError, ValueError):
+        return None
+
+
+def _timestamp_offsets(expr, tree):
+    if expr is None:
+        return [timedelta(0)]
+    if isinstance(expr, ast.Lambda):
+        return _timestamp_offsets(expr.body, tree)
+    if isinstance(expr, ast.BinOp) and isinstance(expr.op, (ast.Add, ast.Sub)):
+        right = _timedelta_value(expr.right)
+        if right is not None:
+            signed = -right if isinstance(expr.op, ast.Sub) else right
+            return [signed + item for item in _timestamp_offsets(expr.left, tree)]
+        left = _timedelta_value(expr.left)
+        if left is not None and isinstance(expr.op, ast.Add):
+            return [left + item for item in _timestamp_offsets(expr.right, tree)]
+    if isinstance(expr, ast.Call) and isinstance(expr.func, ast.Attribute):
+        name = expr.func.attr
+        if name in {"now", "today", "utcnow", "fromtimestamp", "combine"}:
+            return [timedelta(0)]
+        if name in {"astimezone", "replace", "strftime", "isoformat", "timestamp"}:
+            return _timestamp_offsets(expr.func.value, tree)
+    if isinstance(expr, ast.IfExp):
+        return _timestamp_offsets(expr.body, tree) + _timestamp_offsets(expr.orelse, tree)
+    return [timedelta(0)]
+
+
+def _possible_dates(expr, tree):
+    now_utc = datetime.now(timezone.utc)
+    now_local = datetime.now().astimezone()
+    if expr is None:
+        return {now_utc.date(), now_local.date()}
+    literal = _literal_date(expr, tree)
+    if literal is not None:
+        return {literal}
+    expr = _unwrap_factory_expr(expr, tree)
+    dates = set()
+    for offset in _timestamp_offsets(expr, tree):
+        dates.add((now_utc + offset).date())
+        dates.add((now_local + offset).date())
+    return dates
 
 
 def _literal_date(expr, tree):
@@ -1067,6 +1188,13 @@ def _literal_date(expr, tree):
                     return None
         if not isinstance(child, ast.Call):
             continue
+        if _call_name(child) == "fromtimestamp" and child.args:
+            value = _number_constant(child.args[0])
+            if value is not None:
+                try:
+                    return datetime.fromtimestamp(value, timezone.utc).date()
+                except (OverflowError, OSError, ValueError):
+                    return None
         if _call_name(child) not in {"date", "datetime"} or len(child.args) < 3:
             continue
         parts = child.args[:3]
@@ -1095,7 +1223,14 @@ def _seed_entries(tree):
     entries = []
     for agent_name, text, timestamp_value in records:
         expression = timestamp_value if timestamp_value is not None else default_expr
-        entries.append((agent_name, text, _literal_date(expression, tree)))
+        entries.append(
+            (
+                agent_name,
+                text,
+                _literal_date(expression, tree),
+                _possible_dates(expression, tree),
+            )
+        )
     return entries
 
 

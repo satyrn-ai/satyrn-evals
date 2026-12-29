@@ -1,7 +1,5 @@
 """Phase 2 acceptance checks for the complaints board."""
 
-from datetime import datetime, timezone
-
 from grader_tests._contract import (
     _complaint_constructs_positionally,
     _complaint_has_own_timezone_aware_timestamp,
@@ -78,16 +76,12 @@ def test_complaints_board_cards_show_agent_name_text_and_date():
     entries = _seed_entries(tree)
     assert entries
     cards = _card_texts(_document())
-    possible_now = {
-        datetime.now(timezone.utc).date(),
-        datetime.now().astimezone().date(),
-    }
-    for agent_name, text, literal_date in entries:
+    for agent_name, text, literal_date, possible_dates in entries:
         matching_cards = [
             card for card in cards if agent_name in card and text in card
         ]
         assert matching_cards, f"Complaint details not rendered for {agent_name!r}"
-        expected_dates = {literal_date} if literal_date is not None else possible_now
+        expected_dates = {literal_date} if literal_date is not None else possible_dates
         assert any(
             date_matches(card, expected)
             for card in matching_cards

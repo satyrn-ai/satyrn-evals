@@ -60,11 +60,17 @@ The static check accepts these retained implementation forms:
 - A local variable alias for a fresh timestamp value.
 - A fresh timestamp that uses `astimezone`, `replace(tzinfo=...)`, or
   `datetime.combine` to add time zone information.
+- A fresh aware timestamp shifted by a constant `timedelta`, such as
+  `datetime.now(timezone.utc) - timedelta(hours=24)`.
 - A `__post_init__` method that makes a fresh naive factory value aware.
 - A `__post_init__` method that sets `timestamp` without an annotated field.
 
 The static check rejects a fixed or shared timestamp, a naive timestamp, a
-keyword-only constructor, and a model class without the required behavior.
+keyword-only constructor, a constructor with an extra required positional
+argument after `agent_name` and `text`, a dataclass with a required field after
+those two arguments, and a model class without the required behavior. The card
+date check accepts both the current date and a date shifted by a constant
+timedelta in the fresh timestamp expression.
 
 The module-level `complaints` list can use positional seeds, keyword seeds,
 appended seeds, and `extend` calls. It can also use module aliases, list copies,
