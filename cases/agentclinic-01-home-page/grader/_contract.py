@@ -41,7 +41,6 @@ class _HttpClient:
         self._client = httpx.Client(
             base_url=base_url, timeout=10.0, follow_redirects=True
         )
-        self._unavailable = False
 
     def get(self, path: str, **kwargs):
         """Send one GET request and retry connection failures until the limit."""
@@ -50,8 +49,7 @@ class _HttpClient:
             try:
                 return self._client.get(path, **kwargs)
             except httpx.ConnectError:
-                if self._unavailable or time.monotonic() >= deadline:
-                    self._unavailable = True
+                if time.monotonic() >= deadline:
                     raise
                 time.sleep(0.05)
 
@@ -126,91 +124,55 @@ def _template_chain(name):
     return chain
 
 
-def _is_root_route(decorator: ast.expr) -> bool:
-    """Return whether one function decorator declares the GET / route."""
-    if not isinstance(decorator, ast.Call):
-        return False
-    function = decorator.func
-    if not isinstance(function, ast.Attribute) or function.attr != "get":
-        return False
-    for value in (
-        *decorator.args,
-        *(keyword.value for keyword in decorator.keywords),
-    ):
-        if isinstance(value, ast.Constant) and value.value == "/":
-            return True
-    return False
-
-
-def _call_name(node: ast.Call) -> str | None:
-    """Return the simple name of one called function or method."""
-    callee = node.func
-    if isinstance(callee, ast.Attribute):
-        return callee.attr
-    if isinstance(callee, ast.Name):
-        return callee.id
-    return None
-
-
-def _html_arguments(node: ast.Call) -> set[str]:
-    """Return the template file names that one call names as strings."""
-    names: set[str] = set()
-    for value in (*node.args, *(keyword.value for keyword in node.keywords)):
-        if (
-            isinstance(value, ast.Constant)
-            and isinstance(value.value, str)
-            and value.value.endswith(".html")
-        ):
-            names.add(value.value)
-    return names
-
-
 def _served_template_names() -> set[str]:
-    """Return the templates that the GET / route function renders."""
-    source = WORKSPACE_PATH / "app.py"
-    if not source.is_file():
-        return set()
-    module = ast.parse(source.read_text())
-    names: set[str] = set()
-    for function in module.body:
-        if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
-        if not any(_is_root_route(item) for item in function.decorator_list):
-            continue
-        loaded: dict[str, set[str]] = {}
-        for node in ast.walk(function):
-            if isinstance(node, ast.Assign):
-                targets = node.targets
-            elif isinstance(node, ast.AnnAssign):
-                targets = [node.target]
-            else:
-                continue
-            value = node.value
-            if not isinstance(value, ast.Call) or _call_name(value) not in {
-                "get_template",
-                "select_template",
-            }:
-                continue
-            for target in targets:
-                if isinstance(target, ast.Name):
-                    loaded[target.id] = _html_arguments(value)
-        for node in ast.walk(function):
-            if not isinstance(node, ast.Call):
-                continue
-            call_name = _call_name(node)
-            if call_name == "TemplateResponse":
-                names.update(_html_arguments(node))
-            if call_name != "render" or not isinstance(node.func, ast.Attribute):
-                continue
-            receiver = node.func.value
-            if isinstance(receiver, ast.Name):
-                names.update(loaded.get(receiver.id, set()))
-            elif isinstance(receiver, ast.Call) and _call_name(receiver) in {
-                "get_template",
-                "select_template",
-            }:
-                names.update(_html_arguments(receiver))
+    """Return the templates whose own block text is in the served page."""
+    page = " ".join(client.get("/").text.split())
+    root = WORKSPACE_PATH / "templates"
+    names = set()
+    for path in root.rglob("*.html"):
+        blocks = jinja2.Environment().parse(path.read_text()).find_all(
+            jinja2.nodes.Block
+        )
+        pieces = [
+            " ".join(data.data.split())
+            for block in blocks
+            for output in block.body
+            if isinstance(output, jinja2.nodes.Output)
+            for data in output.nodes
+            if isinstance(data, jinja2.nodes.TemplateData) and data.data.strip()
+        ]
+        if pieces and all(piece in page for piece in pieces):
+            names.add(path.relative_to(root).as_posix())
     return names
+
+
+def _title_default_text(nodes) -> str | None:
+    """Return static text from title AST nodes without rendering the template."""
+    parts: list[str] = []
+    for item in nodes:
+        if isinstance(item, jinja2.nodes.Block):
+            inner = _title_default_text(item.body)
+        elif isinstance(item, jinja2.nodes.Output):
+            inner = _title_default_text(item.nodes)
+        elif isinstance(item, jinja2.nodes.TemplateData):
+            inner = item.data if isinstance(item.data, str) else None
+        elif isinstance(item, jinja2.nodes.Const) and isinstance(item.value, str):
+            inner = item.value
+        elif (
+            isinstance(item, jinja2.nodes.Filter)
+            and item.name == "default"
+            and len(item.args) == 1
+            and not item.kwargs
+            and isinstance(item.args[0], jinja2.nodes.Const)
+            and isinstance(item.args[0].value, str)
+        ):
+            inner = item.args[0].value
+        else:
+            return None
+        if inner is None:
+            return None
+        parts.append(inner)
+    return "".join(parts)
 
 
 def _layout_title_default() -> str | None:
@@ -221,12 +183,12 @@ def _layout_title_default() -> str | None:
     match = re.search(r"<title[^>]*>(.*?)</title>", source.read_text(), re.DOTALL)
     if match is None:
         return None
-    content = match.group(1)
-    content = re.sub(r"{%\s*block\s+title\s*%}", "", content)
-    content = re.sub(r"{%\s*endblock(?:\s+title)?\s*%}", "", content)
-    if "{{" in content or "{%" in content:
+    try:
+        parsed = jinja2.Environment().parse(match.group(1))
+    except jinja2.TemplateSyntaxError:
         return None
-    return " ".join(content.split())
+    default = _title_default_text(parsed.body)
+    return None if default is None else " ".join(default.split())
 
 
 def _openapi_document() -> dict:

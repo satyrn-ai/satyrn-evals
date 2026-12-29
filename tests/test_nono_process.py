@@ -5,16 +5,22 @@ import contextlib
 import json
 import os
 import signal
+import stat
 import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
 from typing import cast, override
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from satyrn_evals.nono.cgroup import COMMAND_CGROUP_ENV, CgroupUnavailableError
-from satyrn_evals.nono.process import NonoProcessRunner
+from satyrn_evals.nono.lifecycle import LIFECYCLE_TIMEOUT_SECONDS, LifecycleError
+from satyrn_evals.nono.process import (
+    NonoProcessRunner,
+    RunningNonoCommand,
+    _prepare_control,  # pyright: ignore[reportPrivateUsage]
+)
 from satyrn_evals.nono.profile import build_profile
 from satyrn_evals.runtime.json import JsonValue
 from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
@@ -139,7 +145,7 @@ class NonoRuntimeDeclarationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             host = HostProfile(
-                providers={"nono": NonoProviderConfig("0.16.0")},
+                providers={"nono": NonoProviderConfig("0.16.0+satyrn.1")},
                 inference_executable=root / "llama-server",
                 inference_package_revision="b9190+commit",
                 toolchain_paths={
@@ -264,14 +270,21 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         self.fake.environment = cast("dict[str, str]", kwargs.get("env", {}))
         return self.fake
 
-    def request(self, timeout_seconds: float = 1) -> CommandRequest:
+    def request(
+        self,
+        timeout_seconds: float = 1,
+        *,
+        profile_path: Path | None = None,
+        stdout_path: Path | None = None,
+    ) -> CommandRequest:
+        stdout = stdout_path or self.root / "stdout.log"
         return CommandRequest(
             argv=(sys.executable, "-c", "print('ok')"),
             cwd=self.root,
             env={},
-            profile_path=self.profile,
-            stdout_path=self.root / "stdout.log",
-            stderr_path=self.root / "stderr.log",
+            profile_path=profile_path or self.profile,
+            stdout_path=stdout,
+            stderr_path=stdout.with_name("stderr.log"),
             timeout_seconds=timeout_seconds,
         )
 
@@ -300,6 +313,40 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertTrue(self.cgroup.removed)
 
+    async def test_linux_control_directory_stays_beside_stdout(self) -> None:
+        result = await self.run_command(FakeWorkerProcess({"exit_code": 0}))
+        self.assertEqual(result.exit_code, 0)
+        control = self.control(self.fake)
+        worker_request = as_object(parse_json((control / "request.json").read_text()))
+        self.assertEqual(control.parent, self.root)
+        self.assertNotIn("lifecycle_dir", worker_request)
+
+    async def test_darwin_control_and_lifecycle_directories_are_private(self) -> None:
+        trusted = self.root / "trusted"
+        trusted.mkdir()
+        profile = trusted / "profile.json"
+        profile.write_text(self.profile.read_text())
+        stdout = self.root / "verifier" / "logs" / "stdout.log"
+        self.fake = FakeWorkerProcess({"exit_code": 0})
+        with (
+            patch("satyrn_evals.nono.process.platform.system", return_value="Darwin"),
+            patch("satyrn_evals.nono.process.finish_lifecycle", new_callable=AsyncMock),
+        ):
+            result = await NonoProcessRunner().run(
+                self.request(profile_path=profile, stdout_path=stdout)
+            )
+        self.assertEqual(result.exit_code, 0)
+        control = self.control(self.fake)
+        self.assertEqual(control.parent, profile.parent)
+        self.assertRegex(control.name, r"^nono-[0-9a-f]{32}$")
+        self.assertFalse(control.is_relative_to(stdout.parent))
+        worker_request = as_object(parse_json((control / "request.json").read_text()))
+        lifecycle_dir = Path(as_text(worker_request["lifecycle_dir"]))
+        self.assertEqual(lifecycle_dir, Path(os.path.realpath(control / "lifecycle")))
+        self.assertEqual(stat.S_IMODE(control.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(lifecycle_dir.stat().st_mode), 0o700)
+        self.assertFalse(lifecycle_dir.is_relative_to(stdout.parent))
+
     async def test_start_refuses_unavailable_command_cgroup(self) -> None:
         with (
             patch(
@@ -313,6 +360,18 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         ):
             await NonoProcessRunner().start(self.request(1))
         create.assert_not_called()
+
+    async def test_stop_after_unresulted_worker_exit_keeps_the_fault(self) -> None:
+        fake = FakeWorkerProcess(hang=True)
+        self.fake = fake
+        running = await NonoProcessRunner().start(self.request(30))
+        fake.finish(1)
+        await running.stop()
+        result = await running.wait()
+        self.assertEqual(result.exit_code, 125)
+        self.assertIsNotNone(result.cleanup_error)
+        assert result.cleanup_error is not None
+        self.assertIn("without a result", result.cleanup_error)
 
     async def test_explicit_stop_terminates_the_whole_command_cgroup(self) -> None:
         fake = FakeWorkerProcess(hang=True)
@@ -575,3 +634,268 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         result = await self.run_command(FakeWorkerProcess({"exit_code": 0}))
         self.assertEqual(result.exit_code, 125)
         self.assertIn("injected", result.cleanup_error or "")
+
+
+class DarwinLifecycleRunnerTests(unittest.IsolatedAsyncioTestCase):
+    @override
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.trusted = self.root / "trusted"
+        self.trusted.mkdir()
+        self.profile = self.trusted / "profile.json"
+        self.profile.write_text("{}")
+        self.stdout = self.root / "verifier" / "logs" / "stdout.log"
+        self.control = self.root / "control"
+        self.control.mkdir()
+        (self.control / "result.json").touch()
+        self.lifecycle = self.control / "lifecycle"
+        self.lifecycle.mkdir(mode=0o700)
+
+    @override
+    def tearDown(self) -> None:
+        self.temporary.cleanup()
+
+    def request(self, timeout_seconds: float = 5) -> CommandRequest:
+        return CommandRequest(
+            argv=(sys.executable, "-c", "print('ok')"),
+            cwd=self.root,
+            env={},
+            profile_path=self.profile,
+            stdout_path=self.stdout,
+            stderr_path=self.stdout.with_name("stderr.log"),
+            timeout_seconds=timeout_seconds,
+        )
+
+    def running(
+        self, process: FakeWorkerProcess, timeout_seconds: float = 5
+    ) -> RunningNonoCommand:
+        return RunningNonoCommand(
+            cast("asyncio.subprocess.Process", process),
+            self.request(timeout_seconds),
+            self.control,
+            None,
+            None,
+            self.lifecycle,
+        )
+
+    async def test_stop_kills_only_the_worker_and_finishes_lifecycle(self) -> None:
+        fake = FakeWorkerProcess(hang=True)
+        (self.control / "result.json").write_text('{"exit_code": 0}')
+        finish = AsyncMock()
+        running = self.running(fake)
+        with (
+            patch("satyrn_evals.nono.process.finish_lifecycle", finish),
+            patch("os.kill", side_effect=AssertionError("numeric process kill")),
+            patch("os.killpg", side_effect=AssertionError("numeric group kill")),
+        ):
+            await running.stop()
+        self.assertTrue(fake.killed)
+        self.assertEqual(fake.returncode, -9)
+        finish.assert_awaited_once_with(
+            self.lifecycle / "status.json",
+            {"exit_code": 0},
+            LIFECYCLE_TIMEOUT_SECONDS,
+        )
+
+    async def test_stop_without_result_returns_137_after_lifecycle(self) -> None:
+        fake = FakeWorkerProcess(hang=True)
+        finish = AsyncMock()
+        running = self.running(fake)
+        with patch("satyrn_evals.nono.process.finish_lifecycle", finish):
+            await running.stop()
+            result = await running.wait()
+        self.assertEqual(result.exit_code, 137)
+        self.assertIsNone(result.cleanup_error)
+        finish.assert_awaited_once_with(
+            self.lifecycle / "status.json", None, LIFECYCLE_TIMEOUT_SECONDS
+        )
+
+    async def test_timeout_with_successful_lifecycle_returns_124(self) -> None:
+        fake = FakeWorkerProcess(hang=True)
+        finish = AsyncMock()
+        running = self.running(fake, timeout_seconds=0.05)
+        with patch("satyrn_evals.nono.process.finish_lifecycle", finish):
+            result = await running.wait()
+        self.assertEqual(result.exit_code, 124)
+        self.assertIsNone(result.cleanup_error)
+        self.assertTrue(fake.killed)
+        finish.assert_awaited_once_with(
+            self.lifecycle / "status.json", None, LIFECYCLE_TIMEOUT_SECONDS
+        )
+
+    async def test_lifecycle_error_on_normal_exit_returns_125(self) -> None:
+        fake = FakeWorkerProcess({"exit_code": 0})
+        (self.control / "result.json").write_text('{"exit_code": 0}')
+        finish = AsyncMock(side_effect=LifecycleError("status file missing"))
+        running = self.running(fake)
+        with patch("satyrn_evals.nono.process.finish_lifecycle", finish):
+            result = await running.wait()
+        self.assertEqual(result.exit_code, 125)
+        self.assertIn("status file missing", result.cleanup_error or "")
+
+    async def test_lifecycle_error_on_timeout_returns_125(self) -> None:
+        fake = FakeWorkerProcess(hang=True)
+        finish = AsyncMock(side_effect=LifecycleError("supervisor died"))
+        running = self.running(fake, timeout_seconds=0.05)
+        with patch("satyrn_evals.nono.process.finish_lifecycle", finish):
+            result = await running.wait()
+        self.assertEqual(result.exit_code, 125)
+        self.assertIn("supervisor died", result.cleanup_error or "")
+
+    async def test_worker_kill_error_does_not_skip_lifecycle(self) -> None:
+        fake = FakeWorkerProcess(hang=True)
+        finish = AsyncMock()
+        running = self.running(fake)
+        with (
+            patch("satyrn_evals.nono.process.finish_lifecycle", finish),
+            patch.object(fake, "kill", side_effect=OSError("kill denied")),
+            patch.object(fake, "wait", new=AsyncMock(return_value=-9)),
+        ):
+            await running.stop()
+            result = await running.wait()
+        self.assertEqual(result.exit_code, 125)
+        self.assertIn("kill denied", result.cleanup_error or "")
+        finish.assert_awaited_once_with(
+            self.lifecycle / "status.json", None, LIFECYCLE_TIMEOUT_SECONDS
+        )
+
+    async def test_worker_reap_error_does_not_skip_lifecycle(self) -> None:
+        fake = FakeWorkerProcess(hang=True)
+        finish = AsyncMock()
+        running = self.running(fake)
+        waits = AsyncMock(side_effect=[OSError("reap denied"), -9])
+        with (
+            patch("satyrn_evals.nono.process.finish_lifecycle", finish),
+            patch.object(fake, "wait", new=waits),
+        ):
+            await running.stop()
+            result = await running.wait()
+        self.assertEqual(result.exit_code, 125)
+        self.assertIn("reap denied", result.cleanup_error or "")
+        finish.assert_awaited_once_with(
+            self.lifecycle / "status.json", None, LIFECYCLE_TIMEOUT_SECONDS
+        )
+
+    async def test_darwin_start_uses_the_supervisor_lifecycle_without_cgroup(
+        self,
+    ) -> None:
+        fake = FakeWorkerProcess({"exit_code": 0})
+        finish = AsyncMock()
+
+        async def spawn(*arguments: object, **kwargs: object) -> FakeWorkerProcess:
+            fake.request_path = Path(str(arguments[3]))
+            fake.environment = cast("dict[str, str]", kwargs.get("env", {}))
+            return fake
+
+        with (
+            patch("satyrn_evals.nono.process.platform.system", return_value="Darwin"),
+            patch(
+                "satyrn_evals.nono.process.asyncio.create_subprocess_exec",
+                side_effect=spawn,
+            ),
+            patch(
+                "satyrn_evals.nono.process.CommandCgroup.create",
+                side_effect=AssertionError("Darwin start created a cgroup"),
+            ),
+            patch(
+                "satyrn_evals.nono.process._open_worker_pidfd",
+                side_effect=AssertionError("Darwin start opened a pidfd"),
+            ),
+            patch("satyrn_evals.nono.process.finish_lifecycle", finish),
+        ):
+            running = await NonoProcessRunner().start(self.request())
+            await running.stop()
+        assert fake.request_path is not None
+        control = fake.request_path.parent
+        lifecycle = Path(os.path.realpath(control / "lifecycle"))
+        self.assertNotIn(COMMAND_CGROUP_ENV, fake.environment)
+        finish.assert_awaited_once_with(
+            lifecycle / "status.json",
+            {"exit_code": 0},
+            LIFECYCLE_TIMEOUT_SECONDS,
+        )
+
+    async def test_darwin_start_failure_removes_the_trusted_control_directory(
+        self,
+    ) -> None:
+        with (
+            patch("satyrn_evals.nono.process.platform.system", return_value="Darwin"),
+            patch(
+                "satyrn_evals.nono.process.asyncio.create_subprocess_exec",
+                side_effect=OSError("spawn denied"),
+            ),
+            patch(
+                "satyrn_evals.nono.process.CommandCgroup.create",
+                side_effect=AssertionError("Darwin start created a cgroup"),
+            ),
+            self.assertRaisesRegex(OSError, "spawn denied"),
+        ):
+            await NonoProcessRunner().start(self.request())
+        self.assertEqual(list(self.trusted.iterdir()), [self.profile])
+
+
+class PrepareControlTests(unittest.TestCase):
+    @override
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.trusted = self.root / "trusted"
+        self.trusted.mkdir()
+        self.profile = self.trusted / "profile.json"
+        self.profile.write_text("{}")
+        self.stdout = self.root / "verifier" / "logs" / "stdout.log"
+        self.stderr = self.stdout.with_name("stderr.log")
+
+    @override
+    def tearDown(self) -> None:
+        self.temporary.cleanup()
+
+    def request(self, profile: Path | None = None) -> CommandRequest:
+        return CommandRequest(
+            argv=(sys.executable, "-c", "print('ok')"),
+            cwd=self.root,
+            env={},
+            profile_path=profile or self.profile,
+            stdout_path=self.stdout,
+            stderr_path=self.stderr,
+            timeout_seconds=1,
+        )
+
+    def test_darwin_returns_a_resolved_lifecycle_directory(self) -> None:
+        real_trusted = self.root / "trusted-real"
+        real_trusted.mkdir()
+        trusted_link = self.root / "trusted-link"
+        trusted_link.symlink_to(real_trusted, target_is_directory=True)
+        profile = trusted_link / "profile.json"
+        profile.write_text("{}")
+        control, request_path, lifecycle_dir = _prepare_control(
+            self.request(profile), "Darwin"
+        )
+        assert lifecycle_dir is not None
+        self.assertEqual(control.parent, trusted_link)
+        self.assertEqual(lifecycle_dir, Path(os.path.realpath(control / "lifecycle")))
+        self.assertNotEqual(str(lifecycle_dir), str(control / "lifecycle"))
+        self.assertEqual(stat.S_IMODE(control.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(lifecycle_dir.stat().st_mode), 0o700)
+        worker_request = as_object(parse_json(request_path.read_text()))
+        self.assertEqual(worker_request["lifecycle_dir"], str(lifecycle_dir))
+
+    def test_linux_returns_no_lifecycle_directory(self) -> None:
+        control, request_path, lifecycle_dir = _prepare_control(self.request(), "Linux")
+        self.assertIsNone(lifecycle_dir)
+        self.assertFalse((control / "lifecycle").exists())
+        self.assertEqual(control.parent, self.stdout.parent)
+        worker_request = as_object(parse_json(request_path.read_text()))
+        self.assertNotIn("lifecycle_dir", worker_request)
+
+    def test_darwin_control_failure_removes_the_partial_directory(self) -> None:
+        with (
+            patch(
+                "satyrn_evals.nono.process.json.dumps",
+                side_effect=OSError("denied"),
+            ),
+            self.assertRaisesRegex(OSError, "denied"),
+        ):
+            _prepare_control(self.request(), "Darwin")
+        self.assertEqual(list(self.trusted.iterdir()), [self.profile])

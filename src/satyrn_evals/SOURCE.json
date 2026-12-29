@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "nono-py": {
-    "version": "0.16.0"
+    "version": "0.16.0+satyrn.1"
   },
   "pi": {
     "version": "1.10.0",
@@ -12,6 +12,7 @@
   },
   "llama_cpp": {
     "version": "b9190",
+    "build": "9190",
     "source_repository": "https://github.com/ggml-org/llama.cpp",
     "source_tag": "b9190",
     "source_commit": "b64739ea393b3c9d07cc9907e0a611f707838051",

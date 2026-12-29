@@ -23,8 +23,10 @@ from satyrn_evals.runtime.verifier import (
     APPLICATION_TMP_NAME,
     APPLICATION_WORKSPACE_NAME,
     VERIFIER_WORKSPACE_NAME,
+    ApplicationFault,
     VerifierPaths,
     application_request,
+    run_with_application,
     verifier_paths,
     verifier_request,
 )
@@ -49,7 +51,6 @@ from satyrn_evals.sandbox.process import (
     CommandRequest,
     CommandResult,
     ProcessRunner,
-    RunningCommand,
 )
 from satyrn_evals.sandbox.profile import AGENT_BIN_DIRECTORY, ProfileRequest
 from satyrn_evals.sandbox.satyrn_agent_trace import (
@@ -221,7 +222,8 @@ class AttemptSandbox:
             self._check_weights()
             host = load_host_profile(self.host_profile_path)
             self._check_case(host)
-            self._check_inference_revision(host)
+            if self.attempt.agent.requires_inference:
+                self._check_inference_revision(host)
             self.host = host
             self._check_agent_version()
             provider = self.provider
@@ -230,7 +232,7 @@ class AttemptSandbox:
             self._host_profile_sha256 = hashlib.sha256(
                 self.host_profile_path.read_bytes()
             ).hexdigest()
-            result = provider.preflight()
+            result = provider.preflight(self.attempt.artifacts)
             self._preflight = PreflightBlock(
                 qualified=True, capabilities=tuple(result.capabilities)
             )
@@ -745,9 +747,6 @@ class AttemptSandbox:
         return self.application_port
 
     async def run_grader(self, node_id: CheckId, index: int) -> CommandResult:
-        running: RunningCommand | None = None
-        result: CommandResult | None = None
-        error: AttemptStageError | None = None
         try:
             self._prepare_verifier_snapshot()
             paths = self._require_verifier_paths()
@@ -771,24 +770,15 @@ class AttemptSandbox:
                 python,
                 application_port,
             )
-            running = await runner.start(application)
-            result = await runner.run(request)
-        except AttemptStageError as caught:
-            error = caught
-        except Exception as caught:  # noqa: BLE001 - every fault is the verifier stage
-            error = AttemptStageError("verifier", str(caught))
-        finally:
-            if running is not None:
-                try:
-                    await running.stop()
-                except Exception as caught:  # noqa: BLE001 - record a cleanup fault
-                    if error is None:
-                        error = AttemptStageError("cleanup", str(caught))
-        if error is not None:
-            raise error
-        if result is None:
-            raise AttemptStageError("verifier", "The verifier returned no result")
-        return result
+            return await run_with_application(runner, application, request)
+        except AttemptStageError:
+            raise
+        except ApplicationFault as caught:
+            raise AttemptStageError(
+                "verifier" if caught.kind == "sandbox" else "cleanup", str(caught)
+            ) from caught
+        except Exception as caught:
+            raise AttemptStageError("verifier", str(caught)) from caught
 
     async def close(self) -> None:
         try:

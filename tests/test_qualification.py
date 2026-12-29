@@ -19,6 +19,7 @@ from satyrn_evals.sandbox.hardware import qualify_hardware
 from satyrn_evals.sandbox.model_profile import ModelProfile, ModelSettings
 from satyrn_evals.sandbox.process import CommandResult
 from satyrn_evals.sandbox.profile import PreflightResult, ProfileRequest
+from tests.attempt_helpers import OneShotRunner
 from tests.model_profile_helpers import model_settings
 from tests.support import as_object, field, parse_json
 
@@ -36,8 +37,8 @@ class StubProvider:
     def __init__(self) -> None:
         self.runner = StubRunner()
 
-    def preflight(self) -> PreflightResult:
-        return PreflightResult("1", "0.16.0", ("stub",))
+    def preflight(self, trial_root: Path) -> PreflightResult:
+        return PreflightResult("1", "0.16.0+satyrn.1", ("stub",))
 
     def write_profile(self, request: ProfileRequest, destination: Path) -> str:
         destination.write_text(json.dumps({"phase": request.phase}) + "\n")
@@ -47,26 +48,11 @@ class StubProvider:
         return self.runner
 
     def package_revision(self) -> str:
-        return "0.16.0"
+        return "0.16.0+satyrn.1"
 
 
-class StubRunner:
+class StubRunner(OneShotRunner):
     """Answer each qualification probe from the output file that it names."""
-
-    def __init__(self) -> None:
-        self.requests: list[CommandRequest] = []
-
-    async def start(self, request: CommandRequest) -> StubRunner:
-        return self
-
-    def exited(self) -> bool:
-        return False
-
-    async def wait(self) -> CommandResult:
-        raise AssertionError("A stub runner starts no command")
-
-    async def stop(self) -> None:
-        return
 
     async def run(self, request: CommandRequest) -> CommandResult:
         self.requests.append(request)
@@ -205,7 +191,7 @@ class QualificationRecordTests(unittest.TestCase):
 
         self.assertEqual(document["schema_version"], 2)
         self.assertEqual(document["kind"], "cuda")
-        self.assertEqual(document["package_revision"], "0.16.0")
+        self.assertEqual(document["package_revision"], "0.16.0+satyrn.1")
         self.assertEqual(
             document["inference_package_revision"],
             self.host.inference_package_revision,

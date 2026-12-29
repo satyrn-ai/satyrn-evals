@@ -208,14 +208,15 @@ elif EVIDENCE in ("cuda-two-cycles", "metal-two-cycles"):
     print(f"llm_load_tensors: {backend} KV buffer size =  2048.00 MiB", file=sys.stderr, flush=True)
     for index in range(40):
         print(f"llm_load_tensors: {backend} filler line {index}", file=sys.stderr, flush=True)
-elif EVIDENCE == "runtime-error":
+elif EVIDENCE in ("runtime-error", "runtime-error-alive"):
     print(
         "0.10.590.345 E ggml_backend_cuda_buffer_type_alloc_buffer: "
         "allocating 2048.00 MiB on device 0: cudaMalloc failed: out of memory",
         file=sys.stderr,
         flush=True,
     )
-    raise SystemExit(1)
+    if EVIDENCE == "runtime-error":
+        raise SystemExit(1)
 elif EVIDENCE == "metal":
     print("llm_load_tensors: offloaded 49/49 layers to Metal", file=sys.stderr, flush=True)
 HTTPServer((host, port), Handler).serve_forever()
@@ -242,7 +243,7 @@ HTTPServer((host, port), Handler).serve_forever()
 
     def host(self) -> HostProfile:
         return HostProfile(
-            providers={"nono": NonoProviderConfig("0.16.0")},
+            providers={"nono": NonoProviderConfig("0.16.0+satyrn.1")},
             inference_executable=self.inference,
             inference_package_revision="b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
             toolchain_paths={
@@ -447,9 +448,9 @@ HTTPServer((host, port), Handler).serve_forever()
             await server.close()
 
     async def test_readiness_failure_reports_the_runtime_error(self) -> None:
-        self.fake_server(evidence="runtime-error")
+        self.fake_server(evidence="runtime-error-alive")
         port = free_port()
-        with self.assertRaisesRegex(RuntimeError, "out of memory"):
+        with self.assertRaisesRegex(RuntimeError, "readiness failed.*out of memory"):
             await self.start(port, ready_timeout=0.3)
 
     async def test_early_runtime_exit_fails_before_the_readiness_timeout(self) -> None:

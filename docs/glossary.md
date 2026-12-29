@@ -12,6 +12,15 @@ root and no hidden grader.
 
 Related: [verifier isolation design](specs/2026-12-25-verifier-isolation-design.md) and [test interface](#test-interface).
 
+## Arm
+
+One exact configuration that the trials of a case are compared in: the model,
+the model weights digest, the model profile digest, the host profile digest, and
+the agent metadata. A report groups the trials of one case into arms.
+
+Related: [public record](#public-record) and the
+[arm comparison report](specs/2026-12-25-arm-comparison-report-design.md).
+
 ## Case
 
 One directory that holds the instruction, the workspace, the grader, the

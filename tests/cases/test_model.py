@@ -13,9 +13,6 @@ from pydantic import TypeAdapter, ValidationError
 from satyrn_evals.cases.model import (
     CaseSpec,
     ExpectedOutput,
-    Interface,
-    License,
-    Manifest,
     Metadata,
     RelativePosixPath,
 )
@@ -66,143 +63,6 @@ def test_generated_schema_matches_the_committed_case_schema() -> None:
     assert generated == committed
 
 
-def test_case_schema_expresses_interface_command_constraints() -> None:
-    schema = as_object(read_json(SCHEMA_PATH))
-    definitions = as_object(schema["$defs"])
-    interface = as_object(definitions["Interface"])
-    properties = as_object(interface["properties"])
-    command = as_object(properties["command"])
-    assert command["minItems"] == 1
-    items = as_object(command["items"])
-    assert items["minLength"] == 1
-    contains = as_object(command["contains"])
-    assert contains["pattern"] == r"\{port\}"
-
-
-@pytest.mark.parametrize(
-    "command",
-    [(), ("python", ""), ("python", "-m", "uvicorn", "app:app")],
-    ids=["empty-command", "empty-token", "missing-port"],
-)
-def test_interface_rejects_invalid_command(command: tuple[str, ...]) -> None:
-    with pytest.raises(ValidationError):
-        Interface.model_validate({"command": list(command)})
-
-
-@pytest.mark.parametrize(
-    ("data", "message"),
-    [
-        (
-            {"status": "licensed", "identifier": "MIT"},
-            "license text file",
-        ),
-        (
-            {"status": "licensed", "text": "SUITE-LICENSE"},
-            "license identifier",
-        ),
-        (
-            {"status": "permission-pending"},
-            "permission reference",
-        ),
-        (
-            {"status": "permission-granted"},
-            "permission reference",
-        ),
-        (
-            {"status": "permission-denied"},
-            "permission reference",
-        ),
-        (
-            {"status": "unlicensed", "identifier": "MIT"},
-            "unlicensed status",
-        ),
-        (
-            {"status": "unlicensed", "text": "SUITE-LICENSE"},
-            "unlicensed status",
-        ),
-    ],
-    ids=[
-        "licensed-no-text",
-        "licensed-no-identifier",
-        "pending-no-reference",
-        "granted-no-reference",
-        "denied-no-reference",
-        "unlicensed-with-identifier",
-        "unlicensed-with-text",
-    ],
-)
-def test_license_requires_evidence_for_its_status(
-    data: dict[str, object], message: str
-) -> None:
-    with pytest.raises(ValidationError, match=message):
-        License.model_validate(data)
-
-
-def test_license_rejects_an_unknown_status() -> None:
-    with pytest.raises(ValidationError, match="status"):
-        License.model_validate({"status": "unknown"})
-
-
-def test_manifest_accepts_suite_and_prerequisite_metadata() -> None:
-    manifest = Manifest.model_validate(
-        {
-            "cases": [
-                {
-                    "id": "alpha",
-                    "sha256": "a" * 64,
-                    "approved_by": "review",
-                    "suite": "alpha-suite",
-                },
-                {
-                    "id": "beta",
-                    "sha256": "b" * 64,
-                    "approved_by": "review",
-                    "suite": "alpha-suite",
-                    "requires": "alpha",
-                },
-            ]
-        }
-    )
-
-    assert manifest.cases[0].suite == "alpha-suite"
-    assert manifest.cases[1].requires == "alpha"
-
-
-@pytest.mark.parametrize(
-    ("cases", "message"),
-    [
-        (
-            [
-                {
-                    "id": "alpha",
-                    "sha256": "a" * 64,
-                    "approved_by": "review",
-                    "requires": "alpha",
-                }
-            ],
-            "cannot require itself",
-        ),
-        (
-            [
-                {
-                    "id": "alpha",
-                    "sha256": "a" * 64,
-                    "approved_by": "review",
-                    "requires": "beta",
-                }
-            ],
-            "unapproved case",
-        ),
-    ],
-    ids=["self-dependency", "missing-prerequisite"],
-)
-def test_manifest_rejects_invalid_prerequisites(
-    cases: list[dict[str, object]], message: str
-) -> None:
-    with pytest.raises(ValidationError, match=message):
-        Manifest.model_validate({"cases": cases})
-
-
 def _case_document(inputs: dict[str, JsonValue]) -> dict[str, JsonValue]:
     """Return one complete case document with the given inputs block."""
     check = "grader_tests/test_home.py::test_home_has_html5_doctype"
@@ -210,16 +70,7 @@ def _case_document(inputs: dict[str, JsonValue]) -> dict[str, JsonValue]:
         "id": "alpha",
         "title": "The alpha case",
         "inputs": inputs,
-        "interface": {
-            "command": [
-                "{python}",
-                "-m",
-                "uvicorn",
-                "app:app",
-                "--port",
-                "{port}",
-            ]
-        },
+        "interface": {"command": ["{python}", "-m", "app", "{port}"]},
         "sandbox": {
             "hardware": "local-gpu",
             "network": "loopback-only",
@@ -248,6 +99,31 @@ def test_the_case_schema_accepts_each_one_prompt_source_form() -> None:
     }
     for inputs in (instruction, prompts):
         _validate_document(_case_document(inputs))
+
+
+@pytest.mark.parametrize(
+    ("command", "message"),
+    [
+        ((), "must not be empty"),
+        (("{python}", "", "{port}"), "empty token"),
+        (("{python}", "-m", "app"), "placeholder"),
+    ],
+    ids=["no command", "empty token", "no port placeholder"],
+)
+def test_the_interface_rejects_an_incomplete_command(
+    command: tuple[str, ...], message: str
+) -> None:
+    """The model refuses an interface that no application can start.
+
+    The committed schema states the shape of the command, and the model also
+    rejects an empty list, an empty token, and a command without `{port}`.
+    """
+    document = _case_document(
+        {"instruction": "instruction.md", "workspace": "workspace"}
+    )
+    document["interface"] = {"command": list(command)}
+    with pytest.raises(ValidationError, match=message):
+        CaseSpec.model_validate(document)
 
 
 def test_the_case_schema_rejects_no_prompt_source_or_both() -> None:

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 from dataclasses import dataclass
 from pathlib import Path, PurePath
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from satyrn_evals.runtime.grade import (
     GRADER_TIMEOUT_SECONDS,
@@ -24,6 +25,11 @@ from satyrn_evals.sandbox.transfer import (
 if TYPE_CHECKING:
     from satyrn_evals.cases.model import CheckId
     from satyrn_evals.sandbox.contract import HostProfile
+    from satyrn_evals.sandbox.process import (
+        CommandResult,
+        ProcessRunner,
+        RunningCommand,
+    )
 
 GRADER_DIRECTORY: str = "grader_tests"
 """The directory below the verifier root that holds the copied grader."""
@@ -46,6 +52,14 @@ APPLICATION_URL_ENV: str = "SATYRN_APPLICATION_URL"
 
 class VerifierRequestError(ValueError):
     """The expected check names no grader file below the verifier root."""
+
+
+class ApplicationFault(RuntimeError):
+    """The application sandbox or cleanup failed after or during a stop."""
+
+    def __init__(self, kind: Literal["sandbox", "cleanup"], message: str) -> None:
+        super().__init__(message)
+        self.kind = kind
 
 
 @dataclass(frozen=True)
@@ -80,7 +94,7 @@ def verifier_paths(  # noqa: PLR0913, PLR0917 - one shared verifier tree builder
     workspace_source: Path,
     profile: Path,
     log_directory: Path,
-    application_profile: Path | None = None,
+    application_profile: Path,
 ) -> VerifierPaths:
     """Create one verifier tree and install the trusted files in it.
 
@@ -104,11 +118,7 @@ def verifier_paths(  # noqa: PLR0913, PLR0917 - one shared verifier tree builder
         root=root,
         workspace=workspace,
         profile=profile,
-        application_profile=(
-            application_profile
-            if application_profile is not None
-            else root / "application.json"
-        ),
+        application_profile=application_profile,
         log_directory=log_directory,
         application_workspace=application_workspace,
         application_tmp=application_tmp,
@@ -119,15 +129,15 @@ def verifier_environment(
     host: HostProfile,
     root: Path,
     workspace: Path,
-    application_port: int | None = None,
+    application_port: int,
 ) -> dict[str, str]:
     """Return the environment of one grader check.
 
     The check finds the copied workspace through the trusted variable, so
-    the working directory stays off the import path. When the application
-    sandbox runs, the same environment names its HTTP interface.
+    the working directory stays off the import path. The same environment
+    names the HTTP interface of the application sandbox.
     """
-    environment = {
+    return {
         "PATH": toolchain_path(host),
         "HOME": str(root / "tmp"),
         "TMPDIR": str(root / "tmp"),
@@ -137,16 +147,16 @@ def verifier_environment(
         ),
         "NO_COLOR": "1",
         "PYTHONDONTWRITEBYTECODE": "1",
+        APPLICATION_URL_ENV: f"http://127.0.0.1:{application_port}",
     }
-    if application_port is not None:
-        environment[APPLICATION_URL_ENV] = f"http://127.0.0.1:{application_port}"
-    return environment
 
 
-def application_environment(
-    host: HostProfile, paths: VerifierPaths, application_port: int
-) -> dict[str, str]:
-    """Return the environment of the application process."""
+def application_environment(host: HostProfile, paths: VerifierPaths) -> dict[str, str]:
+    """Return the environment of the application process.
+
+    The loopback port reaches the application through the `{port}` argv
+    substitution, so the environment holds no port value.
+    """
     return {
         "PATH": toolchain_path(host),
         "HOME": str(paths.application_tmp),
@@ -156,7 +166,6 @@ def application_environment(
         ),
         "NO_COLOR": "1",
         "PYTHONDONTWRITEBYTECODE": "1",
-        "SATYRN_APPLICATION_PORT": str(application_port),
     }
 
 
@@ -180,19 +189,14 @@ def application_request(  # noqa: PLR0913, PLR0917 - one shared request builder
     python: Path,
     application_port: int,
 ) -> CommandRequest:
-    """Return the request that runs the application test interface.
-
-    The harness starts this process and stops it after the check. No wait()
-    reads timeout_seconds, so the field records the lifecycle limit only.
-    """
+    """Return the request that runs the application test interface."""
     return CommandRequest(
         argv=application_argv(command, python, application_port),
         cwd=paths.application_workspace,
-        env=application_environment(host, paths, application_port),
+        env=application_environment(host, paths),
         profile_path=paths.application_profile,
         stdout_path=paths.log_directory / f"application-{index}.stdout.log",
         stderr_path=paths.log_directory / f"application-{index}.stderr.log",
-        # The runner never waits on this process; stop() ends its lifetime.
         timeout_seconds=GRADER_TIMEOUT_SECONDS,
     )
 
@@ -218,21 +222,77 @@ def grader_target(root: Path, node_id: CheckId) -> str:
     return str(path) + (separator + test_id if separator else "")
 
 
+def application_fault(
+    result: CommandResult,
+) -> tuple[Literal["sandbox", "cleanup"], str] | None:
+    """Return the fault kind and message of one application result.
+
+    A provider records a cleanup fault on the command instead of raising it,
+    and `wait()` collects that fault and a worker fault into the result. A
+    normal application exit leaves both fields empty, because an application
+    that exits early is a failed check and not an infrastructure fault.
+    """
+    if result.error_stage is not None:
+        message = (
+            f"The application sandbox failed at the {result.error_stage} stage: "
+            f"{result.cleanup_error}"
+        )
+        return ("sandbox", message)
+    if result.cleanup_error is not None:
+        return ("cleanup", f"The application cleanup failed: {result.cleanup_error}")
+    return None
+
+
+async def _stop_application(running: RunningCommand) -> None:
+    """Stop the application, and raise ApplicationFault on a stop fault.
+
+    A provider records a cleanup fault on the command instead of raising it,
+    and `wait()` collects that fault and an application sandbox fault into one
+    result. `stop()` has already ended the process, so `wait()` returns at
+    once instead of waiting for the application to exit.
+    """
+    try:
+        await running.stop()
+        result = await running.wait()
+    except Exception as error:
+        raise ApplicationFault(
+            "cleanup", f"The provider failed to stop the application: {error}"
+        ) from error
+    fault = application_fault(result)
+    if fault is not None:
+        kind, message = fault
+        raise ApplicationFault(kind, message)
+
+
+async def run_with_application(
+    runner: ProcessRunner, application: CommandRequest, check: CommandRequest
+) -> CommandResult:
+    """Run one check with the application up. A check fault wins over a stop fault."""
+    running = await runner.start(application)
+    try:
+        result = await runner.run(check)
+    except BaseException:
+        with contextlib.suppress(ApplicationFault):
+            await _stop_application(running)
+        raise
+    await _stop_application(running)
+    return result
+
+
 def verifier_request(  # noqa: PLR0913, PLR0917 - one shared request builder
     paths: VerifierPaths,
     node_id: CheckId,
     index: int,
     host: HostProfile,
     python: Path,
-    application_port: int | None = None,
+    application_port: int,
 ) -> CommandRequest:
     """Return the one request that runs one expected check.
 
     The trusted config, the `-P` safe path, the copied workspace, and the
     time limit are the same for the proof and for a trial. Only the log
     directory and the profile file name differ, and each caller supplies
-    both. When the application sandbox runs, the same environment names its
-    HTTP interface.
+    both. The same environment names the HTTP interface of the application.
     """
     return CommandRequest(
         argv=grader_argv(

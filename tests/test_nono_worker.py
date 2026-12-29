@@ -181,6 +181,7 @@ def write_worker_request(
     phase: str = "agent",
     env: dict[str, str] | None = None,
     cwd: Path | None = None,
+    lifecycle_dir: str | None = None,
 ) -> Path:
     profile = root / "profile.json"
     network: dict[str, JsonValue] = {"mode": "block_network"}
@@ -216,6 +217,8 @@ def write_worker_request(
         "stderr_path": str(root / "stderr.log"),
         "result_path": str(root / "result.json"),
     }
+    if lifecycle_dir is not None:
+        request["lifecycle_dir"] = lifecycle_dir
     path = root / "worker-request.json"
     path.write_text(json.dumps(request))
     return path
@@ -231,16 +234,24 @@ class WorkerTests(unittest.TestCase):
             "HTTP_PROXY": "http://127.0.0.1:1234",
             "NO_PROXY": "must-not-survive",
         }
-        self.proxy.port = 1234
+        self.caps = Mock()
+        self.exec_result = SimpleNamespace(exit_code=0, stdout=b"", stderr=b"")
 
     @override
     def tearDown(self) -> None:
         self.temporary.cleanup()
 
     def execute(
-        self, env: dict[str, str] | None = None, cwd: Path | None = None
+        self,
+        env: dict[str, str] | None = None,
+        cwd: Path | None = None,
+        lifecycle_dir: str | None = None,
     ) -> dict[str, JsonValue]:
-        return worker.execute(write_worker_request(self.root, env=env, cwd=cwd))
+        return worker.execute(
+            write_worker_request(
+                self.root, env=env, cwd=cwd, lifecycle_dir=lifecycle_dir
+            )
+        )
 
     def run_sandboxed(
         self, capabilities: object, command: list[str], **declared: object
@@ -263,25 +274,77 @@ class WorkerTests(unittest.TestCase):
     def test_proxy_environment_is_scoped_and_shutdown_runs(self) -> None:
         with (
             patch("satyrn_evals.nono.worker.start_proxy", return_value=self.proxy),
-            patch("satyrn_evals.nono.worker._run_launcher", return_value=0) as execute,
+            patch(
+                "satyrn_evals.nono.worker.capabilities_from_profile",
+                return_value=self.caps,
+            ),
+            patch(
+                "satyrn_evals.nono.worker.sandboxed_exec", return_value=self.exec_result
+            ) as execute,
         ):
             self.execute()
-        environment = cast("dict[str, str]", execute.call_args.kwargs["environment"])
+        environment = dict(
+            cast("list[tuple[str, str]]", execute.call_args.kwargs["env"])
+        )
         self.assertEqual(environment["NO_PROXY"], "")
         self.assertEqual(environment["no_proxy"], "")
-        command = cast("list[str]", execute.call_args.kwargs["command"])
-        self.assertEqual(command[-1], "1234")
+        self.assertFalse(cast("bool", execute.call_args.kwargs["inherit_env"]))
         cast("Mock", self.proxy.shutdown).assert_called_once_with()
         result = as_object(parse_json((self.root / "result.json").read_text()))
         self.assertEqual(result["exit_code"], 0)
 
+    def test_lifecycle_directory_passes_its_real_path_to_the_sandbox(self) -> None:
+        lifecycle = self.root / "lifecycle"
+        lifecycle.mkdir(mode=0o700)
+        link = self.root / "lifecycle-link"
+        link.symlink_to(lifecycle, target_is_directory=True)
+        with (
+            patch("satyrn_evals.nono.worker.start_proxy", return_value=self.proxy),
+            patch(
+                "satyrn_evals.nono.worker.capabilities_from_profile",
+                return_value=self.caps,
+            ),
+            patch(
+                "satyrn_evals.nono.worker.sandboxed_exec", return_value=self.exec_result
+            ) as execute,
+        ):
+            self.execute(lifecycle_dir=str(link))
+        self.assertIn("lifecycle_dir", execute.call_args.kwargs)
+        self.assertEqual(
+            execute.call_args.kwargs["lifecycle_dir"],
+            os.path.realpath(link),
+        )
+        self.assertNotEqual(os.path.realpath(link), str(link))
+
+    def test_request_without_lifecycle_directory_omits_the_keyword(self) -> None:
+        with (
+            patch("satyrn_evals.nono.worker.start_proxy", return_value=self.proxy),
+            patch(
+                "satyrn_evals.nono.worker.capabilities_from_profile",
+                return_value=self.caps,
+            ),
+            patch(
+                "satyrn_evals.nono.worker.sandboxed_exec", return_value=self.exec_result
+            ) as execute,
+        ):
+            self.execute()
+        self.assertNotIn("lifecycle_dir", execute.call_args.kwargs)
+
     def test_launcher_runtime_preserves_declared_pythonpath(self) -> None:
         with (
             patch("satyrn_evals.nono.worker.start_proxy", return_value=self.proxy),
-            patch("satyrn_evals.nono.worker._run_launcher", return_value=0) as execute,
+            patch(
+                "satyrn_evals.nono.worker.capabilities_from_profile",
+                return_value=self.caps,
+            ),
+            patch(
+                "satyrn_evals.nono.worker.sandboxed_exec", return_value=self.exec_result
+            ) as execute,
         ):
             self.execute({"PYTHONPATH": "/declared/site-packages"})
-        environment = cast("dict[str, str]", execute.call_args.kwargs["environment"])
+        environment = dict(
+            cast("list[tuple[str, str]]", execute.call_args.kwargs["env"])
+        )
         self.assertIn(
             "/declared/site-packages",
             environment["PYTHONPATH"].split(os.pathsep),
@@ -308,13 +371,17 @@ class WorkerTests(unittest.TestCase):
 
         with (
             patch("satyrn_evals.nono.worker.start_proxy", return_value=self.proxy),
-            patch("satyrn_evals.nono.worker._run_launcher", return_value=0) as execute,
+            patch(
+                "satyrn_evals.nono.worker.capabilities_from_profile",
+                return_value=self.caps,
+            ),
+            patch(
+                "satyrn_evals.nono.worker.sandboxed_exec",
+                side_effect=self.run_sandboxed,
+            ),
         ):
             result = self.execute(cwd=workspace)
 
-        command = cast("list[str]", execute.call_args.kwargs["command"])
-        self.assertIn("-P", command)
-        self.assertIn("satyrn_evals.nono.launcher", command)
         self.assertEqual(result["exit_code"], 0)
         self.assertFalse(marker.exists())
 
@@ -322,7 +389,11 @@ class WorkerTests(unittest.TestCase):
         with (
             patch("satyrn_evals.nono.worker.start_proxy", return_value=self.proxy),
             patch(
-                "satyrn_evals.nono.worker._run_launcher",
+                "satyrn_evals.nono.worker.capabilities_from_profile",
+                return_value=self.caps,
+            ),
+            patch(
+                "satyrn_evals.nono.worker.sandboxed_exec",
                 side_effect=RuntimeError("apply failed"),
             ),
         ):
@@ -332,34 +403,13 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(result["exit_code"], 125)
         self.assertEqual(result["error_stage"], "sandbox")
 
-    def test_launcher_error_file_is_a_sandbox_failure(self) -> None:
-        def fail_launcher(*args: object, **kwargs: object) -> int:
-            del args, kwargs
-            (self.root / "launcher-error.json").write_text(
-                json.dumps({"stage": "sandbox", "error": "apply failed"})
-            )
-            return 125
-
-        with (
-            patch("satyrn_evals.nono.worker.start_proxy", return_value=self.proxy),
-            patch(
-                "satyrn_evals.nono.worker._run_launcher",
-                side_effect=fail_launcher,
-            ),
-        ):
-            self.execute()
-        result = as_object(parse_json((self.root / "result.json").read_text()))
-        self.assertEqual(result["exit_code"], 125)
-        self.assertEqual(result["error_stage"], "sandbox")
-        self.assertEqual(result["error"], "apply failed")
-
     def test_proxy_startup_failure_does_not_start_sandbox(self) -> None:
         with (
             patch(
                 "satyrn_evals.nono.worker.start_proxy",
                 side_effect=RuntimeError("proxy failed"),
             ),
-            patch("satyrn_evals.nono.worker._run_launcher") as execute,
+            patch("satyrn_evals.nono.worker.sandboxed_exec") as execute,
         ):
             self.execute()
         cast("Mock", execute).assert_not_called()
@@ -371,7 +421,13 @@ class WorkerTests(unittest.TestCase):
         cast("Mock", self.proxy.shutdown).side_effect = RuntimeError("shutdown failed")
         with (
             patch("satyrn_evals.nono.worker.start_proxy", return_value=self.proxy),
-            patch("satyrn_evals.nono.worker._run_launcher", return_value=0),
+            patch(
+                "satyrn_evals.nono.worker.capabilities_from_profile",
+                return_value=self.caps,
+            ),
+            patch(
+                "satyrn_evals.nono.worker.sandboxed_exec", return_value=self.exec_result
+            ),
         ):
             self.execute()
         result = as_object(parse_json((self.root / "result.json").read_text()))

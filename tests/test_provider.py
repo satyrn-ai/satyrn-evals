@@ -17,7 +17,9 @@ from satyrn_evals.sandbox.provider import create_provider
 def host(providers: dict[str, NonoProviderConfig] | None = None) -> HostProfile:
     return HostProfile(
         providers=(
-            {"nono": NonoProviderConfig("0.16.0")} if providers is None else providers
+            {"nono": NonoProviderConfig("0.16.0+satyrn.1")}
+            if providers is None
+            else providers
         ),
         inference_executable=Path("/llama-server"),
         inference_package_revision="b9190+commit",
@@ -35,7 +37,7 @@ class ProviderFactoryTests(unittest.TestCase):
     def test_factory_returns_the_selected_adapter(self) -> None:
         provider = create_provider("nono", host())
         self.assertIsInstance(provider, NonoProvider)
-        self.assertEqual(provider.package_revision(), "0.16.0")
+        self.assertEqual(provider.package_revision(), "0.16.0+satyrn.1")
 
     def test_factory_rejects_an_unknown_selection(self) -> None:
         selection: str = "docker"

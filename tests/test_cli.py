@@ -24,6 +24,7 @@ from tests.attempt_helpers import (
     FakeProvider,
     FakeRunner,
     FakeServer,
+    OneShotRunner,
     make_host_executables,
 )
 from tests.cases.conftest import TemporaryCase, write_case
@@ -61,21 +62,21 @@ def _prepare_proof_case(temporary_case: TemporaryCase) -> None:
     _approve(temporary_case)
 
 
-class QualifyRunner:
+class QualifyRunner(OneShotRunner):
     """Run the grader request and fail only the broken baseline."""
 
     def __init__(self) -> None:
         self.requests: list[CommandRequest] = []
 
+    @override
     async def start(self, request: CommandRequest) -> QualifyRunner:
         return self
 
-    def exited(self) -> bool:
-        return False
-
+    @override
     async def wait(self) -> CommandResult:
-        raise NotImplementedError
+        return CommandResult(0, "start", "stop", None)
 
+    @override
     async def stop(self) -> None:
         return
 
@@ -98,8 +99,8 @@ class QualifyProvider:
         self.runner = QualifyRunner()
         self.profile_requests: list[ProfileRequest] = []
 
-    def preflight(self) -> PreflightResult:
-        return PreflightResult("fixture", "0.16.0", ("fixture",))
+    def preflight(self, trial_root: Path) -> PreflightResult:
+        return PreflightResult("fixture", "0.16.0+satyrn.1", ("fixture",))
 
     def write_profile(self, request: ProfileRequest, destination: Path) -> str:
         self.profile_requests.append(request)
@@ -110,7 +111,7 @@ class QualifyProvider:
         return self.runner
 
     def package_revision(self) -> str:
-        return "0.16.0"
+        return "0.16.0+satyrn.1"
 
 
 def test_cli_list_cases_filters_one_suite(

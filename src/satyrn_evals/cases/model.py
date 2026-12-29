@@ -113,19 +113,12 @@ type Inputs = InstructionInputs | PromptsInputs
 """One instruction file or one ordered prompt directory, and one workspace."""
 
 
-InterfaceToken = Annotated[str, StringConstraints(min_length=1)]
-"""One non-empty token in the application test command."""
-
-
 class Interface(BaseModel):
     """The HTTP test interface of one case."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    command: tuple[InterfaceToken, ...] = Field(
-        min_length=1,
-        json_schema_extra={"contains": {"type": "string", "pattern": r"\{port\}"}},
-    )
+    command: tuple[str, ...]
 
     @field_validator("command")
     @classmethod

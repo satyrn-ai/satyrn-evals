@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
+import platform
 import shutil
 import tempfile
 from dataclasses import dataclass
@@ -19,9 +19,11 @@ from satyrn_evals.runtime.grade import (
 from satyrn_evals.runtime.verifier import (
     APPLICATION_TMP_NAME,
     APPLICATION_WORKSPACE_NAME,
+    ApplicationFault,
     VerifierPaths,
     VerifierRequestError,
     application_request,
+    run_with_application,
     verifier_paths,
     verifier_request,
 )
@@ -39,7 +41,6 @@ if TYPE_CHECKING:
         CommandRequest,
         CommandResult,
         ProcessRunner,
-        RunningCommand,
     )
 
 CANARY_FILE: str = "canary"
@@ -178,7 +179,7 @@ def _write_profiles(  # noqa: PLR0913, PLR0917 - one proof names its phase value
 ) -> tuple[Path, Path]:
     """Build the inference, verifier, and application profiles."""
     try:
-        provider.preflight()
+        provider.preflight(root)
     except Exception as error:
         raise ProofFault(
             "provider", f"The provider failed preflight: {error}"
@@ -249,7 +250,7 @@ def _grader_request(  # noqa: PLR0913, PLR0917 - one shared request builder
     index: int,
     host: HostProfile,
     python: Path,
-    application_port: int | None = None,
+    application_port: int,
 ) -> CommandRequest:
     """Return the shared verifier request, or a case fault for a bad check."""
     try:
@@ -258,32 +259,23 @@ def _grader_request(  # noqa: PLR0913, PLR0917 - one shared request builder
         raise ProofFault("case", str(error)) from error
 
 
-async def _run(runner: ProcessRunner, request: CommandRequest) -> CommandResult:
+async def _run_check(
+    runner: ProcessRunner,
+    request: CommandRequest,
+    application: CommandRequest,
+) -> CommandResult:
+    """Run one check with the application up, and stop the application after it.
+
+    A fault of the application or of its stop must not replace the fault of
+    the check, because the check fault names the party that owns the failure.
+    """
     try:
-        return await runner.run(request)
+        return await run_with_application(runner, application, request)
+    except ApplicationFault as error:
+        raise ProofFault("provider", str(error)) from error
     except Exception as error:
         raise ProofFault(
-            "provider", f"The provider failed to run the grader: {error}"
-        ) from error
-
-
-async def _start_application(
-    runner: ProcessRunner, request: CommandRequest
-) -> RunningCommand:
-    try:
-        return await runner.start(request)
-    except Exception as error:
-        raise ProofFault(
-            "provider", f"The provider failed to start the application: {error}"
-        ) from error
-
-
-async def _stop_application(running: RunningCommand) -> None:
-    try:
-        await running.stop()
-    except Exception as error:
-        raise ProofFault(
-            "provider", f"The provider failed to stop the application: {error}"
+            "provider", f"The provider failed during the check: {error}"
         ) from error
 
 
@@ -294,7 +286,12 @@ async def _prove_fixture_async(
     baseline: Path,
     hardware: bool,  # noqa: FBT001 - the approved proof interface names it
 ) -> tuple[CheckResult, ...]:
-    with tempfile.TemporaryDirectory(prefix="satyrn-fixture-proof-") as temporary:
+    temporary_parent = (
+        host.source_path.parent if platform.system() == "Darwin" else None
+    )
+    with tempfile.TemporaryDirectory(
+        prefix="satyrn-fixture-proof-", dir=temporary_parent
+    ) as temporary:
         root = Path(temporary)
         workspace = root / "workspace"
         _copy_workspace(case, workspace)
@@ -333,14 +330,7 @@ async def _prove_fixture_async(
                 python,
                 application_port,
             )
-            running = await _start_application(runner, application)
-            try:
-                result = await _run(runner, request)
-            except BaseException:
-                with contextlib.suppress(ProofFault):
-                    await _stop_application(running)
-                raise
-            await _stop_application(running)
+            result = await _run_check(runner, request, application)
             _require_check_exit(node_id, result.exit_code)
             exit_codes[node_id] = result.exit_code
         return build_check_results(case.expected_checks, exit_codes)

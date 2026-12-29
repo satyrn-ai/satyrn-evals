@@ -1,4 +1,4 @@
-"""Build trusted Nono declarations."""
+"""Build trusted Nono declarations and convert them to SDK capabilities."""
 
 from __future__ import annotations
 
@@ -7,9 +7,17 @@ import platform
 import sys
 from importlib import metadata
 from pathlib import Path
-from typing import TYPE_CHECKING
+
+from nono_py import AccessMode, CapabilitySet, ProxyHandle
 
 from satyrn_evals.nono.cgroup import probe_command_cgroup
+from satyrn_evals.nono.lifecycle import probe_darwin_lifecycle
+from satyrn_evals.runtime.json import JsonValue, read_json
+from satyrn_evals.sandbox.contract import (
+    HostProfile,
+    require_object,
+    require_string,
+)
 from satyrn_evals.sandbox.pinned import pinned_block, pinned_string
 from satyrn_evals.sandbox.profile import (
     AGENT_BIN_DIRECTORY,
@@ -20,10 +28,11 @@ from satyrn_evals.sandbox.profile import (
 )
 from satyrn_evals.sandbox.toolchain import toolchain_path
 
-if TYPE_CHECKING:
-    from satyrn_evals.runtime.json import JsonValue
-    from satyrn_evals.sandbox.contract import HostProfile
-
+_ACCESS: dict[str, AccessMode] = {
+    "read": AccessMode.READ,
+    "write": AccessMode.WRITE,
+    "read_write": AccessMode.READ_WRITE,
+}
 _PROC_RUNTIME_GRANTS: tuple[tuple[str, str], ...] = (
     ("/proc/self", "directory"),
     ("/proc/cpuinfo", "file"),
@@ -39,7 +48,6 @@ Nono's system_read_linux policy lists the same runtime entries. Granting the
 whole /proc directory would let same-UID processes read each other's
 environment through /proc/<pid>/environ.
 """
-
 _NVIDIA_CONTROL_FILES: tuple[str, ...] = (
     "/dev/nvidiactl",
     "/dev/nvidia-uvm",
@@ -84,7 +92,7 @@ def _system() -> str:
     return system
 
 
-def _base_grants(*, proc_self_write: bool = False) -> list[JsonValue]:
+def _base_grants(*, proc_self_write: bool = False) -> list[dict[str, JsonValue]]:
     paths = {
         Path(sys.base_prefix),
         Path(sys.prefix),
@@ -105,7 +113,7 @@ def _base_grants(*, proc_self_write: bool = False) -> list[JsonValue]:
         Path("/Library/Frameworks"),
         Path("/private/var/select"),
     }
-    grants: list[JsonValue] = []
+    grants: list[dict[str, JsonValue]] = []
     for path in sorted(paths):
         if path.is_dir():
             grants.append(_grant(path, "read"))
@@ -117,6 +125,25 @@ def _base_grants(*, proc_self_write: bool = False) -> list[JsonValue]:
         access = "read_write" if path == "/proc/self" and proc_self_write else "read"
         grants.append(_grant(path, access, kind))
     return grants
+
+
+def _allow_grant(capabilities: CapabilitySet, grant: dict[str, JsonValue]) -> None:
+    method = (
+        capabilities.allow_file
+        if grant.get("kind") == "file"
+        else capabilities.allow_path
+    )
+    access = require_string(grant.get("access"), "filesystem.access")
+    method(require_string(grant.get("path"), "filesystem.path"), _ACCESS[access])
+
+
+def _base_capabilities() -> CapabilitySet:
+    """Build the read-only capabilities that every profile starts with."""
+    capabilities = CapabilitySet()
+    for grant in _base_grants():
+        _allow_grant(capabilities, grant)
+    capabilities.block_network()
+    return capabilities
 
 
 def _linux_hardware_grants(gpu_device: str | None) -> list[JsonValue]:
@@ -158,13 +185,17 @@ def _validate(request: ProfileRequest) -> None:
         raise ValueError("The agent requires Pi state and an inference port")
     if request.phase == "inference" and request.inference_port is None:
         raise ValueError("Inference requires an inference port")
-    if request.phase == "verifier" and request.verifier_root is None:
-        raise ValueError("The verifier requires a verifier root")
+    if request.phase == "verifier" and (
+        request.verifier_root is None or request.application_port is None
+    ):
+        raise ValueError(
+            "The verifier requires a verifier root and an application port"
+        )
     if request.phase == "application" and request.application_port is None:
         raise ValueError("The application requires an application port")
 
 
-def build_profile(  # noqa: PLR0912 - one branch per phase and hardware rule
+def build_profile(  # noqa: PLR0912 - the phase branches are one ordered table
     request: ProfileRequest, host: HostProfile
 ) -> dict[str, JsonValue]:
     """Build one declaration with no engine-specific permissions."""
@@ -232,9 +263,13 @@ def build_profile(  # noqa: PLR0912 - one branch per phase and hardware rule
                 require_toolchains(request, ("python",), host.toolchain_paths),
             ),
         ]
-        network = {"mode": "block_network"}
-        if request.application_port is not None:
-            network["loopback_ports"] = [request.application_port]
+        application_port = request.application_port
+        if application_port is None:
+            raise ValueError("The verifier requires an application port")
+        network = {
+            "mode": "block_network",
+            "loopback_ports": [application_port],
+        }
     elif request.phase == "application":
         if request.application_port is None:
             raise ValueError("The application requires an application port")
@@ -295,7 +330,7 @@ def build_profile(  # noqa: PLR0912 - one branch per phase and hardware rule
     return profile
 
 
-def preflight(host: HostProfile) -> PreflightResult:
+def preflight(host: HostProfile, trial_root: Path) -> PreflightResult:
     """Check the installed SDK revision and platform, and run the cleanup probe."""
     system = _system()
     provider = host.provider_config("nono")
@@ -310,9 +345,76 @@ def preflight(host: HostProfile) -> PreflightResult:
             "Nono installed revision mismatch: "
             f"expected {provider.package_revision}, got {installed}"
         )
-    probe_command_cgroup()
+    if system == "Linux":
+        probe_command_cgroup()
+    else:
+        probe_darwin_lifecycle(trial_root, _base_capabilities())
     return PreflightResult(
         version=installed,
         package_revision=provider.package_revision,
         capabilities=(system.lower(), "python-sdk"),
     )
+
+
+def _grants(profile: dict[str, JsonValue]) -> list[dict[str, JsonValue]]:
+    """Return the filesystem grants that the declaration lists."""
+    return [
+        require_object(grant, "filesystem")
+        for grant in _array(profile.get("filesystem"), "filesystem")
+    ]
+
+
+def _array(value: JsonValue, field: str) -> list[JsonValue]:
+    """Return one JSON array, or raise when the field holds another type."""
+    if isinstance(value, list):
+        return value
+    raise ValueError(f"{field} must be an array")
+
+
+def _integer(value: JsonValue, field: str) -> int:
+    """Return one JSON integer, or raise when the field holds another type."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    raise ValueError(f"{field} must contain only integers")
+
+
+def _strings(value: JsonValue, field: str) -> list[str]:
+    """Return one JSON array whose values are all strings."""
+    return [require_string(item, field) for item in _array(value, field)]
+
+
+def capabilities_from_profile(
+    path: Path, proxy: ProxyHandle | None = None
+) -> CapabilitySet:
+    """Convert a trusted declaration into the pinned SDK capability value."""
+    profile = require_object(read_json(path), "Nono declaration")
+    if profile.get("schema_version") != 1:
+        raise ValueError("Nono declaration schema_version must be 1")
+    capabilities = CapabilitySet()
+    for grant in _grants(profile):
+        _allow_grant(capabilities, grant)
+    network = require_object(profile.get("network"), "network")
+    mode = require_string(network.get("mode"), "network.mode")
+    if mode == "proxy_only":
+        if proxy is None:
+            raise ValueError("A proxy is required for an agent declaration")
+        capabilities.proxy_only(proxy)
+    elif mode == "block_network":
+        capabilities.block_network()
+        for port in _ports(network.get("loopback_ports")):
+            capabilities.allow_localhost_port(port)
+    else:
+        raise ValueError(f"Unsupported Nono network mode: {mode}")
+    for rule in _strings(profile.get("platform_rules", []), "platform_rules"):
+        capabilities.platform_rule(rule)
+    return capabilities
+
+
+def _ports(value: JsonValue | None) -> list[int]:
+    """Return the loopback ports that the declaration allows."""
+    if value is None:
+        return []
+    return [
+        _integer(port, "network.loopback_ports")
+        for port in _array(value, "network.loopback_ports")
+    ]

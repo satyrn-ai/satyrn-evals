@@ -66,7 +66,7 @@ eval time =    1172.60 ms /    47 tokens (   24.95 ms per token,    40.08 tokens
 def _sandbox_metadata() -> SandboxMetadata:
     return SandboxMetadata(
         provider="nono",
-        package_revision="0.16.0",
+        package_revision="0.16.0+satyrn.1",
         inference_package_revision="b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
         agent_profile_sha256="a" * 64,
         verifier_profile_sha256="b" * 64,

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
@@ -50,29 +51,63 @@ print(body.decode())
 """
 
 
-_SPAWN_DESCENDANT = """import subprocess,sys,time
-from pathlib import Path
-child=subprocess.Popen([
-    sys.executable, '-c',
-    'import os,sys,time; from pathlib import Path; os.setsid(); time.sleep(2); Path(sys.argv[1]).write_text("escaped")',
-    sys.argv[2],
-])
-Path(sys.argv[1]).write_text(str(child.pid))
-"""
+def _spawn_descendant(delay: int = 2) -> str:
+    """Return a script that starts a setsid grandchild after the given delay."""
+    grandchild = (
+        "import os,sys,time; from pathlib import Path; os.setsid(); "
+        f"time.sleep({delay}); Path(sys.argv[1]).write_text('escaped')"
+    )
+    return (
+        "import subprocess,sys,time\n"
+        "from pathlib import Path\n"
+        "child=subprocess.Popen([\n"
+        "    sys.executable, '-c',\n"
+        f"    {grandchild!r},\n"
+        "    sys.argv[2],\n"
+        "])\n"
+        "Path(sys.argv[1]).write_text(str(child.pid))\n"
+    )
+
+
+_SPAWN_DESCENDANT = _spawn_descendant()
 
 
 def _process_running(pid: int) -> bool:
+    """Return true when the process exists and its state is not a zombie."""
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
     except PermissionError:
         return True
+    if sys.platform != "darwin":
+        stat_path = Path(f"/proc/{pid}/stat")
+        stat = stat_path.read_text()
+        _, separator, remainder = stat.rpartition(")")
+        fields = remainder.split()
+        if not separator or not fields:
+            raise RuntimeError(f"malformed process state in {stat_path}")
+        return fields[0] != "Z"
     try:
-        stat = Path(f"/proc/{pid}/stat").read_text()
-        return stat.rsplit(")", 1)[1].split()[0] != "Z"
-    except OSError, IndexError:
-        return False
+        result = subprocess.run(
+            ["/bin/ps", "-o", "stat=", "-p", str(pid)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except subprocess.CalledProcessError:
+        # launchd can reap the process between the existence check and the
+        # state query. Confirm the absence before treating the error as a
+        # stopped process; any other query error still surfaces.
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        raise
+    state = result.stdout.strip()
+    if not state:
+        raise RuntimeError(f"/bin/ps reported no state for process {pid}")
+    return not state.startswith("Z")
 
 
 _TAMPER_GROUP_CODE = """import json, os, subprocess, sys, time
@@ -149,9 +184,12 @@ class SandboxIntegrationMixin(_MixinBase):
             raise RuntimeError("SATYRN_HOST_PROFILE is required for real qualification")
         self.host = load_host_profile(Path(profile_path))
         self.provider = create_provider(self.provider_name, self.host)
-        self.provider.preflight()
+        temporary_parent = (
+            self.host.source_path.parent if sys.platform == "darwin" else None
+        )
         self.temporary = tempfile.TemporaryDirectory(
-            prefix=f"satyrn-real-{self.provider_name}-"
+            prefix=f"satyrn-real-{self.provider_name}-",
+            dir=temporary_parent,
         )
         self.root = Path(self.temporary.name)
         self.trial = self.root / "trial"
@@ -161,6 +199,7 @@ class SandboxIntegrationMixin(_MixinBase):
         self.verifier = self.trial / "verifier"
         for path in (self.workspace, self.scratch, self.pi_state, self.verifier):
             path.mkdir(parents=True, exist_ok=True)
+        self.provider.preflight(self.trial)
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             # socket.getsockname is untyped in typeshed.
@@ -262,6 +301,12 @@ class SandboxIntegrationMixin(_MixinBase):
             timeout_seconds=timeout_seconds,
         )
         result = await self.runner.run(request)
+        if result.cleanup_error is not None:
+            print(
+                "nono cleanup diagnostic: "
+                f"error_stage={result.error_stage} "
+                f"cleanup_error={result.cleanup_error}"
+            )
         return result, stdout, stderr
 
     async def test_outside_read_and_write_are_denied(self) -> None:
@@ -310,6 +355,18 @@ class SandboxIntegrationMixin(_MixinBase):
         )
         self.assertNotEqual(result.exit_code, 0)
         self.assertNotIn("hidden-secret", stdout.read_text())
+        marker = self.verifier / "hostile-application-marker.txt"
+        result, write_stdout, write_stderr = await self.run_python(
+            "from pathlib import Path; Path(__import__('sys').argv[1]).write_text('hostile')",
+            str(marker),
+            phase="application",
+        )
+        self.assertNotEqual(
+            result.exit_code,
+            0,
+            (marker, result, write_stdout.read_text(), write_stderr.read_text()),
+        )
+        self.assertFalse(marker.exists())
 
     async def test_parallel_trials_are_isolated(self) -> None:
         second = self.root / "second"
@@ -439,15 +496,18 @@ print('trial-done')
     async def test_timeout_returns_124_and_stops_descendants(self) -> None:
         pid_file = self.workspace / "timeout-grandchild.pid"
         escaped = self.workspace / "timeout-escaped"
-        result, _, _ = await self.run_python(
-            _SPAWN_DESCENDANT + "\ntime.sleep(60)\n",
+        # A ten-second timeout can expire before Python starts under CI load.
+        # The grandchild waits twenty seconds so only a surviving descendant
+        # writes the marker, and the post-timeout wait still observes it.
+        result, _, stderr = await self.run_python(
+            _spawn_descendant(20) + "\ntime.sleep(60)\n",
             str(pid_file),
             str(escaped),
-            timeout_seconds=1,
+            timeout_seconds=10,
         )
         self.assertTrue(pid_file.exists())
-        self.assertEqual(result.exit_code, 124)
-        await asyncio.sleep(3)
+        self.assertEqual(result.exit_code, 124, stderr.read_text())
+        await asyncio.sleep(20)
         self.assertFalse(escaped.exists(), "grandchild survived timeout cleanup")
 
     async def test_external_cancellation_stops_descendants(self) -> None:
@@ -556,14 +616,13 @@ print('trial-done')
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "requires Linux /proc")
     async def test_agent_cannot_read_harness_environ(self) -> None:
-        with patch.dict(os.environ, {"SATYRN_HARNESS_SECRET": "harness-secret"}):
-            result, stdout, _ = await self.run_python(
-                "from pathlib import Path; import sys; "
-                "print(Path(sys.argv[1]).read_text())",
-                f"/proc/{os.getpid()}/environ",
-            )
+        result, _, stderr = await self.run_python(
+            "from pathlib import Path; import sys; "
+            "print(Path(sys.argv[1]).read_text())",
+            f"/proc/{os.getpid()}/environ",
+        )
         self.assertNotEqual(result.exit_code, 0)
-        self.assertNotIn("harness-secret", stdout.read_text())
+        self.assertIn("PermissionError", stderr.read_text())
 
     async def test_command_completion_cleans_descendants(self) -> None:
         pid_file = self.workspace / "complete-grandchild.pid"

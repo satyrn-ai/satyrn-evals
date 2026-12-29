@@ -98,6 +98,27 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
         self.assertEqual(self.provider.preflight_calls, 0)
         self.assertEqual(self.provider.profile_writes, [])
 
+    async def test_a_substitute_agent_ignores_an_inference_revision_mismatch(
+        self,
+    ) -> None:
+        profile = json.loads(self.host_path.read_text())
+        profile["inference_package_revision"] = "b9190+wrong"
+        self.host_path.write_text(json.dumps(profile))
+        config = EngineConfig(
+            sandbox_provider="nono",
+            host_profile_path=self.host_path,
+            run_root=self.root / "substitute-revision-run",
+            model_profile=fixture_model_profile(self.root),
+        )
+        attempt = prepare_attempt(
+            "pydantic-evals", config, self.case, agent=SUBSTITUTE_AGENT
+        )
+        sandbox = AttemptSandbox(attempt, self.provider)
+
+        await sandbox.start_verifier()
+
+        self.assertEqual(self.provider.preflight_calls, 1)
+
     async def test_the_selected_provider_serves_the_sandbox(self) -> None:
         attempt = self.make_attempt(self.case)
         sandbox = AttemptSandbox(attempt, self.provider)
@@ -124,6 +145,34 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             self.sandbox.verifier_profile_path,
         )
         await self.sandbox.close()
+
+    async def test_an_application_sandbox_fault_is_a_verifier_fault(self) -> None:
+        """A fault of the application sandbox is not a failed check.
+
+        The provider records the fault on the command, and `stop()` does not
+        raise it. The trial must read it from the application result, or the
+        checks would report a failed check for a broken sandbox.
+        """
+        await self.sandbox.start_verifier()
+        self.runner.application_error_stage = "sandbox"
+        self.runner.application_cleanup_error = "sandbox: the profile was rejected"
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await self.sandbox.run_grader(DOCTYPE_CHECK, 1)
+
+        self.assertEqual(caught.exception.stage, "verifier")
+        self.assertIn("application sandbox", str(caught.exception))
+        self.assertIn("sandbox: the profile was rejected", str(caught.exception))
+
+    async def test_an_application_cleanup_fault_is_a_cleanup_fault(self) -> None:
+        await self.sandbox.start_verifier()
+        self.runner.application_cleanup_error = "kill: operation not permitted"
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await self.sandbox.run_grader(DOCTYPE_CHECK, 1)
+
+        self.assertEqual(caught.exception.stage, "cleanup")
+        self.assertIn("application cleanup", str(caught.exception))
 
     async def test_start_verifier_starts_neither_agent_nor_inference(self) -> None:
         await self.sandbox.start_verifier()
@@ -289,6 +338,7 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             await self.sandbox.start()
 
         self.assertEqual(caught.exception.stage, "preflight")
+        self.assertEqual(self.provider.preflight_roots, [self.attempt.artifacts])
         self.assertEqual(self.runner.requests, [])
         self.inference_start.assert_not_awaited()
 

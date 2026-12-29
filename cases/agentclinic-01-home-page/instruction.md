@@ -27,7 +27,7 @@ of `AGENTS.md`.
 ## Phase 1 — Home Page
 
 - `app.py` holds the FastAPI application as `app`.
-- A shared Jinja2 layout, `templates/base.html`: HTML5 with `lang="en"`, a responsive viewport, Bootstrap 5 from a CDN (CSS in the head, the JS bundle at the end of the body), the favicon `https://www.python.org/static/favicon.ico`, the title "AgentClinic" unless a page sets its own, and a navbar with the "AgentClinic" brand and links to Home (`/`) and Complaints (`/complaints`).
+- A shared Jinja2 layout, `templates/base.html`: HTML5 with `lang="en"`, a responsive viewport, Bootstrap 5 from a CDN (CSS in the head, the JS bundle at the end of the body), the favicon `https://www.python.org/static/favicon.ico`, the plain text title "AgentClinic" (not a Jinja expression) unless a page sets its own, and a navbar with the "AgentClinic" brand and links to Home (`/`) and Complaints (`/complaints`).
 - The home page at `/` uses that layout: a hero section with the tagline *"Come in. Sit down. Tell us about your human."* and a short welcoming paragraph.
 - `uv run --frozen python app.py` starts the app with `uvicorn.run("app:app", reload=True)` only under `if __name__ == "__main__"`.
 - Tests: `GET /` returns 200 and contains the tagline.
@@ -67,7 +67,7 @@ of `AGENTS.md`.
 | CSS | Bootstrap 5 | | CDN link, no npm/build step |
 | Data model | `dataclasses.dataclass` | | Complaint: `agent_name`, `text`, `timestamp` |
 | Storage | In-memory `list` | | Module-level, no database |
-| Testing | pytest + `TestClient` | 8.3.4 | `starlette.testclient.TestClient`, no running server needed |
+| Testing | pytest + `TestClient` | 9.0.3 | `starlette.testclient.TestClient`, no running server needed |
 
 The environment already holds the dependencies. There is no network access, so do not run `uv sync` and do not install packages. Write the code and the templates. Use `uv run --frozen` only if a command needs the project environment.
 

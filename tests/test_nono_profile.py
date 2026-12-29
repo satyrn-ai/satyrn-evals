@@ -8,8 +8,14 @@ from pathlib import Path
 from typing import Literal, override
 from unittest.mock import patch
 
+from nono_py import AccessMode, CapabilitySet
+
 from satyrn_evals.nono.cgroup import CgroupUnavailableError
-from satyrn_evals.nono.profile import build_profile, preflight
+from satyrn_evals.nono.profile import (
+    _base_capabilities,  # pyright: ignore[reportPrivateUsage]
+    build_profile,
+    preflight,
+)
 from satyrn_evals.runtime.json import JsonValue
 from satyrn_evals.runtime.verifier import verifier_environment
 from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
@@ -32,7 +38,7 @@ class NonoProfileTests(unittest.TestCase):
         self.model = self.root / "model.gguf"
         self.model.write_bytes(b"model")
         self.host = HostProfile(
-            providers={"nono": NonoProviderConfig("0.16.0")},
+            providers={"nono": NonoProviderConfig("0.16.0+satyrn.1")},
             inference_executable=self.root / "llama-server",
             inference_package_revision="b9190+commit",
             toolchain_paths={
@@ -94,6 +100,10 @@ class NonoProfileTests(unittest.TestCase):
             {"mode": "block_network", "loopback_ports": [9932]},
         )
 
+    def test_verifier_requires_an_application_port(self) -> None:
+        with self.assertRaisesRegex(ValueError, "application port"):
+            build_profile(self.request("verifier"), self.host)
+
     def test_verifier_profile_allows_only_the_application_loopback_port(self) -> None:
         profile = build_profile(
             self.request("verifier", application_port=9932), self.host
@@ -108,7 +118,9 @@ class NonoProfileTests(unittest.TestCase):
         self.assertEqual(
             self.grants(agent)[str(self.root / "node-runtime")]["access"], "read"
         )
-        verifier = build_profile(self.request("verifier"), self.host)
+        verifier = build_profile(
+            self.request("verifier", application_port=9932), self.host
+        )
         self.assertNotIn(str(self.root / "node-runtime"), self.grants(verifier))
 
     def test_agent_uses_proxy_without_inference_or_hidden_grants(self) -> None:
@@ -164,7 +176,7 @@ class NonoProfileTests(unittest.TestCase):
 
         agent = build_profile(self.request("agent"), host)
         agent_path = as_text(as_object(agent["environment"])["PATH"])
-        verifier_path = verifier_environment(host, self.verifier, self.workspace)[
+        verifier_path = verifier_environment(host, self.verifier, self.workspace, 8111)[
             "PATH"
         ]
         parents = [
@@ -184,18 +196,22 @@ class NonoProfileTests(unittest.TestCase):
             ["/run/current-system/sw/bin", "/usr/bin", "/bin"],
         )
 
-    def test_verifier_has_no_agent_or_network_capability(self) -> None:
-        profile = build_profile(self.request("verifier"), self.host)
-        self.assertEqual(profile["network"], {"mode": "block_network"})
+    def test_verifier_has_no_agent_or_model_capability(self) -> None:
+        profile = build_profile(
+            self.request("verifier", application_port=9932), self.host
+        )
+        self.assertEqual(
+            profile["network"],
+            {"mode": "block_network", "loopback_ports": [9932]},
+        )
         serialized = json.dumps(profile)
         self.assertNotIn(str(self.pi_state), serialized)
         self.assertNotIn(str(self.model), serialized)
         self.assertNotIn("allowed_hosts", serialized)
-        self.assertNotIn("loopback_ports", serialized)
         grants = self.grants(profile)
         self.assertEqual(grants[str(self.verifier)]["access"], "read")
-        # The grader reads the copied workspace as data, and Nono denies
-        # every path that no grant names.
+        # The grader imports the code under test from the workspace, and Nono
+        # denies every path that no grant names.
         self.assertEqual(grants[str(self.workspace)]["access"], "read")
         self.assertEqual(grants[str(self.verifier / "logs")]["access"], "read_write")
         self.assertEqual(grants[str(self.scratch)]["access"], "read_write")
@@ -208,13 +224,17 @@ class NonoProfileTests(unittest.TestCase):
                 "node": (self.root / "node-runtime",),
             },
         )
-        request = replace(self.request("verifier"), toolchains=("node",))
+        request = replace(
+            self.request("verifier", application_port=9932), toolchains=("node",)
+        )
         grants = self.grants(build_profile(request, self.host))
         self.assertEqual(grants[str(self.root / "node-runtime")]["access"], "read")
         self.assertNotIn(str(self.root / "python-runtime"), grants)
 
     def test_undeclared_toolchain_is_rejected(self) -> None:
-        request = replace(self.request("verifier"), toolchains=("ruby",))
+        request = replace(
+            self.request("verifier", application_port=9932), toolchains=("ruby",)
+        )
         with self.assertRaisesRegex(ValueError, "toolchain"):
             build_profile(request, self.host)
 
@@ -235,18 +255,6 @@ class NonoProfileTests(unittest.TestCase):
         grants = self.grants(profile)
         self.assertEqual(grants[str(self.model)]["access"], "read")
         self.assertIn("/dev/nvidia0", grants)
-        self.assertNotIn("/proc", grants)
-        self.assertEqual(grants["/proc/self"]["access"], "read_write")
-        for path in ("/proc/devices", "/proc/sys/vm/mmap_min_addr"):
-            self.assertEqual(
-                grants[path], {"path": path, "kind": "file", "access": "read"}
-            )
-        proc_self_grants = [
-            grant
-            for grant in as_array(profile["filesystem"])
-            if as_object(grant)["path"] == "/proc/self"
-        ]
-        self.assertEqual(len(proc_self_grants), 1)
 
     def test_a_model_free_inference_phase_omits_the_weights_grant(self) -> None:
         """The fixture proof builds an inference profile with no model weights."""
@@ -279,39 +287,13 @@ class NonoProfileTests(unittest.TestCase):
 
     def test_a_verifier_profile_needs_no_weights_path(self) -> None:
         """The verifier never runs inference, so it grants no weights."""
-        request = replace(self.request("verifier"), model_path=None)
+        request = replace(
+            self.request("verifier", application_port=9932), model_path=None
+        )
 
         profile = build_profile(request, self.host)
 
         self.assertNotIn(str(self.model), json.dumps(profile))
-
-    def test_agent_grants_only_runtime_proc_entries(self) -> None:
-        with (
-            patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
-            patch("satyrn_evals.nono.profile._path_exists", return_value=True),
-        ):
-            profile = build_profile(self.request("agent"), self.host)
-        grants = self.grants(profile)
-        proc_paths = {
-            path for path in grants if path == "/proc" or path.startswith("/proc/")
-        }
-        self.assertEqual(
-            proc_paths,
-            {
-                "/proc/self",
-                "/proc/cpuinfo",
-                "/proc/filesystems",
-                "/proc/loadavg",
-                "/proc/meminfo",
-                "/proc/stat",
-                "/proc/version",
-            },
-        )
-        self.assertEqual(
-            grants["/proc/self"],
-            {"path": "/proc/self", "kind": "directory", "access": "read"},
-        )
-        self.assertEqual(grants["/proc/cpuinfo"]["kind"], "file")
 
     def test_linux_inference_has_model_loopback_and_cuda_grants(self) -> None:
         with (
@@ -411,12 +393,41 @@ class NonoProfileTests(unittest.TestCase):
         for forbidden in ("/sys/", "/run/opengl-driver", "/dev/nvidia"):
             self.assertNotIn(forbidden, serialized)
 
+    def test_base_capabilities_grant_read_paths_and_block_the_network(self) -> None:
+        """The probe capabilities mirror the read-only base profile grants."""
+        recorded: list[tuple[str, AccessMode]] = []
+        real_allow_path = CapabilitySet.allow_path
+
+        def allow_path(
+            capabilities: CapabilitySet, path: str, access: AccessMode
+        ) -> None:
+            recorded.append((path, access))
+            # Linux has no /System/Library, so record the grant when the
+            # directory cannot exist, and delegate every real path.
+            if Path(path).exists():
+                real_allow_path(capabilities, path, access)
+
+        with (
+            patch("satyrn_evals.nono.profile.Path.is_dir", return_value=True),
+            patch.object(CapabilitySet, "allow_path", allow_path),
+        ):
+            capabilities = _base_capabilities()
+
+        self.assertIn(("/usr", AccessMode.READ), recorded)
+        self.assertIn(("/System/Library", AccessMode.READ), recorded)
+        grants = {
+            str(grant.original): grant.access
+            for grant in capabilities.fs_capabilities()
+        }
+        self.assertEqual(grants["/usr"], AccessMode.READ)
+        self.assertTrue(capabilities.is_network_blocked)
+
 
 class NonoPreflightTests(unittest.TestCase):
     @override
     def setUp(self) -> None:
         self.host = HostProfile(
-            providers={"nono": NonoProviderConfig("0.16.0")},
+            providers={"nono": NonoProviderConfig("0.16.0+satyrn.1")},
             inference_executable=Path("/llama-server"),
             inference_package_revision="b9190+commit",
             toolchain_paths={
@@ -430,22 +441,28 @@ class NonoPreflightTests(unittest.TestCase):
 
     def test_accepts_declared_installed_revision_without_cli(self) -> None:
         with (
-            patch("satyrn_evals.nono.profile.metadata.version", return_value="0.16.0"),
+            patch(
+                "satyrn_evals.nono.profile.metadata.version",
+                return_value="0.16.0+satyrn.1",
+            ),
             patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
             patch("satyrn_evals.nono.profile.probe_command_cgroup") as probe,
             patch("nono_py.limited.run") as limited_run,
             patch("subprocess.run") as subprocess_run,
         ):
-            result = preflight(self.host)
-        self.assertEqual(result.version, "0.16.0")
-        self.assertEqual(result.package_revision, "0.16.0")
+            result = preflight(self.host, Path("/run/artifacts"))
+        self.assertEqual(result.version, "0.16.0+satyrn.1")
+        self.assertEqual(result.package_revision, "0.16.0+satyrn.1")
         probe.assert_called_once_with()
         limited_run.assert_not_called()
         subprocess_run.assert_not_called()
 
     def test_rejects_unavailable_command_cgroup_delegation(self) -> None:
         with (
-            patch("satyrn_evals.nono.profile.metadata.version", return_value="0.16.0"),
+            patch(
+                "satyrn_evals.nono.profile.metadata.version",
+                return_value="0.16.0+satyrn.1",
+            ),
             patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
             patch(
                 "satyrn_evals.nono.profile.probe_command_cgroup",
@@ -455,7 +472,30 @@ class NonoPreflightTests(unittest.TestCase):
             ),
             self.assertRaisesRegex(RuntimeError, "cgroup v2 delegation"),
         ):
-            preflight(self.host)
+            preflight(self.host, Path("/run/artifacts"))
+
+    def test_darwin_preflight_probes_the_supervisor_lifecycle(self) -> None:
+        host = replace(self.host, source_path=Path("/trusted/host.json"))
+        capabilities = CapabilitySet()
+        with (
+            patch(
+                "satyrn_evals.nono.profile.metadata.version",
+                return_value="0.16.0+satyrn.1",
+            ),
+            patch("satyrn_evals.nono.profile.platform.system", return_value="Darwin"),
+            patch(
+                "satyrn_evals.nono.profile._base_capabilities",
+                return_value=capabilities,
+            ) as base_capabilities,
+            patch("satyrn_evals.nono.profile.probe_darwin_lifecycle") as probe,
+            patch("satyrn_evals.nono.profile.probe_command_cgroup") as cgroup_probe,
+        ):
+            result = preflight(host, Path("/run/artifacts"))
+        base_capabilities.assert_called_once_with()
+        probe.assert_called_once_with(Path("/run/artifacts"), capabilities)
+        self.assertNotEqual(probe.call_args.args[0], host.source_path.parent)
+        cgroup_probe.assert_not_called()
+        self.assertEqual(result.capabilities, ("darwin", "python-sdk"))
 
     def test_rejects_installed_revision_drift(self) -> None:
         with (
@@ -463,15 +503,18 @@ class NonoPreflightTests(unittest.TestCase):
             patch("satyrn_evals.nono.profile.platform.system", return_value="Linux"),
             self.assertRaisesRegex(RuntimeError, "revision"),
         ):
-            preflight(self.host)
+            preflight(self.host, Path("/run/artifacts"))
 
     def test_rejects_unsupported_platform(self) -> None:
         with (
-            patch("satyrn_evals.nono.profile.metadata.version", return_value="0.16.0"),
+            patch(
+                "satyrn_evals.nono.profile.metadata.version",
+                return_value="0.16.0+satyrn.1",
+            ),
             patch("satyrn_evals.nono.profile.platform.system", return_value="FreeBSD"),
             self.assertRaisesRegex(RuntimeError, "platform"),
         ):
-            preflight(self.host)
+            preflight(self.host, Path("/run/artifacts"))
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
+from typing import Literal, override
 
 import pytest
 
@@ -21,7 +22,7 @@ from satyrn_evals.sandbox.process import (
     ProcessRunner,
 )
 from satyrn_evals.sandbox.profile import PreflightResult, ProfileRequest
-from tests.attempt_helpers import grade_with
+from tests.attempt_helpers import OneShotRunner, grade_with
 
 DOCTYPE_CHECK: CheckId = "grader_tests/test_home.py::test_home_has_html5_doctype"
 LANGUAGE_CHECK: CheckId = (
@@ -93,7 +94,7 @@ def _host(root: Path) -> HostProfile:
     model = root / "model.gguf"
     model.write_bytes(b"fixture model")
     return HostProfile(
-        providers={"nono": NonoProviderConfig(package_revision="0.16.0")},
+        providers={"nono": NonoProviderConfig(package_revision="0.16.0+satyrn.1")},
         inference_executable=executables["llama-server"],
         inference_package_revision="fixture+revision",
         toolchain_paths={
@@ -122,30 +123,39 @@ def _tree_bytes(root: Path) -> dict[str, bytes]:
     }
 
 
-class FakeProofRunner:
+class FakeProofRunner(OneShotRunner):
     """Run the real grader requests without a sandbox or a real pytest."""
 
     def __init__(self) -> None:
-        self.requests: list[CommandRequest] = []
+        super().__init__()
         self.snapshots: list[dict[str, str]] = []
         self.broken_failures: frozenset[CheckId] = frozenset({LANGUAGE_CHECK})
         self.good_exits: dict[CheckId, int] = {}
         self.broken_exits: dict[CheckId, int] = {}
-        self.stop_error: Exception | None = None
+        self.application_cleanup_error: str | None = None
+        self.application_error_stage: Literal["proxy", "sandbox", "worker"] | None = (
+            None
+        )
 
+    @override
     async def start(self, request: CommandRequest) -> FakeProofRunner:
         self.requests.append(request)
         return self
 
-    def exited(self) -> bool:
-        return False
-
+    @override
     async def wait(self) -> CommandResult:
-        raise NotImplementedError
+        """Return the result that the provider records for the application."""
+        return CommandResult(
+            exit_code=0,
+            started_at="start",
+            finished_at="stop",
+            cleanup_error=self.application_cleanup_error,
+            error_stage=self.application_error_stage,
+        )
 
+    @override
     async def stop(self) -> None:
-        if self.stop_error is not None:
-            raise self.stop_error
+        return
 
     async def run(self, request: CommandRequest) -> CommandResult:
         target = request.argv[-1]
@@ -170,6 +180,23 @@ class FakeProofRunner:
         )
 
 
+class FaultingStopRunner(FakeProofRunner):
+    """A runner whose grader raises and whose application does not stop."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.stopped: bool = False
+
+    @override
+    async def run(self, request: CommandRequest) -> CommandResult:
+        raise RuntimeError("the grader command failed")
+
+    @override
+    async def stop(self) -> None:
+        self.stopped = True
+        raise RuntimeError("the application did not stop")
+
+
 class FakeProofProvider:
     """Expose a host profile and delegate profiles to the real Nono builder."""
 
@@ -180,11 +207,11 @@ class FakeProofProvider:
         self.profile_requests: list[ProfileRequest] = []
         self._profiles = NonoProvider(host)
 
-    def preflight(self) -> PreflightResult:
+    def preflight(self, trial_root: Path) -> PreflightResult:
         self.preflight_calls += 1
         return PreflightResult(
             version="fixture",
-            package_revision="0.16.0",
+            package_revision="0.16.0+satyrn.1",
             capabilities=("fixture",),
         )
 
@@ -196,7 +223,7 @@ class FakeProofProvider:
         return self.runner
 
     def package_revision(self) -> str:
-        return "0.16.0"
+        return "0.16.0+satyrn.1"
 
 
 def _proof(tmp_path: Path, case: LoadedCase) -> tuple[LoadedCase, FakeProofProvider]:
@@ -418,19 +445,6 @@ def test_a_non_regular_canary_stops_the_proof_before_any_work(
     assert provider.runner.requests == []
 
 
-def test_a_provider_stop_failure_is_a_provider_fault(
-    tmp_path: Path, loaded_case: LoadedCase
-) -> None:
-    case, provider = _proof(tmp_path, loaded_case)
-    provider.runner.stop_error = RuntimeError("stop failed")
-
-    with pytest.raises(ProofFault) as caught:
-        prove(case, provider)
-
-    assert caught.value.stage == "provider"
-    assert "failed to stop the application" in str(caught.value)
-
-
 def test_a_missing_expected_grader_file_is_a_case_fault(
     tmp_path: Path, loaded_case: LoadedCase
 ) -> None:
@@ -443,6 +457,59 @@ def test_a_missing_expected_grader_file_is_a_case_fault(
     assert caught.value.stage == "case"
     assert "test_absent.py" in str(caught.value)
     assert provider.runner.requests == []
+
+
+def test_a_stop_fault_does_not_replace_the_grader_fault(
+    tmp_path: Path, loaded_case: LoadedCase
+) -> None:
+    """A fault of the stop must not hide the fault of the check.
+
+    The proof reports the party that owns the failure. If the stop fault won,
+    the real grader failure would be lost.
+    """
+    case, provider = _proof(tmp_path, loaded_case)
+    provider.runner = FaultingStopRunner()
+
+    with pytest.raises(ProofFault) as caught:
+        prove(case, provider)
+
+    assert provider.runner.stopped is True
+    assert caught.value.stage == "provider"
+    assert "the grader command failed" in str(caught.value)
+    assert "the application did not stop" not in str(caught.value)
+
+
+def test_an_application_fault_fails_the_proof(
+    tmp_path: Path, loaded_case: LoadedCase
+) -> None:
+    """An application sandbox or cleanup fault is a provider fault.
+
+    The provider records the fault on the command, and the stop does not
+    raise it. The proof must read it from the application result, or a broken
+    application sandbox becomes a failed check with no fault.
+    """
+    case, provider = _proof(tmp_path, loaded_case)
+    provider.runner.application_error_stage = "sandbox"
+    provider.runner.application_cleanup_error = "sandbox: the profile was rejected"
+
+    with pytest.raises(ProofFault) as caught:
+        prove(case, provider)
+
+    assert caught.value.stage == "provider"
+    assert "application sandbox" in str(caught.value)
+
+
+def test_an_application_cleanup_fault_fails_the_proof(
+    tmp_path: Path, loaded_case: LoadedCase
+) -> None:
+    case, provider = _proof(tmp_path, loaded_case)
+    provider.runner.application_cleanup_error = "kill: operation not permitted"
+
+    with pytest.raises(ProofFault) as caught:
+        prove(case, provider)
+
+    assert caught.value.stage == "provider"
+    assert "application cleanup" in str(caught.value)
 
 
 def test_known_broken_differs_only_by_missing_language(

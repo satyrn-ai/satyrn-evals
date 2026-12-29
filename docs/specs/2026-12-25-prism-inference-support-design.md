@@ -22,7 +22,10 @@ llama.cpp as the default.
 | Engine | Revision | Version output match |
 | --- | --- | --- |
 | `llama_cpp` | `b9190+b64739ea393b3c9d07cc9907e0a611f707838051` | `9190` and `b64739e` |
-| `prism_llama_cpp` | `prism-b12335-2a9effa+2a9effa08` | `12335` and `2a9effa08` |
+| `prism_llama_cpp` | `prism-b12335-2a9effa+2a9effa08` | `12335` and `2a9effa` |
+
+Both rules match the `build` field and the first 7 characters of `source_commit`
+from `SOURCE.json`.
 
 The PrismML pin records the release URL
 `https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12335-2a9effa/llama-prism-b12335-2a9effa-bin-macos-arm64.tar.gz`.

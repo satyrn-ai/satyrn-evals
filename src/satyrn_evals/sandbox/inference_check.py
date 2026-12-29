@@ -46,7 +46,7 @@ async def check_inference(
             path.mkdir(parents=True)
         port = loopback_port()
         inference_profile = root / "inference.json"
-        provider.preflight()
+        provider.preflight(root)
         provider.write_profile(
             ProfileRequest(
                 phase="inference",

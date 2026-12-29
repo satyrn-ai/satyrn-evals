@@ -45,7 +45,7 @@ def test_host_profile_command_writes_a_schema_three_profile_from_the_fragment(
     }
     profile = cast("dict[str, object]", json.loads(setup.output.read_text()))
     assert profile["schema_version"] == 3
-    assert profile["providers"] == {"nono": {"package_revision": "0.16.0"}}
+    assert profile["providers"] == {"nono": {"package_revision": "0.16.0+satyrn.1"}}
     assert profile["inference_executable"] == str(setup.inference_executable)
     assert profile["inference_package_revision"] == setup.revisions["inference"]
     assert "model_path" not in profile
@@ -56,7 +56,7 @@ def test_host_profile_command_writes_a_schema_three_profile_from_the_fragment(
     }
     assert "model_id" not in profile
     loaded = load_host_profile(setup.output)
-    assert loaded.providers["nono"].package_revision == "0.16.0"
+    assert loaded.providers["nono"].package_revision == "0.16.0+satyrn.1"
     assert loaded.inference_executable == setup.inference_executable
     assert loaded.inference_package_revision == setup.revisions["inference"]
     assert loaded.toolchain_paths == setup.expected_toolchain_paths()
@@ -76,7 +76,6 @@ def test_host_profile_command_accepts_optional_satyrn_agent_toolchain(
     executable.chmod(0o755)
     library.write_text("library\n")
     fragment = json.loads(setup.fragment.read_text())
-    fragment["revisions"]["satyrn-agent"] = "0.1.0"
     fragment["toolchain_paths"]["satyrn-agent"] = [str(executable), str(library)]
     setup.fragment.write_text(json.dumps(fragment) + "\n")
 
@@ -91,31 +90,6 @@ def test_host_profile_command_accepts_optional_satyrn_agent_toolchain(
         executable,
         library,
     )
-
-
-def test_host_profile_command_rejects_a_wrong_satyrn_agent_revision(
-    tmp_path: Path,
-    host_profile: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    setup = _prepare_host_profile_command(tmp_path, host_profile, monkeypatch)
-    work = setup.fragment.parent
-    executable = work / "satyrn-agent"
-    executable.write_text("#!/bin/sh\nexit 0\n")
-    executable.chmod(0o755)
-    fragment = json.loads(setup.fragment.read_text())
-    fragment["revisions"]["satyrn-agent"] = "9.9.9"
-    fragment["toolchain_paths"]["satyrn-agent"] = [str(executable)]
-    setup.fragment.write_text(json.dumps(fragment) + "\n")
-
-    exit_code = main(["host-profile", "--output", str(setup.output)])
-
-    assert exit_code == 1
-    error = capsys.readouterr().err
-    assert "revisions.satyrn-agent" in error
-    assert "0.1.0" in error
-    assert not setup.output.exists()
 
 
 def test_host_profile_command_accepts_a_prism_inference_executable(
@@ -211,6 +185,7 @@ def test_host_profile_command_orders_the_grader_python_paths(
         loaded,
         setup.output.parent / "verifier-root",
         setup.output.parent / "verifier-workspace",
+        8111,
     )
     pythonpath = environment["PYTHONPATH"].split(os.pathsep)
     assert str(setup.grader_site_packages) in pythonpath

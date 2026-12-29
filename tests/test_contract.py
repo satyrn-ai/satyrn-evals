@@ -26,7 +26,7 @@ class HostProfileTests(unittest.TestCase):
     def valid_profile(self) -> dict[str, JsonValue]:
         return {
             "schema_version": 3,
-            "providers": {"nono": {"package_revision": "0.16.0"}},
+            "providers": {"nono": {"package_revision": "0.16.0+satyrn.1"}},
             "inference_executable": str(self.root / "llama-server"),
             "inference_package_revision": "b9190+commit",
             "toolchain_paths": {
@@ -45,7 +45,7 @@ class HostProfileTests(unittest.TestCase):
     def test_loads_the_nono_host_profile(self) -> None:
         profile = load_host_profile(self.write_profile(self.valid_profile()))
         nono = profile.provider_config("nono")
-        self.assertEqual(nono.package_revision, "0.16.0")
+        self.assertEqual(nono.package_revision, "0.16.0+satyrn.1")
         self.assertEqual(profile.toolchain_paths["python"], (self.root / "python",))
 
     def test_accepts_a_declared_node_toolchain(self) -> None:

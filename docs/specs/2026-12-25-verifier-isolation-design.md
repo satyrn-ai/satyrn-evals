@@ -51,8 +51,8 @@ proof cannot pass on a tree that a trial never builds.
 
 1. This design does not change the `/proc` read grants. Issue `#33` owns that
    work.
-2. This design does not change the agent phase profile, the model pin, the case
-   baselines, or the public record schema.
+2. This design does not change the agent phase profile, the model profile, the
+   case baselines, or the public record schema.
 3. This design does not add support for non-HTTP application interfaces. A
    later design can add another interface kind.
 
@@ -116,28 +116,35 @@ hidden grader tree remains at `grader_tests/` below the verifier root.
 
 ### Trial lifecycle and proof
 
-For each expected check, `AttemptSandbox.run_grader()` starts the application
-command in its own sandbox, runs the verifier pytest check with
-`SATYRN_APPLICATION_URL` in its environment, and stops the application in a
-`finally` block. The application exit does not stop the verifier pytest
-process. If the application exits or refuses connections, the HTTP test fails
-and pytest reports a failed check, not a passing check.
+For each expected check, `AttemptSandbox.run_grader()` calls
+`run_with_application()` from `src/satyrn_evals/runtime/verifier.py`. This
+helper starts the application command in its own sandbox, starts the
+verifier pytest command with `SATYRN_APPLICATION_URL` in its environment,
+and stops the application. A check fault takes precedence over a stop fault.
+The application exit does not stop the verifier pytest process. If the
+application exits or refuses connections, the HTTP test fails and pytest
+reports a failed check, not a passing check.
 
-The fixture proof uses the same application request, profile builder, verifier
-path factory, and port rules. The proof and trial request equality tests cover
-the application request and profile as well as the verifier request.
+The fixture proof uses the same `run_with_application()` helper, application
+request, profile builder, verifier path factory, and port rules. Each caller
+turns `ApplicationFault` into its own error type. The proof and trial request
+equality tests cover the application request and profile as well as the
+verifier request.
 
 The application profile is written to the trial artifacts as
-`sandbox-application.json`. The public record schema stays at schema version 4.
+`sandbox-application.json`. The public record schema stays at schema version 5.
 
 ### Case migration
 
 `agentclinic-01-home-page` gains the `interface` record and a new approved case
 hash. Its grader uses an HTTP client with a bounded wait for the application
 URL. The app module check uses the FastAPI OpenAPI document over HTTP. The
-layout and default title checks use static source parsing of the workspace
-templates. The template chain check reads template files without rendering
-them. The uvicorn reload check stays a static parse of `app.py`.
+layout check matches the fixed block text of each parsed template against
+the served `GET /` page and follows the inheritance chain of a matching
+template. A template with no fixed block text in its blocks does not match.
+The default title check parses the title fragment with Jinja and accepts
+only static text or a string `default` filter. Neither check renders agent
+templates. The uvicorn reload check stays a static parse of `app.py`.
 
 The migrated grader does not import `app` and does not add the workspace to
 `sys.path`. The shared contract no longer imports `TestClient`.

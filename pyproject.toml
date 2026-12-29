@@ -8,7 +8,7 @@ version = "0.1.0a5"
 description = "Satyrn eval harness and retained evidence tooling"
 requires-python = ">=3.14"
 dependencies = [
-  "nono-py==0.16.0",
+  "nono-py==0.16.0+satyrn.1",
   "pydantic>=2.14",
   "pydantic-evals>=2.81",
   "pyyaml>=6.0",
@@ -30,6 +30,9 @@ dev = [
 
 [tool.hatch]
 build.targets.wheel.packages = [ "src/satyrn_evals" ]
+
+[tool.uv]
+sources.nono-py = { git = "https://github.com/rochecompaan/nono-py", rev = "2c7aac518446ea779443a12e84bba98453048411" }
 
 [tool.ruff]
 line-length = 88

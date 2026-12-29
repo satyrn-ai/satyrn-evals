@@ -9,7 +9,7 @@ import unittest
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal, override
+from typing import Literal, Self, override
 from unittest.mock import AsyncMock, patch
 
 from satyrn_evals.cases.loader import LoadedCase, load_case
@@ -86,7 +86,7 @@ def sandbox_block() -> SandboxMetadata:
     """Return one complete -- qualified sandbox block for a record."""
     return SandboxMetadata(
         provider="nono",
-        package_revision="0.16.0",
+        package_revision="0.16.0+satyrn.1",
         inference_package_revision="b9190+b64739ea393b3c9d07cc9907e0a611f707838051",
         agent_profile_sha256="a" * 64,
         verifier_profile_sha256="b" * 64,
@@ -249,7 +249,7 @@ def write_sandbox_host(
         json.dumps(
             {
                 "schema_version": 3,
-                "providers": {"nono": {"package_revision": "0.16.0"}},
+                "providers": {"nono": {"package_revision": "0.16.0+satyrn.1"}},
                 "inference_executable": str(executables["llama-server"]),
                 "inference_package_revision": (
                     "b9190+b64739ea393b3c9d07cc9907e0a611f707838051"
@@ -358,22 +358,13 @@ def stored_record(attempt: Attempt) -> dict[str, JsonValue]:
     return object_value(read_json(attempt.artifacts / "result.json"))
 
 
-class FakeRunner:
-    """Run commands without a sandbox, and fail a selected phase on demand."""
+class OneShotRunner:
+    """Base for fakes that answer run() and never keep a command running."""
 
     def __init__(self) -> None:
         self.requests: list[CommandRequest] = []
-        self.events: list[str] = []
-        self.fail_phase: Literal["agent", "verifier"] | None = None
-        self.proxy_error: bool = False
-        self.proxy_empty_error: bool = False
-        self.sandbox_empty_error: bool = False
-        self.agent_cleanup_error: str | None = None
-        self.exit_code: int = 0
 
-    async def start(self, request: CommandRequest) -> FakeRunner:
-        self.requests.append(request)
-        self.events.append("application")
+    async def start(self, request: CommandRequest) -> Self:
         return self
 
     def exited(self) -> bool:
@@ -382,6 +373,49 @@ class FakeRunner:
     async def wait(self) -> CommandResult:
         raise NotImplementedError
 
+    async def stop(self) -> None:
+        return
+
+
+class FakeRunner(OneShotRunner):
+    """Run commands without a sandbox, and fail a selected phase on demand."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.events: list[str] = []
+        self.fail_phase: Literal["agent", "verifier"] | None = None
+        self.proxy_error: bool = False
+        self.proxy_empty_error: bool = False
+        self.sandbox_empty_error: bool = False
+        self.agent_cleanup_error: str | None = None
+        self.application_cleanup_error: str | None = None
+        self.application_error_stage: Literal["proxy", "sandbox", "worker"] | None = (
+            None
+        )
+        self.exit_code: int = 0
+
+    @override
+    async def start(self, request: CommandRequest) -> Self:
+        self.requests.append(request)
+        self.events.append("application")
+        return self
+
+    @override
+    async def wait(self) -> CommandResult:
+        """Return the result that the provider records for the application.
+
+        A provider records a cleanup fault instead of raising it, and `wait()`
+        collects that fault and a worker fault into the one result.
+        """
+        return CommandResult(
+            0,
+            "start",
+            "stop",
+            self.application_cleanup_error,
+            error_stage=self.application_error_stage,
+        )
+
+    @override
     async def stop(self) -> None:
         self.events.append("stop")
 
@@ -415,9 +449,11 @@ class FakeProvider:
         self.runner = runner
         self.preflight_error: str | None = None
         self.preflight_calls: int = 0
+        self.preflight_roots: list[Path] = []
         self.profile_writes: list[ProfileRequest] = []
 
-    def preflight(self) -> PreflightResult:
+    def preflight(self, trial_root: Path) -> PreflightResult:
+        self.preflight_roots.append(trial_root)
         self.preflight_calls += 1
         if self.preflight_error is not None:
             raise RuntimeError(self.preflight_error)

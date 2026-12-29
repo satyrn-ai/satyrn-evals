@@ -1,4 +1,4 @@
-"""Prove the arm matrix and decision report over trial records."""
+"""Prove the arm comparison report over trial records."""
 
 from __future__ import annotations
 
@@ -15,7 +15,6 @@ from satyrn_evals.runtime.record import (
     AgentBlock,
     ArtifactsBlock,
     CheckOutcome,
-    ConfigurationBlock,
     MechanicalStatus,
     PublicRecord,
     Status,
@@ -171,17 +170,52 @@ def test_report_groups_arms_repeats_and_checks(tmp_path: Path) -> None:
     assert arm_b.mean_duration_seconds == 2.0
     assert arm_b.checks[CHECK_TWO].pass_rate == 1.0
     assert case.ranking == (arm_b.arm_id, arm_a.arm_id)
-    assert case.decision.status == "leader"
-    assert case.decision.leaders == (arm_b.arm_id,)
+    assert case.best_observed == (arm_b.arm_id,)
 
 
-def test_report_refuses_mixed_case_hashes(tmp_path: Path) -> None:
+def test_report_groups_case_versions_by_hash(tmp_path: Path) -> None:
     root = tmp_path / "run-root"
-    _write(root, _record("run-a", case_sha256="a" * 64))
-    _write(root, _record("run-b", case_sha256="b" * 64))
+    arm_a_v1 = _record(
+        "run-a-v1",
+        case_sha256="a" * 64,
+        model="satyrn-local/model-a",
+        model_sha256="1" * 64,
+        status="failed",
+        checks={CHECK_ONE: "passed", CHECK_TWO: "failed"},
+    )
+    arm_b_v1 = _record(
+        "run-b-v1",
+        case_sha256="a" * 64,
+        model="satyrn-local/model-b",
+        model_sha256="4" * 64,
+    )
+    arm_a_v2 = _record(
+        "run-a-v2",
+        case_sha256="b" * 64,
+        model="satyrn-local/model-a",
+        model_sha256="1" * 64,
+    )
+    for record in (arm_b_v1, arm_a_v2, arm_a_v1):
+        _write(root, record)
 
-    with pytest.raises(ValueError, match="more than one content hash"):
-        build_report(root)
+    report = build_report(root)
+
+    assert report.record_count == 3
+    assert len(report.cases) == 2
+    first, second = report.cases
+    assert first.case == CASE
+    assert first.case_sha256 == "a" * 64
+    first_arms = {arm.model: arm for arm in first.arms}
+    assert set(first_arms) == {"satyrn-local/model-a", "satyrn-local/model-b"}
+    assert first_arms["satyrn-local/model-a"].pass_rate == 0.0
+    assert first_arms["satyrn-local/model-b"].pass_rate == 1.0
+    assert first.best_observed == (first_arms["satyrn-local/model-b"].arm_id,)
+    assert second.case == CASE
+    assert second.case_sha256 == "b" * 64
+    assert len(second.arms) == 1
+    assert second.arms[0].model == "satyrn-local/model-a"
+    assert second.arms[0].pass_rate == 1.0
+    assert second.best_observed == (second.arms[0].arm_id,)
 
 
 def test_report_refuses_a_run_root_without_records(tmp_path: Path) -> None:
@@ -190,7 +224,7 @@ def test_report_refuses_a_run_root_without_records(tmp_path: Path) -> None:
         build_report(tmp_path)
 
 
-def test_report_marks_tie_and_inconclusive(tmp_path: Path) -> None:
+def test_report_best_observed_for_tie_and_no_valid_trials(tmp_path: Path) -> None:
     root = tmp_path / "run-root"
     _write(
         root,
@@ -229,15 +263,59 @@ def test_report_marks_tie_and_inconclusive(tmp_path: Path) -> None:
     report = build_report(root)
 
     cases = {case.case: case for case in report.cases}
-    assert cases["alpha"].decision.status == "tie"
-    assert len(cases["alpha"].decision.leaders) == 2
-    assert cases["beta"].decision.status == "inconclusive"
-    assert cases["beta"].decision.leaders == ()
+    assert cases["alpha"].best_observed == tuple(
+        sorted(arm.arm_id for arm in cases["alpha"].arms)
+    )
+    assert len(cases["alpha"].best_observed) == 2
+    assert cases["beta"].best_observed == ()
 
 
-def test_cli_report_prints_the_report_and_refuses_a_missing_root(
+def test_report_best_observed_for_a_single_arm(tmp_path: Path) -> None:
+    root = tmp_path / "run-root"
+    _write(root, _record("run-one", model="satyrn-local/only"))
+
+    case = build_report(root).cases[0]
+
+    arm_id = case.arms[0].arm_id
+    assert len(case.arms) == 1
+    assert case.ranking == (arm_id,)
+    assert case.best_observed == (arm_id,)
+
+
+def test_report_best_observed_tie_ignores_lower_ranking_keys(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = tmp_path / "run-root"
+    steady = _record(
+        "run-steady",
+        model="satyrn-local/steady",
+        model_sha256="a" * 64,
+        profile_sha256="b" * 64,
+        duration=1.0,
+    )
+    slower = _record(
+        "run-slower",
+        model="satyrn-local/slower",
+        model_sha256="c" * 64,
+        profile_sha256="d" * 64,
+        duration=4.0,
+    )
+    _write(root, steady)
+    _write(root, slower)
+
+    case = build_report(root).cases[0]
+
+    arms = {arm.model: arm for arm in case.arms}
+    assert case.best_observed == tuple(sorted(arm.arm_id for arm in case.arms))
+    assert len(case.best_observed) == 2
+    assert case.ranking == (
+        arms["satyrn-local/steady"].arm_id,
+        arms["satyrn-local/slower"].arm_id,
+    )
+
+
+def test_cli_report_prints_the_report_and_refuses_a_missing_or_invalid_record(
+    tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     root = tmp_path / "run-root"
@@ -254,35 +332,8 @@ def test_cli_report_prints_the_report_and_refuses_a_missing_root(
     assert missing == 1
     assert "Run root holds no runs directory" in capsys.readouterr().err
 
-
-def test_report_keeps_arm_and_effective_configuration_separate(
-    tmp_path: Path,
-) -> None:
-    root = tmp_path / "run-root"
-    plain = _record("run-plain").model_copy(
-        update={
-            "configuration": ConfigurationBlock(
-                arm="A0 v2",
-                effective_sha256="a" * 64,
-            )
-        }
-    )
-    arm = _record("run-arm").model_copy(
-        update={
-            "configuration": ConfigurationBlock(
-                arm="A1 v2",
-                effective_sha256="b" * 64,
-            )
-        }
-    )
-    _write(root, plain)
-    _write(root, arm)
-
-    report = build_report(root)
-
-    case = report.cases[0]
-    assert len(case.arms) == 2
-    summaries = {summary.arm: summary for summary in case.arms}
-    assert summaries["A0 v2"].effective_configuration_sha256 == "a" * 64
-    assert summaries["A1 v2"].effective_configuration_sha256 == "b" * 64
-    assert summaries["A0 v2"].arm_id != summaries["A1 v2"].arm_id
+    broken = tmp_path / "broken-root" / "runs" / "run-broken"
+    broken.mkdir(parents=True)
+    (broken / "result.json").write_text("{}")
+    assert main(["report", "--run-root", str(tmp_path / "broken-root")]) == 1
+    assert "Cannot read record" in capsys.readouterr().err

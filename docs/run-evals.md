@@ -56,6 +56,11 @@ absent. Do not use a minimal fake grader environment as evidence.
    exit code 0. The [host profile example](host-profile.example.json) shows the
    schema of the generated file.
 
+   The Nono declaration pins `nono-py==0.16.0+satyrn.1`. The host profile
+   records that package revision. Preflight compares the pinned revision, the
+   host profile revision, and the installed version as exact text. If the host
+   profile names another revision, generate the host profile again.
+
    To use a model whose PQ2_0 weights need the PrismML llama.cpp fork, pass
    `--inference-executable <path>` with the PrismML `llama-server`. The
    server must report build `12335` and commit `2a9effa08`. The profile
@@ -125,12 +130,28 @@ use a supported macOS host. A Linux container host must also meet the
 its own cgroup, moves the worker into that cgroup before it starts a child, and
 stops the command tree through the kernel cgroup and a pidfd. The preflight
 opens and closes a pidfd for its own process. It also creates, kills, and
-removes a probe cgroup. On macOS, the Nono provider tracks the worker process
-tree with Mach task-name ports and audit tokens. The preflight starts one short
-helper process. It makes sure that the host can find, stop, kill, and wait for
-the helper process. The preflight fails with
-`Safe command cleanup requires ...` when the host lacks that support. It starts
-no command after that fault.
+removes a probe cgroup. On macOS, the Nono provider uses the pinned `nono-py==0.16.0+satyrn.1` fork.
+Satyrn kills only the Python worker. The Nono supervisor stops the command
+tree and publishes the cleanup result in `status.json`. Satyrn puts the control
+directory and its `lifecycle` directory beside the trusted sandbox profile,
+with mode `0700`. The sandbox profile gives the command no write grant for the
+control directory or its parents. The macOS preflight operates `/usr/bin/true`
+with the base read-only grants, blocked network, no inherited environment, and
+a five-second command timeout. The probe uses a new private lifecycle directory.
+It passes only when the command returns exit code 0 and the status ends in
+`succeeded`. The preflight fails with `Safe command cleanup requires ...` when
+the host lacks that support. It starts no command after that fault.
+
+The macOS supervisor creates `status.json` exclusively and publishes updates
+with atomic replacement. The document has version 1 and a `state` value of
+`starting`, `running`, `cleaning`, `succeeded`, or `failed`. Satyrn treats only
+`succeeded` as successful cleanup. Satyrn waits up to six seconds for a final
+state. If the same supervisor process is not alive while the state is not
+final, Satyrn reads `status.json` again. Satyrn records a cleanup error when
+the fresh document is not final, is absent, or is malformed. The supervisor
+can make two cleanup attempts of two seconds each. The other two seconds cover
+process scheduling and file publication. Linux keeps its two-second cgroup
+deadline.
 
 New runs use Pi `1.10.0`. Historical public records remain Pi `1.6.1`, so do
 not compare new agent results directly with them. The model profile loader
@@ -228,8 +249,9 @@ the harness grants only the named runtime proc entries (`/proc/self`,
 `/proc/stat`, and `/proc/version`), not the whole `/proc` directory. For
 Linux hardware phases, `/proc/self` has read and write access for the CUDA
 driver, and `/proc/devices` and `/proc/sys/vm/mmap_min_addr` have read access.
-The launcher builds and applies the declaration in its own process before it
-execs the command. Thus `/proc/self` names the sandboxed command. It denies
+The worker starts the launcher through the Nono supervisor, which applies the
+declaration in the launcher process. The launcher then execs the command in
+place, so `/proc/self` names the sandboxed command. It denies
 other host paths and external network access, and it allows only the local
 inference server on loopback. The grader runs in a separate verifier sandbox.
 The agent application runs in a third application sandbox. That
