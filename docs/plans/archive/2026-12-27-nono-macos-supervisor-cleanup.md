@@ -8,9 +8,9 @@
 
 **Tech Stack:** Python 3.14, asyncio, `nono-py==0.16.0+satyrn.1`, Rust and Cargo, uv, Nix devenv, pytest, GitHub Actions, Zensical.
 
-**Spec:** [Nono supervisor cleanup on macOS](../specs/2026-12-27-nono-macos-supervisor-cleanup-design.md)
+**Spec:** [Nono supervisor cleanup on macOS](../../specs/2026-12-27-nono-macos-supervisor-cleanup-design.md)
 
-- Status: active
+- Status: closed
 - Issues: #54 and #96
 
 ## Global Constraints
@@ -460,3 +460,36 @@ Run the required CI jobs again because the head changed after Task 7. Confirm th
 - [ ] **Step 6: Run the required review loop**
 
 Open or update the pull request with `Closes #54` and `Closes #96`, links to the spec and archived plan, and the exact Linux and macOS evidence. Run the project PR review loop before human review and after every later code change. Record every finding and its outcome in the pull request description.
+
+## Result
+
+Closed on 2026-12-29. Satyrn uses the Nono supervisor for macOS command cleanup
+and removes the Satyrn process tracker. The project pins
+`nono-py==0.16.0+satyrn.1` at fork commit
+`2c7aac518446ea779443a12e84bba98453048411`. On macOS, Satyrn keeps the control
+directory and its `lifecycle` directory beside the trusted profile with mode
+`0700`, kills only the Python worker, and waits up to six seconds for the
+supervisor status. The macOS preflight operates a real sandboxed probe and
+fails with `Safe command cleanup requires macOS 14 or later` when the probe
+does not pass. Linux cgroup v2, pidfd behavior, and the two-second cleanup
+deadline do not change.
+
+Direct evidence:
+
+- The Task 7 CI run
+  [52470843702](https://github.com/satyrn-ai/satyrn-evals/actions/runs/52470843702)
+  passed `quality`, `unit`, and both `sandbox` matrix legs. The Linux sandbox
+  leg passed 15 tests with JUnit 15 selected tests and 0 skipped. The macOS
+  sandbox leg passed 20 tests with 2 intentional deselections and JUnit 20
+  selected tests and 0 skipped. The unit job passed 672 tests, 26 documented
+  skips, and 91 subtests.
+- The early fork CI run
+  [52380734633](https://github.com/satyrn-ai/satyrn-evals/actions/runs/52380734633)
+  passed 8 real fork lifecycle tests at fork commit
+  `2c7aac518446ea779443a12e84bba98453048411`.
+- The operator guide [run-evals.md](../../run-evals.md) states the macOS 14
+  requirement, the pinned fork, the required host-profile regeneration, the
+  supervisor behavior, the lifecycle limits, and the cleanup errors.
+
+The pull request description records the final-head CI run, the review
+evidence, and `Closes #54` plus `Closes #96`.
