@@ -328,6 +328,9 @@ def _agent_inputs(case: LoadedCase, config: EngineConfig) -> AgentInputs:
         acceptance_file=case.acceptance_file,
         acceptance_sha256=case.acceptance_sha256,
         acceptance_command=case.acceptance_command,
+        acceptance_manifest_sha256=(
+            manifest_sha256(case.acceptance_steps) if case.acceptance_steps else None
+        ),
     )
 
 
@@ -398,9 +401,9 @@ def prepare_attempt(
         (manifest_directory / MANIFEST_FILENAME).write_bytes(
             manifest_bytes(case.acceptance_steps)
         )
-        manifest_relative = (manifest_directory / MANIFEST_FILENAME).relative_to(
-            artifacts
-        ).as_posix()
+        manifest_relative = (
+            (manifest_directory / MANIFEST_FILENAME).relative_to(artifacts).as_posix()
+        )
         manifest_digest = manifest_sha256(case.acceptance_steps)
     inputs = _agent_inputs(case, config)
     input_digests = _input_digests(case)
@@ -438,6 +441,10 @@ def prepare_attempt(
             acceptance_file=case.acceptance_file,
             acceptance_sha256=case.acceptance_sha256,
             acceptance_command=case.acceptance_command,
+            acceptance_manifest_sha256=manifest_digest,
+            acceptance_steps=[
+                (step.file, step.sha256, step.command) for step in case.acceptance_steps
+            ],
         )
     (artifacts / "agent-config.json").write_text(
         json.dumps(agent_config, indent=2) + "\n"

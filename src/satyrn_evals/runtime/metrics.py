@@ -96,6 +96,21 @@ unreadable one.
 """
 
 
+class FeatureGateMetrics(BaseModel):
+    """The gate event counts for one prompt index in one trial."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    prompt_index: int
+    opportunities: int
+    acceptance_checks: int
+    acceptance_check_failures: int
+    acceptance_check_timeouts: int
+    goal_accepts: int
+    goal_rejections: int
+    goal_exhaustions: int
+
+
 class RunMetrics(BaseModel):
     """The run capture metrics that the public record holds."""
 
@@ -125,6 +140,7 @@ class RunMetrics(BaseModel):
     goal_accepts: Measured[int] = "missing"
     goal_rejections: Measured[int] = "missing"
     goal_exhaustions: Measured[int] = "missing"
+    feature_gates: Measured[tuple[FeatureGateMetrics, ...]] = "missing"
     tokens: Measured[TokenCounts]
     tokens_per_second: Measured[TokenRate]
     budget: Measured[BudgetPeak]
@@ -158,6 +174,7 @@ class _TraceMetrics:
     goal_accepts: Measured[int] = "missing"
     goal_rejections: Measured[int] = "missing"
     goal_exhaustions: Measured[int] = "missing"
+    feature_gates: Measured[tuple[FeatureGateMetrics, ...]] = "missing"
 
 
 _MISSING_TRACE: _TraceMetrics = _TraceMetrics(
@@ -248,6 +265,24 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:  # noqa: C901, PLR0912, PL
     goal_accepts = 0
     goal_rejections = 0
     goal_exhaustions = 0
+    feature_groups: dict[int, dict[str, int]] = {}
+
+    def feature_group(prompt_index: int | None) -> dict[str, int] | None:
+        if prompt_index is None:
+            return None
+        return feature_groups.setdefault(
+            prompt_index,
+            {
+                "opportunities": 1,
+                "acceptance_checks": 0,
+                "acceptance_check_failures": 0,
+                "acceptance_check_timeouts": 0,
+                "goal_accepts": 0,
+                "goal_rejections": 0,
+                "goal_exhaustions": 0,
+            },
+        )
+
     compactions = 0
     exercised = False
     input_tokens = 0
@@ -290,17 +325,33 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:  # noqa: C901, PLR0912, PL
             completion_unverified += 1
         elif isinstance(event, AcceptanceCheckEvent):
             acceptance_checks += 1
+            group = feature_group(event.prompt_index)
+            if group is not None:
+                group["acceptance_checks"] += 1
             if not event.passed:
                 acceptance_check_failures += 1
+                if group is not None:
+                    group["acceptance_check_failures"] += 1
             if event.timed_out:
                 acceptance_check_timeouts += 1
+                if group is not None:
+                    group["acceptance_check_timeouts"] += 1
         elif isinstance(event, GoalEvent):
             if event.type == "goal_accepted":
                 goal_accepts += 1
+                group = feature_group(event.prompt_index)
+                if group is not None:
+                    group["goal_accepts"] += 1
             elif event.type == "goal_rejected":
                 goal_rejections += 1
+                group = feature_group(event.prompt_index)
+                if group is not None:
+                    group["goal_rejections"] += 1
             else:
                 goal_exhaustions += 1
+                group = feature_group(event.prompt_index)
+                if group is not None:
+                    group["goal_exhaustions"] += 1
         elif isinstance(event, CompactionEnd):
             # One compaction writes a start event and an end event. Count the
             # completed cycle, and record that the path was exercised.
@@ -338,6 +389,10 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:  # noqa: C901, PLR0912, PL
         if saw_usage and not incomplete_usage
         else "missing"
     )
+    feature_gates = tuple(
+        FeatureGateMetrics(prompt_index=index, **values)
+        for index, values in sorted(feature_groups.items())
+    )
     return _TraceMetrics(
         state="measured",
         turns=turns,
@@ -360,6 +415,7 @@ def _metrics_from_trace(path: Path) -> _TraceMetrics:  # noqa: C901, PLR0912, PL
         goal_accepts=goal_accepts,
         goal_rejections=goal_rejections,
         goal_exhaustions=goal_exhaustions,
+        feature_gates=feature_gates,
         tokens=tokens,
         compactions=Compactions(count=compactions, exercised=exercised),
         rate=rate,
@@ -452,6 +508,7 @@ def run_metrics(trial: Path, *, context_window: int) -> RunMetrics:
         goal_accepts=trace_metrics.goal_accepts,
         goal_rejections=trace_metrics.goal_rejections,
         goal_exhaustions=trace_metrics.goal_exhaustions,
+        feature_gates=trace_metrics.feature_gates,
         tokens=trace_metrics.tokens,
         tokens_per_second=rate,
         budget=budget,

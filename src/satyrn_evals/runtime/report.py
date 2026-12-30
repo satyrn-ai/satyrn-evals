@@ -33,6 +33,21 @@ class CheckSummary(BaseModel):
     pass_rate: float | None
 
 
+class FeatureGateSummary(BaseModel):
+    """The gate event counts for one prompt index across an arm."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    prompt_index: int
+    opportunities: int
+    acceptance_checks: int
+    acceptance_check_failures: int
+    acceptance_check_timeouts: int
+    goal_accepts: int
+    goal_rejections: int
+    goal_exhaustions: int
+
+
 class ArmSummary(BaseModel):
     """The repeated-trial summary for one arm and one case."""
 
@@ -54,6 +69,7 @@ class ArmSummary(BaseModel):
     outcome_reasons: dict[OutcomeReason, int]
     mean_duration_seconds: float | None
     checks: dict[str, CheckSummary]
+    feature_gates: tuple[FeatureGateSummary, ...] = ()
 
 
 class CaseReport(BaseModel):
@@ -157,6 +173,34 @@ def _summarize_arm(records: Sequence[PublicRecord], arm_id: str) -> ArmSummary:
             failed=check_failed,
             pass_rate=check_passed / total if total else None,
         )
+    feature_groups: dict[int, dict[str, int]] = {}
+    for record in records:
+        if not isinstance(record.metrics.feature_gates, tuple):
+            continue
+        for item in record.metrics.feature_gates:
+            group = feature_groups.setdefault(
+                item.prompt_index,
+                {
+                    "opportunities": 0,
+                    "acceptance_checks": 0,
+                    "acceptance_check_failures": 0,
+                    "acceptance_check_timeouts": 0,
+                    "goal_accepts": 0,
+                    "goal_rejections": 0,
+                    "goal_exhaustions": 0,
+                },
+            )
+            group["opportunities"] += item.opportunities
+            group["acceptance_checks"] += item.acceptance_checks
+            group["acceptance_check_failures"] += item.acceptance_check_failures
+            group["acceptance_check_timeouts"] += item.acceptance_check_timeouts
+            group["goal_accepts"] += item.goal_accepts
+            group["goal_rejections"] += item.goal_rejections
+            group["goal_exhaustions"] += item.goal_exhaustions
+    feature_gates = tuple(
+        FeatureGateSummary(prompt_index=index, **values)
+        for index, values in sorted(feature_groups.items())
+    )
     return ArmSummary(
         arm_id=arm_id,
         model=first.model,
@@ -174,6 +218,7 @@ def _summarize_arm(records: Sequence[PublicRecord], arm_id: str) -> ArmSummary:
         outcome_reasons=outcome_reasons,
         mean_duration_seconds=mean_duration,
         checks=checks,
+        feature_gates=feature_gates,
     )
 
 

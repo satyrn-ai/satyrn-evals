@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from satyrn_evals.cases.loader import load_case
+from satyrn_evals.cases.loader import LoadedCase, load_case
 from satyrn_evals.cases.registry import Registry
 
 REPOSITORY_ROOT: Path = Path(__file__).parents[2]
@@ -20,7 +20,7 @@ ACCEPTANCE_FILES: tuple[str, ...] = tuple(
 )
 
 
-def _case(case_id: str = CASE_ID):
+def _case(case_id: str = CASE_ID) -> LoadedCase:
     registry = Registry.load(REPOSITORY_ROOT)
     return load_case(registry.entry(case_id), REPOSITORY_ROOT)
 
@@ -63,9 +63,7 @@ def _workspace(directory: Path, baseline: str) -> Path:
     shutil.copytree(case.workspace, workspace)
     for source in sorted((case.root / "baseline" / baseline).rglob("*")):
         if source.is_file():
-            target = workspace / source.relative_to(
-                case.root / "baseline" / baseline
-            )
+            target = workspace / source.relative_to(case.root / "baseline" / baseline)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)
     return workspace
@@ -136,7 +134,10 @@ def test_case_matches_the_frozen_feature_edition_except_acceptance_files() -> No
         "workspace/uv.lock",
     ):
         assert (acceptance_case.root / relative).exists()
-    assert base.sha256 == "d2db34d56d090b404887876dc6182856ad356a2348c166333e66293146a6ddd8"
+    assert (
+        base.sha256
+        == "d2db34d56d090b404887876dc6182856ad356a2348c166333e66293146a6ddd8"
+    )
     assert acceptance_case.sha256 != base.sha256
 
 

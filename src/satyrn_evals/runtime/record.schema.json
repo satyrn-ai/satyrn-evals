@@ -277,6 +277,56 @@
       ],
       "type": "string"
     },
+    "FeatureGateMetrics": {
+      "additionalProperties": false,
+      "description": "The gate event counts for one prompt index in one trial.",
+      "properties": {
+        "acceptance_check_failures": {
+          "title": "Acceptance Check Failures",
+          "type": "integer"
+        },
+        "acceptance_check_timeouts": {
+          "title": "Acceptance Check Timeouts",
+          "type": "integer"
+        },
+        "acceptance_checks": {
+          "title": "Acceptance Checks",
+          "type": "integer"
+        },
+        "goal_accepts": {
+          "title": "Goal Accepts",
+          "type": "integer"
+        },
+        "goal_exhaustions": {
+          "title": "Goal Exhaustions",
+          "type": "integer"
+        },
+        "goal_rejections": {
+          "title": "Goal Rejections",
+          "type": "integer"
+        },
+        "opportunities": {
+          "title": "Opportunities",
+          "type": "integer"
+        },
+        "prompt_index": {
+          "title": "Prompt Index",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "prompt_index",
+        "opportunities",
+        "acceptance_checks",
+        "acceptance_check_failures",
+        "acceptance_check_timeouts",
+        "goal_accepts",
+        "goal_rejections",
+        "goal_exhaustions"
+      ],
+      "title": "FeatureGateMetrics",
+      "type": "object"
+    },
     "HardwareBlock": {
       "additionalProperties": false,
       "allOf": [
@@ -420,6 +470,20 @@
         }
       ]
     },
+    "Measured_tuple_FeatureGateMetrics__________": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/FeatureGateMetrics"
+          },
+          "type": "array"
+        },
+        {
+          "const": "missing",
+          "type": "string"
+        }
+      ]
+    },
     "Measured_tuple_str__________": {
       "anyOf": [
         {
@@ -513,6 +577,10 @@
         "failed_tool_calls": {
           "$ref": "#/$defs/Measured_int_"
         },
+        "feature_gates": {
+          "$ref": "#/$defs/Measured_tuple_FeatureGateMetrics__________",
+          "default": "missing"
+        },
         "followups": {
           "$ref": "#/$defs/Measured_int_",
           "default": "missing"
@@ -582,9 +650,87 @@
       "title": "RunMetrics",
       "type": "object"
     },
+    "RuntimeAcceptanceStepBlock": {
+      "additionalProperties": false,
+      "description": "One ordered public acceptance step that the agent reported.",
+      "properties": {
+        "command_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Command Sha256",
+          "type": "string"
+        },
+        "file": {
+          "minLength": 1,
+          "title": "File",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "sha256",
+        "command_sha256"
+      ],
+      "title": "RuntimeAcceptanceStepBlock",
+      "type": "object"
+    },
+    "RuntimeAcceptanceStepsVerificationBlock": {
+      "additionalProperties": false,
+      "description": "The fixed ordered acceptance verification policy that the agent reported.",
+      "properties": {
+        "acceptance_goal": {
+          "title": "Acceptance Goal",
+          "type": "boolean"
+        },
+        "acceptance_manifest_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Acceptance Manifest Sha256",
+          "type": "string"
+        },
+        "acceptance_steps": {
+          "items": {
+            "$ref": "#/$defs/RuntimeAcceptanceStepBlock"
+          },
+          "minItems": 1,
+          "title": "Acceptance Steps",
+          "type": "array"
+        },
+        "acceptance_timeout_seconds": {
+          "title": "Acceptance Timeout Seconds",
+          "type": "integer"
+        },
+        "goal_output_retries": {
+          "title": "Goal Output Retries",
+          "type": "integer"
+        },
+        "require_verification": {
+          "title": "Require Verification",
+          "type": "boolean"
+        },
+        "verification_max_attempts": {
+          "title": "Verification Max Attempts",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "require_verification",
+        "acceptance_goal",
+        "verification_max_attempts",
+        "goal_output_retries",
+        "acceptance_manifest_sha256",
+        "acceptance_steps",
+        "acceptance_timeout_seconds"
+      ],
+      "title": "RuntimeAcceptanceStepsVerificationBlock",
+      "type": "object"
+    },
     "RuntimeAcceptanceVerificationBlock": {
       "additionalProperties": false,
-      "description": "The fixed acceptance verification policy that the agent reported.",
+      "description": "The fixed single-check acceptance verification policy that the agent reported.",
       "properties": {
         "acceptance_command_sha256": {
           "pattern": "^[0-9a-f]{64}$",
@@ -682,10 +828,14 @@
               "$ref": "#/$defs/RuntimeAcceptanceVerificationBlock"
             },
             {
+              "$ref": "#/$defs/RuntimeAcceptanceStepsVerificationBlock"
+            },
+            {
               "type": "null"
             }
           ],
-          "default": null
+          "default": null,
+          "title": "Acceptance Verification"
         },
         "compaction_keep_recent_tokens": {
           "anyOf": [

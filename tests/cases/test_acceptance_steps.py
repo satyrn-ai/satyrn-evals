@@ -74,9 +74,7 @@ def _case_with_steps(
     for index, prompt in enumerate(prompts, start=1):
         (prompt_dir / f"{index:02d}.md").write_text(prompt + "\n")
     workspace = case_dir / "workspace"
-    selected = (
-        tuple((file, file) for file in STEP_FILES) if steps is None else steps
-    )
+    selected = tuple((file, file) for file in STEP_FILES) if steps is None else steps
     for file, _command_file in selected:
         path = workspace / file
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -134,7 +132,9 @@ def test_loader_refuses_acceptance_step_count_that_differs_from_prompts(
 ) -> None:
     temporary = _case_with_steps(
         tmp_path / "repo",
-        steps=(("acceptance/feature1_acceptance.py", "acceptance/feature1_acceptance.py"),),
+        steps=(
+            ("acceptance/feature1_acceptance.py", "acceptance/feature1_acceptance.py"),
+        ),
     )
 
     with pytest.raises(ValueError, match="one step per prompt"):
@@ -205,7 +205,9 @@ def test_acceptance_step_change_changes_case_hash_and_input_digests(
         model_profile=fixture_model_profile(tmp_path),
         agent=SATYRN_AGENT,
     )
-    attempt = prepare_attempt("pydantic-evals", config, changed_case, agent=SATYRN_AGENT)
+    attempt = prepare_attempt(
+        "pydantic-evals", config, changed_case, agent=SATYRN_AGENT
+    )
     original_attempt = prepare_attempt(
         "pydantic-evals", config, original_case, agent=SATYRN_AGENT
     )
@@ -243,6 +245,4 @@ def test_acceptance_step_change_changes_case_hash_and_input_digests(
 
 def test_acceptance_inputs_reject_invalid_commands() -> None:
     with pytest.raises(ValidationError):
-        AcceptanceInputs.model_validate(
-            {"file": STEP_FILES[0], "command": []}
-        )
+        AcceptanceInputs.model_validate({"file": STEP_FILES[0], "command": []})
