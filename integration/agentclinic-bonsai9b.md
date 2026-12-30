@@ -36,7 +36,10 @@ The exact commits, model digest, and ACP dependency state are in
   supervisor, timeout contract, and PR #113 work. The exploratory M-02 baseline
   ran on `3f59e78` (code `7e2f888`) with Agent `caaaadd` and ds4-py `65584c7`.
   It completed 8 valid trials with 0/8 passes, 23/144 checks, and 7/8 false
-  completions. See the Localpowers M-02 results record.
+  completions. See the Localpowers M-02 results record. The local adapted case
+  `agentclinic-medium-r2-easy` is added at `00fc1ef` with hash
+  `a6846d538e378e400787c6fc15d6df1d276185208fe865ff031c2ab6caba9f43` for the
+  Easy-to-Medium transfer comparison; `qualify` passed.
 - Satyrn Agent integration branch at `caaaadd` (origin/main `300f782` merged at
   `3350f15`, local Pax fix `faf06ea`): model-free and abnormal suites 837
   passed with the ds4-py `93e3a8b` overlay; `prek run --all-files` passed.
