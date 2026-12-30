@@ -49,10 +49,10 @@ python3 scripts/vast_ai_evals.py up --offer-id <id> --runs 1
 The offer ID is your consent to create a paid instance. Before instance
 creation, the command generates a dedicated Ed25519 key pair and registers the
 public key with your Vast AI account. It reuses the local pair and an existing
-account registration when you retry a failed `up` command. It reads the
-account again after registration and returns an error if Vast AI did not
-retain the public-key path. It does not read or replace the default key in
-`~/.ssh`.
+account registration when you retry a failed `up` command. It sends the
+OpenSSH contents of the public-key file, not its path. It reads the account
+again after registration and returns an error if Vast AI did not retain those
+contents. It does not read or replace the default key in `~/.ssh`.
 
 The command creates a VM from the `Ubuntu 22.04 VM` template with 130 GB of
 disk space. The template
@@ -151,12 +151,14 @@ vastai show instances --raw
 If you do not continue the work, stop the VM with the `stop` command. Use a
 new state file and offer ID if you create a replacement VM.
 
-If both local key files are absent but their public-key path is already
-registered, `up` returns an error before key generation or VM creation. The
-account entry can belong to an older key pair. Remove that stale public key
-from your Vast AI account or use another state file. Do not create a VM until
-you resolve this error because a new private key cannot replace the old
-account registration by path alone.
+A filename-valued account entry is not a usable OpenSSH registration. The
+command does not treat that entry as a match for the local public key. It
+registers the actual OpenSSH contents instead. Remove an obsolete account
+entry separately through Vast AI. The scripts do not delete account keys.
+
+If the local public-key file is empty or does not contain an OpenSSH public
+key, `up` returns an error before registration or VM creation. Restore a valid
+`.pub` file that matches the private key before you retry.
 
 ## Model and CUDA reference
 

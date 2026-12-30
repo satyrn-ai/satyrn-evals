@@ -263,8 +263,9 @@ current command neither creates a dedicated key nor selects one for SSH.
 - [x] **Step 3: Implement the dedicated key lifecycle**
 
 Derive `<state-stem>-id_ed25519` and its `.pub` file from the state path. Use
-`ssh-keygen` with no passphrase, compare public-key paths from the Vast AI
-response, and add only an unregistered public key. Pass the private key to each SSH probe
+`ssh-keygen` with no passphrase, compare OpenSSH public-key contents from the
+Vast AI response, and add only an unregistered public key. Pass the private
+key to each SSH probe
 and remote command with `IdentitiesOnly=yes`.
 
 - [x] **Step 4: Run focused and complete validation**
@@ -346,8 +347,9 @@ cases. Bash syntax validation passed.
 After these changes, all pre-commit hooks passed. The unit suite passed 714
 tests with 23 skips and 94 subtests. The strict Zensical build passed.
 
-The dedicated-key task added six regression tests. A live account check
+The dedicated-key task added eight regression tests. A live account check
 generated the default key pair with private-key mode `0600` and registered its
 public key without creating a VM. Two consecutive reuse checks kept the
-account at five keys. The second check made no registration call and returned
-no duplicate-key error.
+account at six keys. The second check made no registration call and returned
+no duplicate-key error. The account entry contains the same OpenSSH contents
+as the local `.pub` file.

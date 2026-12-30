@@ -218,20 +218,27 @@ def _ssh_key_paths(state_file: Path) -> tuple[Path, Path]:
     return private_key, Path(f"{private_key}.pub")
 
 
-def _account_ssh_key_paths() -> set[str]:
+def _account_public_keys() -> set[str]:
     payload = cast(
         "object", json.loads(_capture(["vastai", "show", "ssh-keys", "--raw"]))
     )
     if not isinstance(payload, list):
         raise TypeError("Vast AI SSH keys response must be a list")
-    paths = set()
+    keys = set()
     for value in payload:
         data = _mapping(value, "Vast AI SSH key")
         public_key = data.get("public_key")
         if not isinstance(public_key, str) or not public_key:
-            raise ValueError("Vast AI SSH key has no valid public-key path")
-        paths.add(public_key.strip())
-    return paths
+            raise ValueError("Vast AI SSH key has no valid public key")
+        keys.add(public_key.strip())
+    return keys
+
+
+def _read_public_key(path: Path) -> str:
+    public_key = path.read_text(encoding="utf-8").strip()
+    if not public_key.startswith("ssh-") or "PRIVATE KEY" in public_key:
+        raise ValueError(f"Invalid public key in {path}")
+    return public_key
 
 
 def _ensure_ssh_key(state_file: Path) -> Path:
@@ -241,15 +248,8 @@ def _ensure_ssh_key(state_file: Path) -> Path:
             f"Incomplete dedicated SSH key pair for {state_file}; "
             "restore the missing file or use another state file"
         )
-    key_path = str(public_key)
-    registered_paths = _account_ssh_key_paths()
+    registered_keys = _account_public_keys()
     if not private_key.exists():
-        if key_path in registered_paths:
-            raise ValueError(
-                f"SSH public-key path {key_path} is already registered, "
-                "but the local key pair is absent; remove the stale account "
-                "key or use another state file"
-            )
         _run(
             [
                 "ssh-keygen",
@@ -265,10 +265,11 @@ def _ensure_ssh_key(state_file: Path) -> Path:
             ]
         )
     private_key.chmod(0o600)
-    if key_path not in registered_paths:
-        _run(["vastai", "create", "ssh-key", key_path, "-y"])
-        if key_path not in _account_ssh_key_paths():
-            raise RuntimeError(f"Vast AI did not register SSH public key {key_path}")
+    public_key_contents = _read_public_key(public_key)
+    if public_key_contents not in registered_keys:
+        _run(["vastai", "create", "ssh-key", public_key_contents, "-y"])
+        if public_key_contents not in _account_public_keys():
+            raise RuntimeError("Vast AI did not register the dedicated SSH public key")
     return private_key
 
 

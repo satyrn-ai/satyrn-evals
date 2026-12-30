@@ -71,18 +71,18 @@ with `ssh-keygen`. If only one file exists, the command returns an error and
 does not create a VM. This rule prevents an incomplete key pair from being
 replaced silently.
 
-The command registers the public key with `vastai create ssh-key`. The Vast
-AI response identifies a registered key by the public-key path that the
-operator supplied. Before registration, the command examines `vastai show
-ssh-keys --raw` and reuses the entry for the same absolute path. After a
-registration call, it reads the account again. If the path is absent, the
-command returns an error and does not create a VM. This post-registration
-read detects Vast AI API errors that return process exit code 0.
+The command registers the public key with `vastai create ssh-key`. This CLI
+command sends its argument unchanged to the API, so the command passes the
+OpenSSH contents of the `.pub` file, not its path. It rejects an empty,
+non-OpenSSH, or private-key value before registration.
 
-If both local key files are absent but the account already contains their
-public-key path, the command returns an error before key generation or VM
-creation. The account entry can contain a different public key. The operator
-must remove the stale account key or select another state file.
+Before registration, the command examines `vastai show ssh-keys --raw` and
+reuses an account entry with the same OpenSSH contents. After a registration
+call, it reads the account again. If the contents are absent, the command
+returns an error and does not create a VM. This post-registration read detects
+Vast AI API errors that return process exit code 0. A filename-valued account
+entry does not match valid OpenSSH contents, so the command registers the
+actual public key instead.
 
 The private key stays local with mode `0600`. Every SSH command selects the
 private key and uses `IdentitiesOnly=yes`.

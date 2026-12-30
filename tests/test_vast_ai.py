@@ -241,7 +241,6 @@ def test_up_generates_registers_and_uses_dedicated_ssh_key(
 
     assert exit_code == 0
     private_key = tmp_path / "state-id_ed25519"
-    public_key = Path(f"{private_key}.pub")
     assert captures[0] == ["vastai", "show", "ssh-keys", "--raw"]
     assert captures[1] == ["vastai", "show", "ssh-keys", "--raw"]
     assert captures[2] == [
@@ -274,7 +273,7 @@ def test_up_generates_registers_and_uses_dedicated_ssh_key(
         "vastai",
         "create",
         "ssh-key",
-        str(public_key),
+        _SSH_PUBLIC_KEY,
         "-y",
     ]
     remote_commands = commands[2:]
@@ -316,12 +315,11 @@ def test_up_stops_when_vast_ai_does_not_register_ssh_key(
     assert "did not register" in capsys.readouterr().err
 
 
-def test_up_rejects_stale_registration_when_local_key_pair_is_absent(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_up_replaces_stale_path_registration_with_public_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = tmp_path / "state.json"
-    private_key = tmp_path / "state-id_ed25519"
-    public_key = Path(f"{private_key}.pub")
+    public_key = tmp_path / "state-id_ed25519.pub"
     captures, commands = _fake_processes(
         monkeypatch,
         ['{"success": true, "new_contract": 42}', _running_instance_payload()],
@@ -332,17 +330,49 @@ def test_up_rejects_stale_registration_when_local_key_pair_is_absent(
         ["--state-file", str(path), "up", "--offer-id", "99", "--runs", "1"]
     )
 
+    assert exit_code == 0
+    assert captures[:2] == [
+        ["vastai", "show", "ssh-keys", "--raw"],
+        ["vastai", "show", "ssh-keys", "--raw"],
+    ]
+    registrations = [
+        command
+        for command, _input in commands
+        if command[:3] == ["vastai", "create", "ssh-key"]
+    ]
+    assert registrations == [["vastai", "create", "ssh-key", _SSH_PUBLIC_KEY, "-y"]]
+
+
+@pytest.mark.parametrize("contents", ["", "not a public key"])
+def test_up_rejects_invalid_public_key_contents(
+    contents: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = tmp_path / "state.json"
+    private_key = tmp_path / "state-id_ed25519"
+    public_key = Path(f"{private_key}.pub")
+    private_key.write_text("private test key", encoding="utf-8")
+    public_key.write_text(contents, encoding="utf-8")
+    captures, commands = _fake_processes(
+        monkeypatch,
+        ['{"success": true, "new_contract": 42}', _running_instance_payload()],
+    )
+
+    exit_code = vast_ai.main(
+        ["--state-file", str(path), "up", "--offer-id", "99", "--runs", "1"]
+    )
+
     assert exit_code == 1
     assert captures == [["vastai", "show", "ssh-keys", "--raw"]]
     assert all(
+        command[:3] != ["vastai", "create", "ssh-key"] for command, _ in commands
+    )
+    assert all(
         command[:3] != ["vastai", "create", "instance"] for command, _ in commands
     )
-    assert all(command[0] != "ssh-keygen" for command, _input in commands)
-    assert not private_key.exists()
-    assert not public_key.exists()
-    error = capsys.readouterr().err
-    assert "already registered" in error
-    assert "another state file" in error
+    assert "invalid public key" in capsys.readouterr().err.lower()
 
 
 def test_up_reuses_registered_dedicated_ssh_key(
@@ -357,7 +387,7 @@ def test_up_reuses_registered_dedicated_ssh_key(
     captures, commands = _fake_processes(
         monkeypatch,
         ['{"success": true, "new_contract": 42}', _running_instance_payload()],
-        registered_public_key=str(public_key),
+        registered_public_key=_SSH_PUBLIC_KEY,
     )
 
     assert (
