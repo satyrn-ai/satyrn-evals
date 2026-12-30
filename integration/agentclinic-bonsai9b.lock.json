@@ -13,7 +13,8 @@
         "Local integration deltas kept after the merge: Easy/Medium grader contracts and cases; explicit Satyrn Agent and Pax input/policy flags; local evidence index and Pi session commands; local launcher exec-in-place and Linux /proc self handling on top of the upstream supervisor; local `/proc` narrowing and GPU device selection.",
         "Merged origin/main 06d9e92 at c9ae111 (PR #113, Refs #112): ArmSummary outcome_reasons uses OutcomeReason keys, one docs/run-evals field list adds outcome_reason, and three sequence merge tests cover timed_out propagation. Local run-evals configuration-block documentation is kept. No case files, graders, or manifest hashes changed.",
         "Local case revision `agentclinic-medium-r2-easy` at 00fc1ef has hash a6846d538e378e400787c6fc15d6df1d276185208fe865ff031c2ab6caba9f43. It keeps the four Medium prompts, 18 checks, grader, baselines, license, provenance, and uv.lock byte-identical to agentclinic-medium-r2, and applies the adapted Easy bundle workspace files AGENTS.md, pyproject.toml, and specs/roadmap.md. Local qualify passed.",
-        "Upstream PR #114 (`4ce4474`, closes #73) merged at `ede74b9`. The reviewed upstream `evidence.py`, `test_evidence.py`, spec, retention/index ADR split, docs, and CLI command are reconciled with the local evidence-index branch. Local ADR 0017 records the upstream ADR 0006 retention policy under the local numbering; local ADR 0008 records the index command. Local manifest fields and both Medium r2 case hashes are unchanged."
+        "Upstream PR #114 (`4ce4474`, closes #73) merged at `ede74b9`. The reviewed upstream `evidence.py`, `test_evidence.py`, spec, retention/index ADR split, docs, and CLI command are reconciled with the local evidence-index branch. Local ADR 0017 records the upstream ADR 0006 retention policy under the local numbering; local ADR 0008 records the index command. Local manifest fields and both Medium r2 case hashes are unchanged.",
+        "M-03 Feature-edition case `agentclinic-medium-r2-feature-easy` added at `f7124bd` with hash `d2db34d56d090b404887876dc6182856ad356a2348c166333e66293146a6ddd8`. It copies the frozen Easy Medium case and changes only the visible Phase wording to Feature in the four prompts, `AGENTS.md`, roadmap, tech-stack, and home smoke docstring; grader, baselines, expected checks, provenance, license, and `uv.lock` stay byte-identical. Local `qualify` passed."
       ],
       "cases": [
         "agentclinic-workshop-01-complaints-board",
@@ -23,7 +24,7 @@
         "agentclinic-hard"
       ],
       "origin_main_commit": "4ce447442bc34b8f3e3480a0a86b302aca8d86b62",
-      "integration_commit": "ede74b90582833aa2d74b1d4f99812b3955df57d"
+      "integration_commit": "f7124bd"
     },
     "satyrn-agent": {
       "url": "https://github.com/satyrn-ai/satyrn-agent.git",

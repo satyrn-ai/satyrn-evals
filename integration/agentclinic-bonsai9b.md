@@ -217,3 +217,12 @@ evidence retention decision, and local ADR 0008 holds the index command.
 retention practice paragraph. Local manifest fields, suite metadata, and both
 Medium r2 case hashes are unchanged. Quality gate, strict site build, and the
 full test suite are recorded with the Localpowers sync commit.
+
+## M-03 Feature edition case (f7124bd)
+
+Local case `agentclinic-medium-r2-feature-easy` was added at `f7124bd` with
+hash `d2db34d56d090b404887876dc6182856ad356a2348c166333e66293146a6ddd8`.
+It copies `agentclinic-medium-r2-easy` and changes only the visible Phase
+wording to Feature in the four prompts, `AGENTS.md`, workspace roadmap,
+tech-stack, and home smoke docstring. Grader files, baselines, expected checks,
+provenance, license, and `uv.lock` stay byte-identical. Local `qualify` passed.
