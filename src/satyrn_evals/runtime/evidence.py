@@ -28,13 +28,19 @@ def _file_digest(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _raise_walk_error(error: OSError) -> None:
+    raise error
+
+
 def index_evidence(root: Path) -> tuple[EvidenceEntry, ...]:
     """Return sorted index entries for every regular file below one root."""
     resolved = root.resolve()
     if not resolved.is_dir():
         raise ValueError(f"Evidence root is not a directory: {root}")
     entries: list[EvidenceEntry] = []
-    for directory, names, filenames in os.walk(resolved, followlinks=False):
+    for directory, names, filenames in os.walk(
+        resolved, onerror=_raise_walk_error, followlinks=False
+    ):
         directory_path = Path(directory)
         names[:] = sorted(
             name for name in names if not (directory_path / name).is_symlink()
