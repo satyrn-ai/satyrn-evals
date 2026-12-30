@@ -619,6 +619,74 @@ excerpts that support a conclusion in the record itself.
 The [raw evidence ADR](adr/0006-store-raw-evidence-outside-git.md) states this
 rule.
 
+The [index ADR](adr/0008-store-raw-evidence-outside-git-with-a-hash-index.md)
+and the [index design](specs/2026-12-25-raw-evidence-index-design.md) define
+the `evidence-index` command and its JSON Lines format. Localpowers links both
+records from
+[Localpowers ADR 0003](https://github.com/satyrn-ai/localpowers/blob/main/docs/adr/0003-raw-evidence-outside-git.md).
+Localpowers applies a stricter local retention practice to its own records:
+it keeps a raw root while the linked research record is open. That practice
+adds to the best-effort rule and does not replace it.
+
+### Index local raw evidence
+
+An evidence index is a local JSON Lines file with one line per regular file.
+Keep index files outside Git, in the same way as raw roots. The command reads
+only regular files. It never changes or removes raw files.
+
+To write the index to standard output, omit `--output` and enter this
+command:
+
+```bash
+uv run --frozen satyrn-evals evidence-index --root <dir>
+```
+
+To write the index to a file, supply `--output` with a path outside `<dir>`:
+
+```bash
+uv run --frozen satyrn-evals evidence-index \
+  --root <dir> \
+  --output <output-file>
+```
+
+Each line is one JSON object with three keys:
+
+- `path`: The path relative to the resolved `<dir>` with forward slashes.
+- `size`: The measured size of the file in bytes.
+- `sha256`: The lowercase hexadecimal SHA-256 digest of the file content.
+
+A six-byte file that holds `hello\n` gives this line:
+
+```json
+{"path": "nested/hello.txt", "sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03", "size": 6}
+```
+
+The command sorts lines by `path` in ascending string order and lists each
+regular file once. It skips symbolic links, directories, and special files
+such as named pipes and sockets. The skip rule covers links to files outside
+`<dir>`, links to directories, and broken links. Reads for hashing use chunks
+of 8 MiB, so large files do not fill memory at one time.
+
+If you omit `--output`, the command prints only the JSON Lines lines to
+standard output and exits 0. If you supply `--output`, the command creates
+absent parent directories, writes the lines to that file, and exits 0. It
+also prints one JSON summary line to standard output. The summary holds
+`evidence_index` with the resolved output path and `files` with the file
+count. Two reads of unchanged files give byte-identical index lines.
+
+The command exits 1 when `<dir>` is absent or is not a directory. It also
+exits 1 when the resolved output path is inside the resolved `<dir>`, even
+through an output symlink or a symlinked parent directory. If the command
+exits 1, it prints one `satyrn-evals:` line to standard error, prints nothing
+to standard output, and does not create or change an output file.
+
+In the Localpowers retention practice, an operator writes an index after a
+trial batch. The operator records the index path, the SHA-256 digest of the
+index file, and the retention location in the research record. Remove raw
+evidence only as a deliberate operator action after the research record is
+published or superseded and names the retention location and index digest.
+Keep supporting results and sanitized excerpts in the research record itself.
+
 ## Model-free and sandbox tests
 
 The fixture proof uses the case in the repository. The offline case tests live
