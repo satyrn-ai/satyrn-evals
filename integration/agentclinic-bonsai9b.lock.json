@@ -12,7 +12,8 @@
         "Merged origin/main 4b4e9bd at a760b0c, including PR #110 (NVIDIA CUDA build targets), PR #112 (closes #101: timeout exit 124 and outcome_reason contract, parser_error and request_limit valid model outcomes, fixed_sample_pass_rate and outcome_reasons in reports), and local docs/ADR alignment at 45b601b. Local fix 7e2f888 makes the /dev/nvidia-caps grant conditional on the path existing. The fresh-worker M-01 smoke on 7e2f888, Agent caaaadd, and ds4-py 65584c7 passed qualification and validation; both stock and Pax four-prompt smoke trials were mechanically valid. Reconciled local timeout/cleanup handling to the upstream stopped/timeout contract while keeping Goal exhaustion attribution and local configuration records.",
         "Local integration deltas kept after the merge: Easy/Medium grader contracts and cases; explicit Satyrn Agent and Pax input/policy flags; local evidence index and Pi session commands; local launcher exec-in-place and Linux /proc self handling on top of the upstream supervisor; local `/proc` narrowing and GPU device selection.",
         "Merged origin/main 06d9e92 at c9ae111 (PR #113, Refs #112): ArmSummary outcome_reasons uses OutcomeReason keys, one docs/run-evals field list adds outcome_reason, and three sequence merge tests cover timed_out propagation. Local run-evals configuration-block documentation is kept. No case files, graders, or manifest hashes changed.",
-        "Local case revision `agentclinic-medium-r2-easy` at 00fc1ef has hash a6846d538e378e400787c6fc15d6df1d276185208fe865ff031c2ab6caba9f43. It keeps the four Medium prompts, 18 checks, grader, baselines, license, provenance, and uv.lock byte-identical to agentclinic-medium-r2, and applies the adapted Easy bundle workspace files AGENTS.md, pyproject.toml, and specs/roadmap.md. Local qualify passed."
+        "Local case revision `agentclinic-medium-r2-easy` at 00fc1ef has hash a6846d538e378e400787c6fc15d6df1d276185208fe865ff031c2ab6caba9f43. It keeps the four Medium prompts, 18 checks, grader, baselines, license, provenance, and uv.lock byte-identical to agentclinic-medium-r2, and applies the adapted Easy bundle workspace files AGENTS.md, pyproject.toml, and specs/roadmap.md. Local qualify passed.",
+        "Upstream PR #114 (`4ce4474`, closes #73) merged at `ede74b9`. The reviewed upstream `evidence.py`, `test_evidence.py`, spec, retention/index ADR split, docs, and CLI command are reconciled with the local evidence-index branch. Local ADR 0017 records the upstream ADR 0006 retention policy under the local numbering; local ADR 0008 records the index command. Local manifest fields and both Medium r2 case hashes are unchanged."
       ],
       "cases": [
         "agentclinic-workshop-01-complaints-board",
@@ -21,8 +22,8 @@
         "agentclinic-medium",
         "agentclinic-hard"
       ],
-      "origin_main_commit": "06d9e9255acf4a65be3a104a1d1b337a9c94451c",
-      "integration_commit": "00fc1ef631ffe86ddb399c8011e79aa10dd2da24"
+      "origin_main_commit": "4ce447442bc34b8f3e3480a0a86b302aca8d86b62",
+      "integration_commit": "ede74b90582833aa2d74b1d4f99812b3955df57d"
     },
     "satyrn-agent": {
       "url": "https://github.com/satyrn-ai/satyrn-agent.git",

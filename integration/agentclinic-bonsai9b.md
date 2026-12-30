@@ -205,3 +205,15 @@ satyrn-agent acp --model <weights> --lib <libds4.dylib>
 - The `satyrn-agent` toolchain grant must include the executable, its
   `libds4.dylib`, the virtual environment, the source tree, and the uv Python
   runtime that the shebang resolves through.
+
+## Upstream sync 2026-12-30 (#114 and #73)
+
+Satyrn Evals `origin/main` `4ce4474` (PR #114, `Refs #73`) merged into the
+local integration branch at `ede74b9`. The upstream hardened `evidence.py` and
+`test_evidence.py` replace the parallel local versions. The local ADR
+numbering is preserved: local ADR 0017 holds the upstream ADR 0006 raw
+evidence retention decision, and local ADR 0008 holds the index command.
+`docs/run-evals.md` keeps the `#raw-evidence-retention` anchor and the local
+retention practice paragraph. Local manifest fields, suite metadata, and both
+Medium r2 case hashes are unchanged. Quality gate, strict site build, and the
+full test suite are recorded with the Localpowers sync commit.
