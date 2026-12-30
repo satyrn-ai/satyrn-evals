@@ -22,6 +22,16 @@ load_nix() {
   fi
 }
 
+ensure_cgroup() {
+  local filesystem
+  filesystem=$(stat -fc %T /sys/fs/cgroup)
+  if [[ "$filesystem" != cgroup2fs ]] || [[ ! -w /sys/fs/cgroup ]]; then
+    echo 'Nono needs a writable cgroup v2 filesystem at /sys/fs/cgroup.' >&2
+    echo 'Select a different Vast AI offer.' >&2
+    return 1
+  fi
+}
+
 install_tools() {
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
@@ -95,11 +105,12 @@ qualify_case() {
 
 setup() {
   load_nix
+  ensure_cgroup
   install_tools
   install_repository
   ensure_cuda
   cd "$REPO"
-  devenv shell -- llama-server --version | grep -F "$SERVER_REVISION"
+  devenv shell -- llama-server --version 2>&1 | grep -F "$SERVER_REVISION"
   install_model
   generate_profiles
   qualify_case
@@ -119,6 +130,7 @@ run_trials() {
   done
 
   load_nix
+  ensure_cgroup
   ensure_cuda
   cd "$REPO"
   devenv shell -- uv run --frozen satyrn-evals run \
