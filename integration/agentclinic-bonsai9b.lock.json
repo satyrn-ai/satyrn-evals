@@ -40,7 +40,7 @@
         "Canonical qwen35 patch series re-exported at f6edbd6 after upstream patch 0075: upstream 0001-0075 followed by local 0076-0122; duplicate TMPDIR patch removed. Materialized tree hash 9d1a345bdbcb2691bb3bcbb0ebe800025a445c8e matches the pre-reorder tree; ds4-check and a CPU native build smoke passed.",
         "Bonsai 2.5 Metal, Bonsai 2 9B Metal and CUDA stacks, PR #110 eval metadata, and local acceptance, Goal attribution, input policy, tool allowlist, compaction, model profile, completion follow-up, ACP, and Pax sequence launcher changes.",
         "The lock pins public ds4-py 8b382dc. The local integration overlay is ds4-py 93e3a8b; it keeps CapabilityAgentExtension/compose_capabilities and adds in-process Pax prompt sequence execution while keeping upstream stock prompt sequences.",
-        "Bonsai 2 9B presence window repair at 3a7a775: qwen35 patch 0123 moves the 64-token ring seed from ds4_session_note_output to ds4_session_begin_sampling, so the first sampled token receives all prompt presence penalties and note_output records only the generated token. Real-order host regression covers first-sample and post-note windows. Canonical qwen35 series is 0001-0123; materialized tree hash e9704d1ec3c76f383533d1b73f179a543406e5d8; CUDA libds4 SHA-256 4bfc4af9232ab63c624d9726e52eb66bf2c7f73e090105b03762b58627195dd1; ABI manifest SHA-256 0c5d1a067355fe86ed21b5174754afefec5859e75ac7bd6d51e02223091d53f6. Historical blocks on the pre-fix patch 0117 keep their recorded native identities."
+        "Bonsai 2 9B presence window repair at 3a7a775: qwen35 patch 0123 moves the 64-token ring seed from ds4_session_note_output to ds4_session_begin_sampling, so the first sampled token receives all prompt presence penalties and note_output records only the generated token. Real-order host regression covers first-sample and post-note windows. Canonical qwen35 series is 0001-0123; materialized tree hash e9704d1ec3c76f383533d1b73f179a543406e5d8; CUDA libds4 SHA-256 6451555ddf64adf1aa9ba38ee310d4e6bb6026a929bc37e78484b192176c972d; ABI manifest SHA-256 d9af52db69a15712231d1fce8fbb6c622196f5934718ecccbcf048d5f25b79ce. Historical blocks on the pre-fix patch 0117 keep their recorded native identities."
       ],
       "ds4py_local_overlay": "0f17468b3f09e0de7dcdd1b450075608be2f7e97",
       "origin_main_commit": "300f7829189154b4d0f920485a7c8aa568571f9d"
@@ -92,8 +92,8 @@
     "tree_sha256": "e9704d1ec3c76f383533d1b73f179a543406e5d8",
     "backend": "cuda",
     "library_file": "libds4.so",
-    "library_sha256": "4bfc4af9232ab63c624d9726e52eb66bf2c7f73e090105b03762b58627195dd1",
-    "abi_manifest_sha256": "0c5d1a067355fe86ed21b5174754afefec5859e75ac7bd6d51e02223091d53f6",
+    "library_sha256": "6451555ddf64adf1aa9ba38ee310d4e6bb6026a929bc37e78484b192176c972d",
+    "abi_manifest_sha256": "d9af52db69a15712231d1fce8fbb6c622196f5934718ecccbcf048d5f25b79ce",
     "built_from": "qwen35 tree reconstructed from patches 0001-0123 with ds4py build --backend cuda"
   }
 }

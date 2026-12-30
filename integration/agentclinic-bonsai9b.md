@@ -265,9 +265,9 @@ assertion and passed after the fix. Full reconstruction: `ds4-check --model
 qwen35`; tree hash `e9704d1ec3c76f383533d1b73f179a543406e5d8`.
 
 `libds4.so` rebuilt on a fresh Secure RTX 4090 Python image in EUR-IS-2:
-SHA-256 `4bfc4af9232ab63c624d9726e52eb66bf2c7f73e090105b03762b58627195dd1`;
+SHA-256 `6451555ddf64adf1aa9ba38ee310d4e6bb6026a929bc37e78484b192176c972d`;
 ABI manifest SHA-256
-`0c5d1a067355fe86ed21b5174754afefec5859e75ac7bd6d51e02223091d53f6`;
-`ds4py check` passed with 58 required bindings and ok layouts. Historical blocks
+`d9af52db69a15712231d1fce8fbb6c622196f5934718ecccbcf048d5f25b79ce`;
+`ds4py check` passed with 80 bindings including Satyrn extension bindings, 58 required bindings ok, and layouts ok. The first build with only core bindings omitted the Satyrn extension probes; it was rebuilt in the Satyrn Agent environment and is the identity above. Historical blocks
 on the pre-fix native library keep their recorded identities and must not be
 pooled silently with fresh runs on this library.
