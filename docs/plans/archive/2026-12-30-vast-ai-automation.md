@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-- Status: active
+- Status: closed
 
 **Goal:** Give a coding agent one command that provisions, configures, operates, and stops a Vast AI RTX 3090 eval VM.
 
@@ -233,3 +233,63 @@ Inspect `git diff main...HEAD` and `git status`. Make sure that the docs match
 the commands and that the worktree contains no generated state or trial
 artifacts. Use the PR review loop before human review if a pull request is
 requested.
+
+## Result
+
+The branch provides the four documented commands. The local command uses the
+Vast AI CLI and retains instance state outside the repository. The remote
+script installs the environment, validates the model, qualifies the case, and
+operates trials.
+
+Live verification exposed two defects before the successful cycle. The server
+version check needed to read standard error. Image-only creation produced a
+container with a read-only cgroup filesystem, so creation now uses the
+`Ubuntu 22.04 VM` template with hash
+`a2635cc5240d14343d426439238a152a`. The remote script also rejects a
+non-writable cgroup filesystem before package installation.
+
+The successful lifecycle used one RTX 3090 with 24 GB of VRAM and 130 GB of
+disk space:
+
+```bash
+python3 scripts/vast_ai_evals.py --state-file /tmp/satyrn-vast-ai-automation-live-vm.json up --offer-id <offer-id> --runs 1
+python3 scripts/vast_ai_evals.py --state-file /tmp/satyrn-vast-ai-automation-live-vm.json stop
+python3 scripts/vast_ai_evals.py --state-file /tmp/satyrn-vast-ai-automation-live-vm.json run --runs 1
+python3 scripts/vast_ai_evals.py --state-file /tmp/satyrn-vast-ai-automation-live-vm.json stop
+```
+
+Qualification passed. Both trials had `mechanical_status: valid`, agent exit
+code `0`, 13 of 14 passed checks, and `sandbox.hardware.qualified: true`. Each
+trial offloaded 66 of 66 model layers to the RTX 3090. The failed check was the
+known Uvicorn import-string model outcome.
+
+The raw records remain on the stopped VM:
+
+- `/root/satyrn-evals-runs/runs/pydantic-evals-20261230T101848Z-1db001/result.json`,
+  duration 143.918955 seconds.
+- `/root/satyrn-evals-runs/runs/pydantic-evals-20261230T102517Z-9dd530/result.json`,
+  duration 150.720509 seconds.
+
+All three instances created during verification ended with
+`actual_status: exited` and `intended_status: stopped`. The first two instances
+record the image-only failure mode. The third instance holds the successful
+trial records.
+
+The final local gate passed 711 tests with 23 skips. All pre-commit hooks and
+the strict Zensical build passed.
+
+## Review follow-up
+
+An independent review found four gaps after the live cycle. The follow-up
+changes give a direct stop command after a state-write error, prevent
+concurrent `up` commands from replacing the same state file, limit SSH
+readiness to 20 minutes with a monotonic deadline, and isolate incomplete
+model downloads in a partial file. The remote script removes an invalid
+completed model before it downloads a replacement.
+
+Regression tests cover the first three changes. A temporary shell harness with
+a fake downloader completed the corrupt-target and truncated-download recovery
+cases. Bash syntax validation passed.
+
+After these changes, all pre-commit hooks passed. The unit suite passed 714
+tests with 23 skips and 94 subtests. The strict Zensical build passed.

@@ -34,6 +34,10 @@ available disk space, and a direct connection port. Select an offer ID after
 you examine its price and host terms. The command does not select an offer or
 start charges.
 
+Nono also needs a writable cgroup v2 filesystem. Vast AI offer metadata does
+not expose this property. The remote script does a preflight before package
+installation and returns an error if the VM cannot use Nono.
+
 ## Create and configure the VM
 
 Replace `<id>` with the offer ID, and create the VM:
@@ -43,8 +47,9 @@ python3 scripts/vast_ai_evals.py up --offer-id <id> --runs 1
 ```
 
 The offer ID is your consent to create a paid instance. The command creates a
-VM with the `vastai/kvm:cuda-12.9.1-auto` image, direct SSH access, and 130 GB
-of disk space. It waits for SSH access, installs the environment, qualifies
+VM from the `Ubuntu 22.04 VM` template with 130 GB of disk space. The template
+selects the `vastai/kvm:cuda-12.9.1-auto` image and direct SSH access. The
+command waits for SSH access, installs the environment, qualifies
 `agentclinic-01-home-page`, and operates one trial.
 
 The remote setup does these operations:

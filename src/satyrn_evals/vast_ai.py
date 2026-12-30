@@ -3,19 +3,20 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Generator, Mapping, Sequence
 
 _MAX_PORT = 65535
 _OFFER_QUERY = (
@@ -23,7 +24,10 @@ _OFFER_QUERY = (
     "disk_space>=130 direct_port_count>0 rentable=true"
 )
 _REMOTE_SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "vast_ai_remote.sh"
-_SSH_ATTEMPTS = 120
+_SSH_WAIT_SECONDS = 20 * 60
+_STATUS_TIMEOUT_SECONDS = 30
+_PROBE_TIMEOUT_SECONDS = 15
+_RETRY_SECONDS = 10
 
 
 @dataclass(frozen=True)
@@ -163,12 +167,13 @@ def write_state(path: Path, state: InstanceState) -> None:
         temporary.replace(path)
 
 
-def _capture(command: list[str]) -> str:
+def _capture(command: list[str], *, timeout: float | None = None) -> str:
     result = subprocess.run(  # noqa: S603 - arguments come from fixed CLI builders
         command,
         check=True,
         stdout=subprocess.PIPE,
         text=True,
+        timeout=timeout,
     )
     return result.stdout
 
@@ -179,6 +184,7 @@ def _run(
     input_path: Path | None = None,
     quiet: bool = False,
     check: bool = True,
+    timeout: float | None = None,
 ) -> int:
     output = subprocess.DEVNULL if quiet else None
     if input_path is None:
@@ -188,6 +194,7 @@ def _run(
             stdout=output,
             stderr=output,
             check=check,
+            timeout=timeout,
         )
         return result.returncode
     with input_path.open("rb") as stream:
@@ -197,6 +204,7 @@ def _run(
             stdout=output,
             stderr=output,
             check=check,
+            timeout=timeout,
         )
     return result.returncode
 
@@ -227,10 +235,16 @@ def _ssh_command(state: InstanceState, remote_command: str) -> list[str]:
     ]
 
 
-def _probe_ssh(state: InstanceState) -> bool:
+def _probe_ssh(state: InstanceState, *, timeout: float | None = None) -> bool:
     if state.public_ip is None or state.ssh_port is None:
         return False
-    return _run(_ssh_command(state, "true"), quiet=True, check=False) == 0
+    try:
+        return (
+            _run(_ssh_command(state, "true"), quiet=True, check=False, timeout=timeout)
+            == 0
+        )
+    except subprocess.TimeoutExpired:
+        return False
 
 
 def _remote(state: InstanceState, mode: str) -> None:
@@ -240,8 +254,10 @@ def _remote(state: InstanceState, mode: str) -> None:
     )
 
 
-def _find_instance(instance_id: int) -> InstanceState:
-    states = parse_instances(_capture(["vastai", "show", "instances", "--raw"]))
+def _find_instance(instance_id: int, *, timeout: float | None = None) -> InstanceState:
+    states = parse_instances(
+        _capture(["vastai", "show", "instances", "--raw"], timeout=timeout)
+    )
     for state in states:
         if state.instance_id == instance_id:
             return state
@@ -249,12 +265,42 @@ def _find_instance(instance_id: int) -> InstanceState:
 
 
 def _wait_for_ssh(instance_id: int) -> InstanceState:
-    for _attempt in range(_SSH_ATTEMPTS):
-        state = _find_instance(instance_id)
-        if _probe_ssh(state):
+    deadline = time.monotonic() + _SSH_WAIT_SECONDS
+    while (remaining := deadline - time.monotonic()) > 0:
+        try:
+            state = _find_instance(
+                instance_id, timeout=min(_STATUS_TIMEOUT_SECONDS, remaining)
+            )
+        except subprocess.TimeoutExpired:
+            continue
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        if _probe_ssh(state, timeout=min(_PROBE_TIMEOUT_SECONDS, remaining)):
             return state
-        _sleep(10)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        _sleep(min(_RETRY_SECONDS, remaining))
     raise TimeoutError(f"Instance {instance_id} did not accept SSH within 20 minutes")
+
+
+@contextmanager
+def _state_lock(path: Path) -> Generator[None]:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = Path(f"{path}.lock")
+    with lock_path.open("a", encoding="utf-8") as stream:
+        lock_path.chmod(0o600)
+        try:
+            fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise ValueError(
+                f"State file {path} is in use by another up command"
+            ) from error
+        try:
+            yield
+        finally:
+            fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
 
 
 def _positive_int(value: str) -> int:
@@ -308,28 +354,41 @@ def _state_file(values: dict[str, object]) -> Path:
     return value
 
 
-def _up(state_file: Path, offer_id: int, runs: int) -> None:
-    if state_file.exists():
-        raise ValueError(
-            f"State file {state_file} already exists; use run, stop, or another state file"
+def _create_instance(state_file: Path, offer_id: int) -> int:
+    with _state_lock(state_file):
+        if state_file.exists():
+            raise ValueError(
+                f"State file {state_file} already exists; "
+                "use run, stop, or another state file"
+            )
+        payload = _capture(
+            [
+                "vastai",
+                "create",
+                "instance",
+                str(offer_id),
+                "--template_hash",
+                "a2635cc5240d14343d426439238a152a",
+                "--disk",
+                "130",
+                "--label",
+                "satyrn-evals",
+                "--raw",
+            ]
         )
-    payload = _capture(
-        [
-            "vastai",
-            "create",
-            "instance",
-            str(offer_id),
-            "--template_hash",
-            "a2635cc5240d14343d426439238a152a",
-            "--disk",
-            "130",
-            "--label",
-            "satyrn-evals",
-            "--raw",
-        ]
-    )
-    instance_id = parse_created_instance(payload)
-    write_state(state_file, InstanceState(instance_id=instance_id))
+        instance_id = parse_created_instance(payload)
+        try:
+            write_state(state_file, InstanceState(instance_id=instance_id))
+        except OSError as error:
+            raise RuntimeError(
+                f"Instance {instance_id} was created, but state persistence failed: "
+                f"{error}. Stop it with: vastai stop instance {instance_id}"
+            ) from error
+    return instance_id
+
+
+def _up(state_file: Path, offer_id: int, runs: int) -> None:
+    instance_id = _create_instance(state_file, offer_id)
     print(f"Created Vast AI instance {instance_id}.")
     try:
         state = _wait_for_ssh(instance_id)

@@ -62,14 +62,26 @@ offer ID and accepts its price and host terms.
 The command requires `--offer-id`. The `--runs` argument defaults to `1` and
 accepts a positive integer.
 
-The command creates a VM with the `vastai/kvm:cuda-12.9.1-auto` image, 130 GB
-of disk space, direct SSH access, and the `satyrn-evals` label. It writes the
-instance ID to the state file as soon as creation succeeds.
+The command creates a VM from the `Ubuntu 22.04 VM` template with hash
+`a2635cc5240d14343d426439238a152a`, 130 GB of disk space, and the
+`satyrn-evals` label. The template selects the `vastai/kvm:cuda-12.9.1-auto`
+image and direct SSH access. The command writes the instance ID to the state
+file as soon as creation succeeds.
+
+The command must use `--template_hash`, not only `--image`. Image-only creation
+can produce a container on a VM-capable offer. A container can have a read-only
+cgroup filesystem that Nono cannot use.
 
 The command waits for SSH access and operates the remote setup script. The
-script installs Nix, devenv, Satyrn Evals, and the documented Qwen model. It
-adds the CUDA driver link, generates the host and model profiles, and qualifies
-the case. The local command then operates the requested number of trials.
+script first requires a writable cgroup v2 filesystem at `/sys/fs/cgroup`.
+Vast AI offer metadata does not expose this property. If the preflight fails,
+the script ends before package installation. The operator can stop the VM and
+select another offer.
+
+After the preflight, the script installs Nix, devenv, Satyrn Evals, and the
+documented Qwen model. It adds the CUDA driver link, generates the host and
+model profiles, and qualifies the case. The local command then operates the
+requested number of trials.
 
 If the state file exists, `up` stops before instance creation. The error tells
 the operator to use `run`, `stop`, or another `--state-file`. This rule prevents

@@ -6,6 +6,7 @@ readonly REPO=/root/satyrn-evals
 readonly PROFILES=/root/satyrn-evals-profiles
 readonly RUN_ROOT=/root/satyrn-evals-runs
 readonly MODEL_PATH=/root/models/Qwen3.8-27B-Q4_K_M.gguf
+readonly MODEL_PARTIAL="${MODEL_PATH}.partial"
 readonly MODEL_SHA256=e00082f779fa385cee8c68a3ec8833a75778cc87272240b942f74e0b8243e520
 readonly SERVER_REVISION='version: 9190 (b64739ea393b3c9d07cc9907e0a611f707838051)'
 
@@ -72,13 +73,38 @@ ensure_cuda() {
     /run/opengl-driver/lib/libcuda.so.1
 }
 
+model_checksum() {
+  local path=$1
+  printf '%s  %s\n' "$MODEL_SHA256" "$path" | sha256sum -c --status
+}
+
+download_fresh_model() {
+  rm -f "$MODEL_PARTIAL"
+  curl -fL --retry 5 --retry-delay 5 \
+    --output "$MODEL_PARTIAL" \
+    https://huggingface.co/lmstudio-community/Qwen3.8-27B-GGUF/resolve/main/Qwen3.8-27B-Q4_K_M.gguf
+}
+
 install_model() {
   mkdir -p /root/models
-  if [[ ! -f "$MODEL_PATH" ]] ||
-    ! printf '%s  %s\n' "$MODEL_SHA256" "$MODEL_PATH" | sha256sum -c --status; then
-    curl -fL --retry 5 --retry-delay 5 --continue-at - \
-      --output "$MODEL_PATH" \
-      https://huggingface.co/lmstudio-community/Qwen3.8-27B-GGUF/resolve/main/Qwen3.8-27B-Q4_K_M.gguf
+  if [[ -f "$MODEL_PATH" ]] && model_checksum "$MODEL_PATH"; then
+    rm -f "$MODEL_PARTIAL"
+  else
+    rm -f "$MODEL_PATH"
+    if [[ -f "$MODEL_PARTIAL" ]] && model_checksum "$MODEL_PARTIAL"; then
+      mv "$MODEL_PARTIAL" "$MODEL_PATH"
+    else
+      if ! curl -fL --retry 5 --retry-delay 5 --continue-at - \
+        --output "$MODEL_PARTIAL" \
+        https://huggingface.co/lmstudio-community/Qwen3.8-27B-GGUF/resolve/main/Qwen3.8-27B-Q4_K_M.gguf; then
+        download_fresh_model
+      fi
+      if ! model_checksum "$MODEL_PARTIAL"; then
+        download_fresh_model
+      fi
+      model_checksum "$MODEL_PARTIAL"
+      mv "$MODEL_PARTIAL" "$MODEL_PATH"
+    fi
   fi
   printf '%s  %s\n' "$MODEL_SHA256" "$MODEL_PATH" | sha256sum -c
 }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
 import stat
 import subprocess
@@ -107,7 +108,7 @@ def _fake_processes(
     captures: list[list[str]] = []
     commands: list[tuple[list[str], Path | None]] = []
 
-    def capture(command: list[str]) -> str:
+    def capture(command: list[str], *, timeout: float | None = None) -> str:
         captures.append(command)
         if not responses:
             raise AssertionError(f"Unexpected capture command: {command}")
@@ -119,6 +120,7 @@ def _fake_processes(
         input_path: Path | None = None,
         quiet: bool = False,
         check: bool = True,
+        timeout: float | None = None,
     ) -> int:
         assert isinstance(quiet, bool)
         assert isinstance(check, bool)
@@ -131,7 +133,7 @@ def _fake_processes(
 
     monkeypatch.setattr(vast_ai, "_capture", capture)
     monkeypatch.setattr(vast_ai, "_run", run)
-    monkeypatch.setattr(vast_ai, "_probe_ssh", lambda state: True)
+    monkeypatch.setattr(vast_ai, "_probe_ssh", lambda state, *, timeout=None: True)
     monkeypatch.setattr(vast_ai, "_sleep", lambda seconds: None)
     return captures, commands
 
@@ -174,6 +176,27 @@ def test_up_refuses_existing_state(
     assert read_state(path).instance_id == 42
 
 
+def test_up_refuses_when_state_lock_is_held(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "state.json"
+    lock_path = Path(f"{path}.lock")
+    captures, _commands = _fake_processes(
+        monkeypatch,
+        ['{"success": true, "new_contract": 42}', _running_instance_payload()],
+    )
+
+    with lock_path.open("a") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        exit_code = vast_ai.main(
+            ["--state-file", str(path), "up", "--offer-id", "99", "--runs", "1"]
+        )
+
+    assert exit_code == 1
+    assert captures == []
+    assert "in use" in capsys.readouterr().err
+
+
 def test_up_creates_configures_and_operates_trial(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -213,6 +236,31 @@ def test_up_creates_configures_and_operates_trial(
     assert read_state(path).public_ip == "203.0.113.10"
 
 
+def test_up_reports_direct_stop_when_initial_state_write_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "state.json"
+    captures, commands = _fake_processes(
+        monkeypatch, ['{"success": true, "new_contract": 42}']
+    )
+
+    def fail_write(path: Path, state: InstanceState) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(vast_ai, "write_state", fail_write)
+
+    exit_code = vast_ai.main(
+        ["--state-file", str(path), "up", "--offer-id", "99", "--runs", "1"]
+    )
+
+    assert exit_code == 1
+    assert len(captures) == 1
+    assert commands == []
+    error = capsys.readouterr().err
+    assert "disk full" in error
+    assert "vastai stop instance 42" in error
+
+
 def test_up_preserves_state_when_remote_setup_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -250,6 +298,47 @@ def test_run_starts_stopped_instance_before_remote_trial(
     assert commands[0][0] == ["vastai", "start", "instance", "42"]
     assert commands[1][0][-1] == "bash -s -- run --runs 2"
     assert read_state(path).status == "running"
+
+
+def test_ssh_wait_enforces_twenty_minute_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    clock = [0.0]
+    capture_timeouts: list[float | None] = []
+    probe_timeouts: list[float | None] = []
+    sleeps: list[float] = []
+
+    def capture(command: list[str], *, timeout: float | None = None) -> str:
+        assert command == ["vastai", "show", "instances", "--raw"]
+        capture_timeouts.append(timeout)
+        clock[0] += 5
+        return _running_instance_payload()
+
+    def probe(state: InstanceState, *, timeout: float | None = None) -> bool:
+        assert state.instance_id == 42
+        probe_timeouts.append(timeout)
+        clock[0] += 15
+        return False
+
+    def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        clock[0] += seconds
+
+    monkeypatch.setattr(vast_ai.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(vast_ai, "_capture", capture)
+    monkeypatch.setattr(vast_ai, "_probe_ssh", probe)
+    monkeypatch.setattr(vast_ai, "_sleep", sleep)
+
+    with pytest.raises(TimeoutError, match="20 minutes"):
+        vast_ai._wait_for_ssh(42)
+
+    assert clock[0] == 1200
+    assert all(
+        timeout is not None and 0 < timeout <= 30 for timeout in capture_timeouts
+    )
+    assert all(timeout is not None and 0 < timeout <= 15 for timeout in probe_timeouts)
+    assert len(sleeps) == 40
+    assert all(0 < seconds <= 10 for seconds in sleeps)
 
 
 def test_stop_uses_retained_instance(
