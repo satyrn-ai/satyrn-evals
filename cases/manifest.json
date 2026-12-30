@@ -152,6 +152,13 @@
       "approved_by": "pauleveritt",
       "publication": "local-only",
       "suite": "medium-r2-feature-easy"
+    },
+    {
+      "id": "agentclinic-medium-r2-feature-easy-superpowers",
+      "sha256": "94fd5448b2e1894980403621ef8c736cce939c7475dead74fc31b19df9e7e6de",
+      "approved_by": "pauleveritt",
+      "publication": "local-only",
+      "suite": "medium-r2-feature-easy-superpowers"
     }
   ]
 }

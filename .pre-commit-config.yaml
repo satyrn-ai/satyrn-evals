@@ -12,6 +12,7 @@ repos:
       - id: check-yaml
       - id: detect-private-key
       - id: end-of-file-fixer
+        exclude: ^cases/agentclinic-medium-r2-feature-easy-superpowers/workspace/skills/superpowers/
       - id: mixed-line-ending
         args: [--fix=lf]
       - id: pretty-format-json
