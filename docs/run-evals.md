@@ -14,6 +14,9 @@ The repository contains the case files at
 profile example. The shell skips the grader sync when the case workspace is
 absent. Do not use a minimal fake grader environment as evidence.
 
+For a Vast AI virtual machine, use the
+[Vast AI operator guide](run-evals-vast-ai.md).
+
 ## Prerequisites
 
 1. Install [devenv](https://devenv.sh/getting-started/) and enter the shell. The
