@@ -10,7 +10,7 @@ proposal that is under review. Update the existing record instead.
 
 | ADR | Date | Decision scope |
 | --- | --- | --- |
-| [0001 - Use open-weight models](0001-use-open-weight-models.md) | 2026-12-06 | Eval inference, model-assisted development, and review use open-weight models. |
+| [0001 - Use open-weight models](0001-use-open-weight-models.md) | 2026-12-06 | Eval inference, model-assisted development, and review use open-weight models. Superseded by ADR 0009. |
 | [0002 - Use Pydantic Evals as the eval engine and Nono as the sandbox](0002-pydantic-evals-engine-nono-sandbox.md) | 2026-12-13 | The eval engine, the default sandbox, and the authority of the public trial record. |
 | [0003 - Use Zensical and GitHub Pages for the docs site](0003-zensical-github-pages-docs.md) | 2026-12-18 | The site generator, copied theme, and GitHub Pages deployment. Superseded by ADR 0004 for the publication policy. |
 | [0004 - Publish project records](0004-publish-project-records.md) | 2026-12-19 | Every Markdown record under `docs/` is a public page with a site navigation link. |
@@ -18,6 +18,7 @@ proposal that is under review. Update the existing record instead.
 | [0006 - Store raw evidence outside Git](0006-store-raw-evidence-outside-git.md) | 2026-12-25 | Raw evidence stays outside Git, with best-effort local retention until a permanent strategy exists. |
 | [0007 - Accept the PrismML llama.cpp server](0007-accept-the-prismml-llama-cpp-server.md) | 2026-12-25 | Pin the PrismML llama.cpp server as an alternative inference engine for PQ2_0 weights. |
 | [0008 - Store raw evidence outside Git with a hash index](0008-store-raw-evidence-outside-git-with-a-hash-index.md) | 2026-12-25 | The `evidence-index` command writes a sorted JSON Lines index of regular files with size and SHA-256 under the ADR 0006 retention policy. |
+| [0009 - Allow frontier-model consultation](0009-frontier-model-consultation.md) | 2026-12-29 | Eval inference, development, and review use open-weight models, with a disclosed last-resort exception for human consultation. |
 
 ## File rules
 

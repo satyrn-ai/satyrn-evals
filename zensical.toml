@@ -24,6 +24,7 @@ nav = [
   { "Contributing" = "contributing.md" },
   { "Architecture decisions" = [
     "adr/README.md",
+    "adr/0009-frontier-model-consultation.md",
     "adr/0008-store-raw-evidence-outside-git-with-a-hash-index.md",
     "adr/0007-accept-the-prismml-llama-cpp-server.md",
     "adr/0006-store-raw-evidence-outside-git.md",
