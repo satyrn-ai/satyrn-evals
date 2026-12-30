@@ -145,6 +145,13 @@
       "approved_by": "pauleveritt",
       "publication": "local-only",
       "suite": "medium-r2-easy"
+    },
+    {
+      "id": "agentclinic-medium-r2-feature-easy",
+      "sha256": "d2db34d56d090b404887876dc6182856ad356a2348c166333e66293146a6ddd8",
+      "approved_by": "pauleveritt",
+      "publication": "local-only",
+      "suite": "medium-r2-feature-easy"
     }
   ]
 }
