@@ -234,12 +234,64 @@ the commands and that the worktree contains no generated state or trial
 artifacts. Use the PR review loop before human review if a pull request is
 requested.
 
+### Task 7: Use a dedicated SSH key for each VM lifecycle
+
+**Files:**
+- Modify: `src/satyrn_evals/vast_ai.py`
+- Modify: `tests/test_vast_ai.py`
+- Modify: `docs/specs/2026-12-30-vast-ai-automation-design.md`
+- Modify: `docs/run-evals-vast-ai.md`
+
+**Interfaces:**
+- Produces: a private Ed25519 key path derived from the selected state file.
+- Consumes: `vastai show ssh-keys --raw` and `vastai create ssh-key` for public
+  key registration.
+
+- [x] **Step 1: Write failing key lifecycle tests**
+
+Add `test_up_generates_registers_and_uses_dedicated_ssh_key`. Prove that `up`
+generates the key pair beside the state file, gives the private key mode
+`0600`, registers the public key before instance creation, and selects only
+that private key for SSH. Add coverage for reuse of an existing account
+registration and rejection of an incomplete local pair.
+
+- [x] **Step 2: Run the key lifecycle tests before implementation**
+
+Run the new tests with `uv run --frozen pytest`. Expect failures because the
+current command neither creates a dedicated key nor selects one for SSH.
+
+- [x] **Step 3: Implement the dedicated key lifecycle**
+
+Derive `<state-stem>-id_ed25519` and its `.pub` file from the state path. Use
+`ssh-keygen` with no passphrase, compare public-key paths from the Vast AI
+response, and add only an unregistered public key. Pass the private key to each SSH probe
+and remote command with `IdentitiesOnly=yes`.
+
+- [x] **Step 4: Run focused and complete validation**
+
+Run `tests/test_vast_ai.py`, all pre-commit hooks, the unit suite with CI
+coverage arguments, Bash syntax validation, and the strict Zensical build.
+Update the design and operator guide to match the implemented paths and error
+behavior.
+
+- [x] **Step 5: Commit and push the review-cycle change**
+
+```bash
+git add src/satyrn_evals/vast_ai.py tests/test_vast_ai.py \
+  docs/specs/2026-12-30-vast-ai-automation-design.md \
+  docs/run-evals-vast-ai.md docs/plans/archive/2026-12-30-vast-ai-automation.md
+git commit -m "feat(vast-ai): dedicate SSH keys to each VM"
+git push origin feat/vast-ai-automation
+```
+
 ## Result
 
 The branch provides the four documented commands. The local command uses the
-Vast AI CLI and retains instance state outside the repository. The remote
-script installs the environment, validates the model, qualifies the case, and
-operates trials.
+Vast AI CLI and retains instance state outside the repository. Each VM
+lifecycle uses a dedicated Ed25519 key pair beside the state file. The command
+registers only the public key and selects the private key for every SSH
+connection. The remote script installs the environment, validates the model,
+qualifies the case, and operates trials.
 
 Live verification exposed two defects before the successful cycle. The server
 version check needed to read standard error. Image-only creation produced a
@@ -293,3 +345,9 @@ cases. Bash syntax validation passed.
 
 After these changes, all pre-commit hooks passed. The unit suite passed 714
 tests with 23 skips and 94 subtests. The strict Zensical build passed.
+
+The dedicated-key task added five regression tests. A live account check
+generated the default key pair with private-key mode `0600` and registered its
+public key without creating a VM. Two consecutive reuse checks kept the
+account at five keys. The second check made no registration call and returned
+no duplicate-key error.

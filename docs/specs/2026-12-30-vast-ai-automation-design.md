@@ -18,6 +18,7 @@ without a sequence of manual console and SSH steps.
 4. Keep instance state outside the repository.
 5. Permit a later trial command to start a stopped VM.
 6. Do a live RTX 3090 trial and stop the VM afterwards.
+7. Use a dedicated Ed25519 SSH key pair for each VM lifecycle.
 
 ## Non-goals
 
@@ -61,6 +62,25 @@ offer ID and accepts its price and host terms.
 
 The command requires `--offer-id`. The `--runs` argument defaults to `1` and
 accepts a positive integer.
+
+The command derives a dedicated key pair from the state file name. For the
+default state file, the private key is
+`~/.local/state/satyrn-evals/vast-ai-id_ed25519`, and the public key has the
+same path with `.pub`. If both files are absent, the command generates them
+with `ssh-keygen`. If only one file exists, the command returns an error and
+does not create a VM. This rule prevents an incomplete key pair from being
+replaced silently.
+
+The command registers the public key with `vastai create ssh-key`. The Vast
+AI response identifies a registered key by the public-key path that the
+operator supplied. Before registration, the command examines `vastai show
+ssh-keys --raw` and reuses the entry for the same absolute path. After a
+registration call, it reads the account again. If the path is absent, the
+command returns an error and does not create a VM. This post-registration
+read detects Vast AI API errors that return process exit code 0.
+
+The private key stays local with mode `0600`. Every SSH command selects the
+private key and uses `IdentitiesOnly=yes`.
 
 The command creates a VM from the `Ubuntu 22.04 VM` template with hash
 `a2635cc5240d14343d426439238a152a`, 130 GB of disk space, and the
@@ -134,9 +154,12 @@ The Vast AI CLI owns API credentials. The scripts neither read nor write those
 credentials. The state file contains only the instance ID, public IP address,
 SSH port, and status. Atomic state writes use mode `0600`.
 
-SSH uses `BatchMode=yes` and `StrictHostKeyChecking=accept-new`. The offer ID is
-the explicit consent for instance creation and its charges. The guide states
-that disk charges continue while a VM is stopped.
+SSH uses `BatchMode=yes`, `StrictHostKeyChecking=accept-new`, the dedicated
+private key, and `IdentitiesOnly=yes`. The private key has mode `0600` and is
+not part of the instance state. The Vast AI CLI owns only the public key
+registration. The offer ID is the explicit consent for instance creation and
+its charges. The guide states that disk charges continue while a VM is
+stopped.
 
 ## Verification
 

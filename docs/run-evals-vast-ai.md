@@ -12,9 +12,9 @@ installation. It does not read or write the Vast AI API key.
 
 1. Install the [Vast AI CLI](https://docs.vast.ai/cli) and authenticate
    it with your API key.
-2. Add the public part of your SSH key to your Vast AI account.
-3. Make sure that `python3` and `ssh` are available on your local workstation.
-4. Clone the repository and enter its directory:
+2. Make sure that `python3`, `ssh`, and `ssh-keygen` are available on your
+   local workstation.
+3. Clone the repository and enter its directory:
 
    ```bash
    git clone https://github.com/satyrn-ai/satyrn-evals.git
@@ -46,8 +46,16 @@ Replace `<id>` with the offer ID, and create the VM:
 python3 scripts/vast_ai_evals.py up --offer-id <id> --runs 1
 ```
 
-The offer ID is your consent to create a paid instance. The command creates a
-VM from the `Ubuntu 22.04 VM` template with 130 GB of disk space. The template
+The offer ID is your consent to create a paid instance. Before instance
+creation, the command generates a dedicated Ed25519 key pair and registers the
+public key with your Vast AI account. It reuses the local pair and an existing
+account registration when you retry a failed `up` command. It reads the
+account again after registration and returns an error if Vast AI did not
+retain the public-key path. It does not read or replace the default key in
+`~/.ssh`.
+
+The command creates a VM from the `Ubuntu 22.04 VM` template with 130 GB of
+disk space. The template
 selects the `vastai/kvm:cuda-12.9.1-auto` image and direct SSH access. The
 command waits for SSH access, installs the environment, qualifies
 `agentclinic-01-home-page`, and operates one trial.
@@ -76,6 +84,19 @@ this file:
 If `XDG_STATE_HOME` is set, the command uses
 `$XDG_STATE_HOME/satyrn-evals/vast-ai.json` instead. The file contains no API
 key and has mode `0600`.
+
+The dedicated private key uses the state file name with `-id_ed25519` instead
+of `.json`. The public key adds `.pub` to that name. For the default state
+file, the paths are:
+
+```text
+~/.local/state/satyrn-evals/vast-ai-id_ed25519
+~/.local/state/satyrn-evals/vast-ai-id_ed25519.pub
+```
+
+The private key has mode `0600`. Every SSH command selects this key and no
+other local identity. If only one key file exists, restore the missing file or
+use another state file. The command does not replace an incomplete pair.
 
 To use another state file, put `--state-file` before the subcommand:
 

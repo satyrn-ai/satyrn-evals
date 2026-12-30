@@ -213,11 +213,69 @@ def _sleep(seconds: float) -> None:
     time.sleep(seconds)
 
 
-def _ssh_command(state: InstanceState, remote_command: str) -> list[str]:
+def _ssh_key_paths(state_file: Path) -> tuple[Path, Path]:
+    private_key = state_file.with_name(f"{state_file.stem}-id_ed25519").resolve()
+    return private_key, Path(f"{private_key}.pub")
+
+
+def _account_ssh_key_paths() -> set[str]:
+    payload = cast(
+        "object", json.loads(_capture(["vastai", "show", "ssh-keys", "--raw"]))
+    )
+    if not isinstance(payload, list):
+        raise TypeError("Vast AI SSH keys response must be a list")
+    paths = set()
+    for value in payload:
+        data = _mapping(value, "Vast AI SSH key")
+        public_key = data.get("public_key")
+        if not isinstance(public_key, str) or not public_key:
+            raise ValueError("Vast AI SSH key has no valid public-key path")
+        paths.add(public_key.strip())
+    return paths
+
+
+def _ensure_ssh_key(state_file: Path) -> Path:
+    private_key, public_key = _ssh_key_paths(state_file)
+    if private_key.exists() != public_key.exists():
+        raise ValueError(
+            f"Incomplete dedicated SSH key pair for {state_file}; "
+            "restore the missing file or use another state file"
+        )
+    if not private_key.exists():
+        _run(
+            [
+                "ssh-keygen",
+                "-q",
+                "-t",
+                "ed25519",
+                "-f",
+                str(private_key),
+                "-N",
+                "",
+                "-C",
+                "satyrn-evals",
+            ]
+        )
+    private_key.chmod(0o600)
+    key_path = str(public_key)
+    if key_path not in _account_ssh_key_paths():
+        _run(["vastai", "create", "ssh-key", key_path, "-y"])
+        if key_path not in _account_ssh_key_paths():
+            raise RuntimeError(f"Vast AI did not register SSH public key {key_path}")
+    return private_key
+
+
+def _ssh_command(
+    state: InstanceState, remote_command: str, private_key: Path
+) -> list[str]:
     if state.public_ip is None or state.ssh_port is None:
         raise ValueError(f"Instance {state.instance_id} has no direct SSH endpoint")
     return [
         "ssh",
+        "-i",
+        str(private_key),
+        "-o",
+        "IdentitiesOnly=yes",
         "-p",
         str(state.ssh_port),
         "-o",
@@ -235,21 +293,28 @@ def _ssh_command(state: InstanceState, remote_command: str) -> list[str]:
     ]
 
 
-def _probe_ssh(state: InstanceState, *, timeout: float | None = None) -> bool:
+def _probe_ssh(
+    state: InstanceState, private_key: Path, *, timeout: float | None = None
+) -> bool:
     if state.public_ip is None or state.ssh_port is None:
         return False
     try:
         return (
-            _run(_ssh_command(state, "true"), quiet=True, check=False, timeout=timeout)
+            _run(
+                _ssh_command(state, "true", private_key),
+                quiet=True,
+                check=False,
+                timeout=timeout,
+            )
             == 0
         )
     except subprocess.TimeoutExpired:
         return False
 
 
-def _remote(state: InstanceState, mode: str) -> None:
+def _remote(state: InstanceState, mode: str, private_key: Path) -> None:
     _run(
-        _ssh_command(state, f"bash -s -- {mode}"),
+        _ssh_command(state, f"bash -s -- {mode}", private_key),
         input_path=_REMOTE_SCRIPT,
     )
 
@@ -264,7 +329,7 @@ def _find_instance(instance_id: int, *, timeout: float | None = None) -> Instanc
     raise ValueError(f"Vast AI instance {instance_id} does not exist")
 
 
-def _wait_for_ssh(instance_id: int) -> InstanceState:
+def _wait_for_ssh(instance_id: int, private_key: Path) -> InstanceState:
     deadline = time.monotonic() + _SSH_WAIT_SECONDS
     while (remaining := deadline - time.monotonic()) > 0:
         try:
@@ -276,7 +341,9 @@ def _wait_for_ssh(instance_id: int) -> InstanceState:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             break
-        if _probe_ssh(state, timeout=min(_PROBE_TIMEOUT_SECONDS, remaining)):
+        if _probe_ssh(
+            state, private_key, timeout=min(_PROBE_TIMEOUT_SECONDS, remaining)
+        ):
             return state
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -354,13 +421,14 @@ def _state_file(values: dict[str, object]) -> Path:
     return value
 
 
-def _create_instance(state_file: Path, offer_id: int) -> int:
+def _create_instance(state_file: Path, offer_id: int) -> tuple[int, Path]:
     with _state_lock(state_file):
         if state_file.exists():
             raise ValueError(
                 f"State file {state_file} already exists; "
                 "use run, stop, or another state file"
             )
+        private_key = _ensure_ssh_key(state_file)
         payload = _capture(
             [
                 "vastai",
@@ -384,17 +452,17 @@ def _create_instance(state_file: Path, offer_id: int) -> int:
                 f"Instance {instance_id} was created, but state persistence failed: "
                 f"{error}. Stop it with: vastai stop instance {instance_id}"
             ) from error
-    return instance_id
+    return instance_id, private_key
 
 
 def _up(state_file: Path, offer_id: int, runs: int) -> None:
-    instance_id = _create_instance(state_file, offer_id)
+    instance_id, private_key = _create_instance(state_file, offer_id)
     print(f"Created Vast AI instance {instance_id}.")
     try:
-        state = _wait_for_ssh(instance_id)
+        state = _wait_for_ssh(instance_id, private_key)
         write_state(state_file, state)
-        _remote(state, "setup")
-        _remote(state, f"run --runs {runs}")
+        _remote(state, "setup", private_key)
+        _remote(state, f"run --runs {runs}", private_key)
     except (
         OSError,
         RuntimeError,
@@ -411,12 +479,18 @@ def _up(state_file: Path, offer_id: int, runs: int) -> None:
 
 def _run_trials(state_file: Path, runs: int) -> None:
     retained = read_state(state_file)
+    private_key, _public_key = _ssh_key_paths(state_file)
+    if not private_key.is_file():
+        raise ValueError(
+            f"Dedicated SSH private key {private_key} is missing; "
+            "restore it before operating the retained VM"
+        )
     state = _find_instance(retained.instance_id)
     if state.status == "exited":
         _run(["vastai", "start", "instance", str(state.instance_id)])
-    state = _wait_for_ssh(state.instance_id)
+    state = _wait_for_ssh(state.instance_id, private_key)
     write_state(state_file, state)
-    _remote(state, f"run --runs {runs}")
+    _remote(state, f"run --runs {runs}", private_key)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
