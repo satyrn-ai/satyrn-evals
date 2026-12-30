@@ -17,7 +17,11 @@ from satyrn_evals.cases.fixture import ProofFault, prove
 from satyrn_evals.cases.loader import load_case
 from satyrn_evals.cases.registry import Registry
 from satyrn_evals.runtime.engine import evaluate
-from satyrn_evals.runtime.evidence import index_evidence, manifest_text
+from satyrn_evals.runtime.evidence import (
+    index_evidence,
+    manifest_text,
+    write_evidence_index,
+)
 from satyrn_evals.runtime.report import build_report
 from satyrn_evals.sandbox.agent import select_agent
 from satyrn_evals.sandbox.contract import load_host_profile
@@ -320,23 +324,13 @@ def _report(values: dict[str, object]) -> int:
 
 def _evidence_index(values: dict[str, object]) -> int:
     root = _path(values, "root")
-    resolved_root = root.resolve()
-    if not resolved_root.is_dir():
-        raise ValueError(f"Evidence root is not a directory: {root}")
     output_value = values.get("output")
-    output = _path(values, "output") if output_value is not None else None
-    if output is not None and output.resolve().is_relative_to(resolved_root):
-        raise ValueError(
-            f"Evidence index output must not be inside the indexed root: {output}"
-        )
-    entries = index_evidence(root)
-    text = manifest_text(entries)
-    if output is None:
-        print(text, end="")
+    if output_value is None:
+        print(manifest_text(index_evidence(root)), end="")
         return 0
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(text, encoding="utf-8")
-    _print_json({"evidence_index": str(output.resolve()), "files": len(entries)})
+    output = _path(values, "output")
+    files = write_evidence_index(root, output)
+    _print_json({"evidence_index": str(output.resolve()), "files": files})
     return 0
 
 

@@ -11,7 +11,11 @@ from pathlib import Path
 import pytest
 
 from satyrn_evals.cli import main
-from satyrn_evals.runtime.evidence import index_evidence, manifest_text
+from satyrn_evals.runtime.evidence import (
+    index_evidence,
+    manifest_text,
+    write_evidence_index,
+)
 
 
 def test_index_lists_regular_files_sorted_with_exact_hashes(tmp_path: Path) -> None:
@@ -156,6 +160,29 @@ def test_cli_evidence_index_stdout_and_output_file_are_deterministic(
     assert output.read_bytes() == first_file_bytes
 
 
+def test_write_evidence_index_owns_path_rules_and_write(tmp_path: Path) -> None:
+    root = tmp_path / "evidence"
+    root.mkdir()
+    (root / "one.txt").write_bytes(b"hello\n")
+    (root / "two.txt").write_bytes(b"world\n")
+
+    output = tmp_path / "nested-out" / "index.jsonl"
+    count = write_evidence_index(root, output)
+
+    assert count == 2
+    assert output.read_text(encoding="utf-8") == manifest_text(index_evidence(root))
+
+    existing = root / "existing.jsonl"
+    existing.write_bytes(b"untouched\n")
+    with pytest.raises(ValueError, match="must not be inside the indexed root"):
+        write_evidence_index(root, existing)
+    assert existing.read_bytes() == b"untouched\n"
+
+    with pytest.raises(ValueError, match="not a directory"):
+        write_evidence_index(tmp_path / "missing", tmp_path / "never.jsonl")
+    assert not (tmp_path / "never.jsonl").exists()
+
+
 def test_index_and_cli_fail_on_unreadable_subdirectory(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -171,7 +198,7 @@ def test_index_and_cli_fail_on_unreadable_subdirectory(
 
     locked.chmod(0o000)
     try:
-        with pytest.raises(OSError):
+        with pytest.raises(PermissionError):
             index_evidence(root)
         exit_code = main(
             ["evidence-index", "--root", str(root), "--output", str(output)]
