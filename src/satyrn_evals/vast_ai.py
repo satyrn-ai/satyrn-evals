@@ -241,7 +241,15 @@ def _ensure_ssh_key(state_file: Path) -> Path:
             f"Incomplete dedicated SSH key pair for {state_file}; "
             "restore the missing file or use another state file"
         )
+    key_path = str(public_key)
+    registered_paths = _account_ssh_key_paths()
     if not private_key.exists():
+        if key_path in registered_paths:
+            raise ValueError(
+                f"SSH public-key path {key_path} is already registered, "
+                "but the local key pair is absent; remove the stale account "
+                "key or use another state file"
+            )
         _run(
             [
                 "ssh-keygen",
@@ -257,8 +265,7 @@ def _ensure_ssh_key(state_file: Path) -> Path:
             ]
         )
     private_key.chmod(0o600)
-    key_path = str(public_key)
-    if key_path not in _account_ssh_key_paths():
+    if key_path not in registered_paths:
         _run(["vastai", "create", "ssh-key", key_path, "-y"])
         if key_path not in _account_ssh_key_paths():
             raise RuntimeError(f"Vast AI did not register SSH public key {key_path}")

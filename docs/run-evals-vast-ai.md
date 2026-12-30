@@ -151,6 +151,13 @@ vastai show instances --raw
 If you do not continue the work, stop the VM with the `stop` command. Use a
 new state file and offer ID if you create a replacement VM.
 
+If both local key files are absent but their public-key path is already
+registered, `up` returns an error before key generation or VM creation. The
+account entry can belong to an older key pair. Remove that stale public key
+from your Vast AI account or use another state file. Do not create a VM until
+you resolve this error because a new private key cannot replace the old
+account registration by path alone.
+
 ## Model and CUDA reference
 
 The remote script uses the Apache-2.0 Qwen3.8-27B model in the GGUF format

@@ -346,7 +346,7 @@ cases. Bash syntax validation passed.
 After these changes, all pre-commit hooks passed. The unit suite passed 714
 tests with 23 skips and 94 subtests. The strict Zensical build passed.
 
-The dedicated-key task added five regression tests. A live account check
+The dedicated-key task added six regression tests. A live account check
 generated the default key pair with private-key mode `0600` and registered its
 public key without creating a VM. Two consecutive reuse checks kept the
 account at five keys. The second check made no registration call and returned

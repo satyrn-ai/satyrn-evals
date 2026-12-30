@@ -79,6 +79,11 @@ registration call, it reads the account again. If the path is absent, the
 command returns an error and does not create a VM. This post-registration
 read detects Vast AI API errors that return process exit code 0.
 
+If both local key files are absent but the account already contains their
+public-key path, the command returns an error before key generation or VM
+creation. The account entry can contain a different public key. The operator
+must remove the stale account key or select another state file.
+
 The private key stays local with mode `0600`. Every SSH command selects the
 private key and uses `IdentitiesOnly=yes`.
 
