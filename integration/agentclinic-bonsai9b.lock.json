@@ -47,14 +47,16 @@
     "ds4-py": {
       "url": "https://github.com/rochecompaan/ds4-py.git",
       "branch": "integration/agentclinic-bonsai9b",
-      "commit": "93e3a8b7f443359debbb5278dd0d158c52404fde",
+      "commit": "0f17468b3f09e0de7dcdd1b450075608be2f7e97",
       "includes": [
         "Upstream main merged at 05137c3: PR #94 repeated-message key preservation and PR #97 ordered prompt sequence CLI.",
         "Local delta kept at fda1c82, 03849bb, and 65584c7: Pax sequences run all prompts in the sandboxed launcher process through one saved conversation, capability composition extension hook, instruction capability rendering, and isolation/compaction fixes.",
         "The shared agent CLI validates prompt sequences with upstream parser rules and keeps in-process Pax sequence support when the Pax launcher supports it.",
-        "Merged origin/main b3a7dcc at 93e3a8b (PR #98, Refs #97): _read_prompt_sequence catches RecursionError and raises Ds4pyError with path, with README and agent guide updates. Kept the local in-process Pax sequence launcher at 65584c7. No valid sequence behavior changed."
+        "Merged origin/main b3a7dcc at 93e3a8b (PR #98, Refs #97): _read_prompt_sequence catches RecursionError and raises Ds4pyError with path, with README and agent guide updates. Kept the local in-process Pax sequence launcher at 65584c7. No valid sequence behavior changed.",
+        "Merged origin/main e5fa3f2 at baed864 (PR #99 test-only pty fixture change).",
+        "Compaction tail fix at 0f17468: MessageBinder.adopt rejoins canonical adjacent requests whose request-scoped capability tail was lowered and merged into one bound processed request, recovering the bound key for compaction. Regression test covers a scripted multi-prompt Agent run with WrapUpAtLimits and a following prompt. ds4-py full suite 3,358 passed, 23 skipped; prek and ty passed."
       ],
-      "origin_main_commit": "b3a7dcca32410bb74e6cacb50d084450fd3cf250"
+      "origin_main_commit": "e5fa3f2b2230396cbdde0e8aa61922b8d958452c"
     }
   },
   "pending_upstream": {

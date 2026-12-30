@@ -226,3 +226,15 @@ It copies `agentclinic-medium-r2-easy` and changes only the visible Phase
 wording to Feature in the four prompts, `AGENTS.md`, workspace roadmap,
 tech-stack, and home smoke docstring. Grader files, baselines, expected checks,
 provenance, license, and `uv.lock` stay byte-identical. Local `qualify` passed.
+
+## Compaction tail repair (2026-12-30)
+
+Satyrn Agent and ds4-py compaction binding was repaired after M-03 F2 and F3
+failed with `compaction history does not cover the bound transcript`. The
+ds4-py integration is at `0f17468`; Pydantic AI request-scoped tail lowering
+and request merging are reconciled with canonical history during binder
+adoption. The regression test covers a scripted multi-prompt Agent run with
+`WrapUpAtLimits`, compaction, and a following prompt. Full ds4-py suite:
+3,358 passed, 23 skipped; `prek` and `ty` passed. The original M-03 records
+stay invalid; a fresh Feature-edition control on this repaired stack is
+required.
