@@ -238,3 +238,36 @@ adoption. The regression test covers a scripted multi-prompt Agent run with
 3,358 passed, 23 skipped; `prek` and `ty` passed. The original M-03 records
 stay invalid; a fresh Feature-edition control on this repaired stack is
 required.
+
+
+## Bonsai 2 9B presence-window repair (2026-12-30)
+
+Upstream review of satyrn-agent #106 found that local qwen35 patch `0117`
+seeded the Bonsai 2 9B 64-token presence window inside
+`ds4_session_note_output`. The decode loop samples a token, evals it into the
+checkpoint, and then calls `note_output`, so the first token after
+`ds4_session_begin_sampling` had an empty presence bias and the seed then read
+a checkpoint that already contained the sampled token. That double-counted the
+sampled token and evicted one prompt token. The effect applies when
+`presence_penalty` is non-zero; Satyrn Agent's Bonsai 2 9B non-thinking profile
+uses `presence_penalty = 1.5` and thinking profile `1.0`, and the config has no
+presence-penalty override. Stock and Pax arms on the pre-fix stack both have
+the deviation.
+
+Patch `0123` at Agent commit `3a7a775` moves the prompt-checkpoint seed into
+`ds4_session_begin_sampling`, immediately after clearing the presence bias, and
+leaves `note_output` to record only generated tokens. The host regression
+covers the real order: 64 prompt tokens in the checkpoint, `begin_sampling`
+makes the first sample penalize all 64, then a checkpoint push and
+`note_output` leave prompt tokens 1..63 plus the sampled token in the window
+without duplication. The test failed on the old code at the first-sample
+assertion and passed after the fix. Full reconstruction: `ds4-check --model
+qwen35`; tree hash `e9704d1ec3c76f383533d1b73f179a543406e5d8`.
+
+`libds4.so` rebuilt on a fresh Secure RTX 4090 Python image in EUR-IS-2:
+SHA-256 `4bfc4af9232ab63c624d9726e52eb66bf2c7f73e090105b03762b58627195dd1`;
+ABI manifest SHA-256
+`0c5d1a067355fe86ed21b5174754afefec5859e75ac7bd6d51e02223091d53f6`;
+`ds4py check` passed with 58 required bindings and ok layouts. Historical blocks
+on the pre-fix native library keep their recorded identities and must not be
+pooled silently with fresh runs on this library.
