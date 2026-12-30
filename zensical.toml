@@ -24,6 +24,7 @@ nav = [
   { "Contributing" = "contributing.md" },
   { "Architecture decisions" = [
     "adr/README.md",
+    "adr/0017-store-raw-evidence-outside-git.md",
     "adr/0016-allow-explicit-satyrn-agent-completion-followups.md",
     "adr/0015-allow-explicit-satyrn-agent-model-profile.md",
     "adr/0014-allow-explicit-satyrn-agent-compaction-window.md",
@@ -52,6 +53,7 @@ nav = [
     "specs/2026-12-26-inference-preflight-design.md",
     "specs/2026-12-29-nvidia-gpu-architectures-design.md",
     "specs/2026-12-27-nono-macos-supervisor-cleanup-design.md",
+    "specs/2026-12-25-raw-evidence-index-design.md",
     "specs/2026-12-25-verifier-isolation-design.md",
     "specs/2026-12-25-arm-comparison-report-design.md",
     "specs/2026-12-25-prism-inference-support-design.md",

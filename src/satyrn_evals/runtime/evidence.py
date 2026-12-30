@@ -28,13 +28,24 @@ def _file_digest(path: Path) -> str:
     return digest.hexdigest()
 
 
-def index_evidence(root: Path) -> tuple[EvidenceEntry, ...]:
-    """Return sorted manifest entries for every regular file below one root."""
+def _resolved_root(root: Path) -> Path:
     resolved = root.resolve()
     if not resolved.is_dir():
         raise ValueError(f"Evidence root is not a directory: {root}")
+    return resolved
+
+
+def _raise_walk_error(error: OSError) -> None:
+    raise error
+
+
+def index_evidence(root: Path) -> tuple[EvidenceEntry, ...]:
+    """Return sorted index entries for every regular file below one root."""
+    resolved = _resolved_root(root)
     entries: list[EvidenceEntry] = []
-    for directory, names, filenames in os.walk(resolved, followlinks=False):
+    for directory, names, filenames in os.walk(
+        resolved, onerror=_raise_walk_error, followlinks=False
+    ):
         directory_path = Path(directory)
         names[:] = sorted(
             name for name in names if not (directory_path / name).is_symlink()
@@ -53,8 +64,23 @@ def index_evidence(root: Path) -> tuple[EvidenceEntry, ...]:
     return tuple(sorted(entries, key=lambda entry: entry.path))
 
 
+def write_evidence_index(root: Path, output: Path) -> int:
+    """Write the index of root to an output path outside root and return file count."""
+    resolved_root = _resolved_root(root)
+    resolved_output = output.resolve()
+    if resolved_output.is_relative_to(resolved_root):
+        raise ValueError(
+            f"Evidence index output must not be inside the indexed root: {output}"
+        )
+    entries = index_evidence(resolved_root)
+    text = manifest_text(entries)
+    resolved_output.parent.mkdir(parents=True, exist_ok=True)
+    resolved_output.write_text(text, encoding="utf-8")
+    return len(entries)
+
+
 def manifest_text(entries: tuple[EvidenceEntry, ...]) -> str:
-    """Return one JSON Lines manifest for the evidence entries."""
+    """Return one JSON Lines text for the evidence index entries."""
     return "".join(
         json.dumps(
             {"path": entry.path, "sha256": entry.sha256, "size": entry.size},

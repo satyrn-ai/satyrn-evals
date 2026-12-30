@@ -60,6 +60,16 @@ engine-specific types in the public contract.
 Python developers who build agent work such as skills with Pi, Pax, or Satyrn
 Agent and who want to capture and measure their workflow reliably.
 
+## Evidence index
+
+A local JSON Lines file that lists each regular file below one raw evidence
+root with relative path, byte size, and SHA-256 digest.
+`satyrn-evals evidence-index` writes it. It is not the case
+[manifest](#manifest) of the eval suite.
+
+Related: [operator guide](run-evals.md#index-local-raw-evidence) and
+[retained evidence](#retained-evidence).
+
 ## Exploratory screen
 
 An informal eval run that explores an idea or direction. It needs a short

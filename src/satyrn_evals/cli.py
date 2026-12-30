@@ -21,7 +21,11 @@ from satyrn_evals.cases.registry import Registry
 from satyrn_evals.runtime.attempt import preflight_identity
 from satyrn_evals.runtime.config import EngineConfig
 from satyrn_evals.runtime.engine import evaluate
-from satyrn_evals.runtime.evidence import index_evidence, manifest_text
+from satyrn_evals.runtime.evidence import (
+    index_evidence,
+    manifest_text,
+    write_evidence_index,
+)
 from satyrn_evals.runtime.pi_session import PiSessionError, convert_pi_session
 from satyrn_evals.runtime.report import build_report
 from satyrn_evals.sandbox.agent import (
@@ -487,21 +491,13 @@ def _model_profile(values: dict[str, object]) -> int:
 
 def _evidence_index(values: dict[str, object]) -> int:
     root = _path(values, "root")
-    entries = index_evidence(root)
-    text = manifest_text(entries)
     output_value = values.get("output")
     if output_value is None:
-        print(text, end="")
+        print(manifest_text(index_evidence(root)), end="")
         return 0
     output = _path(values, "output")
-    resolved = output.resolve()
-    if resolved.is_relative_to(root.resolve()):
-        raise ValueError(
-            f"Evidence index output must not be inside the indexed root: {output}"
-        )
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(text, encoding="utf-8")
-    _print_json({"evidence_index": str(resolved), "files": len(entries)})
+    files = write_evidence_index(root, output)
+    _print_json({"evidence_index": str(output.resolve()), "files": files})
     return 0
 
 
@@ -716,6 +712,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "report": _report,
         "evidence-index": _evidence_index,
         "preflight-identity": _preflight_identity,
+        "run": _run,
     }
     try:
         handler = handlers.get(_text(values, "command"), _run)

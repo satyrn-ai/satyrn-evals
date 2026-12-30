@@ -17,7 +17,7 @@ proposal that is under review. Update the existing record instead.
 | [0005 - Record license and permission state](0005-record-license-and-permission-state.md) | 2026-12-25 | Every case records its license evidence and publication state in provenance and the manifest. |
 | [0006 - Put suite and prerequisite metadata in the manifest](0006-put-suite-and-prerequisite-metadata-in-manifest.md) | 2026-12-25 | The manifest owns suite membership and prerequisite case ids. |
 | [0007 - Keep sequence runs extension-free and non-interactive](0007-keep-sequence-runs-extension-free-and-non-interactive.md) | 2026-12-25 | All sandboxed trials disable skills, extensions, and approvals, and keep timeouts in AgentSpec. |
-| [0008 - Store raw evidence outside Git with a hash index](0008-store-raw-evidence-outside-git-with-a-hash-index.md) | 2026-12-25 | Raw evidence stays local with a JSON Lines hash manifest and a shared retention rule. |
+| [0008 - Store raw evidence outside Git with a hash index](0008-store-raw-evidence-outside-git-with-a-hash-index.md) | 2026-12-25 | The `evidence-index` command writes a sorted JSON Lines index of regular files with size and SHA-256 under the ADR 0017 retention policy. |
 | [0009 - Accept the PrismML llama.cpp server](0009-accept-the-prismml-llama-cpp-server.md) | 2026-12-25 | Pin the PrismML llama.cpp server as an alternative inference engine for PQ2_0 weights. |
 | [0010 - Write user documentation between spec and plan](0010-write-user-documentation-between-spec-and-plan.md) | 2026-12-26 | Every feature cycle writes user documentation between the spec and the plan and updates it after implementation. |
 | [0011 - Defer GitHub issue filing until the user asks](0011-defer-github-issue-filing.md) | 2026-12-26 | Proposed cycles and follow-ups stay in the local report until the user asks to file issues. |
@@ -26,6 +26,7 @@ proposal that is under review. Update the existing record instead.
 | [0014 - Allow an explicit Satyrn Agent compaction window](0014-allow-explicit-satyrn-agent-compaction-window.md) | 2026-12-28 | An eval may set the Satyrn Agent recent-context compaction window; the default and Pi keep their settings. |
 | [0015 - Allow an explicit Satyrn Agent model profile](0015-allow-explicit-satyrn-agent-model-profile.md) | 2026-12-28 | An eval may apply a declared model profile to Satyrn Agent; the default and Pi keep their settings. |
 | [0016 - Allow explicit Satyrn Agent completion follow-ups](0016-allow-explicit-satyrn-agent-completion-followups.md) | 2026-12-28 | An eval may enable the fixed capped completion follow-up rule in Satyrn Agent; the default and Pi keep their behavior. |
+| [0017 - Store raw evidence outside Git](0017-store-raw-evidence-outside-git.md) | 2026-12-25 | Raw evidence stays outside Git, with best-effort local retention until a permanent strategy exists. |
 
 ## File rules
 
