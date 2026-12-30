@@ -170,9 +170,25 @@ requirement 2.
 1. The host kernel must use cgroup v2. The host must delegate a writable cgroup
 directory to the user session. The Nono provider creates one cgroup for each
 command. The host must not block cgroup creation or removal.
-2. The GPU must have at least 24 GB of VRAM. The pinned `llama-server` builds
-with `CMAKE_CUDA_ARCHITECTURES=86` in `nix/llama-cpp-b9190.nix`, so the host
-GPU must support that CUDA architecture.
+2. The GPU must have at least 24 GB of VRAM. On Linux, the pinned
+   `llama-server` in `nix/llama-cpp-b9190.nix` sets
+   `CMAKE_CUDA_ARCHITECTURES=80-virtual;80-real;86-real;89-real;90-real;120a-real`.
+   The build includes device code and PTX for these targets:
+
+   - `80-real`: A100.
+   - `86-real`: RTX 3090, RTX A5000, A40.
+   - `89-real`: RTX 4090, L4, L40S, RTX 6000 Ada.
+   - `90-real`: H100, H200.
+   - `120a-real`: RTX 5090, RTX PRO 6000 Blackwell.
+   - `80-virtual`: PTX for GPUs newer than target 80.
+
+   Trial-verified GPUs:
+
+   - No trial-verified GPU.
+
+   Add a GPU model to this list only after a real trial on that GPU completes.
+   The [build record](research/2026-12-29-nvidia-gpu-architectures-build.md)
+   records the build measurements.
 3. The pinned `llama-server` resolves the CUDA driver library from
 `/run/opengl-driver/lib`. Expose the host driver library on that path in the
 container.
@@ -208,6 +224,9 @@ caches at that volume, set writable local cache paths. Do this before you use
 7. Use [prerequisites](#prerequisites) step 4 to generate the model profile for
 the weights file in the container. The `model-profile` command measures the
 digest of the supplied weights file.
+8. The host NVIDIA driver must be branch R580 or later (version 580 or later)
+   for CUDA 13 minor version compatibility. The pinned CUDA 13.5 toolkit
+   matches branch R620, and the new features in CUDA 13.5 need R620 or later.
 
 ## Warning
 
@@ -330,8 +349,9 @@ absolute path outside the repository for the run root. `--runs` defaults to
 its own run id, workspace, and record. The command line refuses 0 and negative
 values. The command prints the absolute path of each record as a JSON string
 on one line. Exit code 0 means every trial is mechanically valid. A failed
-check is a result, not a mechanical fault, so such a trial also returns 0. Exit
-code 1 reports a mechanical fault.
+check is a result, not a mechanical fault, so such a trial also returns 0. A
+model parser error or a request-limit exit is a model outcome, so a trial
+with only that fault also returns 0. Exit code 1 reports a mechanical fault.
 
 ## Use the satyrn-agent agent
 
@@ -511,11 +531,11 @@ trial writes these files with its own run id:
 | `<run-root>/runs/<run-id>/model-profile.json` | The selected model profile, copied without change |
 
 Start with `result.json`. It holds `status`, `mechanical_status`,
-`check_status`, the outcome of each check, the error block, the run capture
-metrics, the sandbox profile hashes, and the timing. The `metrics.trace` value
-is `measured`, `missing`, or `corrupt`. A malformed terminated final line, a
-blank non-final line, invalid UTF-8, or a trace read error reports `corrupt`
-and missing trace-derived metrics. The record still writes. The
+`check_status`, the outcome of each check, `outcome_reason`, the error block,
+the run capture metrics, the sandbox profile hashes, and the timing. The
+`metrics.trace` value is `measured`, `missing`, or `corrupt`. A malformed
+terminated final line, a blank non-final line, invalid UTF-8, or a trace read
+error reports `corrupt` and missing trace-derived metrics. The record still writes. The
 [harness design](specs/2026-12-13-eval-harness-design.md#the-public-record)
 describes each field.
 
@@ -524,8 +544,8 @@ Git ignores the default run root, because `.gitignore` lists `/runs/`.
 ## Read the results
 
 Use `result.json` as the authority for one trial. It holds `status`,
-`mechanical_status`, `check_status`, the check outcomes, `metrics`, and
-`timing`.
+`mechanical_status`, `check_status`, the check outcomes, `outcome_reason`,
+`error`, `metrics`, and `timing`.
 
 - `mechanical_status: valid` means the engine and sandbox completed. It does
   not mean the agent passed.
@@ -533,13 +553,28 @@ Use `result.json` as the authority for one trial. It holds `status`,
   `check_status: failed`. Both a passed and a failed valid trial return exit
   code 0 from `run`.
 - `mechanical_status: invalid` reports a trial that is not a usable mechanical
-  result. This includes a non-zero agent exit, an agent timeout, a sandbox or
-  cleanup fault, a grader infrastructure exit, or missing checks. `run` returns
-  exit code 1 in that case.
-- An agent timeout normally reports `status: stopped`, `agent_exit_code: 124`,
-  `mechanical_status: invalid`, and exit code 1. If cleanup also records a
-  fault, it can report `status: sandbox_failed`, `mechanical_status: invalid`,
-  and `agent_exit_code: 125`.
+  result. This includes a non-zero agent exit without a listed model outcome,
+  an agent timeout, a sandbox or cleanup fault, a grader infrastructure exit,
+  or missing checks. `run` returns exit code 1 in that case.
+- An agent deadline timeout reports `status: stopped`,
+  `outcome_reason: timeout`, `agent_exit_code: 124`, and
+  `mechanical_status: invalid`. `run` returns exit code 1. The trial reports
+  `stopped` even when command cleanup records a fault. The `error` block has
+  `stage: stopped` and names the timeout and any cleanup diagnostic.
+- `outcome_reason` names an explicit cause: `timeout`, `parser_error`,
+  `request_limit`, or `null`.
+- A model parser error reports `status: agent_failed`,
+  `outcome_reason: parser_error`, `agent_exit_code: 1`, and `error.stage: agent`.
+  This rule applies when `agent.stderr.log` holds the line
+  `satyrn-agent: model response ended with parser_error` and the agent command
+  had no cleanup fault. If every check ran and sandbox cleanup completed,
+  `mechanical_status` is `valid` and `run` returns 0.
+- A request-limit exit follows the same rule with
+  `outcome_reason: request_limit` and `exceed the request_limit of` in
+  `agent.stderr.log`.
+- A non-timeout command cleanup fault reports `error.stage: cleanup` with
+  the cleanup diagnostic. It keeps `status: sandbox_failed` and
+  `mechanical_status: invalid`.
 
 Read `grader-<n>.stdout.log` and `grader-<n>.stderr.log` for a failed check.
 Read `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log` for an
@@ -559,12 +594,18 @@ comparison report to stdout. It groups records by arm (model, model digest,
 model profile digest, host profile digest, and agent metadata), case id, and
 `case_sha256`. Each case entry reports repeat counts, valid and invalid trials,
 pass and fail counts, pass rates, mean valid duration, per-check pass rates, a
-ranking, and `best_observed`. `best_observed` holds the ids of the arms with the
+ranking, and `best_observed`. Each arm reports `pass_rate` as the pass rate
+among valid trials. Each arm also reports `fixed_sample_pass_rate` over all
+trials in the arm and `outcome_reasons` counts for each non-null outcome
+reason. `best_observed` holds the ids of the arms with the
 highest pass rate among valid trials. It is an empty list when no arm has a
 valid trial, and it uses no lower ranking key. Arms rank by pass rate, then
 fewer invalid trials, then mean duration. The report is descriptive and makes
 no comparative claim without a preregistered decision rule. A missing or
 invalid record exits 1.
+
+Use one GPU model for a comparison. Different GPU architectures can give
+different output and different times, also at temperature 0.
 
 ## Raw evidence retention
 
@@ -577,6 +618,74 @@ excerpts that support a conclusion in the record itself.
 
 The [raw evidence ADR](adr/0006-store-raw-evidence-outside-git.md) states this
 rule.
+
+The [index ADR](adr/0008-store-raw-evidence-outside-git-with-a-hash-index.md)
+and the [index design](specs/2026-12-25-raw-evidence-index-design.md) define
+the `evidence-index` command and its JSON Lines format. Localpowers links both
+records from
+[Localpowers ADR 0003](https://github.com/satyrn-ai/localpowers/blob/main/docs/adr/0003-raw-evidence-outside-git.md).
+Localpowers applies a stricter local retention practice to its own records:
+it keeps a raw root while the linked research record is open. That practice
+adds to the best-effort rule and does not replace it.
+
+### Index local raw evidence
+
+An evidence index is a local JSON Lines file with one line per regular file.
+Keep index files outside Git, in the same way as raw roots. The command reads
+only regular files. It never changes or removes raw files.
+
+To write the index to standard output, omit `--output` and enter this
+command:
+
+```bash
+uv run --frozen satyrn-evals evidence-index --root <dir>
+```
+
+To write the index to a file, supply `--output` with a path outside `<dir>`:
+
+```bash
+uv run --frozen satyrn-evals evidence-index \
+  --root <dir> \
+  --output <output-file>
+```
+
+Each line is one JSON object with three keys:
+
+- `path`: The path relative to the resolved `<dir>` with forward slashes.
+- `size`: The measured size of the file in bytes.
+- `sha256`: The lowercase hexadecimal SHA-256 digest of the file content.
+
+A six-byte file that holds `hello\n` gives this line:
+
+```json
+{"path": "nested/hello.txt", "sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03", "size": 6}
+```
+
+The command sorts lines by `path` in ascending string order and lists each
+regular file once. It skips symbolic links, directories, and special files
+such as named pipes and sockets. The skip rule covers links to files outside
+`<dir>`, links to directories, and broken links. Reads for hashing use chunks
+of 8 MiB, so large files do not fill memory at one time.
+
+If you omit `--output`, the command prints only the JSON Lines lines to
+standard output and exits 0. If you supply `--output`, the command creates
+absent parent directories, writes the lines to that file, and exits 0. It
+also prints one JSON summary line to standard output. The summary holds
+`evidence_index` with the resolved output path and `files` with the file
+count. Two reads of unchanged files give byte-identical index lines.
+
+The command exits 1 when `<dir>` is absent or is not a directory. It also
+exits 1 when the resolved output path is inside the resolved `<dir>`, even
+through an output symlink or a symlinked parent directory. If the command
+exits 1, it prints one `satyrn-evals:` line to standard error, prints nothing
+to standard output, and does not create or change an output file.
+
+In the Localpowers retention practice, an operator writes an index after a
+trial batch. The operator records the index path, the SHA-256 digest of the
+index file, and the retention location in the research record. Remove raw
+evidence only as a deliberate operator action after the research record is
+published or superseded and names the retention location and index digest.
+Keep supporting results and sanitized excerpts in the research record itself.
 
 ## Model-free and sandbox tests
 
@@ -699,7 +808,8 @@ limit. Read both before you treat a check outcome as model evidence.
 | `schema_version must be 3 for a host profile` | The host profile uses a schema version other than 3 | Generate the host profile again with `satyrn-evals host-profile` |
 | `A schema version 3 host profile holds no model fields: ...` | The host profile holds a `model_` field | Remove the model field. It belongs in the model profile |
 | `The command prints no output for a long time` | `run` has no progress output and model load can take time | Wait for the record path. Inspect `agent.trace.jsonl`, `inference.stderr.log`, and the other logs below the run root if you need progress |
-| `status: sandbox_failed` and `agent_exit_code: 125` after a long agent run | The agent reached its timeout or cleanup recorded a fault | Read `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log`. A timeout that also records a cleanup fault reports `sandbox_failed` |
+| `status: stopped` and `outcome_reason: timeout` | The agent reached its deadline | Read `error.message` for the timeout and cleanup diagnostics. A cleanup fault during the timeout keeps `status: stopped` |
+| `status: sandbox_failed` and `agent_exit_code: 125` after an agent run | The agent command or its cleanup recorded a fault | Read `error.message` in `result.json` when present, then `agent.trace.jsonl`, `agent.stderr.log`, and `inference.stderr.log` |
 | `toolchain_paths must contain pi, python, llama.cpp, and shell` | The profile lacks a required toolchain | Generate the profile again, or add the toolchain with an absolute path |
 | `The host profile names no uv executable` | No `toolchain_paths.python` entry names `uv` | Enter `devenv shell` and generate the profile again |
 | `status: sandbox_failed`, `mechanical_status: invalid`, `error.stage: cleanup`, and `Cannot remove the command cgroup ... Device or resource busy` | This is the Linux cgroup teardown race. Cgroup removal can fail during the short time when the cgroup is still populated after the command tree stops. | Treat the trial as invalid. Do not use its check result as evidence |

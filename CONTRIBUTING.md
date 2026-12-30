@@ -53,7 +53,7 @@ npm installation of Pi needs Node.js 22.19 or newer. The `npx skills` commands
 need Node.js and npm.
 
 In Pi, run `/login` to select a model provider. Use only models permitted by the
-[open-weight model policy](https://satyrn-ai.github.io/satyrn-evals/adr/0008-frontier-model-consultation/).
+[open-weight model policy](https://satyrn-ai.github.io/satyrn-evals/adr/0009-frontier-model-consultation/).
 
 Install Superpowers and `pi-subagents`:
 
@@ -118,7 +118,7 @@ that you cannot explain.
 
 This policy applies to code, documentation, tests, and review responses. Use
 only models permitted by the
-[open-weight model policy](https://satyrn-ai.github.io/satyrn-evals/adr/0008-frontier-model-consultation/)
+[open-weight model policy](https://satyrn-ai.github.io/satyrn-evals/adr/0009-frontier-model-consultation/)
 for eval inference, development, and review.
 
 ### Documentation language

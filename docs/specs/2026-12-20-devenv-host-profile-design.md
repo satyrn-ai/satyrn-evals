@@ -402,7 +402,8 @@ The Linux branch keeps the approved CUDA build:
 3. Use `cudaPackages.cccl`, `cudaPackages.cuda_cudart`, and
    `cudaPackages.libcublas` as build inputs.
 4. Set the `build_flags.linux` values from `SOURCE.json`, including
-   `GGML_CUDA=ON`, `GGML_NATIVE=OFF`, and `CMAKE_CUDA_ARCHITECTURES=86`.
+   `GGML_CUDA=ON`, `GGML_NATIVE=OFF`, and
+   `CMAKE_CUDA_ARCHITECTURES=80-virtual;80-real;86-real;89-real;90-real;120a-real`.
 5. Keep the `top-k.cu` include patch for CCCL 3.5.0.
 6. Set the build number and source commit from `SOURCE.json`.
 7. Disable the UI, web UI, curl, OpenSSL, tests, and examples.

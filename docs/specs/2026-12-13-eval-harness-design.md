@@ -451,6 +451,47 @@ The version 4 note above and these five items are the full list of the version
 5. The kept `test_public_schema.py` moves to the top-level `tests/`, and it changes
    for the version, the case identity, and the one provider that it accepts.
 
+### Outcome reasons and command diagnostics
+
+`outcome_reason` is an optional field of schema version 5. Its value is
+`timeout`, `parser_error`, `request_limit`, or `null`. A record from an older
+version 5 writer has no `outcome_reason` key and reads as `null`.
+
+When the command deadline expires, the Nono command runner keeps exit code
+`124` even if command cleanup records a fault. It sets
+`CommandResult.timed_out` to `True` for that timeout and keeps the cleanup
+diagnostic in `CommandResult.cleanup_error`. Sequence merges keep
+`timed_out` from every command in the sequence.
+
+The trial maps the agent command result to these outcomes:
+
+- Agent deadline timeout: The record has `status: stopped`,
+  `outcome_reason: timeout`, and `mechanical_status: invalid`. The `error`
+  block has `stage: stopped` and the timeout diagnostic. If command cleanup
+  also recorded a fault, `error.message` also holds the cleanup diagnostic.
+  A later sandbox close fault does not replace this timeout `error` block.
+- Model parser error: The agent exits 1 with no command cleanup fault and
+  writes `model response ended with parser_error` to `agent.stderr.log`.
+  The record then has `status: agent_failed`, `outcome_reason: parser_error`,
+  and `mechanical_status: valid`. The `error` block has `stage: agent` and
+  the stderr line. A parser error is a model outcome and not a harness fault.
+- Request budget exhaustion: The agent exits 1 with no command cleanup fault
+  and writes `exceed the request_limit of` to `agent.stderr.log`. The record
+  then has `status: agent_failed`, `outcome_reason: request_limit`, and
+  `mechanical_status: valid`. The `error` block has `stage: agent` and the
+  stderr line.
+- Non-timeout command cleanup fault: The agent command result carries
+  `cleanup_error` with no `error_stage`, and the command did not time out.
+  The record has `status: sandbox_failed`, `mechanical_status: invalid`, and
+  `outcome_reason: null`. The `error` block has `stage: cleanup` and the
+  cleanup diagnostic.
+
+Mechanical validity for a parser error or request-limit exit still requires
+every expected grader check, a non-infrastructure check exit, and complete
+sandbox cleanup. If one of these conditions fails, the record reports
+`mechanical_status: invalid`. An exit 1 without either stderr marker keeps
+`outcome_reason: null` and `mechanical_status: invalid`.
+
 ## Runtime changes
 
 `runtime/attempt.py` becomes a case consumer:

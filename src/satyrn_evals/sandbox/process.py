@@ -31,6 +31,7 @@ class CommandResult:
     finished_at: str
     cleanup_error: str | None
     error_stage: CommandErrorStage | None = None
+    timed_out: bool = False
 
 
 class RunningCommand(Protocol):

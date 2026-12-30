@@ -13,7 +13,7 @@ before you change a milestone, spec, or plan.
 - [Architecture decision records](docs/adr/README.md): Durable cross-cycle
   decisions.
 - [Contribution guide](CONTRIBUTING.md): Skill setup and human AI-use policy.
-- [Open-weight model policy](docs/adr/0008-frontier-model-consultation.md):
+- [Open-weight model policy](docs/adr/0009-frontier-model-consultation.md):
   Model limits for eval, development, and review.
 
 Keep each record within its stated purpose. Do not copy project state into
@@ -26,7 +26,7 @@ several records. Link the related records instead.
   [PR review loop](https://github.com/rochecompaan/pi-config/tree/main/skills/pr-review-loop)
   before human review and after changes to a reviewed pull request.
 - Use only models permitted by the
-  [open-weight model ADR](docs/adr/0008-frontier-model-consultation.md) for
+  [open-weight model ADR](docs/adr/0009-frontier-model-consultation.md) for
   eval inference, development, and review.
 - Use the project-local
   [Testing Value Gate](.agents/skills/testing-value-gate/SKILL.md) before you

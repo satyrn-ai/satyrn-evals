@@ -17,6 +17,11 @@ from satyrn_evals.cases.fixture import ProofFault, prove
 from satyrn_evals.cases.loader import load_case
 from satyrn_evals.cases.registry import Registry
 from satyrn_evals.runtime.engine import evaluate
+from satyrn_evals.runtime.evidence import (
+    index_evidence,
+    manifest_text,
+    write_evidence_index,
+)
 from satyrn_evals.runtime.report import build_report
 from satyrn_evals.sandbox.agent import select_agent
 from satyrn_evals.sandbox.contract import load_host_profile
@@ -31,7 +36,7 @@ from satyrn_evals.sandbox.model_profile import (
 from satyrn_evals.sandbox.provider import create_provider
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
     from satyrn_evals.cases.model import CaseId
     from satyrn_evals.sandbox.contract import ProviderName
@@ -120,6 +125,18 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         default=DEFAULT_RUN_ROOT,
         help="The run root that holds records (default: runs/).",
+    )
+    evidence = commands.add_parser(
+        "evidence-index",
+        help="Write a JSON Lines hash index for local raw evidence below a root.",
+    )
+    evidence.add_argument(
+        "--root", required=True, type=Path, help="The local raw evidence root."
+    )
+    evidence.add_argument(
+        "--output",
+        type=Path,
+        help="Write the index to this file outside the root (default: stdout).",
     )
     run = commands.add_parser(
         "run",
@@ -305,6 +322,18 @@ def _report(values: dict[str, object]) -> int:
     return 0
 
 
+def _evidence_index(values: dict[str, object]) -> int:
+    root = _path(values, "root")
+    output_value = values.get("output")
+    if output_value is None:
+        print(manifest_text(index_evidence(root)), end="")
+        return 0
+    output = _path(values, "output")
+    files = write_evidence_index(root, output)
+    _print_json({"evidence_index": str(output.resolve()), "files": files})
+    return 0
+
+
 def _run(values: dict[str, object]) -> int:
     case_id = _case_id(values)
     provider = _provider(values)
@@ -325,17 +354,17 @@ def _run(values: dict[str, object]) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     """Run one subcommand and return its process exit code."""
     values = _values(_parser(), argv)
+    handlers: dict[str, Callable[[dict[str, object]], int]] = {
+        "qualify": _qualify,
+        "host-profile": _host_profile,
+        "model-profile": _model_profile,
+        "report": _report,
+        "evidence-index": _evidence_index,
+        "run": _run,
+    }
     try:
-        command = _text(values, "command")
-        if command == "qualify":
-            return _qualify(values)
-        if command == "host-profile":
-            return _host_profile(values)
-        if command == "model-profile":
-            return _model_profile(values)
-        if command == "report":
-            return _report(values)
-        return _run(values)
+        handler = handlers.get(_text(values, "command"), _run)
+        return handler(values)
     except Exception as error:  # noqa: BLE001 - the process boundary reports any fault
         print(f"satyrn-evals: {error}", file=sys.stderr)
         return 1

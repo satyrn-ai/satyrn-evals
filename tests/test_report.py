@@ -16,6 +16,7 @@ from satyrn_evals.runtime.record import (
     ArtifactsBlock,
     CheckOutcome,
     MechanicalStatus,
+    OutcomeReason,
     PublicRecord,
     Status,
     TimingBlock,
@@ -42,6 +43,8 @@ def _record(
     mechanical_status: MechanicalStatus = "valid",
     checks: dict[str, Literal["passed", "failed"]] | None = None,
     duration: float = 1.0,
+    agent_exit_code: int | None = None,
+    outcome_reason: OutcomeReason | None = None,
 ) -> PublicRecord:
     selected_checks = (
         {CHECK_ONE: "passed", CHECK_TWO: "passed"} if checks is None else checks
@@ -63,7 +66,12 @@ def _record(
         ),
         model=model,
         model_sha256=model_sha256,
-        agent_exit_code=0 if mechanical_status == "valid" else 125,
+        agent_exit_code=(
+            agent_exit_code
+            if agent_exit_code is not None
+            else (0 if mechanical_status == "valid" else 125)
+        ),
+        outcome_reason=outcome_reason,
         checks={
             check_id: CheckOutcome(status=check_status, exit_code=0)
             for check_id, check_status in selected_checks.items()
@@ -280,6 +288,48 @@ def test_report_best_observed_for_a_single_arm(tmp_path: Path) -> None:
     assert len(case.arms) == 1
     assert case.ranking == (arm_id,)
     assert case.best_observed == (arm_id,)
+
+
+def test_report_publishes_fixed_sample_and_valid_only_rates_and_reasons(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "run-root"
+    records = (
+        _record("run-passed"),
+        _record(
+            "run-parser",
+            status="agent_failed",
+            mechanical_status="valid",
+            agent_exit_code=1,
+            outcome_reason="parser_error",
+        ),
+        _record(
+            "run-timeout",
+            status="stopped",
+            mechanical_status="invalid",
+            agent_exit_code=124,
+            outcome_reason="timeout",
+        ),
+        _record(
+            "run-sandbox",
+            status="sandbox_failed",
+            mechanical_status="invalid",
+            agent_exit_code=125,
+        ),
+    )
+    for record in records:
+        _write(root, record)
+
+    arm = build_report(root).cases[0].arms[0]
+
+    assert arm.trials == 4
+    assert arm.valid_trials == 2
+    assert arm.invalid_trials == 2
+    assert arm.passed_trials == 1
+    assert arm.failed_trials == 1
+    assert arm.pass_rate == 0.5
+    assert arm.fixed_sample_pass_rate == 0.25
+    assert arm.outcome_reasons == {"parser_error": 1, "timeout": 1}
 
 
 def test_report_best_observed_tie_ignores_lower_ranking_keys(

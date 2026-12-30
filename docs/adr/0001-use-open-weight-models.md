@@ -44,7 +44,7 @@ Related records: [Issue #1](https://github.com/satyrn-ai/satyrn-evals/issues/1),
 
 ## Superseded by
 
-[ADR 0008](0008-frontier-model-consultation.md) permits disclosed human
+[ADR 0009](0009-frontier-model-consultation.md) permits disclosed human
 consultation of frontier-lab models as a last resort. It carries forward the
 open-weight requirement for eval inference and model-assisted development and
 review.
