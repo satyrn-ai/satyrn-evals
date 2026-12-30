@@ -2,17 +2,28 @@
 
 from __future__ import annotations
 
+import argparse
 import json
+import os
+import subprocess
+import sys
 import tempfile
+import time
 from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
 
 _MAX_PORT = 65535
+_OFFER_QUERY = (
+    "gpu_name=RTX_3090 num_gpus=1 vms_enabled=true cuda_max_good>=13.5 "
+    "disk_space>=130 direct_port_count>0 rentable=true"
+)
+_REMOTE_SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "vast_ai_remote.sh"
+_SSH_ATTEMPTS = 120
 
 
 @dataclass(frozen=True)
@@ -150,3 +161,232 @@ def write_state(path: Path, state: InstanceState) -> None:
         json.dump(payload, stream, sort_keys=True)
         stream.write("\n")
         temporary.replace(path)
+
+
+def _capture(command: list[str]) -> str:
+    result = subprocess.run(  # noqa: S603 - arguments come from fixed CLI builders
+        command,
+        check=True,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    return result.stdout
+
+
+def _run(
+    command: list[str],
+    *,
+    input_path: Path | None = None,
+    quiet: bool = False,
+    check: bool = True,
+) -> int:
+    output = subprocess.DEVNULL if quiet else None
+    if input_path is None:
+        result = subprocess.run(  # noqa: S603 - fixed CLI builders supply arguments
+            command,
+            stdin=None,
+            stdout=output,
+            stderr=output,
+            check=check,
+        )
+        return result.returncode
+    with input_path.open("rb") as stream:
+        result = subprocess.run(  # noqa: S603 - fixed CLI builders supply arguments
+            command,
+            stdin=stream,
+            stdout=output,
+            stderr=output,
+            check=check,
+        )
+    return result.returncode
+
+
+def _sleep(seconds: float) -> None:
+    time.sleep(seconds)
+
+
+def _ssh_command(state: InstanceState, remote_command: str) -> list[str]:
+    if state.public_ip is None or state.ssh_port is None:
+        raise ValueError(f"Instance {state.instance_id} has no direct SSH endpoint")
+    return [
+        "ssh",
+        "-p",
+        str(state.ssh_port),
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "StrictHostKeyChecking=accept-new",
+        "-o",
+        "ServerAliveInterval=30",
+        "-o",
+        "ServerAliveCountMax=40",
+        "-o",
+        "ConnectTimeout=15",
+        f"root@{state.public_ip}",
+        remote_command,
+    ]
+
+
+def _probe_ssh(state: InstanceState) -> bool:
+    if state.public_ip is None or state.ssh_port is None:
+        return False
+    return _run(_ssh_command(state, "true"), quiet=True, check=False) == 0
+
+
+def _remote(state: InstanceState, mode: str) -> None:
+    _run(
+        _ssh_command(state, f"bash -s -- {mode}"),
+        input_path=_REMOTE_SCRIPT,
+    )
+
+
+def _find_instance(instance_id: int) -> InstanceState:
+    states = parse_instances(_capture(["vastai", "show", "instances", "--raw"]))
+    for state in states:
+        if state.instance_id == instance_id:
+            return state
+    raise ValueError(f"Vast AI instance {instance_id} does not exist")
+
+
+def _wait_for_ssh(instance_id: int) -> InstanceState:
+    for _attempt in range(_SSH_ATTEMPTS):
+        state = _find_instance(instance_id)
+        if _probe_ssh(state):
+            return state
+        _sleep(10)
+    raise TimeoutError(f"Instance {instance_id} did not accept SSH within 20 minutes")
+
+
+def _positive_int(value: str) -> int:
+    number = int(value)
+    if number <= 0:
+        raise argparse.ArgumentTypeError("the value must be a positive integer")
+    return number
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="vast-ai-evals",
+        description="Create and operate a Satyrn Evals VM on Vast AI.",
+    )
+    parser.add_argument("--state-file", type=Path, help="The retained instance state.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("offers", help="List compatible RTX 3090 VM offers.")
+    up = commands.add_parser("up", help="Create, configure, and operate a VM.")
+    up.add_argument("--offer-id", required=True, type=_positive_int)
+    up.add_argument("--runs", type=_positive_int, default=1)
+    run = commands.add_parser("run", help="Operate trials on the retained VM.")
+    run.add_argument("--runs", type=_positive_int, default=1)
+    commands.add_parser("stop", help="Stop the retained VM.")
+    return parser
+
+
+def _values(argv: Sequence[str] | None) -> dict[str, object]:
+    return cast("dict[str, object]", vars(_parser().parse_args(argv)))
+
+
+def _text(values: dict[str, object], key: str) -> str:
+    value = values.get(key)
+    if not isinstance(value, str):
+        raise TypeError(f"Command argument {key} must be text")
+    return value
+
+
+def _integer(values: dict[str, object], key: str) -> int:
+    value = values.get(key)
+    if type(value) is not int:
+        raise TypeError(f"Command argument {key} must be an integer")
+    return value
+
+
+def _state_file(values: dict[str, object]) -> Path:
+    value = values.get("state_file")
+    if value is None:
+        return default_state_file(os.environ)
+    if not isinstance(value, Path):
+        raise TypeError("Command argument state_file must be a path")
+    return value
+
+
+def _up(state_file: Path, offer_id: int, runs: int) -> None:
+    if state_file.exists():
+        raise ValueError(
+            f"State file {state_file} already exists; use run, stop, or another state file"
+        )
+    payload = _capture(
+        [
+            "vastai",
+            "create",
+            "instance",
+            str(offer_id),
+            "--image",
+            "vastai/kvm:cuda-12.9.1-auto",
+            "--disk",
+            "130",
+            "--ssh",
+            "--direct",
+            "--label",
+            "satyrn-evals",
+            "--raw",
+        ]
+    )
+    instance_id = parse_created_instance(payload)
+    write_state(state_file, InstanceState(instance_id=instance_id))
+    print(f"Created Vast AI instance {instance_id}.")
+    try:
+        state = _wait_for_ssh(instance_id)
+        write_state(state_file, state)
+        _remote(state, "setup")
+        _remote(state, f"run --runs {runs}")
+    except (
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+        subprocess.CalledProcessError,
+        TimeoutError,
+    ) as error:
+        raise RuntimeError(
+            f"Instance {instance_id} remains active after: {error}. "
+            "Inspect it or stop it with the stop command."
+        ) from error
+
+
+def _run_trials(state_file: Path, runs: int) -> None:
+    retained = read_state(state_file)
+    state = _find_instance(retained.instance_id)
+    if state.status == "exited":
+        _run(["vastai", "start", "instance", str(state.instance_id)])
+    state = _wait_for_ssh(state.instance_id)
+    write_state(state_file, state)
+    _remote(state, f"run --runs {runs}")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Operate the Vast AI VM lifecycle and return a process exit code."""
+    values = _values(argv)
+    command = _text(values, "command")
+    try:
+        if command == "offers":
+            _run(["vastai", "search", "offers", _OFFER_QUERY])
+            return 0
+        state_file = _state_file(values)
+        if command == "up":
+            _up(state_file, _integer(values, "offer_id"), _integer(values, "runs"))
+        elif command == "run":
+            _run_trials(state_file, _integer(values, "runs"))
+        elif command == "stop":
+            retained = read_state(state_file)
+            _run(["vastai", "stop", "instance", str(retained.instance_id)])
+            print(f"Stop requested for Vast AI instance {retained.instance_id}.")
+    except (
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+        subprocess.CalledProcessError,
+        TimeoutError,
+    ) as error:
+        print(f"vast-ai-evals: {error}", file=sys.stderr)
+        return 1
+    return 0

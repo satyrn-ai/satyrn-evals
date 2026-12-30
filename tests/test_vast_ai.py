@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import stat
+import subprocess
 from pathlib import Path
 
 import pytest
 
+from satyrn_evals import vast_ai
 from satyrn_evals.vast_ai import (
     InstanceState,
     default_state_file,
@@ -87,3 +89,184 @@ def test_default_state_file_obeys_xdg_state_home() -> None:
     assert default_state_file({"HOME": "/home/agent"}) == Path(
         "/home/agent/.local/state/satyrn-evals/vast-ai.json"
     )
+
+
+def _running_instance_payload(status: str = "running") -> str:
+    payload = _instance_payload()
+    payload["actual_status"] = status
+    payload["intended_status"] = "running" if status == "running" else "stopped"
+    return json.dumps([payload])
+
+
+def _fake_processes(
+    monkeypatch: pytest.MonkeyPatch,
+    responses: list[str],
+    *,
+    fail_remote_mode: str | None = None,
+) -> tuple[list[list[str]], list[tuple[list[str], Path | None]]]:
+    captures: list[list[str]] = []
+    commands: list[tuple[list[str], Path | None]] = []
+
+    def capture(command: list[str]) -> str:
+        captures.append(command)
+        if not responses:
+            raise AssertionError(f"Unexpected capture command: {command}")
+        return responses.pop(0)
+
+    def run(
+        command: list[str],
+        *,
+        input_path: Path | None = None,
+        quiet: bool = False,
+        check: bool = True,
+    ) -> int:
+        assert isinstance(quiet, bool)
+        assert isinstance(check, bool)
+        commands.append((command, input_path))
+        if fail_remote_mode is not None and command[-1] == (
+            f"bash -s -- {fail_remote_mode}"
+        ):
+            raise subprocess.CalledProcessError(1, command)
+        return 0
+
+    monkeypatch.setattr(vast_ai, "_capture", capture)
+    monkeypatch.setattr(vast_ai, "_run", run)
+    monkeypatch.setattr(vast_ai, "_probe_ssh", lambda state: True)
+    monkeypatch.setattr(vast_ai, "_sleep", lambda seconds: None)
+    return captures, commands
+
+
+def test_offers_uses_vm_compatible_query(monkeypatch: pytest.MonkeyPatch) -> None:
+    _captures, commands = _fake_processes(monkeypatch, [])
+
+    assert vast_ai.main(["offers"]) == 0
+
+    assert commands == [
+        (
+            [
+                "vastai",
+                "search",
+                "offers",
+                (
+                    "gpu_name=RTX_3090 num_gpus=1 vms_enabled=true "
+                    "cuda_max_good>=13.5 disk_space>=130 direct_port_count>0 "
+                    "rentable=true"
+                ),
+            ],
+            None,
+        )
+    ]
+
+
+def test_up_refuses_existing_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "state.json"
+    write_state(path, InstanceState(instance_id=42))
+    _fake_processes(monkeypatch, [])
+
+    exit_code = vast_ai.main(
+        ["--state-file", str(path), "up", "--offer-id", "99", "--runs", "1"]
+    )
+
+    assert exit_code == 1
+    assert "already exists" in capsys.readouterr().err
+    assert read_state(path).instance_id == 42
+
+
+def test_up_creates_configures_and_operates_trial(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "state.json"
+    captures, commands = _fake_processes(
+        monkeypatch,
+        ['{"success": true, "new_contract": 42}', _running_instance_payload()],
+    )
+
+    exit_code = vast_ai.main(
+        ["--state-file", str(path), "up", "--offer-id", "99", "--runs", "6"]
+    )
+
+    assert exit_code == 0
+    assert captures[0] == [
+        "vastai",
+        "create",
+        "instance",
+        "99",
+        "--image",
+        "vastai/kvm:cuda-12.9.1-auto",
+        "--disk",
+        "130",
+        "--ssh",
+        "--direct",
+        "--label",
+        "satyrn-evals",
+        "--raw",
+    ]
+    assert captures[1] == ["vastai", "show", "instances", "--raw"]
+    assert [command[-1] for command, _input in commands] == [
+        "bash -s -- setup",
+        "bash -s -- run --runs 6",
+    ]
+    assert all(
+        input_path is not None and input_path.name == "vast_ai_remote.sh"
+        for _command, input_path in commands
+    )
+    assert read_state(path).public_ip == "203.0.113.10"
+
+
+def test_up_preserves_state_when_remote_setup_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "state.json"
+    _captures, commands = _fake_processes(
+        monkeypatch,
+        ['{"success": true, "new_contract": 42}', _running_instance_payload()],
+        fail_remote_mode="setup",
+    )
+
+    exit_code = vast_ai.main(
+        ["--state-file", str(path), "up", "--offer-id", "99", "--runs", "1"]
+    )
+
+    assert exit_code == 1
+    assert read_state(path).instance_id == 42
+    error = capsys.readouterr().err
+    assert "42" in error
+    assert "stop" in error
+    assert all(command[:3] != ["vastai", "stop", "instance"] for command, _ in commands)
+
+
+def test_run_starts_stopped_instance_before_remote_trial(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "state.json"
+    write_state(path, InstanceState(instance_id=42, status="exited"))
+    _captures, commands = _fake_processes(
+        monkeypatch,
+        [_running_instance_payload("exited"), _running_instance_payload()],
+    )
+
+    assert vast_ai.main(["--state-file", str(path), "run", "--runs", "2"]) == 0
+
+    assert commands[0][0] == ["vastai", "start", "instance", "42"]
+    assert commands[1][0][-1] == "bash -s -- run --runs 2"
+    assert read_state(path).status == "running"
+
+
+def test_stop_uses_retained_instance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "state.json"
+    write_state(path, InstanceState(instance_id=42))
+    _captures, commands = _fake_processes(monkeypatch, [])
+
+    assert vast_ai.main(["--state-file", str(path), "stop"]) == 0
+
+    assert commands == [(["vastai", "stop", "instance", "42"], None)]
+    assert read_state(path).instance_id == 42
+
+
+def test_runs_rejects_zero() -> None:
+    with pytest.raises(SystemExit, match="2"):
+        vast_ai.main(["up", "--offer-id", "99", "--runs", "0"])
