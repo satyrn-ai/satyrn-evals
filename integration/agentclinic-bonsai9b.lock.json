@@ -10,7 +10,8 @@
         "Local integration work through 45b601b: prompt sequences, explicit model profiles, AgentClinic workshop cases, imported MIT medium and hard suites, Satyrn Agent and Pax support, tool allowlist, compaction window, completion follow-ups, acceptance declaration, setup and outcome traces, license and permission state, suite metadata, effective configuration evidence, evidence indexing, Pi session conversion, local LP.5c and LPE cases, grader isolation and Easy/Medium contract repairs, Goal exhaustion attribution tests, configuration and workspace digests, and the fixed nono launch path.",
         "Merged origin/main d41d763 including PRs #57, #58, #66, #67, #68, #79, #80, #81, #83, #85, #89, #90, #91, #92, #93, #94, #95, #106, and #108. This adopted the Nono macOS supervisor with nono-py==0.16.0+satyrn.1, the cgroup cleanup race fix, verifier isolation, arm comparison report, inference fail-fast and revision checks, PrismML support, and the Darwin type-check fix.",
         "Merged origin/main 4b4e9bd at a760b0c, including PR #110 (NVIDIA CUDA build targets), PR #112 (closes #101: timeout exit 124 and outcome_reason contract, parser_error and request_limit valid model outcomes, fixed_sample_pass_rate and outcome_reasons in reports), and local docs/ADR alignment at 45b601b. Local fix 7e2f888 makes the /dev/nvidia-caps grant conditional on the path existing. The fresh-worker M-01 smoke on 7e2f888, Agent caaaadd, and ds4-py 65584c7 passed qualification and validation; both stock and Pax four-prompt smoke trials were mechanically valid. Reconciled local timeout/cleanup handling to the upstream stopped/timeout contract while keeping Goal exhaustion attribution and local configuration records.",
-        "Local integration deltas kept after the merge: Easy/Medium grader contracts and cases; explicit Satyrn Agent and Pax input/policy flags; local evidence index and Pi session commands; local launcher exec-in-place and Linux /proc self handling on top of the upstream supervisor; local `/proc` narrowing and GPU device selection."
+        "Local integration deltas kept after the merge: Easy/Medium grader contracts and cases; explicit Satyrn Agent and Pax input/policy flags; local evidence index and Pi session commands; local launcher exec-in-place and Linux /proc self handling on top of the upstream supervisor; local `/proc` narrowing and GPU device selection.",
+        "Merged origin/main 06d9e92 at c9ae111 (PR #113, Refs #112): ArmSummary outcome_reasons uses OutcomeReason keys, one docs/run-evals field list adds outcome_reason, and three sequence merge tests cover timed_out propagation. Local run-evals configuration-block documentation is kept. No case files, graders, or manifest hashes changed."
       ],
       "cases": [
         "agentclinic-workshop-01-complaints-board",
@@ -19,8 +20,8 @@
         "agentclinic-medium",
         "agentclinic-hard"
       ],
-      "origin_main_commit": "4b4e9bd6006378df4655bb5998abb3112805d710",
-      "integration_commit": "7e2f88842ca4cb05b0473cd457f2eef0019350f4"
+      "origin_main_commit": "06d9e9255acf4a65be3a104a1d1b337a9c94451c",
+      "integration_commit": "c9ae11150f05aa5ee5ff39a0cb4629bf47e6d993"
     },
     "satyrn-agent": {
       "url": "https://github.com/satyrn-ai/satyrn-agent.git",
@@ -31,24 +32,26 @@
       "pydantic_ai_pax": "0.82.1.dev113+396e93f27",
       "includes": [
         "Latest upstream main 300f782 merged at 3350f15: PR #112 ordered prompt sequence through ds4py.agent_cli, PR #108 TMPDIR session payload staging from nono-py==0.16.0+satyrn.1, PR #111 Pax test-terminal group kill, and PR #120 (closes #118) child-shell TMPDIR and leading-slash workspace path handling.",
-        "Local Pax four-prompt sequence fix at faf06ea runs every prompt in the sandboxed launcher process and one saved conversation without child processes. The local ds4-py overlay is 65584c7. The local Darwin test portability delta at caaaadd uses a mktemp template because Apple mktemp ignores TMPDIR without one.",
+        "Local ds4-py overlay advanced to 93e3a8b through the origin/main b3a7dcc merge. The Agent lock still pins public 8b382dc. Local Pax in-process sequence fix faf06ea remains.",
+        "Local Pax four-prompt sequence fix at faf06ea runs every prompt in the sandboxed launcher process and one saved conversation without child processes. The local ds4-py overlay is 93e3a8b. The local Darwin test portability delta at caaaadd uses a mktemp template because Apple mktemp ignores TMPDIR without one.",
         "Canonical qwen35 patch series re-exported at f6edbd6 after upstream patch 0075: upstream 0001-0075 followed by local 0076-0122; duplicate TMPDIR patch removed. Materialized tree hash 9d1a345bdbcb2691bb3bcbb0ebe800025a445c8e matches the pre-reorder tree; ds4-check and a CPU native build smoke passed.",
         "Bonsai 2.5 Metal, Bonsai 2 9B Metal and CUDA stacks, PR #110 eval metadata, and local acceptance, Goal attribution, input policy, tool allowlist, compaction, model profile, completion follow-up, ACP, and Pax sequence launcher changes.",
-        "The lock pins public ds4-py 8b382dc. The local integration overlay is ds4-py 65584c7; it keeps CapabilityAgentExtension/compose_capabilities and adds in-process Pax prompt sequence execution while keeping upstream stock prompt sequences."
+        "The lock pins public ds4-py 8b382dc. The local integration overlay is ds4-py 93e3a8b; it keeps CapabilityAgentExtension/compose_capabilities and adds in-process Pax prompt sequence execution while keeping upstream stock prompt sequences."
       ],
-      "ds4py_local_overlay": "65584c749c66df1f3233cfdd55fb2541ac2498c7",
+      "ds4py_local_overlay": "93e3a8b7f443359debbb5278dd0d158c52404fde",
       "origin_main_commit": "300f7829189154b4d0f920485a7c8aa568571f9d"
     },
     "ds4-py": {
       "url": "https://github.com/rochecompaan/ds4-py.git",
       "branch": "integration/agentclinic-bonsai9b",
-      "commit": "65584c749c66df1f3233cfdd55fb2541ac2498c7",
+      "commit": "93e3a8b7f443359debbb5278dd0d158c52404fde",
       "includes": [
         "Upstream main merged at 05137c3: PR #94 repeated-message key preservation and PR #97 ordered prompt sequence CLI.",
         "Local delta kept at fda1c82, 03849bb, and 65584c7: Pax sequences run all prompts in the sandboxed launcher process through one saved conversation, capability composition extension hook, instruction capability rendering, and isolation/compaction fixes.",
-        "The shared agent CLI validates prompt sequences with upstream parser rules and keeps in-process Pax sequence support when the Pax launcher supports it."
+        "The shared agent CLI validates prompt sequences with upstream parser rules and keeps in-process Pax sequence support when the Pax launcher supports it.",
+        "Merged origin/main b3a7dcc at 93e3a8b (PR #98, Refs #97): _read_prompt_sequence catches RecursionError and raises Ds4pyError with path, with README and agent guide updates. Kept the local in-process Pax sequence launcher at 65584c7. No valid sequence behavior changed."
       ],
-      "origin_main_commit": "8b382dc33370b1a0b582d4684527a50b3fd7ab19"
+      "origin_main_commit": "b3a7dcca32410bb74e6cacb50d084450fd3cf250"
     }
   },
   "pending_upstream": {
