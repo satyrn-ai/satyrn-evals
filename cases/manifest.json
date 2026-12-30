@@ -155,7 +155,7 @@
     },
     {
       "id": "agentclinic-medium-r2-feature-easy-superpowers",
-      "sha256": "94fd5448b2e1894980403621ef8c736cce939c7475dead74fc31b19df9e7e6de",
+      "sha256": "022d8ebcf64828d731606294cc0c82f52ed0354c2b24abc5f35d906c0bc32693",
       "approved_by": "pauleveritt",
       "publication": "local-only",
       "suite": "medium-r2-feature-easy-superpowers"
