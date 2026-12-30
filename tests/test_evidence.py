@@ -89,16 +89,18 @@ def test_index_skips_symlinks_to_inside_outside_and_broken_targets(
 
 def test_index_skips_special_files_and_directories_without_blocking(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     root = tmp_path / "evidence"
     (root / "empty-dir").mkdir(parents=True)
     (root / "real.txt").write_bytes(b"data")
     fifo = root / "pipe.fifo"
     os.mkfifo(fifo)
-    sock_path = root / "ipc.sock"
+    monkeypatch.chdir(root)
     server = socket.socket(socket.AF_UNIX)
     try:
-        server.bind(str(sock_path))
+        server.bind("ipc.sock")
+        assert (root / "ipc.sock").exists()
         entries = index_evidence(root)
     finally:
         server.close()
