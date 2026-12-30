@@ -9,7 +9,11 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, ConfigDict
 
 from satyrn_evals.runtime.json import read_json
-from satyrn_evals.runtime.record import AgentBlock, PublicRecord
+from satyrn_evals.runtime.record import (
+    AgentBlock,
+    OutcomeReason,
+    PublicRecord,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -47,7 +51,7 @@ class ArmSummary(BaseModel):
     failed_trials: int
     pass_rate: float | None
     fixed_sample_pass_rate: float | None
-    outcome_reasons: dict[str, int]
+    outcome_reasons: dict[OutcomeReason, int]
     mean_duration_seconds: float | None
     checks: dict[str, CheckSummary]
 
@@ -126,7 +130,7 @@ def _summarize_arm(records: Sequence[PublicRecord], arm_id: str) -> ArmSummary:
     pass_rate = passed / len(valid) if valid else None
     fixed_sample_passed = sum(1 for record in records if record.status == "passed")
     fixed_sample_pass_rate = fixed_sample_passed / len(records) if records else None
-    outcome_reasons: dict[str, int] = {}
+    outcome_reasons: dict[OutcomeReason, int] = {}
     for record in records:
         if record.outcome_reason is not None:
             reason = record.outcome_reason
