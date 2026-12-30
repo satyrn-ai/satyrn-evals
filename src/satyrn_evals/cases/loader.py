@@ -8,11 +8,13 @@ from typing import TYPE_CHECKING
 
 from pydantic_evals import Case, Dataset
 
+from satyrn_evals.cases.acceptance import AcceptanceStep
 from satyrn_evals.cases.model import (
     CaseInput,
     CaseMetadata,
     CaseSpec,
     InstructionInputs,
+    PromptsInputs,
     Provenance,
     read_case_file,
 )
@@ -62,6 +64,7 @@ class LoadedCase:
     acceptance_file: str | None = None
     acceptance_command: tuple[str, ...] = ()
     acceptance_sha256: Sha256Hex | None = None
+    acceptance_steps: tuple[AcceptanceStep, ...] = ()
 
 
 def _resolve_inside(case_dir: Path, relative: str) -> Path:
@@ -179,6 +182,7 @@ def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
     acceptance_file: str | None = None
     acceptance_command: tuple[str, ...] = ()
     acceptance_sha256: Sha256Hex | None = None
+    acceptance_steps: tuple[AcceptanceStep, ...] = ()
     if spec.inputs.acceptance is not None:
         acceptance = spec.inputs.acceptance
         acceptance_path = _resolve_inside(workspace, acceptance.file)
@@ -187,6 +191,27 @@ def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
         acceptance_file = acceptance.file
         acceptance_command = acceptance.command
         acceptance_sha256 = hashlib.sha256(acceptance_path.read_bytes()).hexdigest()
+    if isinstance(spec.inputs, PromptsInputs) and spec.inputs.acceptance_steps is not None:
+        if len(spec.inputs.acceptance_steps) != len(prompts):
+            raise ValueError(
+                "acceptance_steps must have one step per prompt: "
+                f"{len(spec.inputs.acceptance_steps)} steps for {len(prompts)} prompts"
+            )
+        steps: list[AcceptanceStep] = []
+        for declaration in spec.inputs.acceptance_steps:
+            step_path = _resolve_inside(workspace, declaration.file)
+            if not step_path.is_file():
+                raise ValueError(
+                    f"Acceptance path is not a file: {declaration.file}"
+                )
+            steps.append(
+                AcceptanceStep(
+                    file=declaration.file,
+                    command=declaration.command,
+                    sha256=hashlib.sha256(step_path.read_bytes()).hexdigest(),
+                )
+            )
+        acceptance_steps = tuple(steps)
     provenance = Provenance.model_validate(
         read_json(_resolve_inside(case_dir, spec.metadata.source))
     )
@@ -221,6 +246,7 @@ def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
         acceptance_file=acceptance_file,
         acceptance_command=acceptance_command,
         acceptance_sha256=acceptance_sha256,
+        acceptance_steps=acceptance_steps,
     )
 
 
