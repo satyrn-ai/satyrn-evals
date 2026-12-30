@@ -271,3 +271,22 @@ ABI manifest SHA-256
 `ds4py check` passed with 80 bindings including Satyrn extension bindings, 58 required bindings ok, and layouts ok. The first build with only core bindings omitted the Satyrn extension probes; it was rebuilt in the Satyrn Agent environment and is the identity above. Historical blocks
 on the pre-fix native library keep their recorded identities and must not be
 pooled silently with fresh runs on this library.
+
+
+## F4 compaction-vision fix (4f89b08)
+
+The post-fix M-03 control F4 failed with `agent_failed` and session error
+`image input requires M5 vision support` immediately after a
+`clear_tool_results` compaction during Feature 3. Pydantic AI renders the
+request-side `CompactionPart` as a text-only `UserPromptPart` content sequence
+(`_RenderedCapabilityBody` with `TextContent` items) plus an application note.
+ds4py treated any non-string `UserPromptPart.content` as image input and did
+not allow canonical `CompactionPart` request parts.
+
+ds4-py `4f89b08` adds `user_prompt_text` to flatten text-only user content and
+refuses non-text media, applies it in binding validation, rendering, and save
+validation, and accepts `CompactionPart` in canonical request validation.
+Regression tests cover a prepared compaction request binding, adoption, and
+save, and assert that images in content sequences still raise
+`VisionUnsupported`. Full ds4-py suite: 3,361 passed, 23 skipped; `prek
+run --all-files` passed. The F4 record stays invalid; no rerun is claimed.

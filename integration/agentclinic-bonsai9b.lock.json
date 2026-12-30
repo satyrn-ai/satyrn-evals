@@ -42,20 +42,21 @@
         "The lock pins public ds4-py 8b382dc. The local integration overlay is ds4-py 93e3a8b; it keeps CapabilityAgentExtension/compose_capabilities and adds in-process Pax prompt sequence execution while keeping upstream stock prompt sequences.",
         "Bonsai 2 9B presence window repair at 3a7a775: qwen35 patch 0123 moves the 64-token ring seed from ds4_session_note_output to ds4_session_begin_sampling, so the first sampled token receives all prompt presence penalties and note_output records only the generated token. Real-order host regression covers first-sample and post-note windows. Canonical qwen35 series is 0001-0123; materialized tree hash e9704d1ec3c76f383533d1b73f179a543406e5d8; CUDA libds4 SHA-256 6451555ddf64adf1aa9ba38ee310d4e6bb6026a929bc37e78484b192176c972d; ABI manifest SHA-256 d9af52db69a15712231d1fce8fbb6c622196f5934718ecccbcf048d5f25b79ce. Historical blocks on the pre-fix patch 0117 keep their recorded native identities."
       ],
-      "ds4py_local_overlay": "0f17468b3f09e0de7dcdd1b450075608be2f7e97",
+      "ds4py_local_overlay": "4f89b08a9594f35ac208711334df239374ff81e5",
       "origin_main_commit": "300f7829189154b4d0f920485a7c8aa568571f9d"
     },
     "ds4-py": {
       "url": "https://github.com/rochecompaan/ds4-py.git",
       "branch": "integration/agentclinic-bonsai9b",
-      "commit": "0f17468b3f09e0de7dcdd1b450075608be2f7e97",
+      "commit": "4f89b08a9594f35ac208711334df239374ff81e5",
       "includes": [
         "Upstream main merged at 05137c3: PR #94 repeated-message key preservation and PR #97 ordered prompt sequence CLI.",
         "Local delta kept at fda1c82, 03849bb, and 65584c7: Pax sequences run all prompts in the sandboxed launcher process through one saved conversation, capability composition extension hook, instruction capability rendering, and isolation/compaction fixes.",
         "The shared agent CLI validates prompt sequences with upstream parser rules and keeps in-process Pax sequence support when the Pax launcher supports it.",
         "Merged origin/main b3a7dcc at 93e3a8b (PR #98, Refs #97): _read_prompt_sequence catches RecursionError and raises Ds4pyError with path, with README and agent guide updates. Kept the local in-process Pax sequence launcher at 65584c7. No valid sequence behavior changed.",
         "Merged origin/main e5fa3f2 at baed864 (PR #99 test-only pty fixture change).",
-        "Compaction tail fix at 0f17468: MessageBinder.adopt rejoins canonical adjacent requests whose request-scoped capability tail was lowered and merged into one bound processed request, recovering the bound key for compaction. Regression test covers a scripted multi-prompt Agent run with WrapUpAtLimits and a following prompt. ds4-py full suite 3,358 passed, 23 skipped; prek and ty passed."
+        "Compaction tail fix at 0f17468: MessageBinder.adopt rejoins canonical adjacent requests whose request-scoped capability tail was lowered and merged into one bound processed request, recovering the bound key for compaction. Regression test covers a scripted multi-prompt Agent run with WrapUpAtLimits and a following prompt. ds4-py full suite 3,358 passed, 23 skipped; prek and ty passed.",
+        "F4 compaction-vision fix at 4f89b08: Pydantic AI request-side CompactionPart rendering produces a text-only UserPromptPart content sequence (_RenderedCapabilityBody with TextContent items). ds4py now accepts text-only prompt content sequences in binding validation, rendering, save validation, and projection, while non-text media still raises VisionUnsupported; canonical ModelRequest validation also accepts CompactionPart. Regression tests cover prepared compaction request binding/adoption/save and image refusal. ds4-py suite: 3,361 passed, 23 skipped; prek passed."
       ],
       "origin_main_commit": "e5fa3f2b2230396cbdde0e8aa61922b8d958452c"
     }
