@@ -156,6 +156,37 @@ def test_cli_evidence_index_stdout_and_output_file_are_deterministic(
     assert output.read_bytes() == first_file_bytes
 
 
+def test_index_and_cli_fail_on_unreadable_subdirectory(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    if os.geteuid() == 0:
+        pytest.skip("the root user can read mode-000 directories")
+    root = tmp_path / "evidence"
+    locked = root / "locked"
+    locked.mkdir(parents=True)
+    (root / "top.txt").write_bytes(b"top\n")
+    (locked / "inside.txt").write_bytes(b"inside\n")
+    output = tmp_path / "index.jsonl"
+
+    locked.chmod(0o000)
+    try:
+        with pytest.raises(OSError):
+            index_evidence(root)
+        exit_code = main(
+            ["evidence-index", "--root", str(root), "--output", str(output)]
+        )
+    finally:
+        locked.chmod(0o755)
+
+    assert exit_code == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("satyrn-evals:")
+    assert "Traceback" not in captured.err
+    assert not output.exists()
+
+
 def test_cli_evidence_index_refuses_output_inside_root_without_writing(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
