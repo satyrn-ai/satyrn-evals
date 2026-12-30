@@ -290,3 +290,25 @@ Regression tests cover a prepared compaction request binding, adoption, and
 save, and assert that images in content sequences still raise
 `VisionUnsupported`. Full ds4-py suite: 3,361 passed, 23 skipped; `prek
 run --all-files` passed. The F4 record stays invalid; no rerun is claimed.
+
+
+## Compaction binder fixes for Superpowers skill instructions (4ee357e, 45e4cc2)
+
+The M-03a validation smoke exposed two ds4-py binder gaps when a loaded skill
+enters history:
+
+- ds4-py `4ee357e` projects a loaded capability's `InstructionDeltaPart` as the
+  rendered system prompt that Pydantic AI sends, so canonical history and the
+  processed request recover the same bound key during compaction.
+- ds4-py `45e4cc2` renders raw request-side `CompactionPart` summaries and
+  truncations with the same framed user body and attribution note that Pydantic
+  AI prepares. Without this branch, `MessageRenderer.request_segments` looped
+  on the part during `after_tool_execute`.
+
+Regression tests cover `InstructionDeltaPart` key recovery and raw
+`CompactionPart` projection/rendering. Full ds4-py suite: 3,362 passed, 23
+skipped; `prek run --all-files` passed. The M-03a reference archive was built
+with the actual ds4-py source at `45e4cc2`; its Evals lock metadata was not
+updated before the run and still named `4f89b08`. Record that distinction in
+the M-03a results; do not treat the archived lock text as the installed source
+identity.
