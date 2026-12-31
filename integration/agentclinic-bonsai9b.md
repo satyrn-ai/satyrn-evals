@@ -415,3 +415,12 @@ reporting still records agent-created links. Regression tests cover parent and
 file links, the verifier snapshot, and the AgentClinic verifier tree. Full
 Evals suite: 942 passed, 28 skipped, 98 subtests passed; `prek run --all-files`
 passed.
+
+
+## MR-2 loop detector toggle (2fcaff0)
+
+The MR-2 screen needs a matched control and treatment from one archive. ds4-py
+`2fcaff0` keeps `-x detect_loops` enabled by default in the minimal Pax
+launcher and omits it when `DS4_PAX_DETECT_LOOPS` is `0`, `false`, `no`, or
+`off`. Launcher tests cover both settings. Full ds4-py suite: 3,366 passed,
+23 skipped; `prek run --all-files` passed.
