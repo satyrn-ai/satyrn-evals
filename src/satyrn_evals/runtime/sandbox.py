@@ -13,6 +13,11 @@ import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
 
+from satyrn_evals.cases.acceptance import (
+    MANIFEST_FILENAME,
+    manifest_bytes,
+    manifest_sha256,
+)
 from satyrn_evals.runtime.record import (
     CleanupBlock,
     HardwareBlock,
@@ -468,11 +473,14 @@ class AttemptSandbox:
 
     def _prompt_state(self, instructions: tuple[str, ...]) -> Path:
         state_dir = self.pi_state / "sequence"
-        if len(instructions) > 1:
+        steps = self.attempt.case.acceptance_steps
+        if len(instructions) > 1 or steps:
             state_dir.mkdir(parents=True, exist_ok=True)
             (state_dir / "prompts.json").write_text(
                 json.dumps(list(instructions)) + "\n"
             )
+        if steps:
+            (state_dir / MANIFEST_FILENAME).write_bytes(manifest_bytes(steps))
         return state_dir
 
     def _agent_commands(
@@ -498,6 +506,11 @@ class AttemptSandbox:
             acceptance_file=self.attempt.case.acceptance_file,
             acceptance_sha256=self.attempt.case.acceptance_sha256,
             acceptance_command=self.attempt.case.acceptance_command,
+            acceptance_manifest_sha256=(
+                manifest_sha256(self.attempt.case.acceptance_steps)
+                if self.attempt.case.acceptance_steps
+                else None
+            ),
         )
         commands = agent.commands_for(
             executable, instructions, state_dir, inputs=inputs

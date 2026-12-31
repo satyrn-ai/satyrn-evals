@@ -11,6 +11,11 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict
 
+from satyrn_evals.cases.acceptance import (
+    MANIFEST_FILENAME,
+    manifest_bytes,
+    manifest_sha256,
+)
 from satyrn_evals.cases.model import (  # noqa: TC001 # Pydantic resolves it.
     CheckId,
 )
@@ -169,6 +174,13 @@ def _input_digests(case: LoadedCase) -> dict[str, dict[str, str]]:
     if case.acceptance_file is not None and case.acceptance_sha256 is not None:
         digests["acceptance"] = {
             case.acceptance_file: case.acceptance_sha256,
+        }
+    if case.acceptance_steps:
+        digests["acceptance_steps"] = {
+            step.file: step.sha256 for step in case.acceptance_steps
+        }
+        digests["acceptance_manifest"] = {
+            "sha256": manifest_sha256(case.acceptance_steps),
         }
     return digests
 
@@ -332,6 +344,9 @@ def _agent_inputs(case: LoadedCase, config: EngineConfig) -> AgentInputs:
         acceptance_file=case.acceptance_file,
         acceptance_sha256=case.acceptance_sha256,
         acceptance_command=case.acceptance_command,
+        acceptance_manifest_sha256=(
+            manifest_sha256(case.acceptance_steps) if case.acceptance_steps else None
+        ),
     )
 
 
@@ -415,6 +430,18 @@ def prepare_attempt(
     (artifacts / "model-profile.json").write_bytes(
         _validated_profile_bytes(config.model_profile)
     )
+    manifest_relative: str | None = None
+    manifest_digest: str | None = None
+    if case.acceptance_steps:
+        manifest_directory = artifacts / "pi" / "sequence"
+        manifest_directory.mkdir(parents=True, exist_ok=True)
+        (manifest_directory / MANIFEST_FILENAME).write_bytes(
+            manifest_bytes(case.acceptance_steps)
+        )
+        manifest_relative = (
+            (manifest_directory / MANIFEST_FILENAME).relative_to(artifacts).as_posix()
+        )
+        manifest_digest = manifest_sha256(case.acceptance_steps)
     inputs = _agent_inputs(case, config)
     input_digests = _input_digests(case)
     inputs_sha256 = _inputs_sha256(input_digests)
@@ -446,6 +473,9 @@ def prepare_attempt(
         agent_config["apply_model_profile"] = True
     if config.completion_followups:
         agent_config["completion_followups"] = completion_followups_config()
+    if manifest_relative is not None and manifest_digest is not None:
+        agent_config["acceptance_manifest"] = manifest_relative
+        agent_config["acceptance_manifest_sha256"] = manifest_digest
     if config.require_verification or config.acceptance_goal:
         agent_config["acceptance_verification"] = acceptance_verification_config(
             require_verification=config.require_verification,
@@ -453,6 +483,10 @@ def prepare_attempt(
             acceptance_file=case.acceptance_file,
             acceptance_sha256=case.acceptance_sha256,
             acceptance_command=case.acceptance_command,
+            acceptance_manifest_sha256=manifest_digest,
+            acceptance_steps=[
+                (step.file, step.sha256, step.command) for step in case.acceptance_steps
+            ],
         )
     (artifacts / "agent-config.json").write_text(
         json.dumps(agent_config, indent=2) + "\n"

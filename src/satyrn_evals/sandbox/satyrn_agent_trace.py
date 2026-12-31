@@ -221,20 +221,33 @@ def _acceptance_verification(payload: dict[str, JsonValue]) -> dict[str, object]
     acceptance_goal = raw.get("acceptance_goal")
     verification_max_attempts = _int(raw.get("verification_max_attempts"))
     goal_output_retries = _int(raw.get("goal_output_retries"))
-    acceptance_file = _string(raw.get("acceptance_file"))
-    acceptance_sha256 = _string(raw.get("acceptance_sha256"))
-    acceptance_command_sha256 = _string(raw.get("acceptance_command_sha256"))
     acceptance_timeout_seconds = _int(raw.get("acceptance_timeout_seconds"))
     if (
         not isinstance(require_verification, bool)
         or not isinstance(acceptance_goal, bool)
         or verification_max_attempts is None
         or goal_output_retries is None
-        or not acceptance_file
-        or not acceptance_sha256
-        or not acceptance_command_sha256
         or acceptance_timeout_seconds is None
     ):
+        return None
+    if "acceptance_steps" in raw or "acceptance_manifest_sha256" in raw:
+        ordered = _ordered_acceptance_steps(raw)
+        if ordered is None:
+            return None
+        manifest_sha256, steps = ordered
+        return {
+            "require_verification": require_verification,
+            "acceptance_goal": acceptance_goal,
+            "verification_max_attempts": verification_max_attempts,
+            "goal_output_retries": goal_output_retries,
+            "acceptance_manifest_sha256": manifest_sha256,
+            "acceptance_steps": steps,
+            "acceptance_timeout_seconds": acceptance_timeout_seconds,
+        }
+    acceptance_file = _string(raw.get("acceptance_file"))
+    acceptance_sha256 = _string(raw.get("acceptance_sha256"))
+    acceptance_command_sha256 = _string(raw.get("acceptance_command_sha256"))
+    if not acceptance_file or not acceptance_sha256 or not acceptance_command_sha256:
         return None
     return {
         "require_verification": require_verification,
@@ -246,6 +259,27 @@ def _acceptance_verification(payload: dict[str, JsonValue]) -> dict[str, object]
         "acceptance_command_sha256": acceptance_command_sha256,
         "acceptance_timeout_seconds": acceptance_timeout_seconds,
     }
+
+
+def _ordered_acceptance_steps(
+    raw: dict[str, JsonValue],
+) -> tuple[str, list[dict[str, object]]] | None:
+    """Return the ordered manifest digest and steps, or None when malformed."""
+    manifest_sha256 = _string(raw.get("acceptance_manifest_sha256"))
+    raw_steps = raw.get("acceptance_steps")
+    if not manifest_sha256 or not isinstance(raw_steps, list) or not raw_steps:
+        return None
+    steps: list[dict[str, object]] = []
+    for item in raw_steps:
+        if not isinstance(item, dict):
+            return None
+        file = _string(item.get("file"))
+        sha256 = _string(item.get("sha256"))
+        command_sha256 = _string(item.get("command_sha256"))
+        if not file or not sha256 or not command_sha256:
+            return None
+        steps.append({"file": file, "sha256": sha256, "command_sha256": command_sha256})
+    return manifest_sha256, steps
 
 
 def _configuration_event(payload: dict[str, JsonValue]) -> dict[str, object]:
@@ -278,7 +312,7 @@ def _configuration_event(payload: dict[str, JsonValue]) -> dict[str, object]:
     return configuration
 
 
-def _lines(events_path: Path) -> list[str]:  # noqa: C901, PLR0912 - one branch per event kind
+def _lines(events_path: Path) -> list[str]:  # noqa: C901, PLR0912, PLR0915 - one branch per event kind
     """Return Pi trace lines for one satyrn-agent session event log."""
     lines: list[str] = []
     for record in _records(events_path):
@@ -391,34 +425,34 @@ def _lines(events_path: Path) -> list[str]:  # noqa: C901, PLR0912 - one branch 
                 )
             )
         elif kind == "acceptance_check":
-            lines.append(
-                json.dumps(
-                    {
-                        "type": "acceptance_check",
-                        "passed": payload.get("passed") is True,
-                        "exit_code": _int(payload.get("exit_code")),
-                        "timed_out": payload.get("timed_out") is True,
-                        "digest_ok": payload.get("digest_ok") is True,
-                        "approved_sha256": _string(payload.get("approved_sha256")),
-                        "acceptance_sha256_before": _string(
-                            payload.get("acceptance_sha256_before")
-                        ),
-                        "acceptance_sha256_after": _string(
-                            payload.get("acceptance_sha256_after")
-                        ),
-                        "duration_seconds": _number(payload.get("duration_seconds")),
-                    }
-                )
-            )
+            event: dict[str, object] = {
+                "type": "acceptance_check",
+                "passed": payload.get("passed") is True,
+                "exit_code": _int(payload.get("exit_code")),
+                "timed_out": payload.get("timed_out") is True,
+                "digest_ok": payload.get("digest_ok") is True,
+                "approved_sha256": _string(payload.get("approved_sha256")),
+                "acceptance_sha256_before": _string(
+                    payload.get("acceptance_sha256_before")
+                ),
+                "acceptance_sha256_after": _string(
+                    payload.get("acceptance_sha256_after")
+                ),
+                "duration_seconds": _number(payload.get("duration_seconds")),
+            }
+            prompt_index = _int(payload.get("prompt_index"))
+            if prompt_index is not None:
+                event["prompt_index"] = prompt_index
+            lines.append(json.dumps(event))
         elif kind in {"goal_accepted", "goal_rejected", "goal_exhausted"}:
-            lines.append(
-                json.dumps(
-                    {
-                        "type": kind,
-                        "reason": _string(payload.get("reason")),
-                    }
-                )
-            )
+            event = {
+                "type": kind,
+                "reason": _string(payload.get("reason")),
+            }
+            prompt_index = _int(payload.get("prompt_index"))
+            if prompt_index is not None:
+                event["prompt_index"] = prompt_index
+            lines.append(json.dumps(event))
         elif kind == "run_end":
             lines.append(json.dumps({"type": "agent_end"}))
     return [f"{line}\n" for line in lines]

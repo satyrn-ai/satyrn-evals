@@ -644,7 +644,7 @@ def _run(values: dict[str, object]) -> int:
     if require_verification or acceptance_goal:
         registry = Registry.load(Path.cwd())
         chosen = load_case(registry.entry(case_id), Path.cwd())
-        if chosen.acceptance_file is None:
+        if chosen.acceptance_file is None and not chosen.acceptance_steps:
             raise ValueError(
                 "--require-verification and --acceptance-goal require a case with an acceptance declaration"
             )
@@ -720,7 +720,11 @@ def _preflight_identity(values: dict[str, object]) -> int:
         )
     registry = Registry.load(Path.cwd())
     case = load_case(registry.entry(case_id), Path.cwd())
-    if (require_verification or acceptance_goal) and case.acceptance_file is None:
+    if (
+        (require_verification or acceptance_goal)
+        and case.acceptance_file is None
+        and not case.acceptance_steps
+    ):
         raise ValueError(
             "--require-verification and --acceptance-goal require a case with an acceptance declaration"
         )

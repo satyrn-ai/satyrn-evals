@@ -158,6 +158,7 @@ class AcceptanceCheckEvent:
     timed_out: bool
     digest_ok: bool
     duration_seconds: float | None
+    prompt_index: int | None = None
 
 
 @dataclass(frozen=True)
@@ -166,6 +167,7 @@ class GoalEvent:
 
     type: Literal["goal_accepted", "goal_rejected", "goal_exhausted"]
     reason: str = ""
+    prompt_index: int | None = None
 
 
 @dataclass(frozen=True)
@@ -364,6 +366,7 @@ def _event(line: str) -> TraceEvent:  # noqa: C901, PLR0911, PLR0912 - one branc
             timed_out=event.get("timed_out") is True,
             digest_ok=event.get("digest_ok") is True,
             duration_seconds=_number(event.get("duration_seconds")),
+            prompt_index=_int(event.get("prompt_index")),
         )
     if name in {"goal_accepted", "goal_rejected", "goal_exhausted"}:
         goal_kind: Literal["goal_accepted", "goal_rejected", "goal_exhausted"] = (
@@ -377,6 +380,7 @@ def _event(line: str) -> TraceEvent:  # noqa: C901, PLR0911, PLR0912 - one branc
         return GoalEvent(
             type=goal_kind,
             reason=reason if isinstance(reason, str) else "",
+            prompt_index=_int(event.get("prompt_index")),
         )
     if name in {"guardrail_block", "guardrail_replace"}:
         guardrail = event.get("guardrail")

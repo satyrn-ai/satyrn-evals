@@ -137,7 +137,7 @@ class RuntimeCompletionFollowupsBlock(BaseModel):
 
 
 class RuntimeAcceptanceVerificationBlock(BaseModel):
-    """The fixed acceptance verification policy that the agent reported."""
+    """The fixed single-check acceptance verification policy that the agent reported."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -148,6 +148,30 @@ class RuntimeAcceptanceVerificationBlock(BaseModel):
     acceptance_file: NonEmptyStr
     acceptance_sha256: Sha256Hex
     acceptance_command_sha256: Sha256Hex
+    acceptance_timeout_seconds: int
+
+
+class RuntimeAcceptanceStepBlock(BaseModel):
+    """One ordered public acceptance step that the agent reported."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    file: NonEmptyStr
+    sha256: Sha256Hex
+    command_sha256: Sha256Hex
+
+
+class RuntimeAcceptanceStepsVerificationBlock(BaseModel):
+    """The fixed ordered acceptance verification policy that the agent reported."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    require_verification: bool
+    acceptance_goal: bool
+    verification_max_attempts: int
+    goal_output_retries: int
+    acceptance_manifest_sha256: Sha256Hex
+    acceptance_steps: tuple[RuntimeAcceptanceStepBlock, ...] = Field(min_length=1)
     acceptance_timeout_seconds: int
 
 
@@ -168,7 +192,11 @@ class RuntimeConfigurationBlock(BaseModel):
     compaction_keep_recent_tokens: int | None = None
     model_profile: RuntimeModelProfileBlock | None = None
     completion_followups: RuntimeCompletionFollowupsBlock | None = None
-    acceptance_verification: RuntimeAcceptanceVerificationBlock | None = None
+    acceptance_verification: (
+        RuntimeAcceptanceVerificationBlock
+        | RuntimeAcceptanceStepsVerificationBlock
+        | None
+    ) = None
 
 
 class ConfigurationBlock(BaseModel):

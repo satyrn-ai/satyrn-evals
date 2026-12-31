@@ -186,6 +186,21 @@
           ],
           "default": null
         },
+        "acceptance_steps": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/AcceptanceInputs"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Acceptance Steps"
+        },
         "extensions": {
           "default": [],
           "items": {

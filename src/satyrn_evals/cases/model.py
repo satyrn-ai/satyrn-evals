@@ -107,6 +107,22 @@ class PromptsInputs(BaseModel):
     skills: tuple[RelativePosixPath, ...] = ()
     system_prefix: RelativePosixPath | None = None
     acceptance: AcceptanceInputs | None = None
+    acceptance_steps: tuple[AcceptanceInputs, ...] | None = None
+
+    @model_validator(mode="after")
+    def _acceptance_steps_are_complete(self) -> Self:
+        if self.acceptance is not None and self.acceptance_steps is not None:
+            raise ValueError(
+                "inputs must not declare both acceptance and acceptance_steps"
+            )
+        if self.acceptance_steps is None:
+            return self
+        if not self.acceptance_steps:
+            raise ValueError("acceptance_steps must not be empty")
+        files = [step.file for step in self.acceptance_steps]
+        if len(set(files)) != len(files):
+            raise ValueError("acceptance_steps must use distinct files")
+        return self
 
 
 type Inputs = InstructionInputs | PromptsInputs

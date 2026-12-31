@@ -10,11 +10,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from satyrn_evals.cases.acceptance import MANIFEST_FILENAME
 from satyrn_evals.sandbox.pi_config import pi_model_id
 from satyrn_evals.sandbox.pinned import pinned_block, pinned_string
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
 
     from satyrn_evals.sandbox.model_profile import ModelSettings
 
@@ -148,15 +149,38 @@ def acceptance_command_sha256(command: tuple[str, ...]) -> str:
     return hashlib.sha256("\0".join(command).encode()).hexdigest()
 
 
-def acceptance_verification_config(
+def acceptance_verification_config(  # noqa: PLR0913 - mirrors the case acceptance fields.
     *,
     require_verification: bool,
     acceptance_goal: bool,
-    acceptance_file: str | None,
-    acceptance_sha256: str | None,
-    acceptance_command: tuple[str, ...],
+    acceptance_file: str | None = None,
+    acceptance_sha256: str | None = None,
+    acceptance_command: tuple[str, ...] = (),
+    acceptance_manifest_sha256: str | None = None,
+    acceptance_steps: Sequence[tuple[str, str, tuple[str, ...]]] = (),
 ) -> dict[str, object]:
     """Return the fixed acceptance verification configuration evidence."""
+    if acceptance_steps or acceptance_manifest_sha256 is not None:
+        if acceptance_manifest_sha256 is None or not acceptance_steps:
+            raise ValueError(
+                "Acceptance verification requires the ordered manifest and steps"
+            )
+        return {
+            "require_verification": require_verification,
+            "acceptance_goal": acceptance_goal,
+            "verification_max_attempts": ACCEPTANCE_VERIFICATION_MAX_ATTEMPTS,
+            "goal_output_retries": GOAL_OUTPUT_RETRIES,
+            "acceptance_manifest_sha256": acceptance_manifest_sha256,
+            "acceptance_steps": [
+                {
+                    "file": file,
+                    "sha256": sha256,
+                    "command_sha256": acceptance_command_sha256(command),
+                }
+                for file, sha256, command in acceptance_steps
+            ],
+            "acceptance_timeout_seconds": ACCEPTANCE_CHECK_TIMEOUT_SECONDS,
+        }
     if acceptance_file is None or acceptance_sha256 is None:
         raise ValueError("Acceptance verification requires an acceptance declaration")
     return {
@@ -188,6 +212,7 @@ class AgentInputs:
     acceptance_file: str | None = None
     acceptance_sha256: str | None = None
     acceptance_command: tuple[str, ...] = ()
+    acceptance_manifest_sha256: str | None = None
 
     @property
     def declared(self) -> bool:
@@ -204,6 +229,7 @@ class AgentInputs:
             or self.require_verification
             or self.acceptance_goal
             or self.acceptance_file is not None
+            or self.acceptance_manifest_sha256 is not None
         )
 
 
@@ -256,6 +282,7 @@ def _explicit_input_arguments(inputs: AgentInputs) -> tuple[str, ...]:
         inputs.require_verification
         or inputs.acceptance_goal
         or inputs.acceptance_file is not None
+        or inputs.acceptance_manifest_sha256 is not None
     ):
         raise ValueError(
             "Pi does not support acceptance verification; --require-verification and --acceptance-goal are supported only with --agent satyrn-agent"
@@ -352,7 +379,10 @@ class AgentSpec:
         if not prompts:
             raise ValueError("A trial needs at least one prompt")
         if inputs.declared:
-            if len(prompts) == 1:
+            use_sequence = (
+                len(prompts) > 1 or inputs.acceptance_manifest_sha256 is not None
+            )
+            if not use_sequence:
                 if self.input_commands is None:
                     raise ValueError(
                         f"{self.name} does not support extensions or skills"
@@ -500,8 +530,11 @@ def _thinking_arguments(thinking: str) -> tuple[str, ...]:
     return ("--think", thinking)
 
 
-def _satyrn_agent_input_arguments(
-    inputs: AgentInputs, settings: ModelSettings | None = None
+def _satyrn_agent_input_arguments(  # noqa: PLR0912 - one block per explicit policy flag.
+    inputs: AgentInputs,
+    settings: ModelSettings | None = None,
+    *,
+    state_dir: Path | None = None,
 ) -> tuple[str, ...]:
     flags: list[str] = []
     for skill in inputs.skills:
@@ -547,6 +580,18 @@ def _satyrn_agent_input_arguments(
         flags.append("--require-verification")
     if inputs.acceptance_goal:
         flags.append("--acceptance-goal")
+    if inputs.acceptance_manifest_sha256 is not None:
+        manifest = (
+            Path("state") if state_dir is None else state_dir
+        ) / MANIFEST_FILENAME
+        flags.extend(
+            (
+                "--acceptance-manifest",
+                str(manifest),
+                "--acceptance-manifest-sha256",
+                inputs.acceptance_manifest_sha256,
+            )
+        )
     return tuple(flags)
 
 
@@ -670,7 +715,12 @@ def _satyrn_agent_input_sequence_commands(  # noqa: PLR0913 - mirrors the sequen
         frontend=frontend,
         request_limit=request_limit,
     )[0]
-    return ((*command, *_satyrn_agent_input_arguments(inputs, settings)),)
+    return (
+        (
+            *command,
+            *_satyrn_agent_input_arguments(inputs, settings, state_dir=state_dir),
+        ),
+    )
 
 
 def _satyrn_agent_pax_sequence_commands(
