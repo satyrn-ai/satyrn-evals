@@ -350,3 +350,15 @@ ignore `_FrameworkAdded` parts and match the prepared prompt. ds4-py `c22e0a4`
 adds that projection rule with a regression test using a model that announces
 framing notes. Full ds4-py suite: 3,364 passed, 23 skipped; `prek
 run --all-files` passed.
+
+
+## Cleared tool-results note recovery (a3bc941)
+
+The fixed-stack control slot C1 failed at compaction after Pydantic AI Harness
+`ClearToolResults` rewrote its truncation `CompactionPart` with a changed
+cleared-result count. That in-place rewrite drops the request metadata key;
+the binder could not recover the previous bound key, so `plan_tail` reported
+a missing bound record. ds4-py `a3bc941` normalizes the cleared-results note
+when matching unkeyed candidates and keeps the bound key; regression test
+covers `plan_tail` after the count changes. Full ds4-py suite: 3,365 passed,
+23 skipped; `prek run --all-files` passed.
