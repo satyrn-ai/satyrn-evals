@@ -402,3 +402,16 @@ the minimal Pax arguments. The capability keeps its default nudge action and
 call thresholds (`repeated_result=3`, `repeated_call=5`, `alternating_calls=3`,
 `window=10`) and its existing thinking-only stream channels. Launcher test
 updated; ds4-py suite 3,366 passed, 23 skipped; `prek run --all-files` passed.
+
+
+## Omit workspace symlinks from verifier snapshots
+
+The M-04 confirmation gate slot G3 created a full Python virtual environment
+in the workspace, which includes a `venv/bin/python` symbolic link. The
+verifier workspace copy rejected the link, turning a trial with a hidden-grade
+submission into `grader_failed`. The trusted copy now omits symlinks without
+following them; hidden grader data remains outside the workspace and layout
+reporting still records agent-created links. Regression tests cover parent and
+file links, the verifier snapshot, and the AgentClinic verifier tree. Full
+Evals suite: 942 passed, 28 skipped, 98 subtests passed; `prek run --all-files`
+passed.

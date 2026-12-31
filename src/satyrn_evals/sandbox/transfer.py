@@ -108,7 +108,10 @@ def _copy_directory(
         destination_path = destination / entry.name
         info = entry.stat(follow_symlinks=False)
         if stat.S_ISLNK(info.st_mode):
-            raise ValueError(f"symbolic link not allowed: {source_path}")
+            # Agents may create links in their workspace (for example a venv
+            # interpreter). Never follow or copy them; omit the link so the
+            # verifier snapshot stays inside the declared tree.
+            continue
         if stat.S_ISDIR(info.st_mode):
             child_source = _open_child_directory(
                 source_fd, entry.name, source_path, create=False
@@ -142,7 +145,7 @@ def _copy_directory(
 
 
 def copy_declared_tree(source: Path, destination: Path) -> None:
-    """Copy a tree while rejecting links and special files below each root."""
+    """Copy a tree while omitting links and rejecting special files below each root."""
     source_fd = _open_directory(source)
     try:
         destination_fd = _open_directory(destination, create=True)

@@ -488,10 +488,12 @@ print('trial-done')
         self.assertEqual(result.exit_code, 0)
         self.assertEqual(stdout.read_text().strip(), "missing")
 
-    async def test_transfer_rejects_symlink(self) -> None:
-        (self.workspace / "link").symlink_to(self.root / "outside.txt")
-        with self.assertRaises(ValueError):
-            snapshot_agent_workspace(self.workspace, self.trial / "snapshot")
+    async def test_transfer_omits_symlink(self) -> None:
+        outside = self.root / "outside.txt"
+        outside.write_text("outside")
+        (self.workspace / "link").symlink_to(outside)
+        snapshot_agent_workspace(self.workspace, self.trial / "snapshot")
+        self.assertFalse((self.trial / "snapshot" / "link").exists())
 
     async def test_timeout_returns_124_and_stops_descendants(self) -> None:
         pid_file = self.workspace / "timeout-grandchild.pid"

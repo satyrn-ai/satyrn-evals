@@ -159,15 +159,16 @@ def test_the_offline_verifier_tree_matches_the_production_layout(
         assert (paths.root / name).is_dir()
 
 
-def test_the_offline_verifier_tree_refuses_a_linked_submission(
+def test_the_offline_verifier_tree_omits_a_linked_submission(
     tmp_path: Path,
 ) -> None:
-    """The trusted copy refuses a link, so the proof grades what a trial grades."""
+    """The trusted copy omits a link without following it."""
     source = tmp_path / "submission"
     shutil.copytree(loaded().workspace, source)
     (source / "escape.py").symlink_to("/etc/hostname")
-    with pytest.raises(ValueError, match="symbolic link"):
-        _verifier_tree_from(tmp_path, source)
+    paths = _verifier_tree_from(tmp_path, source)
+    assert paths.workspace.is_dir()
+    assert not (paths.workspace / "escape.py").exists()
 
 
 def test_the_offline_grader_passes_the_real_known_good_baseline(

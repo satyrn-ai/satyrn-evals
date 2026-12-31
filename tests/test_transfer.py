@@ -46,21 +46,21 @@ class TransferTests(unittest.TestCase):
         self.assertEqual((self.destination / "nested/file.txt").read_text(), "expected")
         self.assertEqual((self.destination / "root.txt").read_text(), "root")
 
-    def test_parent_directory_symlink_is_rejected(self) -> None:
+    def test_parent_directory_symlink_is_omitted(self) -> None:
         outside = self.root / "outside"
         outside.mkdir()
         (outside / "secret.txt").write_text("secret")
         (self.source / "linked").symlink_to(outside, target_is_directory=True)
-        with self.assertRaisesRegex(ValueError, "symbolic link"):
-            copy_declared_tree(self.source, self.destination)
+        copy_declared_tree(self.source, self.destination)
+        self.assertFalse((self.destination / "linked").exists())
         self.assertFalse((self.destination / "secret.txt").exists())
 
-    def test_file_symlink_is_rejected(self) -> None:
+    def test_file_symlink_is_omitted(self) -> None:
         secret = self.root / "secret.txt"
         secret.write_text("secret")
         (self.source / "link.txt").symlink_to(secret)
-        with self.assertRaisesRegex(ValueError, "symbolic link"):
-            copy_declared_tree(self.source, self.destination)
+        copy_declared_tree(self.source, self.destination)
+        self.assertFalse((self.destination / "link.txt").exists())
 
     def test_fifo_is_rejected(self) -> None:
         os.mkfifo(self.source / "pipe")
@@ -104,14 +104,14 @@ class TransferTests(unittest.TestCase):
         copy_declared_file(source, self.destination / "copy.txt")
         self.assertEqual((self.destination / "copy.txt").read_text(), "expected")
 
-    def test_verifier_snapshot_contains_no_hidden_symlink(self) -> None:
+    def test_verifier_snapshot_omits_hidden_symlink(self) -> None:
         (self.source / "app.py").write_text("print('ok')")
         hidden = self.root / "hidden.json"
         hidden.write_text("secret")
         (self.source / "grader-link").symlink_to(hidden)
         verifier = self.root / "verifier-workspace"
-        with self.assertRaisesRegex(ValueError, "symbolic link"):
-            snapshot_agent_workspace(self.source, verifier)
+        snapshot_agent_workspace(self.source, verifier)
+        self.assertTrue((verifier / "app.py").is_file())
         self.assertFalse((verifier / "grader-link").exists())
         self.assertFalse((verifier / "hidden.json").exists())
 
