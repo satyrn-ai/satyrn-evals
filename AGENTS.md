@@ -67,9 +67,9 @@ copied theme in `docs/stylesheets/`, `docs/assets/` and `overrides/`. See
 [ADR 0004](docs/adr/0004-publish-project-records.md).
 
 Zensical publishes every Markdown file in `docs/` as a public page. Internal-only material
-stays outside `docs/` or in `exclude_docs`. Add each public page to `nav` in `zensical.toml`.
-Review every new record for credentials, tokens, host paths and personal data before merge:
-a published page cannot be unsent.
+stays outside `docs/` or in `exclude_docs`. A page joins `nav` in `zensical.toml` only when a
+reviewer has read it for credentials, tokens, host paths and personal data: a published page
+cannot be unsent. Review a record before it joins the navigation, not after it merges.
 
 [Documentation](.agents/skills/satyrn-evals/references/docs.md) gives the build and serve
 commands and how a page joins the navigation.

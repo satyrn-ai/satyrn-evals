@@ -83,6 +83,7 @@ nav = [
   ] },
   { "Research" = [
     "research/2026-12-29-nvidia-gpu-architectures-build.md",
+    "research/2026-12-25-nono-windows-port-assessment.md",
     "research/2026-12-13-eval-framework-verdict.md",
     "research/2026-12-13-m3.3-harness-verification.md",
     "research/2026-12-13-macos-metal-gate.md",
