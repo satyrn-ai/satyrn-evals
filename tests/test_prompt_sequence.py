@@ -379,6 +379,66 @@ def test_satyrn_agent_sequence_writes_the_prompt_file_and_trace(
     asyncio.run(sandbox.close())
 
 
+def test_validation_prompt_limit_slices_prompts_and_applies_overrides(
+    tmp_path: Path,
+) -> None:
+    host_path = attempt_helpers.write_sandbox_host(tmp_path)
+    case = _sequence_case(tmp_path, prompts=(FIRST_PROMPT, SECOND_PROMPT, THIRD_PROMPT))
+    config = EngineConfig(
+        sandbox_provider="nono",
+        host_profile_path=host_path,
+        run_root=tmp_path / "run",
+        model_profile=fixture_model_profile(tmp_path),
+        agent=SATYRN_AGENT,
+        prompt_limit=1,
+        request_limit=40,
+        timeout_seconds=300,
+    )
+    attempt = prepare_attempt("pydantic-evals", config, case, agent=SATYRN_AGENT)
+    runner = FakeRunner()
+    provider = FakeProvider(runner)
+    attempt.sandbox = AttemptSandbox(attempt, provider)
+
+    assert attempt.prompts == (FIRST_PROMPT,)
+    assert (attempt.artifacts / "instruction.md").read_text() == FIRST_PROMPT + "\n"
+    assert not (attempt.artifacts / "prompts").exists()
+    agent_config = json.loads((attempt.artifacts / "agent-config.json").read_text())
+    assert agent_config["session"] == "disabled"
+    assert agent_config["prompt_limit"] == 1
+    assert agent_config["prompt_count"] == 1
+    assert agent_config["request_limit"] == 40
+    assert agent_config["timeout_seconds"] == 300
+    assert attempt.agent.timeout_seconds == 300
+
+    events = (
+        attempt.artifacts
+        / "pi"
+        / "satyrn-agent"
+        / "sessions"
+        / "session-one"
+        / "events.jsonl"
+    )
+    events.parent.mkdir(parents=True)
+    events.write_text(
+        json.dumps({"kind": "run_start", "payload": {}})
+        + "\n"
+        + json.dumps({"kind": "run_end", "payload": {}})
+        + "\n"
+    )
+    with patch(
+        "satyrn_evals.runtime.sandbox.LocalModelServer.start",
+        new=AsyncMock(return_value=FakeServer()),
+    ):
+        asyncio.run(run_agent_async(attempt, provider))
+
+    assert len(runner.requests) == 1
+    request = runner.requests[0]
+    assert request.timeout_seconds == 300
+    assert request.argv[request.argv.index("--request-limit") + 1] == "40"
+    assert request.argv[request.argv.index("--prompt") + 1] == FIRST_PROMPT
+    assert "--prompt-sequence-file" not in request.argv
+
+
 def test_sequence_stops_at_the_first_failed_prompt(
     host_profile: Path, tmp_path: Path
 ) -> None:

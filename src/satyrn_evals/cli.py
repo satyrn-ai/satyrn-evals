@@ -115,6 +115,21 @@ def _add_run_arguments(run: argparse.ArgumentParser) -> None:
         help="Expose only these comma-separated Satyrn Agent tools; default keeps the profile tool set.",
     )
     run.add_argument(
+        "--request-limit",
+        type=_positive_int,
+        help="Override the Satyrn Agent model request limit; default is 200.",
+    )
+    run.add_argument(
+        "--prompt-limit",
+        type=_positive_int,
+        help="Run only the first N prompts of a prompt-sequence case; default uses all prompts.",
+    )
+    run.add_argument(
+        "--timeout-seconds",
+        type=_positive_int,
+        help="Override the agent command timeout for this trial; default uses the agent timeout.",
+    )
+    run.add_argument(
         "--compaction-keep-recent-tokens",
         help="Retain this many recent tokens after Satyrn Agent automatic compaction; default uses the ds4-py tail budget.",
     )
@@ -388,6 +403,28 @@ def _int(values: dict[str, object], key: str) -> int:
     return value
 
 
+def _optional_int(values: dict[str, object], key: str) -> int | None:
+    value = values.get(key)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{key} must be an integer")
+    return value
+
+
+def _validation_overrides(
+    values: dict[str, object], *, satyrn_agent: bool
+) -> tuple[int | None, int | None, int | None]:
+    request_limit = _optional_int(values, "request_limit")
+    if request_limit is not None and not satyrn_agent:
+        raise ValueError("--request-limit is supported only with --agent satyrn-agent")
+    return (
+        request_limit,
+        _optional_int(values, "prompt_limit"),
+        _optional_int(values, "timeout_seconds"),
+    )
+
+
 def _case_id(values: dict[str, object]) -> CaseId:
     return _text(values, "case")
 
@@ -563,6 +600,9 @@ def _run(values: dict[str, object]) -> int:
     tool_allowlist = parse_tool_allowlist(_optional_text(values, "tool_allowlist"))
     if tool_allowlist is not None and agent.toolchain != "satyrn-agent":
         raise ValueError("--tool-allowlist is supported only with --agent satyrn-agent")
+    request_limit, prompt_limit, timeout_seconds = _validation_overrides(
+        values, satyrn_agent=agent.toolchain == "satyrn-agent"
+    )
     keep_recent_tokens = parse_keep_recent_tokens(
         _optional_text(values, "compaction_keep_recent_tokens")
     )
@@ -618,6 +658,9 @@ def _run(values: dict[str, object]) -> int:
         agent=agent,
         arm=arm,
         tool_allowlist=tool_allowlist,
+        request_limit=request_limit,
+        prompt_limit=prompt_limit,
+        timeout_seconds=timeout_seconds,
         compaction_keep_recent_tokens=keep_recent_tokens,
         apply_model_profile=apply_model_profile,
         completion_followups=completion_followups,

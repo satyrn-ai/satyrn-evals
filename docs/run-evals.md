@@ -519,6 +519,31 @@ uv run --frozen satyrn-evals run \
   --run-root <run-root>
 ```
 
+Add `--prompt-limit <n>`, `--request-limit <n>`, and `--timeout-seconds <n>` to
+bound one run. Use these options for a short validation smoke, not for a
+counted trial. `--prompt-limit` runs only the first `n` prompts of an ordered
+case and writes only those prompts to the trial artifact. `--request-limit`
+overrides the Satyrn Agent request limit and is valid only with
+`--agent satyrn-agent`. `--timeout-seconds` overrides the agent command
+timeout for one run. The request limit changes the command digest. The
+runtime configuration block records the effective prompt, request, and timeout
+overrides. For example, a one-prompt skill validation
+smoke can use:
+
+```bash
+uv run --frozen satyrn-evals run \
+  --case agentclinic-medium-r2-feature-easy-superpowers \
+  --provider nono \
+  --agent satyrn-agent-pax \
+  --tool-allowlist read_file,write_file,edit_file,shell \
+  --prompt-limit 1 \
+  --request-limit 40 \
+  --timeout-seconds 300 \
+  --host-profile <host-profile.json> \
+  --model-profile <model-profile.json> \
+  --run-root <run-root>
+```
+
 Add `--compaction-keep-recent-tokens <n>` to set the recent-context tail that
 Satyrn Agent automatic compaction retains. The value is a positive integer
 smaller than the model context window. The option is valid only with

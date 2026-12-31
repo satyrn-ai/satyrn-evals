@@ -162,6 +162,9 @@ class RuntimeConfigurationBlock(BaseModel):
     skill_paths: tuple[str, ...] = ()
     extension_paths: tuple[str, ...] = ()
     tool_allowlist: tuple[str, ...] | None = None
+    prompt_limit: int | None = None
+    request_limit: int | None = None
+    timeout_seconds: int | None = None
     compaction_keep_recent_tokens: int | None = None
     model_profile: RuntimeModelProfileBlock | None = None
     completion_followups: RuntimeCompletionFollowupsBlock | None = None
@@ -328,6 +331,21 @@ def _require_one_model(record: PublicRecord) -> None:
         )
 
 
+def _runtime_exclusions(runtime: RuntimeConfigurationBlock) -> dict[str, object]:
+    """Return the unset optional runtime fields that the record omits."""
+    fields: tuple[tuple[str, object], ...] = (
+        ("tool_allowlist", runtime.tool_allowlist),
+        ("prompt_limit", runtime.prompt_limit),
+        ("request_limit", runtime.request_limit),
+        ("timeout_seconds", runtime.timeout_seconds),
+        ("compaction_keep_recent_tokens", runtime.compaction_keep_recent_tokens),
+        ("model_profile", runtime.model_profile),
+        ("completion_followups", runtime.completion_followups),
+        ("acceptance_verification", runtime.acceptance_verification),
+    )
+    return {name: True for name, value in fields if value is None}
+
+
 def write_record(record: PublicRecord, path: Path) -> None:
     """Write one public record as the one JSON artifact of a trial."""
     _require_one_model(record)
@@ -341,18 +359,7 @@ def write_record(record: PublicRecord, path: Path) -> None:
     if record.workspace is None:
         excluded["workspace"] = True
     runtime = record.configuration.runtime
-    runtime_excluded: dict[str, object] = {}
-    if runtime is not None:
-        if runtime.tool_allowlist is None:
-            runtime_excluded["tool_allowlist"] = True
-        if runtime.compaction_keep_recent_tokens is None:
-            runtime_excluded["compaction_keep_recent_tokens"] = True
-        if runtime.model_profile is None:
-            runtime_excluded["model_profile"] = True
-        if runtime.completion_followups is None:
-            runtime_excluded["completion_followups"] = True
-        if runtime.acceptance_verification is None:
-            runtime_excluded["acceptance_verification"] = True
+    runtime_excluded = _runtime_exclusions(runtime) if runtime is not None else {}
     if runtime_excluded:
         excluded["configuration"] = {"runtime": runtime_excluded}
     path.write_text(

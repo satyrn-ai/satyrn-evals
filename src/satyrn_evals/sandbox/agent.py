@@ -179,6 +179,7 @@ class AgentInputs:
     skills: tuple[str, ...] = ()
     system_prefix: str | None = None
     tool_allowlist: tuple[str, ...] | None = None
+    request_limit: int | None = None
     compaction_keep_recent_tokens: int | None = None
     apply_model_profile: bool = False
     completion_followups: bool = False
@@ -196,6 +197,7 @@ class AgentInputs:
             or self.skills
             or self.system_prefix is not None
             or self.tool_allowlist is not None
+            or self.request_limit is not None
             or self.compaction_keep_recent_tokens is not None
             or self.apply_model_profile
             or self.completion_followups
@@ -238,6 +240,8 @@ def _explicit_input_arguments(inputs: AgentInputs) -> tuple[str, ...]:
         raise ValueError(
             "Pi keeps its fixed read, bash, edit, and write tool allowlist"
         )
+    if inputs.request_limit is not None:
+        raise ValueError("Pi does not expose the Satyrn Agent request limit")
     if inputs.compaction_keep_recent_tokens is not None:
         raise ValueError("Pi does not expose the Satyrn Agent compaction window")
     if inputs.apply_model_profile:
@@ -552,6 +556,7 @@ def _satyrn_agent_command(
     *,
     thinking: str = "off",
     frontend: str = "stock",
+    request_limit: int = SATYRN_AGENT_REQUEST_LIMIT,
 ) -> tuple[str, ...]:
     pax_arguments = ("--ui", "pax") if frontend == "pax" else ()
     return (
@@ -562,7 +567,7 @@ def _satyrn_agent_command(
         instruction,
         *_thinking_arguments(thinking),
         "--request-limit",
-        str(SATYRN_AGENT_REQUEST_LIMIT),
+        str(request_limit),
         "--no-context-files",
         "--no-skills",
     )
@@ -581,9 +586,18 @@ def _satyrn_agent_input_command(
         if inputs.apply_model_profile and settings is not None
         else "off"
     )
+    request_limit = (
+        inputs.request_limit
+        if inputs.request_limit is not None
+        else SATYRN_AGENT_REQUEST_LIMIT
+    )
     return (
         *_satyrn_agent_command(
-            executable, instruction, thinking=thinking, frontend=frontend
+            executable,
+            instruction,
+            thinking=thinking,
+            frontend=frontend,
+            request_limit=request_limit,
         ),
         *_satyrn_agent_input_arguments(inputs, settings),
     )
@@ -601,13 +615,14 @@ def _satyrn_agent_pax_input_command(
     return _satyrn_agent_input_command(executable, instruction, inputs, frontend="pax")
 
 
-def _satyrn_agent_sequence_commands(
+def _satyrn_agent_sequence_commands(  # noqa: PLR0913 - mirrors the sequence command builder.
     executable: Path,
     prompts: tuple[str, ...],
     state_dir: Path,
     *,
     thinking: str = "off",
     frontend: str = "stock",
+    request_limit: int = SATYRN_AGENT_REQUEST_LIMIT,
 ) -> tuple[tuple[str, ...], ...]:
     del prompts
     sequence_file = state_dir / "prompts.json"
@@ -621,7 +636,7 @@ def _satyrn_agent_sequence_commands(
             str(sequence_file),
             *_thinking_arguments(thinking),
             "--request-limit",
-            str(SATYRN_AGENT_REQUEST_LIMIT),
+            str(request_limit),
             "--no-context-files",
             "--no-skills",
         ),
@@ -642,8 +657,18 @@ def _satyrn_agent_input_sequence_commands(  # noqa: PLR0913 - mirrors the sequen
         if inputs.apply_model_profile and settings is not None
         else "off"
     )
+    request_limit = (
+        inputs.request_limit
+        if inputs.request_limit is not None
+        else SATYRN_AGENT_REQUEST_LIMIT
+    )
     command = _satyrn_agent_sequence_commands(
-        executable, prompts, state_dir, thinking=thinking, frontend=frontend
+        executable,
+        prompts,
+        state_dir,
+        thinking=thinking,
+        frontend=frontend,
+        request_limit=request_limit,
     )[0]
     return ((*command, *_satyrn_agent_input_arguments(inputs, settings)),)
 
