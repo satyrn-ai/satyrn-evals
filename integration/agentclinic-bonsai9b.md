@@ -379,3 +379,15 @@ The cleared-note screen 2 gate slot exposed two acceptance-gate runtime faults:
 
 Regression tests cover project Python selection and one-retry Goal exhaustion.
 Agent suite: 915 passed, 35 skipped; `prek run --all-files` passed.
+
+
+## Bound merged request recovery (1d17b2b)
+
+The cleared-note screen 2 control exposed another compaction-binder interaction
+with `ClearToolResults`. Pydantic AI can bind a processed merged request while
+a later canonical history keeps the source requests separate; the missing bound
+key then failed `plan_tail`. ds4-py `1d17b2b` rejoins that exact separated run
+to the bound request by part projection, and applies cleared-note recovery
+when keying normal requests too. Regression tests cover separate-history
+recovery and repeated cleared-note count changes. Full ds4-py suite: 3,366
+passed, 23 skipped; `prek run --all-files` passed.
