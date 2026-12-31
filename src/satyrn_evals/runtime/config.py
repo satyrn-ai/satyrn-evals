@@ -26,6 +26,9 @@ class EngineConfig:
     agent: AgentSpec = PI_AGENT
     arm: str | None = None
     tool_allowlist: tuple[str, ...] | None = None
+    request_limit: int | None = None
+    prompt_limit: int | None = None
+    timeout_seconds: int | None = None
     compaction_keep_recent_tokens: int | None = None
     apply_model_profile: bool = False
     completion_followups: bool = False

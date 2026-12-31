@@ -15,6 +15,7 @@ from satyrn_evals.runtime.record import PublicRecord
 from satyrn_evals.sandbox.agent import (
     PI_AGENT,
     SATYRN_AGENT,
+    SATYRN_AGENT_PAX,
     AgentInputs,
     agent_for_model,
     parse_tool_allowlist,
@@ -150,6 +151,73 @@ def test_satyrn_agent_command_default_is_unchanged_and_allowlist_is_explicit(
         )
         != selected.digest()
     )
+
+
+def test_satyrn_agent_request_limit_override_reaches_commands_and_digest(
+    tmp_path: Path,
+) -> None:
+    selected = agent_for_model(model_settings(), SATYRN_AGENT_PAX)
+    executable = Path("/toolchain/satyrn-agent")
+    inputs = AgentInputs(request_limit=40)
+
+    single = selected.commands_for(executable, ("fix",), tmp_path, inputs=inputs)[0]
+    sequence = selected.commands_for(
+        executable, ("first", "second"), tmp_path / "state", inputs=inputs
+    )[0]
+    default = selected.commands_for(executable, ("fix",), tmp_path)[0]
+
+    assert default[default.index("--request-limit") + 1] == "200"
+    assert single[single.index("--request-limit") + 1] == "40"
+    assert sequence[sequence.index("--request-limit") + 1] == "40"
+    assert selected.digest(inputs=inputs) != selected.digest()
+
+
+def test_pi_rejects_a_request_limit(tmp_path: Path) -> None:
+    selected = agent_for_model(model_settings())
+    inputs = AgentInputs(request_limit=40)
+
+    with pytest.raises(ValueError, match="request limit"):
+        selected.commands_for(Path("/toolchain/pi"), ("fix",), tmp_path, inputs=inputs)
+
+
+def test_validation_overrides_reach_the_record_runtime_identity(
+    tmp_path: Path,
+) -> None:
+    temporary = _case(tmp_path)
+    case = load_case(temporary.entry, temporary.root)
+    config = EngineConfig(
+        sandbox_provider="nono",
+        host_profile_path=tmp_path / "host.json",
+        run_root=tmp_path / "run",
+        model_profile=fixture_model_profile(tmp_path),
+        agent=SATYRN_AGENT,
+        prompt_limit=1,
+        request_limit=40,
+        timeout_seconds=300,
+    )
+    attempt = prepare_attempt("pydantic-evals", config, case, agent=SATYRN_AGENT)
+    _write_session_events(
+        attempt,
+        _event(
+            "configuration_effective",
+            remediations="none",
+            context_files=False,
+            skills=False,
+            skill_paths=[],
+            extension_paths=[],
+        ),
+    )
+    record, stored = _record(attempt)
+
+    runtime = cast(
+        "dict[str, object]",
+        cast("dict[str, object]", stored["configuration"])["runtime"],
+    )
+    assert runtime["prompt_limit"] == 1
+    assert runtime["request_limit"] == 40
+    assert runtime["timeout_seconds"] == 300
+    assert attempt.agent.timeout_seconds == 300
+    assert record.configuration.effective_sha256 is not None
 
 
 def test_pi_rejects_a_tool_allowlist(tmp_path: Path) -> None:

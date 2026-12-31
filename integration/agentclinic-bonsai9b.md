@@ -312,3 +312,17 @@ with the actual ds4-py source at `45e4cc2`; its Evals lock metadata was not
 updated before the run and still named `4f89b08`. Record that distinction in
 the M-03a results; do not treat the archived lock text as the installed source
 identity.
+
+## Validation-only run overrides (prompt, request, timeout)
+
+The M-03a validation smoke ran the full four-prompt Feature case and hit the
+agent 1,200-second timeout during prompt 3. Satyrn Evals `run` now accepts
+three optional validation overrides: `--prompt-limit N` slices an ordered
+case to its first N prompts, `--request-limit N` overrides the Satyrn Agent
+request limit (default 200), and `--timeout-seconds N` overrides the agent
+command timeout. The defaults are unchanged for counted runs. The request
+limit changes the command digest; all three overrides are recorded in
+`agent-config.json` and `configuration.runtime` on the public record.
+Worker validation uses one prompt, request limit 40, and a 300-second agent
+timeout. Regression tests cover the command flags, prompt slicing, override
+recording, and CLI rejection of `--request-limit` for Pi.

@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -111,6 +111,7 @@ class Attempt:
     arm: str | None = None
     command_sha256: Sha256Hex | None = None
     inputs_sha256: Sha256Hex | None = None
+    prompts: tuple[str, ...] | None = None
 
 
 _PUBLIC_STAGES: dict[InternalStage, ErrorStage] = {
@@ -193,7 +194,7 @@ def _model_argument_shape(
 
 
 def _runtime_configuration(attempt: Attempt) -> RuntimeConfigurationBlock | None:
-    """Return the runtime settings that the agent reported, if it reported them."""
+    """Return the runtime settings that the agent reported, with trial overrides."""
     if attempt.agent.toolchain != SATYRN_AGENT.toolchain:
         return None
     state_root = attempt.artifacts / "pi" / SATYRN_AGENT.toolchain
@@ -201,9 +202,23 @@ def _runtime_configuration(attempt: Attempt) -> RuntimeConfigurationBlock | None
         raw = read_satyrn_agent_effective_configuration(state_root)
     except OSError, ValueError:
         return None
+    overrides: dict[str, int] = {}
+    if attempt.config.prompt_limit is not None:
+        overrides["prompt_limit"] = attempt.config.prompt_limit
+    if attempt.config.request_limit is not None:
+        overrides["request_limit"] = attempt.config.request_limit
+    if attempt.config.timeout_seconds is not None:
+        overrides["timeout_seconds"] = attempt.config.timeout_seconds
     if raw is None:
-        return None
-    return RuntimeConfigurationBlock.model_validate(raw)
+        if not overrides:
+            return None
+        return RuntimeConfigurationBlock(
+            prompt_limit=attempt.config.prompt_limit,
+            request_limit=attempt.config.request_limit,
+            timeout_seconds=attempt.config.timeout_seconds,
+        )
+    runtime = RuntimeConfigurationBlock.model_validate(raw)
+    return runtime.model_copy(update=overrides) if overrides else runtime
 
 
 def _effective_configuration_sha256(
@@ -308,6 +323,7 @@ def _agent_inputs(case: LoadedCase, config: EngineConfig) -> AgentInputs:
         skills=case.skills,
         system_prefix=case.system_prefix,
         tool_allowlist=config.tool_allowlist,
+        request_limit=config.request_limit,
         compaction_keep_recent_tokens=config.compaction_keep_recent_tokens,
         apply_model_profile=config.apply_model_profile,
         completion_followups=config.completion_followups,
@@ -351,6 +367,20 @@ def preflight_identity(
     }
 
 
+def _attempt_prompts(case: LoadedCase, config: EngineConfig) -> tuple[str, ...]:
+    """Return the prompts for one trial, honoring an explicit validation slice."""
+    prompts = case.prompts
+    if config.prompt_limit is None:
+        return prompts
+    if config.prompt_limit < 1:
+        raise ValueError("--prompt-limit must be a positive integer")
+    if config.prompt_limit > len(prompts):
+        raise ValueError(
+            f"--prompt-limit {config.prompt_limit} exceeds the case prompt count {len(prompts)}"
+        )
+    return prompts[: config.prompt_limit]
+
+
 def prepare_attempt(
     engine: EngineName,
     config: EngineConfig,
@@ -359,6 +389,13 @@ def prepare_attempt(
 ) -> Attempt:
     """Copy the case workspace and write the trial inputs below the run root."""
     effective_agent = agent_for_model(config.model_profile.settings, agent)
+    if config.timeout_seconds is not None:
+        if config.timeout_seconds < 1:
+            raise ValueError("--timeout-seconds must be a positive integer")
+        effective_agent = replace(
+            effective_agent, timeout_seconds=config.timeout_seconds
+        )
+    prompts = _attempt_prompts(case, config)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     run_id = f"{engine}-{stamp}-{uuid.uuid4().hex[:6]}"
     workspace = config.run_root / "workspaces" / run_id
@@ -368,11 +405,11 @@ def prepare_attempt(
     pristine = pristine_map(workspace)
     launch_sha256 = map_sha256(pristine)
     (artifacts / "workspace-launch.sha256").write_text(launch_sha256 + "\n")
-    (artifacts / "instruction.md").write_text(case.instruction + "\n")
-    if len(case.prompts) > 1:
+    (artifacts / "instruction.md").write_text("\n\n".join(prompts) + "\n")
+    if len(prompts) > 1:
         prompt_dir = artifacts / "prompts"
         prompt_dir.mkdir()
-        for index, prompt in enumerate(case.prompts, start=1):
+        for index, prompt in enumerate(prompts, start=1):
             (prompt_dir / f"{index:02d}.md").write_text(prompt + "\n")
     (artifacts / "pristine.json").write_text(json.dumps(pristine, indent=2) + "\n")
     (artifacts / "model-profile.json").write_bytes(
@@ -388,7 +425,7 @@ def prepare_attempt(
     )
     agent_config: dict[str, object] = {
         **effective_agent.metadata(),
-        "session": "sequence" if len(case.prompts) > 1 else "disabled",
+        "session": "sequence" if len(prompts) > 1 else "disabled",
         "timeout_seconds": effective_agent.timeout_seconds,
         "command_sha256": command_sha256,
         "inputs_sha256": inputs_sha256,
@@ -396,6 +433,11 @@ def prepare_attempt(
     }
     if config.tool_allowlist is not None:
         agent_config["tool_allowlist"] = list(config.tool_allowlist)
+    if config.prompt_limit is not None:
+        agent_config["prompt_limit"] = config.prompt_limit
+        agent_config["prompt_count"] = len(prompts)
+    if config.request_limit is not None:
+        agent_config["request_limit"] = config.request_limit
     if config.compaction_keep_recent_tokens is not None:
         agent_config["compaction_keep_recent_tokens"] = (
             config.compaction_keep_recent_tokens
@@ -427,6 +469,7 @@ def prepare_attempt(
         arm=config.arm,
         command_sha256=command_sha256,
         inputs_sha256=inputs_sha256,
+        prompts=prompts,
         workspace_launch_sha256=launch_sha256,
     )
 
@@ -437,7 +480,8 @@ async def run_agent_async(attempt: Attempt, provider: SandboxProvider) -> None:
     if attempt.sandbox is None:
         attempt.sandbox = AttemptSandbox(attempt, provider)
     await attempt.sandbox.start()
-    result = await attempt.sandbox.run_agent(attempt.case.prompts)
+    prompts = attempt.prompts if attempt.prompts is not None else attempt.case.prompts
+    result = await attempt.sandbox.run_agent(prompts)
     attempt.agent_exit_code = result.exit_code
     stderr_path = attempt.artifacts / "agent.stderr.log"
     stderr_lines = _stderr_lines(stderr_path) if stderr_path.is_file() else []

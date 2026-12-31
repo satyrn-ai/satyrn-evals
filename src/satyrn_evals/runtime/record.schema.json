@@ -741,6 +741,18 @@
           ],
           "default": null
         },
+        "prompt_limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prompt Limit"
+        },
         "remediations": {
           "anyOf": [
             {
@@ -752,6 +764,18 @@
           ],
           "default": null,
           "title": "Remediations"
+        },
+        "request_limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Request Limit"
         },
         "skill_paths": {
           "default": [],
@@ -772,6 +796,18 @@
           ],
           "default": null,
           "title": "Skills"
+        },
+        "timeout_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeout Seconds"
         },
         "tool_allowlist": {
           "anyOf": [

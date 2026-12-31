@@ -1115,6 +1115,93 @@ def test_cli_run_passes_the_explicit_satyrn_agent_tool_allowlist(
     assert configuration["command_sha256"] is not None
 
 
+def test_cli_run_passes_validation_task_overrides(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = tmp_path / "repo"
+    temporary_case = write_case(root)
+    monkeypatch.chdir(root)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
+    host = _satyrn_agent_host(host_profile, tmp_path / "host", SATYRN_AGENT_VERSION)
+    runner = SatyrnAgentRunner()
+    provider = FakeProvider(runner)
+
+    with patch("satyrn_evals.runtime.engine.create_provider", return_value=provider):
+        exit_code = main(
+            [
+                "run",
+                "--case",
+                temporary_case.entry.id,
+                "--provider",
+                "nono",
+                "--agent",
+                "satyrn-agent",
+                "--prompt-limit",
+                "1",
+                "--request-limit",
+                "40",
+                "--timeout-seconds",
+                "300",
+                "--host-profile",
+                str(host),
+                "--model-profile",
+                str(model_profile),
+            ]
+        )
+
+    assert exit_code == 0
+    request = runner.requests[0]
+    assert request.timeout_seconds == 300
+    assert request.argv[request.argv.index("--request-limit") + 1] == "40"
+    record_path = Path(cast("str", json.loads(capsys.readouterr().out)))
+    stored = cast("dict[str, object]", json.loads(record_path.read_text()))
+    configuration = cast("dict[str, object]", stored["configuration"])
+    runtime = cast("dict[str, object]", configuration["runtime"])
+    assert runtime["prompt_limit"] == 1
+    assert runtime["request_limit"] == 40
+    assert runtime["timeout_seconds"] == 300
+
+
+def test_cli_run_rejects_a_request_limit_for_pi(
+    tmp_path: Path,
+    host_profile: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    root = tmp_path / "repo"
+    write_case(root)
+    monkeypatch.chdir(root)
+    model_profile = _write_model_profile(
+        tmp_path / "model.json", tmp_path / "model.gguf"
+    )
+
+    with patch("satyrn_evals.runtime.engine.create_provider") as factory:
+        exit_code = main(
+            [
+                "run",
+                "--case",
+                CASE_ID,
+                "--provider",
+                "nono",
+                "--request-limit",
+                "40",
+                "--host-profile",
+                str(host_profile),
+                "--model-profile",
+                str(model_profile),
+            ]
+        )
+
+    assert exit_code == 1
+    assert "only with --agent satyrn-agent" in capsys.readouterr().err
+    factory.assert_not_called()
+
+
 def test_cli_run_rejects_a_tool_allowlist_for_pi(
     tmp_path: Path,
     host_profile: Path,
