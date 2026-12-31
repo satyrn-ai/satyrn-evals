@@ -139,7 +139,10 @@ def test_trace_adapter_maps_offload_state_evidence(tmp_path: Path) -> None:
     )
 
 
-def test_satyrn_agent_sandbox_wiring(tmp_path: Path) -> None:
+def test_satyrn_agent_sandbox_wiring(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DS4_PAX_DETECT_LOOPS", "0")
     host_path = attempt_helpers.write_sandbox_host(tmp_path)
     temporary_case = write_case(tmp_path / "repo")
     registry = Registry.load(temporary_case.root)
@@ -179,6 +182,7 @@ def test_satyrn_agent_sandbox_wiring(tmp_path: Path) -> None:
     assert "--nothink" in request.argv
     assert "--model" in request.argv
     assert request.env["DS4PY_HOME"] == str(attempt.artifacts / "pi" / "satyrn-agent")
+    assert request.env["DS4_PAX_DETECT_LOOPS"] == "0"
     assert request.stdout_path == attempt.artifacts / "agent.stdout.log"
     assert sandbox.metadata().hardware.requested is True
     assert sandbox.metadata().hardware.qualified is False

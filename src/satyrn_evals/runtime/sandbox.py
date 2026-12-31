@@ -452,6 +452,9 @@ class AttemptSandbox:
             }
         )
         environment.update(self._seed_project_environment())
+        detect_loops = os.environ.get("DS4_PAX_DETECT_LOOPS")
+        if detect_loops is not None:
+            environment["DS4_PAX_DETECT_LOOPS"] = detect_loops
         if self.attempt.agent.toolchain == SATYRN_AGENT_TOOLCHAIN:
             environment["DS4PY_HOME"] = str(self.pi_state / SATYRN_AGENT_TOOLCHAIN)
             library = next(

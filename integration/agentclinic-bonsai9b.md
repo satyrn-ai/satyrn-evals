@@ -433,3 +433,17 @@ bound key. The bound-merge recovery now accepts a separated run whose opening
 request carries a stale non-record key, while still excluding active bound
 keys. Regression test covers stale keys; full ds4-py suite: 3,367 passed, 23
 skipped; `prek run --all-files` passed.
+
+
+## Instruction capability nudge projection (4fd49a8)
+
+The MR-2 screen 4 failures were caused by the `detect_loops.nudge` loop
+capability part. Pydantic renders a conversation-scoped instruction capability
+part as a `SystemPromptPart` and merges the request carrying it into the
+previous tool-return request. The canonical history keeps the nudge request
+separate. ds4-py `4fd49a8` projects instruction-voice capability parts as
+`system-prompt`, so the binder rejoins the separate requests and keeps the
+bound key. Regression test runs a repeating tool call through `DetectLoops`,
+checks the `LoopNudgePart`, and compacts. Full ds4-py suite: 3,368 passed, 23
+skipped; `prek run --all-files` passed. Evals now forwards
+`DS4_PAX_DETECT_LOOPS` into the agent sandbox so the MR-2 control toggle works.

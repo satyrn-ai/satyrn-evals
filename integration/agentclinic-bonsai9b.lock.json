@@ -43,13 +43,13 @@
         "Bonsai 2 9B presence window repair at 3a7a775: qwen35 patch 0123 moves the 64-token ring seed from ds4_session_note_output to ds4_session_begin_sampling, so the first sampled token receives all prompt presence penalties and note_output records only the generated token. Real-order host regression covers first-sample and post-note windows. Canonical qwen35 series is 0001-0123; materialized tree hash e9704d1ec3c76f383533d1b73f179a543406e5d8; CUDA libds4 SHA-256 6451555ddf64adf1aa9ba38ee310d4e6bb6026a929bc37e78484b192176c972d; ABI manifest SHA-256 d9af52db69a15712231d1fce8fbb6c622196f5934718ecccbcf048d5f25b79ce. Historical blocks on the pre-fix patch 0117 keep their recorded native identities.",
         "M-04 acceptance runtime fixes at 25b9154: use the seeded project interpreter from UV_PROJECT_ENVIRONMENT for acceptance checks so case test dependencies are available, and match Goal exhaustion to the host output retry budget (Pax exposes one retry) while still requiring all retries to come from Goal rejections. Regression tests cover project Python selection and one-retry exhaustion. Agent suite 915 passed, 35 skipped; prek passed."
       ],
-      "ds4py_local_overlay": "f1e3bc9f92230170cc682b87fdb8e36c728ec822",
+      "ds4py_local_overlay": "4fd49a89be19d8dd542c1aad28655624ad5dbbbd",
       "origin_main_commit": "300f7829189154b4d0f920485a7c8aa568571f9d"
     },
     "ds4-py": {
       "url": "https://github.com/rochecompaan/ds4-py.git",
       "branch": "integration/agentclinic-bonsai9b",
-      "commit": "f1e3bc9f92230170cc682b87fdb8e36c728ec822",
+      "commit": "4fd49a89be19d8dd542c1aad28655624ad5dbbbd",
       "includes": [
         "Upstream main merged at 05137c3: PR #94 repeated-message key preservation and PR #97 ordered prompt sequence CLI.",
         "Local delta kept at fda1c82, 03849bb, and 65584c7: Pax sequences run all prompts in the sandboxed launcher process through one saved conversation, capability composition extension hook, instruction capability rendering, and isolation/compaction fixes.",
@@ -63,7 +63,8 @@
         "Bound merged request recovery at 1d17b2b: Pydantic AI can bind a processed merged request (for example a ClearToolResults truncation part plus the adjacent saved request) while a later canonical history keeps the source requests separate. The binder now rejoins that exact separated run to the bound request by part projection, keeping the bound key for compaction; cleared-note recovery also applies during normal request keying. Regression tests cover separate-history recovery and cleared-note key preservation. ds4-py suite 3,366 passed, 23 skipped; prek passed.",
         "MR-2 loop detector enablement at e895aa9: the minimal Pax launcher passes `-x detect_loops`, loading the built-in Harness DetectLoops plugin with action nudge and default call thresholds while retaining its thinking-only stream check. Test covers the launcher argv. ds4-py suite 3,366 passed, 23 skipped; prek passed.",
         "MR-2 loop detector toggle at 2fcaff0: the minimal Pax launcher includes `-x detect_loops` by default and omits it when `DS4_PAX_DETECT_LOOPS` is 0/false/no/off, so one archive can run matched control and treatment slots. Launcher tests cover both settings; ds4-py suite 3,366 passed, 23 skipped; prek passed.",
-        "Bound merge recovery with stale keys at f1e3bc9: the separate-history run matched against a merged bound request now accepts stale non-record keys on the opening request as well as unkeyed openings, while still refusing active bound keys. Regression test covers both stale keys; ds4-py suite 3,367 passed, 23 skipped; prek passed."
+        "Bound merge recovery with stale keys at f1e3bc9: the separate-history run matched against a merged bound request now accepts stale non-record keys on the opening request as well as unkeyed openings, while still refusing active bound keys. Regression test covers both stale keys; ds4-py suite 3,367 passed, 23 skipped; prek passed.",
+        "Instruction capability nudge projection at 4fd49a8: conversation-scoped capability instruction parts (including DetectLoops LoopNudgePart) now project as system-prompt so bound merged requests match canonical separate requests during compaction. Regression test drives DetectLoops nudge and compaction; ds4-py suite 3,368 passed, 23 skipped; prek passed."
       ],
       "origin_main_commit": "e5fa3f2b2230396cbdde0e8aa61922b8d958452c"
     }
