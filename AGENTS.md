@@ -15,12 +15,18 @@ before you change a milestone, spec, or plan.
 - [Contribution guide](CONTRIBUTING.md): Skill setup and human AI-use policy.
 - [Open-weight model policy](docs/adr/0009-frontier-model-consultation.md):
   Model limits for eval, development, and review.
+- [Satyrn Evals skill](.agents/skills/satyrn-evals/SKILL.md): The loadable form of the rules
+  below — workflow, gate, documentation build, evidence rules.
 
 Keep each record within its stated purpose. Do not copy project state into
 several records. Link the related records instead.
 
 ## Operating rules
 
+- Load [Satyrn Evals](.agents/skills/satyrn-evals/SKILL.md) before you change anything in
+  this repository, including a one-line fix. Its
+  [model policy](.agents/skills/satyrn-evals/references/model-policy.md) states which model may
+  write here and what never goes into a record.
 - Obey the workflow in the [SDD rules](docs/sdd.md) with
   [Superpowers](https://github.com/obra/superpowers). Use the
   [PR review loop](https://github.com/rochecompaan/pi-config/tree/main/skills/pr-review-loop)
@@ -34,75 +40,54 @@ several records. Link the related records instead.
 - Agents do not create GitHub issues unless asked. List proposed issues in
   the pull request description.
 
+The 🪐 marker in your harness means the project skill loaded and your agent is working with
+this repository as intended. No marker means it did not load: check before you trust the work.
+The [Testing Value Gate](.agents/skills/testing-value-gate/SKILL.md) carries no marker; it is a
+separate gate, not the project skill.
+
 ## Development environment
 
-Install [devenv](https://devenv.sh/getting-started/) before you install project
-tooling. Enter the shell before you run a project command:
+Install [devenv](https://devenv.sh/getting-started/) before you install project tooling,
+enter the shell before you run a project command, and synchronize the locked dependencies.
 
 ```bash
 devenv shell
-```
-
-Synchronize the locked dependencies and install the Git hooks one time:
-
-```bash
 uv sync --frozen
-uv run --frozen prek install
+uv run --frozen prek install   # once
 ```
 
-`devenv.lock` pins the Nix inputs and the Python 3.14 interpreter. `uv.lock`
-pins the Python tools. The shell sets `UV_PYTHON` to the devenv interpreter and
-sets `UV_PYTHON_DOWNLOADS=never`, so uv does not download a second interpreter.
-Do not install a second hook runner or a second Python environment.
+`devenv.lock` pins the Nix inputs and the Python 3.14 interpreter; `uv.lock` pins the Python
+tools, and `UV_PYTHON_DOWNLOADS=never` stops uv downloading another interpreter. Do not
+install a second hook runner or a second Python environment.
 
 ## Documentation site
 
-The public site is built with Zensical from `docs/`. The configuration is
-`zensical.toml`. The copied theme is in `docs/stylesheets/`, `docs/assets/`,
-and `overrides/`. See
+The public site is built with Zensical from `docs/`, configured in `zensical.toml`, with the
+copied theme in `docs/stylesheets/`, `docs/assets/` and `overrides/`. See
 [ADR 0004](docs/adr/0004-publish-project-records.md).
 
-Zensical publishes every Markdown file in `docs/` as a public page. Internal-only
-material stays outside `docs/` or in `exclude_docs`. Add each public page to
-`nav` in `zensical.toml`. Review every new record for credentials, tokens, host
-paths, and personal data before merge.
+Zensical publishes every Markdown file in `docs/` as a public page. Internal-only material
+stays outside `docs/` or in `exclude_docs`. A page joins `nav` in `zensical.toml` only when a
+reviewer has read it for credentials, tokens, host paths and personal data: a published page
+cannot be unsent. Review a record before it joins the navigation, not after it merges.
 
-Build the site inside the devenv shell:
-
-```bash
-uv run --frozen zensical build --strict --clean
-```
-
-Run the local server:
-
-```bash
-uv run --frozen zensical serve
-```
+[Documentation](.agents/skills/satyrn-evals/references/docs.md) gives the build and serve
+commands and how a page joins the navigation.
 
 ## Quality gate
 
-Run the complete gate after a change:
+Run the complete gate after a change and the unit tests after a Python change:
 
 ```bash
 uv run --frozen prek run --all-files --show-diff-on-failure
-```
-
-The gate runs Ruff lint and format, ty, pyproject-fmt, yamllint, the file
-hygiene hooks, and the `TypeGuard` ban.
-
-After a change to the site, also run `uv run --frozen zensical build --strict
---clean`.
-
-Run the unit tests:
-
-```bash
 uv run --frozen pytest
 ```
 
-The suite runs the unit tests. It skips the opt-in Nono rows unless
-`SATYRN_REAL_NONO=1` is set, and it runs the real-case proof when
-`SATYRN_HOST_PROFILE` names a host profile. Add a test only when it obeys the
-[Testing Value Gate](.agents/skills/testing-value-gate/SKILL.md).
+The gate runs Ruff lint and format, ty, pyproject-fmt, yamllint, the file hygiene hooks and
+the `TypeGuard` ban. The suite skips the opt-in Nono rows unless `SATYRN_REAL_NONO=1` is set,
+and runs the real-case proof when `SATYRN_HOST_PROFILE` names a host profile. After a change
+to `docs/`, also run `uv run --frozen zensical build --strict --clean`. Add a test only when
+it obeys the [Testing Value Gate](.agents/skills/testing-value-gate/SKILL.md).
 
 ## Documentation language
 
