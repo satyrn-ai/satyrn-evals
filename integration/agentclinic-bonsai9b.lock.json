@@ -42,13 +42,13 @@
         "The lock pins public ds4-py 8b382dc. The local integration overlay is ds4-py 93e3a8b; it keeps CapabilityAgentExtension/compose_capabilities and adds in-process Pax prompt sequence execution while keeping upstream stock prompt sequences.",
         "Bonsai 2 9B presence window repair at 3a7a775: qwen35 patch 0123 moves the 64-token ring seed from ds4_session_note_output to ds4_session_begin_sampling, so the first sampled token receives all prompt presence penalties and note_output records only the generated token. Real-order host regression covers first-sample and post-note windows. Canonical qwen35 series is 0001-0123; materialized tree hash e9704d1ec3c76f383533d1b73f179a543406e5d8; CUDA libds4 SHA-256 6451555ddf64adf1aa9ba38ee310d4e6bb6026a929bc37e78484b192176c972d; ABI manifest SHA-256 d9af52db69a15712231d1fce8fbb6c622196f5934718ecccbcf048d5f25b79ce. Historical blocks on the pre-fix patch 0117 keep their recorded native identities."
       ],
-      "ds4py_local_overlay": "c22e0a42bc8a7741e76ac127aa3a77a1b28fe5ee2bc8a7741e76ac127aa3a77a1b28fe5ee",
+      "ds4py_local_overlay": "c22e0a42bc8a7741e76ac127aa3a77a1b28fe5ee",
       "origin_main_commit": "300f7829189154b4d0f920485a7c8aa568571f9d"
     },
     "ds4-py": {
       "url": "https://github.com/rochecompaan/ds4-py.git",
       "branch": "integration/agentclinic-bonsai9b",
-      "commit": "c22e0a42bc8a7741e76ac127aa3a77a1b28fe5ee2bc8a7741e76ac127aa3a77a1b28fe5ee",
+      "commit": "c22e0a42bc8a7741e76ac127aa3a77a1b28fe5ee",
       "includes": [
         "Upstream main merged at 05137c3: PR #94 repeated-message key preservation and PR #97 ordered prompt sequence CLI.",
         "Local delta kept at fda1c82, 03849bb, and 65584c7: Pax sequences run all prompts in the sandboxed launcher process through one saved conversation, capability composition extension hook, instruction capability rendering, and isolation/compaction fixes.",
