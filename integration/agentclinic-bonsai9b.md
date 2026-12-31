@@ -391,3 +391,14 @@ to the bound request by part projection, and applies cleared-note recovery
 when keying normal requests too. Regression tests cover separate-history
 recovery and repeated cleared-note count changes. Full ds4-py suite: 3,366
 passed, 23 skipped; `prek run --all-files` passed.
+
+
+## MR-2 loop detector enablement (e895aa9)
+
+The minimal Pax launcher loaded only `ds4`, so the built-in Harness
+`DetectLoops` nudge plugin and the `ClearToolResults`-equipped Coder agent ran
+without the call-based loop checks. ds4-py `e895aa9` adds `-x detect_loops` to
+the minimal Pax arguments. The capability keeps its default nudge action and
+call thresholds (`repeated_result=3`, `repeated_call=5`, `alternating_calls=3`,
+`window=10`) and its existing thinking-only stream channels. Launcher test
+updated; ds4-py suite 3,366 passed, 23 skipped; `prek run --all-files` passed.
