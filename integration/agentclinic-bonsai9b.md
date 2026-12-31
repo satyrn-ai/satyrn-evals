@@ -326,3 +326,15 @@ limit changes the command digest; all three overrides are recorded in
 Worker validation uses one prompt, request limit 40, and a 300-second agent
 timeout. Regression tests cover the command flags, prompt slicing, override
 recording, and CLI rejection of `--request-limit` for Pi.
+
+
+## Goal retry-feedback projection fix (bae2371)
+
+The M-04 MR-1 gate screen G1 failed with the compaction history bind fault after
+a Goal rejection. Pydantic AI converts a `RetryFeedbackPart` with cause
+`model_retry` into a `UserPromptPart` carrying the framed `<pyai:retry_feedback>`
+text before a model request. ds4py projected the canonical part as
+`retry-feedback`, so compaction could not recover its bound key. ds4-py
+`bae2371` projects and renders canonical retry feedback as the prepared wire
+prompt. Regression test covers prepared Goal retry feedback key recovery. Full
+ds4-py suite: 3,364 passed, 23 skipped; `prek run --all-files` passed.
