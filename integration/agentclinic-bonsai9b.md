@@ -424,3 +424,12 @@ The MR-2 screen needs a matched control and treatment from one archive. ds4-py
 launcher and omits it when `DS4_PAX_DETECT_LOOPS` is `0`, `false`, `no`, or
 `off`. Launcher tests cover both settings. Full ds4-py suite: 3,366 passed,
 23 skipped; `prek run --all-files` passed.
+
+
+## Bound merge recovery with stale keys (f1e3bc9)
+
+A control slot in MR-2 screen 3 failed compaction after 172 turns with a missing
+bound key. The bound-merge recovery now accepts a separated run whose opening
+request carries a stale non-record key, while still excluding active bound
+keys. Regression test covers stale keys; full ds4-py suite: 3,367 passed, 23
+skipped; `prek run --all-files` passed.
