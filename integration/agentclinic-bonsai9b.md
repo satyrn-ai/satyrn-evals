@@ -338,3 +338,15 @@ text before a model request. ds4py projected the canonical part as
 `bae2371` projects and renders canonical retry feedback as the prepared wire
 prompt. Regression test covers prepared Goal retry feedback key recovery. Full
 ds4-py suite: 3,364 passed, 23 skipped; `prek run --all-files` passed.
+
+
+## Transient framework framing notes (c22e0a4)
+
+The Goal retry-feedback projection fix needed one more correction. Pydantic AI
+inserts a transient `_FrameworkNote` announcement before the first request
+whose translated retry feedback carries a `<pyai:retry_feedback>` frame. The
+canonical history keeps only the `RetryFeedbackPart`, so its projection must
+ignore `_FrameworkAdded` parts and match the prepared prompt. ds4-py `c22e0a4`
+adds that projection rule with a regression test using a model that announces
+framing notes. Full ds4-py suite: 3,364 passed, 23 skipped; `prek
+run --all-files` passed.
