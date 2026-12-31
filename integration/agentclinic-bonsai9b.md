@@ -362,3 +362,20 @@ a missing bound record. ds4-py `a3bc941` normalizes the cleared-results note
 when matching unkeyed candidates and keeps the bound key; regression test
 covers `plan_tail` after the count changes. Full ds4-py suite: 3,365 passed,
 23 skipped; `prek run --all-files` passed.
+
+
+## Acceptance project Python and host retry budget (25b9154)
+
+The cleared-note screen 2 gate slot exposed two acceptance-gate runtime faults:
+
+- Acceptance commands resolved `{python}` to the agent interpreter, which has no
+  `pytest` because the worker uses `uv sync --no-dev`. The seeded project
+  environment in `UV_PROJECT_ENVIRONMENT` owns the case test dependencies; the
+  gate now runs acceptance checks with that interpreter when available.
+- Pax runs the host agent with one output retry, while the stock agent allowed
+  two. Goal exhaustion now checks the actual error retry budget and still
+  requires every retry cause to be a Goal rejection, so a bounded Pax rejection
+  records `goal_exhausted` instead of an invalid `agent_failed`.
+
+Regression tests cover project Python selection and one-retry Goal exhaustion.
+Agent suite: 915 passed, 35 skipped; `prek run --all-files` passed.
