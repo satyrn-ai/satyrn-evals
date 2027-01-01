@@ -99,31 +99,11 @@ token so that you can revoke it without stopping CI.
 
 ## Configure the cache on a multi-user Nix installation
 
-The `devenv.nix` file sets `cachix.pull = [ "satyrn-evals" ];`. Devenv
-supplies the cache URL and public key from `cachix.pull` at runtime. With the
-default multi-user Nix configuration, the Nix daemon ignores the cache URL and
-public key that a user without the required privileges passes.
-
-Ask an administrator to add these lines to `/etc/nix/nix.conf`:
-
-```text
-extra-substituters = https://satyrn-evals.cachix.org
-extra-trusted-public-keys = satyrn-evals.cachix.org-1:tc2chIjDTYEItkmdEfTC6uEpj5sZ7K2aVH11qRtcQ4s=
-```
-
-After you change `/etc/nix/nix.conf`, restart the Nix daemon. On a Linux
-system that uses systemd, run:
-
-```bash
-sudo systemctl restart nix-daemon
-```
-
-If your system does not use systemd, use the restart procedure for your
-platform.
-
-Do not add your user to `trusted-users`. Users in `trusted-users` have privileges
-comparable to root access. See the
-[Nix manual](https://nix.dev/manual/nix/stable/command-ref/conf-file.html#conf-trusted-users).
+With the default multi-user Nix configuration, the Nix daemon ignores the cache
+URL and public key that a user without the required privileges passes. Read
+[Project binary cache](https://satyrn-ai.github.io/satyrn-evals/contributing/#project-binary-cache)
+in the contributor guide for the `/etc/nix/nix.conf` lines and the daemon
+restart step.
 
 ## Make sure that the cache supplies the package
 
