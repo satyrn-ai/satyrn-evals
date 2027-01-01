@@ -19,6 +19,36 @@ Install [Nix](https://nixos.org/download/) and
 gives the install steps for both tools. Windows users must use WSL2 and run the
 development commands in the WSL2 environment.
 
+### Project binary cache
+
+The `devenv.nix` file sets `cachix.pull = [ "satyrn-evals" ];`. Devenv
+supplies the cache URL and public key from `cachix.pull` at runtime. With the
+default multi-user Nix configuration, the Nix daemon ignores the cache URL and
+public key that a user without the required privileges passes.
+
+Ask an administrator to add these lines to `/etc/nix/nix.conf`:
+
+```text
+extra-substituters = https://satyrn-evals.cachix.org
+extra-trusted-public-keys = satyrn-evals.cachix.org-1:tc2chIjDTYEItkmdEfTC6uEpj5sZ7K2aVH11qRtcQ4s=
+```
+
+After you change `/etc/nix/nix.conf`, restart the Nix daemon. On a Linux
+system that uses systemd, run:
+
+```bash
+sudo systemctl restart nix-daemon
+```
+
+If your system does not use systemd, use the restart procedure for your
+platform.
+
+Do not add your user to `trusted-users`. Users in `trusted-users` have privileges
+comparable to root access. See the
+[Nix manual](https://nix.dev/manual/nix/stable/command-ref/conf-file.html#conf-trusted-users).
+
+### Install the remaining tools
+
 Install [Git](https://git-scm.com/downloads/) and the
 [GitHub CLI](https://cli.github.com/). Run `gh auth login` to authenticate. The
 PR review loop uses the GitHub CLI.

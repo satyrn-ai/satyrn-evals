@@ -97,6 +97,14 @@ token so that you can revoke it without stopping CI.
 
 4. Revoke the local token in the Cachix dashboard when you no longer need it.
 
+## Configure the cache on a multi-user Nix installation
+
+With the default multi-user Nix configuration, the Nix daemon ignores the cache
+URL and public key that a user without the required privileges passes. Read
+[Project binary cache](https://satyrn-ai.github.io/satyrn-evals/contributing/#project-binary-cache)
+in the contributor guide for the `/etc/nix/nix.conf` lines and the daemon
+restart step.
+
 ## Make sure that the cache supplies the package
 
 On another machine with the same operating system and processor architecture,
