@@ -17,6 +17,7 @@ from satyrn_evals.runtime.grade import (
 from satyrn_evals.sandbox.process import CommandRequest
 from satyrn_evals.sandbox.toolchain import toolchain_path
 from satyrn_evals.sandbox.transfer import (
+    copy_declared_file,
     copy_declared_tree,
     resolve_declared_path,
     snapshot_agent_workspace,
@@ -87,6 +88,15 @@ class VerifierPaths:
     application_tmp: Path
     """The temporary directory read and write by the application."""
 
+    probe_script: Path | None
+    """The copied application probe, or None when the case declares no probe."""
+
+    probe_result: Path | None
+    """The latest application probe result, or None without a probe."""
+
+    probe_profile: Path | None
+    """The application probe sandbox profile, or None without a probe."""
+
 
 def verifier_paths(  # noqa: PLR0913, PLR0917 - one shared verifier tree builder
     root: Path,
@@ -95,6 +105,8 @@ def verifier_paths(  # noqa: PLR0913, PLR0917 - one shared verifier tree builder
     profile: Path,
     log_directory: Path,
     application_profile: Path,
+    probe_source: Path | None = None,
+    probe_profile: Path | None = None,
 ) -> VerifierPaths:
     """Create one verifier tree and install the trusted files in it.
 
@@ -104,6 +116,14 @@ def verifier_paths(  # noqa: PLR0913, PLR0917 - one shared verifier tree builder
     only the verifier root, the log directory, and the profile file names that
     it owns.
     """
+    if probe_source is not None and probe_profile is None:
+        raise VerifierRequestError(
+            f"The application probe requires a sandbox profile: {probe_source}"
+        )
+    if probe_source is None and probe_profile is not None:
+        raise VerifierRequestError(
+            f"A probe sandbox profile requires a probe source: {probe_profile}"
+        )
     root.mkdir(parents=True, exist_ok=True)
     for name in VERIFIER_DIRECTORIES:
         (root / name).mkdir(exist_ok=True)
@@ -114,6 +134,23 @@ def verifier_paths(  # noqa: PLR0913, PLR0917 - one shared verifier tree builder
     application_workspace = root / APPLICATION_WORKSPACE_NAME
     snapshot_agent_workspace(workspace_source, application_workspace)
     copy_declared_tree(grader_source, root / GRADER_DIRECTORY)
+    probe_script: Path | None = None
+    probe_result: Path | None = None
+    if probe_source is not None:
+        if probe_source.is_symlink() or not probe_source.is_file():
+            raise VerifierRequestError(
+                f"The application probe is not a regular file: {probe_source}"
+            )
+        probe_script = root / "probe" / probe_source.name
+        try:
+            copy_declared_file(probe_source, probe_script)
+        except (OSError, ValueError) as error:
+            raise VerifierRequestError(
+                f"The application probe is not a safe copy source: "
+                f"{probe_source}: {error}"
+            ) from error
+        probe_result = root / "probe-results" / "result.json"
+        probe_result.parent.mkdir(exist_ok=True)
     return VerifierPaths(
         root=root,
         workspace=workspace,
@@ -122,6 +159,9 @@ def verifier_paths(  # noqa: PLR0913, PLR0917 - one shared verifier tree builder
         log_directory=log_directory,
         application_workspace=application_workspace,
         application_tmp=application_tmp,
+        probe_script=probe_script,
+        probe_result=probe_result,
+        probe_profile=probe_profile,
     )
 
 

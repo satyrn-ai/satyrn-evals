@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import subprocess
 import sys
 import unittest
 from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
+
+import pytest
 
 from satyrn_evals.cases.fixture import prove_fixture
 from satyrn_evals.runtime.grade import (
@@ -24,6 +27,7 @@ from satyrn_evals.runtime.verifier import (
     VERIFIER_WORKSPACE_NAME,
     ApplicationFault,
     VerifierPaths,
+    VerifierRequestError,
     run_with_application,
 )
 from satyrn_evals.runtime.verifier import verifier_paths as real_verifier_paths
@@ -372,6 +376,119 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
         completed = self.run_captured_command(request)
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
         self.assertFalse((self.sandbox.verifier_workspace / HOSTILE_MARKER).exists())
+
+
+def _verifier_sources(root: Path) -> tuple[Path, Path]:
+    grader = root / "grader"
+    grader.mkdir()
+    workspace = root / "workspace"
+    workspace.mkdir()
+    return grader, workspace
+
+
+def _build_verifier_paths(
+    root: Path,
+    grader: Path,
+    workspace: Path,
+    *,
+    probe_source: Path | None = None,
+    probe_profile: Path | None = None,
+) -> VerifierPaths:
+    return real_verifier_paths(
+        root / "verifier",
+        grader,
+        workspace,
+        root / "verifier.json",
+        root / "verifier" / "logs",
+        root / "application.json",
+        probe_source=probe_source,
+        probe_profile=probe_profile,
+    )
+
+
+def test_the_probe_tree_copies_only_the_declared_source(tmp_path: Path) -> None:
+    grader, workspace = _verifier_sources(tmp_path)
+    probe_source = grader / "application_probe.py"
+    probe_source.write_text("print('probe')\n")
+    (grader / "unrelated.py").write_text("print('unrelated')\n")
+    probe_profile = tmp_path / "sandbox-probe.json"
+
+    paths = _build_verifier_paths(
+        tmp_path,
+        grader,
+        workspace,
+        probe_source=probe_source,
+        probe_profile=probe_profile,
+    )
+
+    assert paths.probe_script == paths.root / "probe" / "application_probe.py"
+    assert paths.probe_result == paths.root / "probe-results" / "result.json"
+    assert paths.probe_profile == probe_profile
+    assert paths.probe_script is not None
+    assert paths.probe_result is not None
+    assert paths.probe_script.read_text() == "print('probe')\n"
+    assert list(paths.probe_script.parent.iterdir()) == [paths.probe_script]
+    assert paths.probe_result.parent.is_dir()
+
+
+def test_the_verifier_tree_has_no_probe_paths_without_a_probe(
+    tmp_path: Path,
+) -> None:
+    grader, workspace = _verifier_sources(tmp_path)
+
+    paths = _build_verifier_paths(tmp_path, grader, workspace)
+
+    assert paths.probe_script is None
+    assert paths.probe_result is None
+    assert paths.probe_profile is None
+    assert not (paths.root / "probe").exists()
+    assert not (paths.root / "probe-results").exists()
+
+
+@pytest.mark.parametrize("source_kind", ["missing", "directory", "symbolic link"])
+def test_the_probe_tree_rejects_a_source_that_is_not_a_regular_file(
+    tmp_path: Path, source_kind: str
+) -> None:
+    grader, workspace = _verifier_sources(tmp_path)
+    probe_source = grader / "application_probe.py"
+    if source_kind == "directory":
+        probe_source.mkdir()
+    elif source_kind == "symbolic link":
+        target = grader / "target.py"
+        target.write_text("print('target')\n")
+        probe_source.symlink_to(target)
+
+    with pytest.raises(
+        (ValueError, VerifierRequestError), match=re.escape(str(probe_source))
+    ):
+        _build_verifier_paths(
+            tmp_path,
+            grader,
+            workspace,
+            probe_source=probe_source,
+            probe_profile=tmp_path / "sandbox-probe.json",
+        )
+
+
+def test_the_probe_tree_requires_a_profile_for_a_probe_source(
+    tmp_path: Path,
+) -> None:
+    grader, workspace = _verifier_sources(tmp_path)
+    probe_source = grader / "application_probe.py"
+    probe_source.write_text("print('probe')\n")
+
+    with pytest.raises(VerifierRequestError, match=re.escape(str(probe_source))):
+        _build_verifier_paths(tmp_path, grader, workspace, probe_source=probe_source)
+
+
+def test_the_probe_tree_rejects_a_profile_without_a_probe_source(
+    tmp_path: Path,
+) -> None:
+    grader, workspace = _verifier_sources(tmp_path)
+    probe_profile = tmp_path / "sandbox-probe.json"
+
+    with pytest.raises(VerifierRequestError, match=re.escape(str(probe_profile))):
+        _build_verifier_paths(tmp_path, grader, workspace, probe_profile=probe_profile)
 
 
 class _FakeRunningApplication:

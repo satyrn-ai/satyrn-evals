@@ -262,6 +262,13 @@ Rules:
    and `{port}` with a reserved loopback port. The application sandbox runs the
    command in the workspace copy. Hidden tests connect through
    `SATYRN_APPLICATION_URL` and do not import application code.
+   `interface.probe` is optional. It names one regular Python file below
+   `grader/`, such as `application_probe.py`. The case record rejects an
+   absolute path and a path that contains `..`. The verifier rejects a missing
+   file, a directory, and a symbolic link. When a case declares a probe, the
+   verifier copies the file to `probe/` and creates `probe-results/` for
+   `result.json`. A case without a probe keeps the existing verifier tree and
+   commands.
 6. `metadata.source` points at `provenance.json`. Do not copy session content   into `case.yaml`. `metadata` holds only `tags` and `source`. It does not
    accept a `model` field. A [model profile](../run-evals.md#one-case-with-two-model-profiles)
    selects the model for a trial, so a model change does not edit the case and

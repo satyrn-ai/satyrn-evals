@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import cast
 
@@ -86,6 +87,28 @@ def _validate_document(document: dict[str, JsonValue]) -> None:
     """Refuse a case document that the committed schema rejects."""
     # The jsonschema stub types validate() with an untyped record.
     Draft202012Validator(CASE_SCHEMA).validate(document)  # pyright: ignore[reportUnknownMemberType]
+
+
+def test_the_interface_accepts_an_optional_application_probe() -> None:
+    document = _case_document(
+        {"instruction": "instruction.md", "workspace": "workspace"}
+    )
+    as_object(document["interface"])["probe"] = "application_probe.py"
+
+    spec = CaseSpec.model_validate(document)
+
+    assert spec.interface.probe == "application_probe.py"
+
+
+@pytest.mark.parametrize("path", ["/absolute/application_probe.py", "../escape"])
+def test_the_interface_rejects_a_probe_path_outside_the_case(path: str) -> None:
+    document = _case_document(
+        {"instruction": "instruction.md", "workspace": "workspace"}
+    )
+    as_object(document["interface"])["probe"] = path
+
+    with pytest.raises(ValueError, match=re.escape(path)):
+        CaseSpec.model_validate(document)
 
 
 def test_the_case_schema_accepts_each_one_prompt_source_form() -> None:
