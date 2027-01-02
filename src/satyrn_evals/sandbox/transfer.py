@@ -141,6 +141,12 @@ def _copy_directory(
             raise ValueError(f"special file not allowed: {source_path}")
 
 
+def ensure_declared_directory(destination: Path) -> None:
+    """Create a destination directory without accepting a link or other file."""
+    destination_fd = _open_directory(destination, create=True)
+    os.close(destination_fd)
+
+
 def copy_declared_tree(source: Path, destination: Path) -> None:
     """Copy a tree while rejecting links and special files below each root."""
     source_fd = _open_directory(source)
@@ -173,13 +179,17 @@ def _copy_regular_file(source_fd: int, source: Path, destination: Path) -> None:
     info = os.fstat(source_fd)
     if not stat.S_ISREG(info.st_mode):
         raise ValueError(f"special file not allowed: {source}")
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    destination_fd = os.open(
-        destination,
-        os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-        stat.S_IMODE(info.st_mode),
-    )
-    _copy_open_file(source_fd, destination_fd)
+    destination_parent = _open_directory(destination.parent, create=True)
+    try:
+        destination_fd = os.open(
+            destination.name,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+            stat.S_IMODE(info.st_mode),
+            dir_fd=destination_parent,
+        )
+        _copy_open_file(source_fd, destination_fd)
+    finally:
+        os.close(destination_parent)
 
 
 def copy_declared_file(source: Path, destination: Path) -> None:

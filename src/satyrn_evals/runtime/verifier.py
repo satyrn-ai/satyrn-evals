@@ -19,6 +19,7 @@ from satyrn_evals.sandbox.toolchain import toolchain_path
 from satyrn_evals.sandbox.transfer import (
     copy_declared_file,
     copy_declared_tree,
+    ensure_declared_directory,
     resolve_declared_path,
     snapshot_agent_workspace,
 )
@@ -150,7 +151,7 @@ def verifier_paths(  # noqa: PLR0913, PLR0917 - one shared verifier tree builder
                 f"{probe_source}: {error}"
             ) from error
         probe_result = root / "probe-results" / "result.json"
-        probe_result.parent.mkdir(exist_ok=True)
+        ensure_declared_directory(probe_result.parent)
     return VerifierPaths(
         root=root,
         workspace=workspace,

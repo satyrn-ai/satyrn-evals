@@ -431,6 +431,34 @@ def test_the_probe_tree_copies_only_the_declared_source(tmp_path: Path) -> None:
     assert paths.probe_result.parent.is_dir()
 
 
+@pytest.mark.parametrize("destination_name", ["probe", "probe-results"])
+def test_the_probe_tree_rejects_a_symbolic_link_destination(
+    tmp_path: Path, destination_name: str
+) -> None:
+    grader, workspace = _verifier_sources(tmp_path)
+    probe_source = grader / "application_probe.py"
+    probe_source.write_text("print('probe')\n")
+    verifier_root = tmp_path / "verifier"
+    verifier_root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    destination = verifier_root / destination_name
+    destination.symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(
+        (ValueError, VerifierRequestError), match=re.escape(str(destination))
+    ):
+        _build_verifier_paths(
+            tmp_path,
+            grader,
+            workspace,
+            probe_source=probe_source,
+            probe_profile=tmp_path / "sandbox-probe.json",
+        )
+
+    assert list(outside.iterdir()) == []
+
+
 def test_the_verifier_tree_has_no_probe_paths_without_a_probe(
     tmp_path: Path,
 ) -> None:
