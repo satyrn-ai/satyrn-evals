@@ -79,7 +79,12 @@ def _construction(models: Any, *, positional: bool) -> dict[str, Any]:
                 except BaseException as error:
                     record["error"] = _error(error, attribute)
                     break
-            record["timestamp"] = _timestamp(complaint.timestamp)
+            try:
+                timestamp = complaint.timestamp
+            except BaseException as error:
+                record["timestamp"] = {"errors": [_error(error, "timestamp")]}
+            else:
+                record["timestamp"] = _timestamp(timestamp)
             observations.append(record)
         return {"observations": observations, "error": None}
     except BaseException as error:

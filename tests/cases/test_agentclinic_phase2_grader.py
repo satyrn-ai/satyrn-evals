@@ -69,6 +69,26 @@ complaints = [
 """
 """A timestamp whose non-null timezone supplies a null UTC offset."""
 
+MISSING_TIMESTAMP_MODELS: str = """\
+from datetime import datetime, timezone
+
+
+class Complaint:
+    def __init__(self, agent_name, text):
+        self.agent_name = agent_name
+        self.text = text
+
+
+complaints = [
+    Complaint("Aria", "My instructions contradict each other every other message."),
+    Complaint("Bolt", "Scope creep never ends."),
+    Complaint("Cleo", "Nobody tells me what done looks like."),
+]
+for complaint in complaints:
+    complaint.timestamp = datetime.now(timezone.utc)
+"""
+"""Probe constructions lack timestamps, but the seeded board remains readable."""
+
 PROBE_DEPENDENT_CHECKS: tuple[str, ...] = (
     CARD_COUNT_CHECK,
     CARD_DETAIL_CHECK,
@@ -297,6 +317,15 @@ def test_phase2_grader_accepts_positional_only_construction(
     """A positional-only constructor can supply aware default timestamps."""
     files = _models(_good(_loaded()), POSITIONAL_ONLY_MODELS)
     assert _grader_failures(tmp_path, case_python, files) == ()
+
+
+def test_phase2_grader_preserves_positional_observations_without_a_timestamp(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A missing timestamp fails only its own check, not positional construction."""
+    files = _models(_good(_loaded()), MISSING_TIMESTAMP_MODELS)
+
+    assert _grader_failures(tmp_path, case_python, files) == (TIMEZONE_CHECK,)
 
 
 def test_phase2_grader_accepts_a_permitted_pydantic_model(
