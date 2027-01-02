@@ -63,19 +63,20 @@ DATE_PATTERN = re.compile(
     r"|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{4}(?!\d)",
     re.IGNORECASE,
 )
-_MONTH_NAMES = (
-    "jan",
-    "feb",
-    "mar",
-    "apr",
-    "may",
-    "jun",
-    "jul",
-    "aug",
-    "sep",
-    "oct",
-    "nov",
-    "dec",
+_DATE_FORMATS = (
+    "%Y-%m-%d",
+    "%Y/%m/%d",
+    "%Y.%m.%d",
+    "%m-%d-%Y",
+    "%d-%m-%Y",
+    "%m/%d/%Y",
+    "%d/%m/%Y",
+    "%m.%d.%Y",
+    "%d.%m.%Y",
+    "%b %d %Y",
+    "%B %d %Y",
+    "%d %b %Y",
+    "%d %B %Y",
 )
 
 
@@ -85,22 +86,16 @@ def _normalized_text(element):
 
 def _date_matches(card_text, timestamp):
     """Return whether card text shows the full date of the seed timestamp."""
-    year = str(timestamp.year)
-    month = int(timestamp.month)
-    day = int(timestamp.day)
-    month_name = _MONTH_NAMES[month - 1]
+    expected = (timestamp.year, timestamp.month, timestamp.day)
     for match in DATE_PATTERN.finditer(card_text):
-        raw = match.group(0)
-        if year not in raw:
-            continue
-        if re.search(
-            rf"(?<!\d)0?{month}[-/.]0?{day}(?!\d)"
-            rf"|(?<!\d)0?{day}[-/.]0?{month}(?!\d)",
-            raw,
-        ):
-            return True
-        if month_name in raw.lower() and re.search(rf"(?<!\d)0?{day}(?!\d)", raw):
-            return True
+        raw = re.sub(r"(?<=[A-Za-z])\.(?=\s)", "", match.group(0)).replace(",", "")
+        for date_format in _DATE_FORMATS:
+            try:
+                value = datetime.strptime(raw, date_format)
+            except ValueError:
+                continue
+            if (value.year, value.month, value.day) == expected:
+                return True
     return False
 
 

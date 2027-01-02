@@ -116,6 +116,38 @@ def test_phase2_grader_rejects_a_card_date_that_differs_from_the_seed(
     assert _grader_failures(tmp_path, case_python, files) == (CARD_DETAIL_CHECK,)
 
 
+@pytest.mark.parametrize(
+    "date_render",
+    [
+        pytest.param(
+            '{{ complaint.timestamp.strftime("%Y-%d-%m") }}', id="swapped-iso"
+        ),
+        pytest.param(
+            '{{ complaint.timestamp.replace(month=3).strftime("%Y-%m-%d") }}',
+            id="incorrect-month",
+        ),
+        pytest.param(
+            '{{ complaint.timestamp.replace(day=3).strftime("%Y-%m-%d") }}',
+            id="incorrect-day",
+        ),
+    ],
+)
+def test_phase2_grader_rejects_incorrect_card_months_and_days(
+    case_python: Path, tmp_path: Path, date_render: str
+) -> None:
+    """A card date must show the month and day of its own seed timestamp."""
+    files = _good(_loaded())
+    files["models.py"] += (
+        "\nfor complaint in complaints:\n"
+        "    complaint.timestamp = datetime(2026, 1, 2, tzinfo=timezone.utc)\n"
+    )
+    assert "datetime(2026, 1, 2" in files["models.py"]
+    template = files["templates/complaints.html"]
+    files["templates/complaints.html"] = template.replace(DATE_RENDER, date_render)
+    assert date_render in files["templates/complaints.html"]
+    assert _grader_failures(tmp_path, case_python, files) == (CARD_DETAIL_CHECK,)
+
+
 def test_phase2_grader_rejects_a_board_without_complaint_context(
     case_python: Path, tmp_path: Path
 ) -> None:
