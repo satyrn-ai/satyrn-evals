@@ -56,12 +56,14 @@ def _construction(models: Any, *, positional: bool) -> dict[str, Any]:
         complaint_type = models.Complaint
         if positional:
             first = complaint_type("probe-first", "First probe complaint.")
-            second = complaint_type("probe-second", "Second probe complaint.")
         else:
             first = complaint_type(
                 agent_name="probe-first", text="First probe complaint."
             )
-            time.sleep(0.001)
+        time.sleep(0.001)
+        if positional:
+            second = complaint_type("probe-second", "Second probe complaint.")
+        else:
             second = complaint_type(
                 agent_name="probe-second", text="Second probe complaint."
             )
@@ -77,8 +79,7 @@ def _construction(models: Any, *, positional: bool) -> dict[str, Any]:
                 except BaseException as error:
                     record["error"] = _error(error, attribute)
                     break
-            if not positional:
-                record["timestamp"] = _timestamp(complaint.timestamp)
+            record["timestamp"] = _timestamp(complaint.timestamp)
             observations.append(record)
         return {"observations": observations, "error": None}
     except BaseException as error:
@@ -140,7 +141,11 @@ def main() -> None:
         result["import_error"] = _error(error, "import")
     else:
         result["positional"] = _construction(models, positional=True)
-        result["timestamp"] = _construction(models, positional=False)
+        result["timestamp"] = (
+            result["positional"]
+            if result["positional"]["error"] is None
+            else _construction(models, positional=False)
+        )
         result["seeds"] = _seeds(models)
     destination = Path(os.environ["SATYRN_PROBE_RESULT"])
     destination.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

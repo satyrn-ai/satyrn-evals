@@ -95,6 +95,25 @@ complaints: list[Complaint] = [
 ]
 """
 
+POSITIONAL_ONLY_MODELS: str = """\
+from datetime import datetime, timezone
+
+
+class Complaint:
+    def __init__(self, agent_name: str, text: str, /) -> None:
+        self.agent_name = agent_name
+        self.text = text
+        self.timestamp = datetime.now(timezone.utc)
+
+
+complaints: list[Complaint] = [
+    Complaint("Bolt", "Scope creep never ends."),
+    Complaint("Cleo", "Nobody tells me what done looks like."),
+    Complaint("Dex", "The feedback changes every time I fix the last round."),
+]
+"""
+"""A valid model whose two required parameters are positional-only."""
+
 PERMITTED_PYDANTIC_MODELS: str = """\
 from datetime import datetime, timezone
 from pydantic import BaseModel, Field

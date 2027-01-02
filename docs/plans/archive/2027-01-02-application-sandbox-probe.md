@@ -425,7 +425,7 @@ Expected: all findings have an outcome, the required evidence is present, and no
 
 ## Result
 
-Implementation and review finished on 2027-01-02. The final case hash is `e8f3fd06f46407c20ccdc63e9f70cb3d19f8ac8812e7c1293c50d214ad9f7f27`.
+Implementation and review finished on 2027-01-02. The final case hash is `bb3874c2aaa20546800c23a2c04c00e8a304fb8e55f4be60a85132d5edacc5f4`.
 
 The final full unit suite reported 785 passes and 24 opt-in skips. The separate real Nono run reported 16 passes. The final Phase 2 regression run reported 38 passes. Real qualification returned `"passed": true`, with known-good passing all 13 checks and known-broken failing only the timezone-awareness check. The complete hook gate and strict documentation build passed.
 

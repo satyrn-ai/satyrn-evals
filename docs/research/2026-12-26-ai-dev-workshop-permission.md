@@ -39,7 +39,7 @@ with a schema version 3 host profile. The known-good baseline passed all 13
 checks. The known-broken baseline failed only
 `test_complaint_gets_own_timezone_aware_timestamp`. The final case content hash
 is
-`e8f3fd06f46407c20ccdc63e9f70cb3d19f8ac8812e7c1293c50d214ad9f7f27`.
+`bb3874c2aaa20546800c23a2c04c00e8a304fb8e55f4be60a85132d5edacc5f4`.
 
 The three original workshop cases remain `local-only` in the integration-branch
 manifest until a later publication decision.

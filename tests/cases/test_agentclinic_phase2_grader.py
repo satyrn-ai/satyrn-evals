@@ -17,6 +17,7 @@ from tests.cases.agentclinic_phase2_fixtures import (
     NAIVE_POST_INIT_MODELS,
     PERMITTED_PYDANTIC_MODELS,
     PLAIN_CLASS_MODELS,
+    POSITIONAL_ONLY_MODELS,
     POST_INIT_TIMEZONE_MODELS,
     SHARED_TIMESTAMP_MODELS,
     SPELLING_ONLY_TIMEZONE_MODELS,
@@ -287,6 +288,14 @@ def test_phase2_grader_accepts_module_qualified_dataclasses(
 def test_phase2_grader_accepts_a_plain_class(case_python: Path, tmp_path: Path) -> None:
     """A plain class can supply positional construction and aware timestamps."""
     files = _models(_good(_loaded()), PLAIN_CLASS_MODELS)
+    assert _grader_failures(tmp_path, case_python, files) == ()
+
+
+def test_phase2_grader_accepts_positional_only_construction(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A positional-only constructor can supply aware default timestamps."""
+    files = _models(_good(_loaded()), POSITIONAL_ONLY_MODELS)
     assert _grader_failures(tmp_path, case_python, files) == ()
 
 
