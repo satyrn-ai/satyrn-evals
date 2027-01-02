@@ -3,6 +3,16 @@
 This file defines project-specific or potentially ambiguous terms used across
 Satyrn Evals documentation.
 
+## Application probe
+
+Code declared by `interface.probe` that operates in the
+[application sandbox](#application-sandbox) and writes raw observations for
+trusted pytest code. It cannot make pass decisions, and the verifier removes its
+old result before each expected check.
+
+Related: [application sandbox probe design](specs/2027-01-02-application-sandbox-probe-design.md)
+and [test interface](#test-interface).
+
 ## Application sandbox
 
 The Nono sandbox that runs the agent application behind its HTTP test

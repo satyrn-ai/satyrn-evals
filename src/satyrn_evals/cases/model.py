@@ -81,6 +81,7 @@ class Interface(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     command: tuple[str, ...]
+    probe: RelativePosixPath | None = None
 
     @field_validator("command")
     @classmethod

@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 import os
 import unittest
-from typing import cast
+from dataclasses import replace
+from pathlib import Path
+from typing import Literal, cast, override
 
 from satyrn_evals.runtime.attempt import (
     close_attempt,
@@ -16,7 +18,9 @@ from satyrn_evals.runtime.attempt import (
 )
 from satyrn_evals.runtime.config import EngineConfig
 from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
+from satyrn_evals.runtime.verifier import PROBE_RESULT_ENV
 from satyrn_evals.sandbox.agent import SUBSTITUTE_AGENT
+from satyrn_evals.sandbox.process import CommandRequest, CommandResult
 from tests import attempt_helpers
 from tests.attempt_helpers import (
     DOCTYPE_CHECK,
@@ -26,6 +30,49 @@ from tests.attempt_helpers import (
     object_value,
     stored_record,
 )
+
+
+class ProbeRunner(attempt_helpers.FakeRunner):
+    """Add probe responses and result observations to the trial runner."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.probe_exit_code = 0
+        self.probe_error_stage: Literal["proxy", "sandbox", "worker"] | None = None
+        self.probe_cleanup_error: str | None = None
+        self.results: list[CommandResult] = []
+        self.verifier_probe_results: list[dict[str, object] | None] = []
+
+    @override
+    async def run(self, request: CommandRequest) -> CommandResult:
+        if request.profile_path.name == "sandbox-probe.json":
+            self.requests.append(request)
+            self.events.append("probe")
+            probe_result = Path(request.env[PROBE_RESULT_ENV])
+            if self.probe_exit_code == 0:
+                probe_result.write_text(json.dumps({"fresh": True}))
+            result = CommandResult(
+                self.probe_exit_code,
+                "start",
+                "stop",
+                self.probe_cleanup_error,
+                error_stage=self.probe_error_stage,
+            )
+            self.results.append(result)
+            return result
+        result = await super().run(request)
+        self.results.append(result)
+        if "pytest" in request.argv and PROBE_RESULT_ENV in request.env:
+            probe_result = Path(request.env[PROBE_RESULT_ENV])
+            self.verifier_probe_results.append(
+                json.loads(probe_result.read_text()) if probe_result.exists() else None
+            )
+        return result
+
+
+def _case_with_probe(case: attempt_helpers.LoadedCase) -> attempt_helpers.LoadedCase:
+    interface = case.spec.interface.model_copy(update={"probe": "application_probe.py"})
+    return replace(case, spec=case.spec.model_copy(update={"interface": interface}))
 
 
 class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
@@ -144,7 +191,57 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             self.runner.requests[1].profile_path,
             self.sandbox.verifier_profile_path,
         )
+        self.assertFalse((self.attempt.artifacts / "sandbox-probe.json").exists())
         await self.sandbox.close()
+
+    def _probe_sandbox(self) -> tuple[AttemptSandbox, ProbeRunner]:
+        (self.case.grader / "application_probe.py").write_text("print('probe')\n")
+        attempt = self.make_attempt(_case_with_probe(self.case))
+        sandbox = AttemptSandbox(attempt, self.provider)
+        runner = ProbeRunner()
+        self.provider.runner = runner
+        return sandbox, runner
+
+    async def test_a_probe_case_writes_its_profile_and_runs_probe_first(self) -> None:
+        sandbox, runner = self._probe_sandbox()
+        await sandbox.start_verifier()
+
+        await sandbox.run_grader(DOCTYPE_CHECK, 1)
+
+        self.assertEqual(runner.events, ["probe", "application", "verifier", "stop"])
+        self.assertEqual(runner.verifier_probe_results, [{"fresh": True}])
+        self.assertTrue((sandbox.attempt.artifacts / "sandbox-probe.json").is_file())
+        self.assertEqual(
+            [request.profile_path.name for request in runner.requests],
+            ["sandbox-probe.json", "sandbox-application.json", "sandbox-verifier.json"],
+        )
+        probe_profile = next(
+            request
+            for request in self.provider.profile_writes
+            if request.probe_script is not None
+        )
+        self.assertEqual(probe_profile.phase, "application")
+        self.assertEqual(
+            probe_profile.probe_script,
+            sandbox.verifier_root / "probe" / "application_probe.py",
+        )
+        self.assertEqual(
+            probe_profile.scratch_root,
+            sandbox.verifier_root / "probe-results",
+        )
+
+    async def test_a_probe_sandbox_fault_is_a_verifier_fault(self) -> None:
+        sandbox, runner = self._probe_sandbox()
+        runner.probe_error_stage = "sandbox"
+        runner.probe_cleanup_error = "sandbox: the profile was rejected"
+        await sandbox.start_verifier()
+
+        with self.assertRaises(AttemptStageError) as caught:
+            await sandbox.run_grader(DOCTYPE_CHECK, 1)
+
+        self.assertEqual(caught.exception.stage, "verifier")
+        self.assertIn("application sandbox", str(caught.exception))
+        self.assertEqual(runner.events, ["probe"])
 
     async def test_an_application_sandbox_fault_is_a_verifier_fault(self) -> None:
         """A fault of the application sandbox is not a failed check.

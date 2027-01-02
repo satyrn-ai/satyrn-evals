@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import os
 from dataclasses import dataclass
@@ -17,7 +18,9 @@ from satyrn_evals.runtime.grade import (
 from satyrn_evals.sandbox.process import CommandRequest
 from satyrn_evals.sandbox.toolchain import toolchain_path
 from satyrn_evals.sandbox.transfer import (
+    copy_declared_file,
     copy_declared_tree,
+    ensure_declared_directory,
     resolve_declared_path,
     snapshot_agent_workspace,
 )
@@ -48,6 +51,9 @@ APPLICATION_TMP_NAME: str = "application-tmp"
 
 APPLICATION_URL_ENV: str = "SATYRN_APPLICATION_URL"
 """The verifier environment variable that names the application URL."""
+
+PROBE_RESULT_ENV: str = "SATYRN_PROBE_RESULT"
+"""The environment variable that names the latest application probe result."""
 
 
 class VerifierRequestError(ValueError):
@@ -87,6 +93,15 @@ class VerifierPaths:
     application_tmp: Path
     """The temporary directory read and write by the application."""
 
+    probe_script: Path | None
+    """The copied application probe, or None when the case declares no probe."""
+
+    probe_result: Path | None
+    """The latest application probe result, or None without a probe."""
+
+    probe_profile: Path | None
+    """The application probe sandbox profile, or None without a probe."""
+
 
 def verifier_paths(  # noqa: PLR0913, PLR0917 - one shared verifier tree builder
     root: Path,
@@ -95,6 +110,8 @@ def verifier_paths(  # noqa: PLR0913, PLR0917 - one shared verifier tree builder
     profile: Path,
     log_directory: Path,
     application_profile: Path,
+    probe_source: Path | None = None,
+    probe_profile: Path | None = None,
 ) -> VerifierPaths:
     """Create one verifier tree and install the trusted files in it.
 
@@ -104,6 +121,14 @@ def verifier_paths(  # noqa: PLR0913, PLR0917 - one shared verifier tree builder
     only the verifier root, the log directory, and the profile file names that
     it owns.
     """
+    if probe_source is not None and probe_profile is None:
+        raise VerifierRequestError(
+            f"The application probe requires a sandbox profile: {probe_source}"
+        )
+    if probe_source is None and probe_profile is not None:
+        raise VerifierRequestError(
+            f"A probe sandbox profile requires a probe source: {probe_profile}"
+        )
     root.mkdir(parents=True, exist_ok=True)
     for name in VERIFIER_DIRECTORIES:
         (root / name).mkdir(exist_ok=True)
@@ -114,6 +139,23 @@ def verifier_paths(  # noqa: PLR0913, PLR0917 - one shared verifier tree builder
     application_workspace = root / APPLICATION_WORKSPACE_NAME
     snapshot_agent_workspace(workspace_source, application_workspace)
     copy_declared_tree(grader_source, root / GRADER_DIRECTORY)
+    probe_script: Path | None = None
+    probe_result: Path | None = None
+    if probe_source is not None:
+        if probe_source.is_symlink() or not probe_source.is_file():
+            raise VerifierRequestError(
+                f"The application probe is not a regular file: {probe_source}"
+            )
+        probe_script = root / "probe" / probe_source.name
+        try:
+            copy_declared_file(probe_source, probe_script)
+        except (OSError, ValueError) as error:
+            raise VerifierRequestError(
+                f"The application probe is not a safe copy source: "
+                f"{probe_source}: {error}"
+            ) from error
+        probe_result = root / "probe-results" / "result.json"
+        ensure_declared_directory(probe_result.parent)
     return VerifierPaths(
         root=root,
         workspace=workspace,
@@ -122,6 +164,9 @@ def verifier_paths(  # noqa: PLR0913, PLR0917 - one shared verifier tree builder
         log_directory=log_directory,
         application_workspace=application_workspace,
         application_tmp=application_tmp,
+        probe_script=probe_script,
+        probe_result=probe_result,
+        probe_profile=probe_profile,
     )
 
 
@@ -130,6 +175,7 @@ def verifier_environment(
     root: Path,
     workspace: Path,
     application_port: int,
+    probe_result: Path | None = None,
 ) -> dict[str, str]:
     """Return the environment of one grader check.
 
@@ -137,7 +183,7 @@ def verifier_environment(
     the working directory stays off the import path. The same environment
     names the HTTP interface of the application sandbox.
     """
-    return {
+    environment = {
         "PATH": toolchain_path(host),
         "HOME": str(root / "tmp"),
         "TMPDIR": str(root / "tmp"),
@@ -149,6 +195,9 @@ def verifier_environment(
         "PYTHONDONTWRITEBYTECODE": "1",
         APPLICATION_URL_ENV: f"http://127.0.0.1:{application_port}",
     }
+    if probe_result is not None:
+        environment[PROBE_RESULT_ENV] = str(probe_result)
+    return environment
 
 
 def application_environment(host: HostProfile, paths: VerifierPaths) -> dict[str, str]:
@@ -197,6 +246,38 @@ def application_request(  # noqa: PLR0913, PLR0917 - one shared request builder
         profile_path=paths.application_profile,
         stdout_path=paths.log_directory / f"application-{index}.stdout.log",
         stderr_path=paths.log_directory / f"application-{index}.stderr.log",
+        timeout_seconds=GRADER_TIMEOUT_SECONDS,
+    )
+
+
+def application_probe_request(
+    paths: VerifierPaths,
+    index: int,
+    host: HostProfile,
+    python: Path,
+    application_port: int,
+) -> CommandRequest:
+    """Return the request that runs the copied application probe.
+
+    The probe profile owns the application loopback port rule. The probe runs
+    before the HTTP application starts, so its environment has no application
+    URL.
+    """
+    if (
+        paths.probe_script is None
+        or paths.probe_result is None
+        or paths.probe_profile is None
+    ):
+        raise VerifierRequestError("The application probe request requires probe paths")
+    environment = application_environment(host, paths)
+    environment[PROBE_RESULT_ENV] = str(paths.probe_result)
+    return CommandRequest(
+        argv=(str(python), "-P", str(paths.probe_script)),
+        cwd=paths.application_workspace,
+        env=environment,
+        profile_path=paths.probe_profile,
+        stdout_path=paths.log_directory / f"probe-{index}.stdout.log",
+        stderr_path=paths.log_directory / f"probe-{index}.stderr.log",
         timeout_seconds=GRADER_TIMEOUT_SECONDS,
     )
 
@@ -264,10 +345,41 @@ async def _stop_application(running: RunningCommand) -> None:
         raise ApplicationFault(kind, message)
 
 
+def _remove_probe_result(probe_result: Path) -> None:
+    """Remove an old regular result or link, and refuse another path type."""
+    if probe_result.is_symlink() or probe_result.is_file():
+        probe_result.unlink(missing_ok=True)
+    elif probe_result.exists():
+        raise ValueError(
+            f"The application probe result is not a file or link: {probe_result}"
+        )
+
+
 async def run_with_application(
-    runner: ProcessRunner, application: CommandRequest, check: CommandRequest
+    runner: ProcessRunner,
+    application: CommandRequest,
+    check: CommandRequest,
+    *,
+    probe: CommandRequest | None = None,
+    probe_result: Path | None = None,
 ) -> CommandResult:
-    """Run one check with the application up. A check fault wins over a stop fault."""
+    """Run one optional probe and one check with the application up.
+
+    A normal nonzero probe exit leaves the grading decision to the check. A
+    probe timeout returns its infrastructure result. A provider fault prevents
+    application startup. A check fault wins over a stop fault.
+    """
+    if probe is not None:
+        if probe_result is None:
+            raise ValueError("The application probe result path is required")
+        await asyncio.to_thread(_remove_probe_result, probe_result)
+        probe_outcome = await runner.run(probe)
+        if probe_outcome.timed_out:
+            return probe_outcome
+        fault = application_fault(probe_outcome)
+        if fault is not None:
+            kind, message = fault
+            raise ApplicationFault(kind, message)
     running = await runner.start(application)
     try:
         result = await runner.run(check)
@@ -301,7 +413,13 @@ def verifier_request(  # noqa: PLR0913, PLR0917 - one shared request builder
             grader_target(paths.root, node_id),
         ),
         cwd=paths.workspace,
-        env=verifier_environment(host, paths.root, paths.workspace, application_port),
+        env=verifier_environment(
+            host,
+            paths.root,
+            paths.workspace,
+            application_port,
+            paths.probe_result,
+        ),
         profile_path=paths.profile,
         stdout_path=paths.log_directory / f"grader-{index}.stdout.log",
         stderr_path=paths.log_directory / f"grader-{index}.stderr.log",

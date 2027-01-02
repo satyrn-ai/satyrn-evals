@@ -19,6 +19,7 @@ proposal that is under review. Update the existing record instead.
 | [0007 - Accept the PrismML llama.cpp server](0007-accept-the-prismml-llama-cpp-server.md) | 2026-12-25 | Pin the PrismML llama.cpp server as an alternative inference engine for PQ2_0 weights. |
 | [0008 - Store raw evidence outside Git with a hash index](0008-store-raw-evidence-outside-git-with-a-hash-index.md) | 2026-12-25 | The `evidence-index` command writes a sorted JSON Lines index of regular files with size and SHA-256 under the ADR 0006 retention policy. |
 | [0009 - Allow frontier-model consultation](0009-frontier-model-consultation.md) | 2026-12-29 | Eval inference, development, and review use open-weight models, with a disclosed last-resort exception for human consultation. |
+| [0010 - Isolate application runtime probes](0010-isolate-application-runtime-probes.md) | 2027-01-02 | Optional application probes write raw observations in the application sandbox, and trusted pytest code owns grading decisions. |
 
 ## File rules
 

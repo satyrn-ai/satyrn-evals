@@ -67,6 +67,19 @@
           },
           "title": "Command",
           "type": "array"
+        },
+        "probe": {
+          "anyOf": [
+            {
+              "pattern": "^(?:[^/\\\\]*[^./\\\\][^/\\\\]*/)*[^/\\\\]*[^./\\\\][^/\\\\]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Probe"
         }
       },
       "required": [

@@ -58,6 +58,30 @@ def test_loader_rejects_a_missing_baseline(tmp_path: Path, baseline: str) -> Non
         load_case(temporary_case.entry, temporary_case.root)
 
 
+@pytest.mark.parametrize("source_kind", ["missing", "directory", "symbolic link"])
+def test_loader_rejects_an_unusable_probe_source(
+    tmp_path: Path, source_kind: str
+) -> None:
+    """Case loading rejects a declared probe that is not a regular file."""
+    temporary_case = write_case(tmp_path / "repo")
+    case_record = temporary_case.case_dir / "case.yaml"
+    case_record.write_text(
+        case_record.read_text().replace(
+            "interface:\n", "interface:\n  probe: application_probe.py\n"
+        )
+    )
+    probe_source = temporary_case.case_dir / "grader" / "application_probe.py"
+    if source_kind == "directory":
+        probe_source.mkdir()
+    elif source_kind == "symbolic link":
+        target = probe_source.parent / "target.py"
+        target.write_text("print('probe')\n")
+        probe_source.symlink_to(target)
+
+    with pytest.raises(ValueError, match="application probe"):
+        load_case(temporary_case.entry, temporary_case.root)
+
+
 def test_loader_reads_the_provenance_file(tmp_path: Path) -> None:
     temporary_case = write_case(tmp_path / "repo", provenance_name="source.json")
     case = load_case(temporary_case.entry, temporary_case.root)

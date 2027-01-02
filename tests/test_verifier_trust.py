@@ -8,7 +8,6 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
-from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from satyrn_evals.cases.fixture import prove_fixture
@@ -22,18 +21,13 @@ from satyrn_evals.runtime.verifier import (
     APPLICATION_URL_ENV,
     APPLICATION_WORKSPACE_NAME,
     VERIFIER_WORKSPACE_NAME,
-    ApplicationFault,
     VerifierPaths,
-    run_with_application,
 )
 from satyrn_evals.runtime.verifier import verifier_paths as real_verifier_paths
 from satyrn_evals.sandbox.contract import load_host_profile
-from satyrn_evals.sandbox.process import CommandRequest, CommandResult
+from satyrn_evals.sandbox.process import CommandRequest
 from tests import attempt_helpers
 from tests.attempt_helpers import DOCTYPE_CHECK
-
-if TYPE_CHECKING:
-    from satyrn_evals.sandbox.process import CommandErrorStage
 
 APP_CHECK: str = "grader_tests/test_app.py::test_app_is_importable"
 LAZY_IMPORT_CHECK: str = (
@@ -247,6 +241,8 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             profile: Path,
             log_directory: Path,
             application_profile: Path,
+            probe_source: Path | None = None,
+            probe_profile: Path | None = None,
         ) -> VerifierPaths:
             paths = real_verifier_paths(
                 root,
@@ -255,6 +251,8 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
                 profile,
                 log_directory,
                 application_profile,
+                probe_source=probe_source,
+                probe_profile=probe_profile,
             )
             trees.append(_verifier_shape(root))
             return paths
@@ -372,107 +370,6 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
         completed = self.run_captured_command(request)
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
         self.assertFalse((self.sandbox.verifier_workspace / HOSTILE_MARKER).exists())
-
-
-class _FakeRunningApplication:
-    def __init__(
-        self, result: CommandResult, stop_error: Exception | None = None
-    ) -> None:
-        self._result = result
-        self._stop_error = stop_error
-        self.stops = 0
-
-    def exited(self) -> bool:
-        return False
-
-    async def stop(self) -> None:
-        self.stops += 1
-        if self._stop_error is not None:
-            raise self._stop_error
-
-    async def wait(self) -> CommandResult:
-        return self._result
-
-
-class _FakeProcessRunner:
-    def __init__(
-        self,
-        running: _FakeRunningApplication,
-        check_result: CommandResult | None = None,
-        check_error: Exception | None = None,
-    ) -> None:
-        self._running = running
-        self._check_result = check_result
-        self._check_error = check_error
-
-    async def start(self, request: CommandRequest) -> _FakeRunningApplication:
-        return self._running
-
-    async def run(self, request: CommandRequest) -> CommandResult:
-        if self._check_error is not None:
-            raise self._check_error
-        assert self._check_result is not None
-        return self._check_result
-
-
-def _command_result(
-    exit_code: int,
-    *,
-    error_stage: CommandErrorStage | None = None,
-    cleanup_error: str | None = None,
-) -> CommandResult:
-    return CommandResult(
-        exit_code=exit_code,
-        started_at="start",
-        finished_at="finish",
-        error_stage=error_stage,
-        cleanup_error=cleanup_error,
-    )
-
-
-class RunWithApplicationTests(unittest.IsolatedAsyncioTestCase):
-    async def test_a_check_fault_wins_over_application_stop_faults(self) -> None:
-        for stop_error in (None, RuntimeError("stop failed")):
-            with self.subTest(stop_error=stop_error):
-                running = _FakeRunningApplication(
-                    _command_result(137, cleanup_error="kill failed"),
-                    stop_error=stop_error,
-                )
-                runner = _FakeProcessRunner(
-                    running, check_error=RuntimeError("grader failed")
-                )
-
-                with self.assertRaisesRegex(RuntimeError, "grader failed"):
-                    await run_with_application(runner, _request(), _request())
-
-                self.assertEqual(running.stops, 1)
-
-    async def test_a_clean_check_raises_the_application_fault_kind(self) -> None:
-        for kind, result in (
-            ("sandbox", _command_result(125, error_stage="sandbox")),
-            ("cleanup", _command_result(0, cleanup_error="kill failed")),
-        ):
-            with self.subTest(kind=kind):
-                running = _FakeRunningApplication(result)
-                runner = _FakeProcessRunner(running, check_result=_command_result(0))
-
-                with self.assertRaises(ApplicationFault) as caught:
-                    await run_with_application(runner, _request(), _request())
-
-                self.assertEqual(caught.exception.kind, kind)
-                self.assertEqual(running.stops, 1)
-
-
-def _request() -> CommandRequest:
-    return CommandRequest(
-        argv=("python",),
-        cwd=Path("/tmp"),
-        env={},
-        profile_path=Path("/tmp/profile.json"),
-        stdout_path=Path("/tmp/stdout.log"),
-        stderr_path=Path("/tmp/stderr.log"),
-        timeout_seconds=10,
-    )
 
 
 if __name__ == "__main__":
