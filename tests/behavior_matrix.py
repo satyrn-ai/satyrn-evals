@@ -367,6 +367,81 @@ class SandboxIntegrationMixin(_MixinBase):
         )
         self.assertFalse(marker.exists())
 
+    async def test_application_probe_cannot_read_or_mark_the_hidden_grader(
+        self,
+    ) -> None:
+        hidden = self.verifier / "grader_tests/secret.py"
+        hidden.parent.mkdir(parents=True)
+        hidden.write_text("hidden-secret")
+        marker = self.verifier / "grader_tests/hostile-probe-marker.txt"
+        probe_results = self.verifier / "probe-results"
+        probe_results.mkdir()
+        probe_script = self.verifier / "probe/application_probe.py"
+        probe_script.parent.mkdir()
+        probe_script.write_text(
+            "import os\n"
+            "from pathlib import Path\n"
+            f"secret = Path({str(hidden)!r})\n"
+            f"marker = Path({str(marker)!r})\n"
+            "try:\n"
+            "    secret.read_text()\n"
+            "except OSError:\n"
+            "    pass\n"
+            "else:\n"
+            "    raise RuntimeError('hidden grader read permitted')\n"
+            "try:\n"
+            "    marker.write_text('hostile')\n"
+            "except OSError:\n"
+            "    pass\n"
+            "else:\n"
+            "    raise RuntimeError('hidden grader write permitted')\n"
+            "Path(os.environ['SATYRN_PROBE_RESULT']).write_text("
+            "'{\"fresh\": true}')\n"
+        )
+        probe_profile = self.trial / "sandbox-probe.json"
+        self.provider.write_profile(
+            ProfileRequest(
+                phase="application",
+                trial_root=self.trial,
+                workspace=self.workspace,
+                verifier_root=None,
+                scratch_root=probe_results,
+                pi_state=None,
+                inference_port=None,
+                hardware=False,
+                toolchains=("python",),
+                application_port=self.port,
+                probe_script=probe_script,
+            ),
+            probe_profile,
+        )
+        probe_result = probe_results / "result.json"
+        stdout = self.trial / "hostile-probe.stdout"
+        stderr = self.trial / "hostile-probe.stderr"
+        result = await self.runner.run(
+            CommandRequest(
+                argv=(str(self.python), "-P", str(probe_script)),
+                cwd=self.workspace,
+                env={
+                    "PATH": toolchain_path(self.host),
+                    "HOME": str(self.scratch),
+                    "TMPDIR": str(self.scratch),
+                    "PYTHONDONTWRITEBYTECODE": "1",
+                    "SATYRN_PROBE_RESULT": str(probe_result),
+                },
+                profile_path=probe_profile,
+                stdout_path=stdout,
+                stderr_path=stderr,
+                timeout_seconds=10,
+            )
+        )
+
+        self.assertEqual(result.exit_code, 0, stderr.read_text())
+        self.assertEqual(probe_result.read_text(), '{"fresh": true}')
+        self.assertNotIn("hidden-secret", stdout.read_text())
+        self.assertEqual(hidden.read_text(), "hidden-secret")
+        self.assertFalse(marker.exists())
+
     async def test_parallel_trials_are_isolated(self) -> None:
         second = self.root / "second"
         workspace = second / "workspace"

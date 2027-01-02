@@ -24,6 +24,7 @@ from satyrn_evals.runtime.verifier import (
     VERIFIER_WORKSPACE_NAME,
     ApplicationFault,
     VerifierPaths,
+    application_probe_request,
     application_request,
     run_with_application,
     verifier_paths,
@@ -123,6 +124,7 @@ class AttemptSandbox:
         self.agent_profile_path = attempt.artifacts / "sandbox-agent.json"
         self.verifier_profile_path = attempt.artifacts / "sandbox-verifier.json"
         self.application_profile_path = attempt.artifacts / "sandbox-application.json"
+        self.probe_profile_path = attempt.artifacts / "sandbox-probe.json"
         self.inference_profile_path = attempt.artifacts / "sandbox-inference.json"
         self.verifier_root = attempt.artifacts / "verifier"
         self.verifier_workspace = self.verifier_root / VERIFIER_WORKSPACE_NAME
@@ -286,6 +288,22 @@ class AttemptSandbox:
             provider.write_profile(
                 application_profile_request, self.application_profile_path
             )
+            probe = self.attempt.case.spec.interface.probe
+            if probe is not None:
+                probe_profile_request = ProfileRequest(
+                    phase="application",
+                    trial_root=self.attempt.artifacts,
+                    workspace=self.verifier_root / APPLICATION_WORKSPACE_NAME,
+                    verifier_root=None,
+                    scratch_root=self.verifier_root / "probe-results",
+                    pi_state=None,
+                    inference_port=None,
+                    hardware=False,
+                    toolchains=("python",),
+                    application_port=self.application_port,
+                    probe_script=self.verifier_root / "probe" / Path(probe).name,
+                )
+                provider.write_profile(probe_profile_request, self.probe_profile_path)
             if self.attempt.agent.requires_inference:
                 inference_request = ProfileRequest(
                     phase="inference",
@@ -709,6 +727,16 @@ class AttemptSandbox:
             self.verifier_profile_path,
             self.attempt.artifacts,
             self.application_profile_path,
+            probe_source=(
+                self.attempt.case.grader / probe
+                if (probe := self.attempt.case.spec.interface.probe) is not None
+                else None
+            ),
+            probe_profile=(
+                self.probe_profile_path
+                if self.attempt.case.spec.interface.probe is not None
+                else None
+            ),
         )
 
     def _require_application_port(self) -> int:
@@ -742,7 +770,18 @@ class AttemptSandbox:
                 python,
                 application_port,
             )
-            return await run_with_application(runner, application, request)
+            probe = (
+                application_probe_request(paths, index, host, python, application_port)
+                if paths.probe_script is not None
+                else None
+            )
+            return await run_with_application(
+                runner,
+                application,
+                request,
+                probe=probe,
+                probe_result=paths.probe_result,
+            )
         except AttemptStageError:
             raise
         except ApplicationFault as caught:

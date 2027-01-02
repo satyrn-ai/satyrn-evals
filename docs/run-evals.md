@@ -273,6 +273,27 @@ for as long as you need the records. On macOS, choose a run root outside
 its `lifecycle` directory, and a hardware agent receives a write grant for
 `/tmp` on macOS.
 
+## Application probes
+
+A case can declare `interface.probe` as one regular Python file below `grader/`.
+The harness copies this file to `verifier/probe/` and creates
+`verifier/probe-results/result.json` for its observations. The probe operates in
+the application sandbox before the HTTP application starts. Trusted pytest code
+reads the observations and owns every grading decision. The HTTP application
+receives neither the probe result environment variable nor a grant for the probe
+source or result directory.
+
+Before each expected check, the verifier removes the old regular result file or
+symbolic link. It refuses a directory or special file at that path. A normal
+nonzero probe exit does not stop the HTTP application or trusted pytest code. An
+absent result must fail each dependent check. A provider fault of the probe is a
+sandbox fault, not a failed check. The probe operates once for each expected
+check in the fixture proof and in a trial.
+
+A probe case writes `sandbox-probe.json`, `probe-<n>.stdout.log`, and
+`probe-<n>.stderr.log` with the trial artifacts. A case without
+`interface.probe` keeps its current commands, artifacts, and grading behavior.
+
 ## Prompt sequence cases
 
 A case can use one `inputs.instruction` file or an ordered `inputs.prompts`
@@ -528,6 +549,10 @@ trial writes these files with its own run id:
 | `<run-root>/runs/<run-id>/inference.stderr.log` | The inference server standard error |
 | `<run-root>/runs/<run-id>/application-<n>.stdout.log` | The application standard output for check `n` |
 | `<run-root>/runs/<run-id>/application-<n>.stderr.log` | The application standard error for check `n` |
+| `<run-root>/runs/<run-id>/sandbox-probe.json` | The optional application probe sandbox profile |
+| `<run-root>/runs/<run-id>/probe-<n>.stdout.log` | The optional application probe standard output for check `n` |
+| `<run-root>/runs/<run-id>/probe-<n>.stderr.log` | The optional application probe standard error for check `n` |
+| `<run-root>/runs/<run-id>/verifier/probe-results/result.json` | The optional observations from the latest application probe |
 | `<run-root>/runs/<run-id>/grader.json` | The grader result |
 | `<run-root>/runs/<run-id>/grader-<n>.stdout.log` | The standard output of check `n` |
 | `<run-root>/runs/<run-id>/grader-<n>.stderr.log` | The standard error of check `n` |

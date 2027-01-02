@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from pathlib import Path
 from typing import Literal, override
@@ -15,6 +16,7 @@ from satyrn_evals.nono.provider import NonoProvider
 from satyrn_evals.runtime.attempt import mechanical_status_for, status_for
 from satyrn_evals.runtime.grade import check_exit_kind, check_exit_owner
 from satyrn_evals.runtime.record import Status
+from satyrn_evals.runtime.verifier import PROBE_RESULT_ENV
 from satyrn_evals.sandbox.contract import HostProfile, NonoProviderConfig
 from satyrn_evals.sandbox.process import (
     CommandRequest,
@@ -136,10 +138,15 @@ class FakeProofRunner(OneShotRunner):
         self.application_error_stage: Literal["proxy", "sandbox", "worker"] | None = (
             None
         )
+        self.probe_exit_code = 0
+        self.events: list[str] = []
+        self.results: list[CommandResult] = []
+        self.verifier_probe_results: list[dict[str, object] | None] = []
 
     @override
     async def start(self, request: CommandRequest) -> FakeProofRunner:
         self.requests.append(request)
+        self.events.append("application")
         return self
 
     @override
@@ -155,9 +162,24 @@ class FakeProofRunner(OneShotRunner):
 
     @override
     async def stop(self) -> None:
-        return
+        self.events.append("stop")
 
     async def run(self, request: CommandRequest) -> CommandResult:
+        if request.profile_path.name == "probe.json":
+            self.requests.append(request)
+            self.events.append("probe")
+            probe_result = Path(request.env[PROBE_RESULT_ENV])
+            if self.probe_exit_code == 0:
+                probe_result.write_text('{"fresh": true}\n')
+            result = CommandResult(
+                exit_code=self.probe_exit_code,
+                started_at="start",
+                finished_at="stop",
+                cleanup_error=None,
+            )
+            self.results.append(result)
+            return result
+        self.events.append("verifier")
         target = request.argv[-1]
         relative = target.partition("grader_tests/")[2]
         assert relative, target
@@ -172,12 +194,19 @@ class FakeProofRunner(OneShotRunner):
         failed = broken and node_id in self.broken_failures
         forced = (self.broken_exits if broken else self.good_exits).get(node_id)
         exit_code = forced if forced is not None else (1 if failed else 0)
-        return CommandResult(
+        if PROBE_RESULT_ENV in request.env:
+            probe_result = Path(request.env[PROBE_RESULT_ENV])
+            self.verifier_probe_results.append(
+                json.loads(probe_result.read_text()) if probe_result.exists() else None
+            )
+        result = CommandResult(
             exit_code=exit_code,
             started_at="start",
             finished_at="stop",
             cleanup_error=None,
         )
+        self.results.append(result)
+        return result
 
 
 class FaultingStopRunner(FakeProofRunner):
@@ -232,6 +261,12 @@ def _proof(tmp_path: Path, case: LoadedCase) -> tuple[LoadedCase, FakeProofProvi
     return prepared, provider
 
 
+def _case_with_probe(case: LoadedCase) -> LoadedCase:
+    interface = case.spec.interface.model_copy(update={"probe": "application_probe.py"})
+    (case.grader / "application_probe.py").write_text("print('probe')\n")
+    return replace(case, spec=case.spec.model_copy(update={"interface": interface}))
+
+
 def test_known_good_passes_every_check(tmp_path: Path, loaded_case: LoadedCase) -> None:
     case, provider = _proof(tmp_path, loaded_case)
 
@@ -254,6 +289,33 @@ def test_known_good_passes_every_check(tmp_path: Path, loaded_case: LoadedCase) 
         request.hardware is False
         for request in provider.profile_requests
         if request.phase == "inference"
+    )
+
+
+def test_a_probe_proof_uses_the_same_fresh_lifecycle_for_every_check(
+    tmp_path: Path, loaded_case: LoadedCase
+) -> None:
+    case, provider = _proof(tmp_path, _case_with_probe(loaded_case))
+
+    result = prove(case, provider)
+
+    assert result.passed is True
+    assert [request.phase for request in provider.profile_requests[:4]] == [
+        "inference",
+        "verifier",
+        "application",
+        "application",
+    ]
+    assert provider.profile_requests[3].probe_script is not None
+    assert provider.profile_requests[3].scratch_root.name == "probe-results"
+    assert provider.runner.events == [
+        "probe",
+        "application",
+        "verifier",
+        "stop",
+    ] * (2 * len(CHECKS))
+    assert provider.runner.verifier_probe_results == [{"fresh": True}] * (
+        2 * len(CHECKS)
     )
 
 

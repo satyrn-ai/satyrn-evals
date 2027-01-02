@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import os
 from dataclasses import dataclass
@@ -344,10 +345,39 @@ async def _stop_application(running: RunningCommand) -> None:
         raise ApplicationFault(kind, message)
 
 
+def _remove_probe_result(probe_result: Path) -> None:
+    """Remove an old regular result or link, and refuse another path type."""
+    if probe_result.is_symlink() or probe_result.is_file():
+        probe_result.unlink(missing_ok=True)
+    elif probe_result.exists():
+        raise ValueError(
+            f"The application probe result is not a file or link: {probe_result}"
+        )
+
+
 async def run_with_application(
-    runner: ProcessRunner, application: CommandRequest, check: CommandRequest
+    runner: ProcessRunner,
+    application: CommandRequest,
+    check: CommandRequest,
+    *,
+    probe: CommandRequest | None = None,
+    probe_result: Path | None = None,
 ) -> CommandResult:
-    """Run one check with the application up. A check fault wins over a stop fault."""
+    """Run one optional probe and one check with the application up.
+
+    A normal nonzero probe exit leaves the grading decision to the check. A
+    provider fault prevents application startup. A check fault wins over a
+    stop fault.
+    """
+    if probe is not None:
+        if probe_result is None:
+            raise ValueError("The application probe result path is required")
+        await asyncio.to_thread(_remove_probe_result, probe_result)
+        probe_outcome = await runner.run(probe)
+        fault = application_fault(probe_outcome)
+        if fault is not None:
+            kind, message = fault
+            raise ApplicationFault(kind, message)
     running = await runner.start(application)
     try:
         result = await runner.run(check)

@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 from unittest.mock import patch
 
 import pytest
@@ -21,7 +24,7 @@ from satyrn_evals.runtime.grade import (
     FAILED_EXIT_CODE,
     GRADER_TIMEOUT_SECONDS,
 )
-from satyrn_evals.runtime.sandbox import AttemptStageError
+from satyrn_evals.runtime.sandbox import AttemptSandbox, AttemptStageError
 from satyrn_evals.runtime.verifier import (
     APPLICATION_URL_ENV,
     APPLICATION_WORKSPACE_NAME,
@@ -38,6 +41,7 @@ from tests import attempt_helpers
 from tests.attempt_helpers import DOCTYPE_CHECK
 
 if TYPE_CHECKING:
+    from satyrn_evals.cases.loader import LoadedCase
     from satyrn_evals.sandbox.process import CommandErrorStage
 
 APP_CHECK: str = "grader_tests/test_app.py::test_app_is_importable"
@@ -122,6 +126,48 @@ def _application_port(request: CommandRequest) -> str:
     port = request.argv[-1]
     assert port.isdigit(), request.argv
     return port
+
+
+def _case_with_probe(case: LoadedCase) -> LoadedCase:
+    """Return a loaded case whose interface declares its authored probe."""
+    interface = case.spec.interface.model_copy(update={"probe": "application_probe.py"})
+    return replace(
+        case,
+        spec=case.spec.model_copy(update={"interface": interface}),
+    )
+
+
+def _normalized_request(
+    request: CommandRequest, root: Path, application_port: str
+) -> tuple[object, ...]:
+    """Replace caller-owned paths and the port in one command request."""
+
+    def normalize(value: str) -> str:
+        return value.replace(str(root), "{root}").replace(application_port, "{port}")
+
+    return (
+        tuple(normalize(argument) for argument in request.argv),
+        normalize(str(request.cwd)),
+        {key: normalize(value) for key, value in request.env.items()},
+        normalize(str(request.profile_path.parent)),
+        request.stdout_path.name,
+        request.stderr_path.name,
+        request.timeout_seconds,
+    )
+
+
+class _AttemptProbeRunner(attempt_helpers.FakeRunner):
+    """Answer the optional probe before the inherited application lifecycle."""
+
+    @override
+    async def run(self, request: CommandRequest) -> CommandResult:
+        if request.profile_path.name != "sandbox-probe.json":
+            return await super().run(request)
+        self.requests.append(request)
+        self.events.append("probe")
+        probe_result = Path(request.env[verifier_runtime.PROBE_RESULT_ENV])
+        probe_result.write_text(json.dumps({"fresh": True}))
+        return _command_result(0)
 
 
 class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
@@ -235,6 +281,42 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
         )
         self.assertEqual(trial.stdout_path.parent, trial_root)
 
+    def test_the_proof_and_the_trial_build_the_same_probe_requests(self) -> None:
+        """Proof and trial normalize to the same probe, application, and check."""
+        case = _case_with_probe(self.case)
+        (case.grader / "application_probe.py").write_text("print('probe')\n")
+        runner = _AttemptProbeRunner()
+        self.provider.runner = runner
+        attempt = self.make_attempt(case)
+        sandbox = AttemptSandbox(attempt, self.provider)
+
+        prove_fixture(
+            self.provider,
+            load_host_profile(self.host_path),
+            case,
+            case.known_good,
+            hardware=False,
+        )
+        proof_requests = runner.requests[-3:]
+        asyncio.run(sandbox.start_verifier())
+        asyncio.run(sandbox.run_grader(DOCTYPE_CHECK, 1))
+        trial_requests = runner.requests[-3:]
+
+        self.assertEqual(len(proof_requests), 3)
+        self.assertEqual(len(trial_requests), 3)
+        proof_root = _verifier_owner(proof_requests[-1])
+        trial_root = _verifier_owner(trial_requests[-1])
+        proof_port = _application_port(proof_requests[1])
+        trial_port = _application_port(trial_requests[1])
+        for proof, trial in zip(proof_requests, trial_requests, strict=True):
+            self.assertEqual(
+                _normalized_request(proof, proof_root, proof_port),
+                _normalized_request(trial, trial_root, trial_port),
+            )
+        self.assertEqual(
+            runner.events[-4:], ["probe", "application", "verifier", "stop"]
+        )
+
     def test_the_proof_and_the_trial_build_the_same_verifier_tree(self) -> None:
         """Both callers must build one verifier tree, not two look-alikes.
 
@@ -252,6 +334,8 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
             profile: Path,
             log_directory: Path,
             application_profile: Path,
+            probe_source: Path | None = None,
+            probe_profile: Path | None = None,
         ) -> VerifierPaths:
             paths = real_verifier_paths(
                 root,
@@ -260,6 +344,8 @@ class AttemptSandboxTests(attempt_helpers.SandboxTestCase):
                 profile,
                 log_directory,
                 application_profile,
+                probe_source=probe_source,
+                probe_profile=probe_profile,
             )
             trees.append(_verifier_shape(root))
             return paths
@@ -610,12 +696,15 @@ class _FakeRunningApplication:
         self._result = result
         self._stop_error = stop_error
         self.stops = 0
+        self.events: list[str] | None = None
 
     def exited(self) -> bool:
         return False
 
     async def stop(self) -> None:
         self.stops += 1
+        if self.events is not None:
+            self.events.append("stop")
         if self._stop_error is not None:
             raise self._stop_error
 
@@ -629,18 +718,59 @@ class _FakeProcessRunner:
         running: _FakeRunningApplication,
         check_result: CommandResult | None = None,
         check_error: Exception | None = None,
+        *,
+        probe_result_path: Path | None = None,
+        probe_exit_code: int = 0,
+        probe_error_stage: CommandErrorStage | None = None,
+        probe_cleanup_error: str | None = None,
+        write_probe_result: bool = False,
     ) -> None:
         self._running = running
         self._check_result = check_result
         self._check_error = check_error
+        self._probe_result_path = probe_result_path
+        self._probe_exit_code = probe_exit_code
+        self._probe_error_stage = probe_error_stage
+        self._probe_cleanup_error = probe_cleanup_error
+        self._write_probe_result = write_probe_result
+        self._pending_probe = probe_result_path is not None
+        self.events: list[str] = []
+        self.requests: list[CommandRequest] = []
+        self.results: list[CommandResult] = []
+        self.verifier_probe_results: list[dict[str, object] | None] = []
+        self._running.events = self.events
 
     async def start(self, request: CommandRequest) -> _FakeRunningApplication:
+        self.requests.append(request)
+        self.events.append("application")
         return self._running
 
     async def run(self, request: CommandRequest) -> CommandResult:
+        self.requests.append(request)
+        if self._pending_probe:
+            self._pending_probe = False
+            self.events.append("probe")
+            if self._write_probe_result:
+                assert self._probe_result_path is not None
+                self._probe_result_path.write_text(json.dumps({"fresh": True}))
+            result = _command_result(
+                self._probe_exit_code,
+                error_stage=self._probe_error_stage,
+                cleanup_error=self._probe_cleanup_error,
+            )
+            self.results.append(result)
+            return result
+        self.events.append("verifier")
+        if self._probe_result_path is not None:
+            self.verifier_probe_results.append(
+                json.loads(self._probe_result_path.read_text())
+                if self._probe_result_path.exists()
+                else None
+            )
         if self._check_error is not None:
             raise self._check_error
         assert self._check_result is not None
+        self.results.append(self._check_result)
         return self._check_result
 
 
@@ -675,6 +805,7 @@ class RunWithApplicationTests(unittest.IsolatedAsyncioTestCase):
                     await run_with_application(runner, _request(), _request())
 
                 self.assertEqual(running.stops, 1)
+                self.assertEqual(runner.events, ["application", "verifier", "stop"])
 
     async def test_a_clean_check_raises_the_application_fault_kind(self) -> None:
         for kind, result in (
@@ -690,6 +821,146 @@ class RunWithApplicationTests(unittest.IsolatedAsyncioTestCase):
 
                 self.assertEqual(caught.exception.kind, kind)
                 self.assertEqual(running.stops, 1)
+                self.assertEqual(runner.events, ["application", "verifier", "stop"])
+
+    async def test_a_probe_runs_first_and_replaces_the_old_result(self) -> None:
+        """Each check gets a fresh probe result before the application starts."""
+        with tempfile.TemporaryDirectory() as directory:
+            probe_result = Path(directory) / "result.json"
+            probe_result.write_text(json.dumps({"fresh": False}))
+            running = _FakeRunningApplication(_command_result(0))
+            runner = _FakeProcessRunner(
+                running,
+                check_result=_command_result(0),
+                probe_result_path=probe_result,
+                write_probe_result=True,
+            )
+
+            result = await run_with_application(
+                runner,
+                _request(),
+                _request(),
+                probe=_request(),
+                probe_result=probe_result,
+            )
+
+            self.assertEqual(result.exit_code, 0)
+            self.assertEqual(
+                runner.events, ["probe", "application", "verifier", "stop"]
+            )
+            self.assertEqual(runner.verifier_probe_results, [{"fresh": True}])
+
+    async def test_a_nonzero_probe_exit_cannot_leave_a_stale_result(self) -> None:
+        """A failed probe leaves no old result for the verifier to accept."""
+        with tempfile.TemporaryDirectory() as directory:
+            probe_result = Path(directory) / "result.json"
+            probe_result.write_text(json.dumps({"fresh": False}))
+            running = _FakeRunningApplication(_command_result(0))
+            runner = _FakeProcessRunner(
+                running,
+                check_result=_command_result(0),
+                probe_result_path=probe_result,
+                probe_exit_code=1,
+            )
+
+            result = await run_with_application(
+                runner,
+                _request(),
+                _request(),
+                probe=_request(),
+                probe_result=probe_result,
+            )
+
+            self.assertEqual(result.exit_code, 0)
+            self.assertEqual(
+                runner.events, ["probe", "application", "verifier", "stop"]
+            )
+            self.assertEqual(runner.verifier_probe_results, [None])
+            self.assertFalse(probe_result.exists())
+
+    async def test_stale_result_removal_does_not_follow_a_symbolic_link(self) -> None:
+        """Removing a linked result leaves its external target unchanged."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "target.json"
+            target.write_text(json.dumps({"fresh": False}))
+            probe_result = root / "result.json"
+            probe_result.symlink_to(target)
+            running = _FakeRunningApplication(_command_result(0))
+            runner = _FakeProcessRunner(
+                running,
+                check_result=_command_result(0),
+                probe_result_path=probe_result,
+                probe_exit_code=1,
+            )
+
+            await run_with_application(
+                runner,
+                _request(),
+                _request(),
+                probe=_request(),
+                probe_result=probe_result,
+            )
+
+            self.assertEqual(
+                runner.events, ["probe", "application", "verifier", "stop"]
+            )
+            self.assertEqual(runner.verifier_probe_results, [None])
+            self.assertFalse(probe_result.is_symlink())
+            self.assertEqual(json.loads(target.read_text()), {"fresh": False})
+
+    async def test_an_old_directory_or_special_result_is_refused(self) -> None:
+        """Only a regular result file or its symbolic link can be removed."""
+        for kind in ("directory", "fifo"):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as directory:
+                probe_result = Path(directory) / "result.json"
+                if kind == "directory":
+                    probe_result.mkdir()
+                else:
+                    os.mkfifo(probe_result)
+                running = _FakeRunningApplication(_command_result(0))
+                runner = _FakeProcessRunner(
+                    running,
+                    check_result=_command_result(0),
+                    probe_result_path=probe_result,
+                )
+
+                with self.assertRaisesRegex(ValueError, "probe result"):
+                    await run_with_application(
+                        runner,
+                        _request(),
+                        _request(),
+                        probe=_request(),
+                        probe_result=probe_result,
+                    )
+
+                self.assertEqual(runner.events, [])
+                self.assertEqual(running.stops, 0)
+
+    async def test_a_probe_sandbox_fault_prevents_application_startup(self) -> None:
+        """A provider fault of the probe is an application sandbox fault."""
+        with tempfile.TemporaryDirectory() as directory:
+            running = _FakeRunningApplication(_command_result(0))
+            runner = _FakeProcessRunner(
+                running,
+                check_result=_command_result(0),
+                probe_result_path=Path(directory) / "result.json",
+                probe_error_stage="sandbox",
+                probe_cleanup_error="sandbox: the profile was rejected",
+            )
+
+            with self.assertRaises(ApplicationFault) as caught:
+                await run_with_application(
+                    runner,
+                    _request(),
+                    _request(),
+                    probe=_request(),
+                    probe_result=Path(directory) / "result.json",
+                )
+
+            self.assertEqual(caught.exception.kind, "sandbox")
+            self.assertEqual(runner.events, ["probe"])
+            self.assertEqual(running.stops, 0)
 
 
 def _request() -> CommandRequest:

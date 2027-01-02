@@ -22,6 +22,7 @@ from satyrn_evals.runtime.verifier import (
     ApplicationFault,
     VerifierPaths,
     VerifierRequestError,
+    application_probe_request,
     application_request,
     run_with_application,
     verifier_paths,
@@ -47,6 +48,7 @@ CANARY_FILE: str = "canary"
 ENGINE_PROFILE_FILE: str = "engine.json"
 VERIFIER_PROFILE_FILE: str = "verifier.json"
 APPLICATION_PROFILE_FILE: str = "application.json"
+PROBE_PROFILE_FILE: str = "probe.json"
 
 ProofStage = Literal["case", "provider"]
 """The two owners of one proof fault. A provider fault is not a case fault."""
@@ -176,8 +178,8 @@ def _write_profiles(  # noqa: PLR0913, PLR0917 - one proof names its phase value
     workspace: Path,
     hardware: bool,  # noqa: FBT001 - the approved proof interface names it
     application_port: int,
-) -> tuple[Path, Path]:
-    """Build the inference, verifier, and application profiles."""
+) -> tuple[Path, Path, Path | None]:
+    """Build the inference, verifier, application, and optional probe profiles."""
     try:
         provider.preflight(root)
     except Exception as error:
@@ -192,6 +194,8 @@ def _write_profiles(  # noqa: PLR0913, PLR0917 - one proof names its phase value
     verifier_root = root / "verifier"
     verifier_profile = root / VERIFIER_PROFILE_FILE
     application_profile = root / APPLICATION_PROFILE_FILE
+    probe = case.spec.interface.probe
+    probe_profile = root / PROBE_PROFILE_FILE if probe is not None else None
     try:
         provider.write_profile(
             ProfileRequest(
@@ -237,11 +241,28 @@ def _write_profiles(  # noqa: PLR0913, PLR0917 - one proof names its phase value
             ),
             application_profile,
         )
+        if probe is not None:
+            provider.write_profile(
+                ProfileRequest(
+                    phase="application",
+                    trial_root=root,
+                    workspace=verifier_root / APPLICATION_WORKSPACE_NAME,
+                    verifier_root=None,
+                    scratch_root=verifier_root / "probe-results",
+                    pi_state=None,
+                    inference_port=None,
+                    hardware=False,
+                    toolchains=("python",),
+                    application_port=application_port,
+                    probe_script=verifier_root / "probe" / Path(probe).name,
+                ),
+                root / PROBE_PROFILE_FILE,
+            )
     except Exception as error:
         raise ProofFault(
             "provider", f"The provider failed to build the profiles: {error}"
         ) from error
-    return verifier_profile, application_profile
+    return verifier_profile, application_profile, probe_profile
 
 
 def _grader_request(  # noqa: PLR0913, PLR0917 - one shared request builder
@@ -263,6 +284,8 @@ async def _run_check(
     runner: ProcessRunner,
     request: CommandRequest,
     application: CommandRequest,
+    probe: CommandRequest | None = None,
+    probe_result: Path | None = None,
 ) -> CommandResult:
     """Run one check with the application up, and stop the application after it.
 
@@ -270,7 +293,13 @@ async def _run_check(
     the check, because the check fault names the party that owns the failure.
     """
     try:
-        return await run_with_application(runner, application, request)
+        return await run_with_application(
+            runner,
+            application,
+            request,
+            probe=probe,
+            probe_result=probe_result,
+        )
     except ApplicationFault as error:
         raise ProofFault("provider", str(error)) from error
     except Exception as error:
@@ -299,9 +328,10 @@ async def _prove_fixture_async(
         _assert_canary_absent(workspace, _canary(case), baseline)
         verifier_root = root / "verifier"
         application_port = loopback_port()
-        profile, application_profile = _write_profiles(
+        profile, application_profile, probe_profile = _write_profiles(
             provider, host, case, root, workspace, hardware, application_port
         )
+        probe = case.spec.interface.probe
         try:
             paths = verifier_paths(
                 verifier_root,
@@ -310,6 +340,8 @@ async def _prove_fixture_async(
                 profile,
                 verifier_root / "logs",
                 application_profile,
+                probe_source=case.grader / probe if probe is not None else None,
+                probe_profile=probe_profile,
             )
         except (OSError, ValueError) as error:
             raise ProofFault(
@@ -330,7 +362,14 @@ async def _prove_fixture_async(
                 python,
                 application_port,
             )
-            result = await _run_check(runner, request, application)
+            probe = (
+                application_probe_request(paths, index, host, python, application_port)
+                if paths.probe_script is not None
+                else None
+            )
+            result = await _run_check(
+                runner, request, application, probe, paths.probe_result
+            )
             _require_check_exit(node_id, result.exit_code)
             exit_codes[node_id] = result.exit_code
         return build_check_results(case.expected_checks, exit_codes)
