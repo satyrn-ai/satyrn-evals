@@ -107,6 +107,12 @@ def load_case(entry: ManifestEntry, root: Path) -> LoadedCase:
         raise ValueError(
             f"Case id differs from the manifest entry: {spec.id!r} != {entry.id!r}"
         )
+    if spec.interface.probe is not None:
+        probe_source = case_dir / GRADER_DIRECTORY / spec.interface.probe
+        if probe_source.is_symlink() or not probe_source.is_file():
+            raise ValueError(
+                f"The application probe is not a regular file: {probe_source}"
+            )
     if isinstance(spec.inputs, InstructionInputs):
         instruction = _resolve_inside(case_dir, spec.inputs.instruction).read_text()
         prompts = (instruction.strip(),)
