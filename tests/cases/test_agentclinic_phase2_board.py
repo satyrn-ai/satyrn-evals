@@ -101,6 +101,21 @@ def test_phase2_grader_rejects_two_digit_card_years(
     assert _grader_failures(tmp_path, case_python, files) == (CARD_DETAIL_CHECK,)
 
 
+def test_phase2_grader_rejects_a_card_date_that_differs_from_the_seed(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A four-digit date must show the year of its own seed timestamp."""
+    files = _good(_loaded())
+    template = files["templates/complaints.html"]
+    files["templates/complaints.html"] = template.replace(
+        DATE_RENDER,
+        "{{ complaint.timestamp.replace(year=complaint.timestamp.year - 1)"
+        '.strftime("%Y-%m-%d") }}',
+    )
+    assert "timestamp.year - 1" in files["templates/complaints.html"]
+    assert _grader_failures(tmp_path, case_python, files) == (CARD_DETAIL_CHECK,)
+
+
 def test_phase2_grader_rejects_a_board_without_complaint_context(
     case_python: Path, tmp_path: Path
 ) -> None:

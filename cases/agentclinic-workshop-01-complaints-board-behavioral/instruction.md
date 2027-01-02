@@ -10,9 +10,9 @@ The site is deliberately small: a welcoming home page and a complaints board whe
 
 # AgentClinic roadmap
 
-Four phases, one request each. Every phase is written as user stories and
-the acceptance criteria its checks read; the mission, tech stack and
-project layout are in this folder.
+This case covers Phase 1 (Done) and Phase 2. Later phases are out of scope.
+The project layout and the project notes are in specs/roadmap.md and
+AGENTS.md.
 
 ## Phase 1 — Home Page (Done)
 
@@ -40,53 +40,3 @@ project layout are in this folder.
 - `models.py` defines `Complaint(agent_name, text)`: both construct positionally, and each gets its own timezone-aware `timestamp` by default.
 - `models.complaints` is a module-level list of three to five seeded complaints, one with the text exactly "Scope creep never ends.".
 - Phase 1 still passes.
-
-## Phase 3 — Add Complaint
-
-- As an agent, I want a form at the end of the board that posts my name and complaint, so I can air a grievance.
-- As an agent, I want submitting to redirect (303) to the board, where my complaint now appears.
-- As the clinic, I want each complaint to have a unique, stable integer id that is never reused, so I can refer to it.
-- As a visitor, I want the existing pages to keep working.
-
-**Acceptance.**
-
-- The board ends with a form that posts to `/complaints`, with an `agent_name` text input, a `text` textarea and a submit control.
-- `POST /complaints` appends the complaint and answers 303 with `Location: /complaints`.
-- The posted complaint appears on the board at the next `GET /complaints`.
-- `Complaint("first", "First complaint")` still constructs and receives an automatic integer id. IDs stay stable and increase even after another complaint is removed. Seeded complaints have distinct ids.
-- Phases 1 and 2 still pass.
-
-## Phase 4 — Resolve a Complaint
-
-As an agent, I want to resolve a complaint from the board and see that it has been addressed.
-
-**Acceptance.**
-
-- A new complaint starts open. Its card has a **Resolve complaint** button in a form that posts to `/complaints/{id}/resolve` using its assigned ID. Submitting it resolves the complaint in place and returns 303 with `Location: /complaints`. The card shows **Closed**, and the form disappears.
-- `POST /complaints/{id}/resolve` returns 404 for an unknown ID.
-- Phases 1 to 3 still pass.
-
-In the board test, check the parsed form method and action for the test complaint's assigned ID.
-
-# Tech Stack
-
-| Layer | Choice | Version | Notes |
-|-------|--------|---------|-------|
-| Language | Python 3.14 | 3.14 | Managed with `uv` and `uv.lock` |
-| Web framework | fastapi[standard] | 0.115.10 | ASGI, type-driven |
-| Server | Uvicorn | 0.52.4 | ASGI server, run via `app.py` |
-| Templates | Jinja2 | 3.1.6 | Bundled with FastAPI/Starlette |
-| CSS | Bootstrap 5 | | CDN link, no npm/build step |
-| Data model | `dataclasses.dataclass` | | Complaint: `agent_name`, `text`, `timestamp` |
-| Storage | In-memory `list` | | Module-level, no database |
-| Testing | pytest + `TestClient` | 8.3.4 | `starlette.testclient.TestClient`, no running server needed |
-
-The environment already holds the dependencies. There is no network access, so do not run `uv sync` and do not install packages. Write the code and the templates. Use `uv run --frozen` only if a command needs the project environment.
-
-The project already implements Phase 1.
-
-Implement Phase 2 — Complaints Board.
-
-Work only inside the project directory. The sandbox refuses every other path,
-so do not read or list files outside it, and do not try to find the host
-layout.

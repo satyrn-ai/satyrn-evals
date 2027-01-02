@@ -1,10 +1,11 @@
 """Phase 2 acceptance checks for the complaints board."""
 
 from grader_tests._contract import (
-    DATE_PATTERN,
     _constructions,
+    _date_matches,
     _has_html5_doctype,
     _normalized_text,
+    _observed_datetime,
     _readable_seeds,
     _seed_group,
     _timestamp_value,
@@ -19,8 +20,24 @@ def _document():
     return parse(response.text)
 
 
-def _card_texts(document):
-    return [_normalized_text(card) for card in document.select(".card")]
+def _outermost_card_texts(document):
+    cards = []
+    for card in document.select(".card"):
+        if any(
+            getattr(ancestor, "tag", None) and ancestor.has_class("card")
+            for ancestor in card.ancestors
+        ):
+            continue
+        cards.append(_normalized_text(card))
+    return cards
+
+
+def _matching_card_texts(cards, seed):
+    return [
+        card
+        for card in cards
+        if seed["agent_name"] in card and seed["text"] in card
+    ]
 
 
 def _nav_links(document):
@@ -62,23 +79,19 @@ def test_complaints_board_keeps_shared_layout():
 
 def test_complaints_board_shows_one_card_per_complaint():
     seeds = _readable_seeds()
-    cards = _card_texts(_document())
-    assert len(cards) == len(seeds)
+    cards = _outermost_card_texts(_document())
     for seed in seeds:
-        assert any(
-            seed["agent_name"] in card and seed["text"] in card for card in cards
-        )
+        assert len(_matching_card_texts(cards, seed)) == 1
 
 
 def test_complaints_board_cards_show_agent_name_text_and_date():
     seeds = _readable_seeds()
-    cards = _card_texts(_document())
+    cards = _outermost_card_texts(_document())
     for seed in seeds:
+        timestamp = _observed_datetime(seed)
         assert any(
-            seed["agent_name"] in card
-            and seed["text"] in card
-            and DATE_PATTERN.search(card)
-            for card in cards
+            _date_matches(card, timestamp)
+            for card in _matching_card_texts(cards, seed)
         )
 
 

@@ -27,7 +27,7 @@ class _HttpClient:
 
     def __init__(self, base_url):
         self._client = httpx.Client(
-            base_url=base_url, timeout=10.0, follow_redirects=True
+            base_url=base_url, timeout=10.0, follow_redirects=False
         )
         self._unavailable = False
 
@@ -53,20 +53,55 @@ client = _HttpClient(APPLICATION_URL)
 
 TAGLINE = "Come in. Sit down. Tell us about your human."
 DATE_PATTERN = re.compile(
-    r"\b(?:19|20)\d{2}[-/.]\d{1,2}[-/.]\d{1,2}\b"
-    r"|\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b"
+    r"\b\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?!\d)"
+    r"|\b\d{1,2}[-/.]\d{1,2}[-/.]\d{4}(?!\d)"
     r"|\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?"
     r"|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?"
-    r"|Dec(?:ember)?)\.?\s+\d{1,2},?\s+\d{4}\b"
+    r"|Dec(?:ember)?)\.?\s+\d{1,2},?\s+\d{4}(?!\d)"
     r"|\b\d{1,2}\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May"
     r"|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?"
-    r"|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{4}\b",
+    r"|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{4}(?!\d)",
     re.IGNORECASE,
+)
+_MONTH_NAMES = (
+    "jan",
+    "feb",
+    "mar",
+    "apr",
+    "may",
+    "jun",
+    "jul",
+    "aug",
+    "sep",
+    "oct",
+    "nov",
+    "dec",
 )
 
 
 def _normalized_text(element):
     return " ".join(element.text.split())
+
+
+def _date_matches(card_text, timestamp):
+    """Return whether card text shows the full date of the seed timestamp."""
+    year = str(timestamp.year)
+    month = int(timestamp.month)
+    day = int(timestamp.day)
+    month_name = _MONTH_NAMES[month - 1]
+    for match in DATE_PATTERN.finditer(card_text):
+        raw = match.group(0)
+        if year not in raw:
+            continue
+        if re.search(
+            rf"(?<!\d)0?{month}[-/.]0?{day}(?!\d)"
+            rf"|(?<!\d)0?{day}[-/.]0?{month}(?!\d)",
+            raw,
+        ):
+            return True
+        if month_name in raw.lower() and re.search(rf"(?<!\d)0?{day}(?!\d)", raw):
+            return True
+    return False
 
 
 def _has_html5_doctype(document):
@@ -132,6 +167,21 @@ def _constructions(name):
     return observations
 
 
+def _observed_datetime(observation):
+    timestamp = observation.get("timestamp")
+    assert isinstance(timestamp, dict), (
+        "The application probe supplied no timestamp observation"
+    )
+    iso = timestamp.get("iso")
+    assert isinstance(iso, str), "The application probe supplied no timestamp ISO value"
+    try:
+        return datetime.fromisoformat(iso)
+    except ValueError as error:
+        raise AssertionError(
+            f"The application probe supplied an invalid timestamp ISO value: {iso}"
+        ) from error
+
+
 def _timestamp_value(observation):
     timestamp = observation.get("timestamp")
     assert isinstance(timestamp, dict), (
@@ -150,14 +200,7 @@ def _timestamp_value(observation):
         and not isinstance(offset, bool)
         and math.isfinite(offset)
     ), "A complaint timestamp has no non-null UTC offset"
-    iso = timestamp.get("iso")
-    assert isinstance(iso, str), "The application probe supplied no timestamp ISO value"
-    try:
-        value = datetime.fromisoformat(iso)
-    except ValueError as error:
-        raise AssertionError(
-            f"The application probe supplied an invalid timestamp ISO value: {iso}"
-        ) from error
+    value = _observed_datetime(observation)
     assert value.utcoffset() is not None, "A complaint timestamp is timezone-naive"
     return value
 
