@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast, override
 from unittest.mock import patch
 
+from satyrn_evals.runtime.verifier import run_with_application
 from satyrn_evals.sandbox.contract import ProviderName, load_host_profile
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult
 from satyrn_evals.sandbox.profile import ProfileRequest
@@ -441,6 +442,75 @@ class SandboxIntegrationMixin(_MixinBase):
         self.assertNotIn("hidden-secret", stdout.read_text())
         self.assertEqual(hidden.read_text(), "hidden-secret")
         self.assertFalse(marker.exists())
+
+    async def test_application_probe_timeout_prevents_application_startup(
+        self,
+    ) -> None:
+        """A fresh probe result cannot hide a real command timeout."""
+        probe_result = self.scratch / "probe-result.json"
+        application_marker = self.workspace / "application-started"
+        verifier_marker = self.workspace / "verifier-started"
+
+        def request(
+            code: str,
+            *arguments: str,
+            name: str,
+            profile_path: Path,
+            timeout_seconds: int,
+        ) -> CommandRequest:
+            return CommandRequest(
+                argv=(str(self.python), "-P", "-c", code, *arguments),
+                cwd=self.workspace,
+                env={
+                    "PATH": toolchain_path(self.host),
+                    "HOME": str(self.scratch),
+                    "TMPDIR": str(self.scratch),
+                    "PYTHONDONTWRITEBYTECODE": "1",
+                },
+                profile_path=profile_path,
+                stdout_path=self.trial / f"{name}.stdout",
+                stderr_path=self.trial / f"{name}.stderr",
+                timeout_seconds=timeout_seconds,
+            )
+
+        probe = request(
+            "from pathlib import Path; import sys,time; "
+            "Path(sys.argv[1]).write_text('fresh'); time.sleep(60)",
+            str(probe_result),
+            name="timeout-probe",
+            profile_path=self.application_profile,
+            timeout_seconds=10,
+        )
+        application = request(
+            "from pathlib import Path; import sys,time; "
+            "Path(sys.argv[1]).write_text('started'); time.sleep(60)",
+            str(application_marker),
+            name="timeout-application",
+            profile_path=self.application_profile,
+            timeout_seconds=30,
+        )
+        check = request(
+            "from pathlib import Path; import sys; "
+            "Path(sys.argv[1]).write_text('started')",
+            str(verifier_marker),
+            name="timeout-verifier",
+            profile_path=self.verifier_profile,
+            timeout_seconds=30,
+        )
+
+        result = await run_with_application(
+            self.runner,
+            application,
+            check,
+            probe=probe,
+            probe_result=probe_result,
+        )
+
+        self.assertEqual(result.exit_code, 124)
+        self.assertTrue(result.timed_out)
+        self.assertEqual(probe_result.read_text(), "fresh")
+        self.assertFalse(application_marker.exists())
+        self.assertFalse(verifier_marker.exists())
 
     async def test_parallel_trials_are_isolated(self) -> None:
         second = self.root / "second"

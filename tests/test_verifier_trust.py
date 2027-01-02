@@ -723,6 +723,7 @@ class _FakeProcessRunner:
         probe_exit_code: int = 0,
         probe_error_stage: CommandErrorStage | None = None,
         probe_cleanup_error: str | None = None,
+        probe_timed_out: bool = False,
         write_probe_result: bool = False,
     ) -> None:
         self._running = running
@@ -732,6 +733,7 @@ class _FakeProcessRunner:
         self._probe_exit_code = probe_exit_code
         self._probe_error_stage = probe_error_stage
         self._probe_cleanup_error = probe_cleanup_error
+        self._probe_timed_out = probe_timed_out
         self._write_probe_result = write_probe_result
         self._pending_probe = probe_result_path is not None
         self.events: list[str] = []
@@ -757,6 +759,7 @@ class _FakeProcessRunner:
                 self._probe_exit_code,
                 error_stage=self._probe_error_stage,
                 cleanup_error=self._probe_cleanup_error,
+                timed_out=self._probe_timed_out,
             )
             self.results.append(result)
             return result
@@ -779,6 +782,7 @@ def _command_result(
     *,
     error_stage: CommandErrorStage | None = None,
     cleanup_error: str | None = None,
+    timed_out: bool = False,
 ) -> CommandResult:
     return CommandResult(
         exit_code=exit_code,
@@ -786,6 +790,7 @@ def _command_result(
         finished_at="finish",
         error_stage=error_stage,
         cleanup_error=cleanup_error,
+        timed_out=timed_out,
     )
 
 
@@ -936,6 +941,40 @@ class RunWithApplicationTests(unittest.IsolatedAsyncioTestCase):
 
                 self.assertEqual(runner.events, [])
                 self.assertEqual(running.stops, 0)
+
+    async def test_a_probe_timeout_prevents_application_startup(self) -> None:
+        """A timeout stays an infrastructure result even with a fresh result."""
+        for fresh_result in (False, True):
+            with (
+                self.subTest(fresh_result=fresh_result),
+                tempfile.TemporaryDirectory() as directory,
+            ):
+                probe_result = Path(directory) / "result.json"
+                running = _FakeRunningApplication(_command_result(0))
+                runner = _FakeProcessRunner(
+                    running,
+                    check_result=_command_result(0),
+                    probe_result_path=probe_result,
+                    probe_exit_code=124,
+                    probe_timed_out=True,
+                    write_probe_result=fresh_result,
+                )
+
+                result = await run_with_application(
+                    runner,
+                    _request(),
+                    _request(),
+                    probe=_request(),
+                    probe_result=probe_result,
+                )
+
+                self.assertIs(result, runner.results[0])
+                self.assertEqual(result.exit_code, 124)
+                self.assertTrue(result.timed_out)
+                self.assertEqual(runner.events, ["probe"])
+                self.assertEqual(runner.verifier_probe_results, [])
+                self.assertEqual(running.stops, 0)
+                self.assertEqual(probe_result.exists(), fresh_result)
 
     async def test_a_probe_sandbox_fault_prevents_application_startup(self) -> None:
         """A provider fault of the probe is an application sandbox fault."""

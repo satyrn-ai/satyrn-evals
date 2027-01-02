@@ -366,14 +366,16 @@ async def run_with_application(
     """Run one optional probe and one check with the application up.
 
     A normal nonzero probe exit leaves the grading decision to the check. A
-    provider fault prevents application startup. A check fault wins over a
-    stop fault.
+    probe timeout returns its infrastructure result. A provider fault prevents
+    application startup. A check fault wins over a stop fault.
     """
     if probe is not None:
         if probe_result is None:
             raise ValueError("The application probe result path is required")
         await asyncio.to_thread(_remove_probe_result, probe_result)
         probe_outcome = await runner.run(probe)
+        if probe_outcome.timed_out:
+            return probe_outcome
         fault = application_fault(probe_outcome)
         if fault is not None:
             kind, message = fault
