@@ -1,9 +1,11 @@
-"""Shared trusted fixtures for the complaints-board acceptance checks."""
+"""Shared trusted observations and fixtures for the acceptance checks."""
 
-import ast
+import json
+import math
 import os
 import re
 import time
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -49,7 +51,6 @@ class _HttpClient:
 
 client = _HttpClient(APPLICATION_URL)
 
-WORKSPACE_PATH = Path(WORKSPACE)
 TAGLINE = "Come in. Sit down. Tell us about your human."
 DATE_PATTERN = re.compile(
     r"\b(?:19|20)\d{2}[-/.]\d{1,2}[-/.]\d{1,2}\b"
@@ -75,154 +76,108 @@ def _has_html5_doctype(document):
     )
 
 
-def _models_tree():
-    source = WORKSPACE_PATH / "models.py"
-    if not source.is_file():
-        return None
-    return ast.parse(source.read_text(encoding="utf-8"))
+def _error_text(error):
+    if isinstance(error, dict):
+        return f"{error.get('type', 'Error')}: {error.get('message', error)}"
+    return str(error)
 
 
-def _complaint_node(tree):
-    for statement in tree.body:
-        if (
-            isinstance(statement, ast.ClassDef)
-            and statement.name == "Complaint"
-            and _is_dataclass_node(statement)
-        ):
-            return statement
-    return None
-
-
-def _is_dataclass_node(node):
-    for decorator in node.decorator_list:
-        target = decorator.func if isinstance(decorator, ast.Call) else decorator
-        name = target.id if isinstance(target, ast.Name) else None
-        if name == "dataclass":
-            return True
-    return False
-
-
-def _dataclass_fields(node):
-    return [
-        statement.target.id
-        for statement in node.body
-        if isinstance(statement, ast.AnnAssign)
-        and isinstance(statement.target, ast.Name)
-    ]
-
-
-def _field_value(node, name):
-    for statement in node.body:
-        if (
-            isinstance(statement, ast.AnnAssign)
-            and isinstance(statement.target, ast.Name)
-            and statement.target.id == name
-        ):
-            return statement.value
-    return None
-
-
-def _field_factory_source(node, name):
-    value = _field_value(node, name)
-    if not isinstance(value, ast.Call):
-        return None
-    function = value.func
-    call_name = function.id if isinstance(function, ast.Name) else None
-    if call_name != "field":
-        return None
-    for keyword in value.keywords:
-        if keyword.arg == "default_factory":
-            return ast.unparse(keyword.value)
-    return None
-
-
-def _field_default_source(node, name):
-    value = _field_value(node, name)
-    if value is None:
-        return None
-    if isinstance(value, ast.Call):
-        function = value.func
-        call_name = function.id if isinstance(function, ast.Name) else None
-        if call_name == "field":
-            for keyword in value.keywords:
-                if keyword.arg == "default":
-                    return ast.unparse(keyword.value)
-            return None
-    return ast.unparse(value)
-
-
-def _module_list(tree, name):
-    for statement in tree.body:
-        if isinstance(statement, ast.Assign):
-            targets = [
-                target.id for target in statement.targets if isinstance(target, ast.Name)
-            ]
-            value = statement.value
-        elif isinstance(statement, ast.AnnAssign):
-            targets = (
-                [statement.target.id]
-                if isinstance(statement.target, ast.Name)
-                else []
-            )
-            value = statement.value
-        else:
-            continue
-        if name in targets and isinstance(value, ast.List):
-            return value
-    return None
-
-
-def _seed_complaints(tree):
-    values = _module_list(tree, "complaints")
-    if values is None:
-        return None
-    seeds = []
-    for element in values.elts:
-        if not isinstance(element, ast.Call):
-            return None
-        if len(element.args) < 2:
-            return None
-        if not all(isinstance(argument, ast.Constant) for argument in element.args[:2]):
-            return None
-        seeds.append((element.args[0].value, element.args[1].value))
-    return seeds
-
-
-def _module_counter_source(tree):
-    for statement in tree.body:
-        if isinstance(statement, ast.Assign):
-            targets = [
-                target.id for target in statement.targets if isinstance(target, ast.Name)
-            ]
-            value = statement.value
-        elif isinstance(statement, ast.AnnAssign):
-            targets = (
-                [statement.target.id]
-                if isinstance(statement.target, ast.Name)
-                else []
-            )
-            value = statement.value
-        else:
-            continue
-        if targets and isinstance(value, ast.Call):
-            function = value.func
-            call_name = function.id if isinstance(function, ast.Name) else None
-            if call_name == "count":
-                return ast.unparse(value)
-    return None
-
-
-def _factory_is_timezone_aware(source):
-    if source is None:
-        return False
-    lowered = source.lower()
-    return any(
-        token in lowered for token in ("utc", "timezone", "zoneinfo", "tzinfo")
+def _probe_observations():
+    result_path = os.environ.get("SATYRN_PROBE_RESULT")
+    assert result_path, "The application probe result path is absent"
+    path = Path(result_path)
+    assert path.is_file(), "The application probe result is absent"
+    try:
+        result = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise AssertionError(
+            f"The application probe result is not readable: {error}"
+        ) from error
+    assert isinstance(result, dict), "The application probe result is not an object"
+    assert result.get("schema_version") == 1, (
+        "The application probe result has an unsupported schema version"
     )
+    assert result.get("import_error") is None, (
+        "The application probe could not import models.py: "
+        + _error_text(result.get("import_error"))
+    )
+    return result
 
 
-def _factory_allocates_id(source):
-    if source is None:
-        return False
-    lowered = source.lower()
-    return "next(" in lowered or "count(" in lowered
+def _probe_group(name):
+    result = _probe_observations()
+    group = result.get(name)
+    assert isinstance(group, dict), f"The application probe has no {name} observations"
+    assert group.get("error") is None, (
+        f"The application probe {name} operation failed: "
+        + _error_text(group.get("error"))
+    )
+    return group
+
+
+def _constructions(name):
+    group = _probe_group(name)
+    observations = group.get("observations")
+    assert isinstance(observations, list) and len(observations) == 2, (
+        f"The application probe supplied {name} observations other than two objects"
+    )
+    for observation in observations:
+        assert isinstance(observation, dict), (
+            f"The application probe supplied an invalid {name} observation"
+        )
+        assert observation.get("error") is None, (
+            f"The application probe could not read a {name} object: "
+            + _error_text(observation.get("error"))
+        )
+    return observations
+
+
+def _timestamp_value(observation):
+    timestamp = observation.get("timestamp")
+    assert isinstance(timestamp, dict), (
+        "The application probe supplied no timestamp observation"
+    )
+    assert timestamp.get("errors") == [], (
+        "The application probe timestamp operation failed: "
+        + _error_text(timestamp.get("errors"))
+    )
+    assert timestamp.get("module") == "datetime" and timestamp.get("type") == (
+        "datetime"
+    ), "A complaint timestamp is not a datetime"
+    offset = timestamp.get("utc_offset_seconds")
+    assert (
+        isinstance(offset, (int, float))
+        and not isinstance(offset, bool)
+        and math.isfinite(offset)
+    ), "A complaint timestamp has no non-null UTC offset"
+    iso = timestamp.get("iso")
+    assert isinstance(iso, str), "The application probe supplied no timestamp ISO value"
+    try:
+        value = datetime.fromisoformat(iso)
+    except ValueError as error:
+        raise AssertionError(
+            f"The application probe supplied an invalid timestamp ISO value: {iso}"
+        ) from error
+    assert value.utcoffset() is not None, "A complaint timestamp is timezone-naive"
+    return value
+
+
+def _seed_group():
+    group = _probe_group("seeds")
+    items = group.get("items")
+    assert isinstance(items, list), "The application probe supplied invalid seed items"
+    return group, items
+
+
+def _readable_seeds():
+    _, items = _seed_group()
+    return [
+        item
+        for item in items
+        if isinstance(item, dict)
+        and item.get("error") is None
+        and item.get("agent_name_type") == "str"
+        and item.get("text_type") == "str"
+        and isinstance(item.get("agent_name"), str)
+        and isinstance(item.get("text"), str)
+    ]

@@ -6,6 +6,7 @@ import os
 import shutil
 import socket
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -21,6 +22,7 @@ from satyrn_evals.runtime.grade import (
 from satyrn_evals.runtime.verifier import (
     APPLICATION_URL_ENV,
     GRADER_DIRECTORY,
+    PROBE_RESULT_ENV,
     VerifierPaths,
     application_argv,
     verifier_paths,
@@ -132,12 +134,42 @@ def _free_port() -> int:
         return int(address[1])
 
 
-def _grader_failures(
-    directory: Path, python: Path, files: Mapping[str, str]
-) -> tuple[str, ...]:
-    """Return the check ids that failed for one submission in a verifier tree."""
+@dataclass(frozen=True)
+class _GraderOutcome:
+    """The failed check ids and their assertion messages."""
+
+    failures: tuple[str, ...]
+    messages: dict[str, str]
+
+
+def _grader_outcome(
+    directory: Path,
+    python: Path,
+    files: Mapping[str, str],
+    *,
+    probe_source: str | None = None,
+) -> _GraderOutcome:
+    """Operate the probe, application, and verifier without Nono."""
     case = _loaded()
-    paths = _verifier_tree(directory, files)
+    paths = _verifier_tree(directory, files, probe_source=probe_source)
+    if paths.probe_script is not None and paths.probe_result is not None:
+        paths.probe_result.unlink(missing_ok=True)
+        subprocess.run(
+            (str(python), "-P", str(paths.probe_script)),
+            cwd=paths.application_workspace,
+            env={
+                "PATH": os.environ.get("PATH", ""),
+                "HOME": str(paths.application_tmp),
+                "TMPDIR": str(paths.application_tmp),
+                PROBE_RESULT_ENV: str(paths.probe_result),
+                "NO_COLOR": "1",
+                "PYTHONDONTWRITEBYTECODE": "1",
+            },
+            capture_output=True,
+            text=True,
+            timeout=GRADER_TIMEOUT_SECONDS,
+            check=False,
+        )
     port = _free_port()
     application = subprocess.Popen(
         application_argv(case.spec.interface.command, python, port),
@@ -154,19 +186,22 @@ def _grader_failures(
     )
     config = write_pytest_config(paths.root)
     target = str(paths.root / GRADER_DIRECTORY)
+    grader_environment = {
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": str(paths.root / "tmp"),
+        "TMPDIR": str(paths.root / "tmp"),
+        VERIFIER_WORKSPACE_ENV: str(paths.workspace),
+        APPLICATION_URL_ENV: f"http://127.0.0.1:{port}",
+        "NO_COLOR": "1",
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+    if paths.probe_result is not None:
+        grader_environment[PROBE_RESULT_ENV] = str(paths.probe_result)
     try:
         result = subprocess.run(
-            (*grader_argv(python, config, target), "--tb=no", "-rf"),
+            (*grader_argv(python, config, target), "--tb=short", "-rf"),
             cwd=paths.workspace,
-            env={
-                "PATH": os.environ.get("PATH", ""),
-                "HOME": str(paths.root / "tmp"),
-                "TMPDIR": str(paths.root / "tmp"),
-                VERIFIER_WORKSPACE_ENV: str(paths.workspace),
-                APPLICATION_URL_ENV: f"http://127.0.0.1:{port}",
-                "NO_COLOR": "1",
-                "PYTHONDONTWRITEBYTECODE": "1",
-            },
+            env=grader_environment,
             capture_output=True,
             text=True,
             timeout=GRADER_TIMEOUT_SECONDS,
@@ -180,24 +215,49 @@ def _grader_failures(
             application.kill()
             application.wait()
     assert result.returncode in (0, 1), result.stdout + result.stderr
-    return _failed_ids(result.stdout)
+    messages = _failure_messages(result.stdout)
+    return _GraderOutcome(failures=tuple(messages), messages=messages)
 
 
-def _failed_ids(output: str) -> tuple[str, ...]:
-    """Return the grader node ids that one pytest report marks as failed."""
+def _grader_failures(
+    directory: Path, python: Path, files: Mapping[str, str]
+) -> tuple[str, ...]:
+    """Return the check ids that failed for one submission."""
+    return _grader_outcome(directory, python, files).failures
+
+
+def _failure_messages(output: str) -> dict[str, str]:
+    """Return the assertion message for each failed grader node id."""
     prefix = "FAILED "
-    failed: list[str] = []
+    messages: dict[str, str] = {}
     for line in output.splitlines():
         if not line.startswith(prefix):
             continue
-        node_id = line.removeprefix(prefix).split(" - ")[0].strip()
+        failed = line.removeprefix(prefix)
+        node_id, _, message = failed.partition(" - ")
         relative = node_id.partition("grader_tests/")[2]
         assert relative, node_id
-        failed.append(f"grader_tests/{relative}")
-    return tuple(sorted(failed))
+        messages[f"grader_tests/{relative}"] = message
+    details: dict[str, str] = {}
+    current_test = ""
+    for line in output.splitlines():
+        if line.startswith("_") and line.endswith("_") and " test_" in line:
+            current_test = line.strip("_").strip()
+        elif line.startswith("E   ") and current_test:
+            details[current_test] = line.removeprefix("E   ")
+    for check in messages:
+        test_name = check.rpartition("::")[2]
+        if test_name in details:
+            messages[check] = details[test_name]
+    return dict(sorted(messages.items()))
 
 
-def _verifier_tree(directory: Path, files: Mapping[str, str]) -> VerifierPaths:
+def _verifier_tree(
+    directory: Path,
+    files: Mapping[str, str],
+    *,
+    probe_source: str | None = None,
+) -> VerifierPaths:
     """Install one submission workspace in the shared verifier tree."""
     case = _loaded()
     source = directory / "submission"
@@ -207,6 +267,12 @@ def _verifier_tree(directory: Path, files: Mapping[str, str]) -> VerifierPaths:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
     root = directory / "verifier"
+    probe_path: Path | None = None
+    if probe_source is not None:
+        probe_path = directory / "application_probe.py"
+        probe_path.write_text(probe_source, encoding="utf-8")
+    elif case.spec.interface.probe is not None:
+        probe_path = case.grader / case.spec.interface.probe
     return verifier_paths(
         root=root,
         grader_source=case.grader,
@@ -214,4 +280,6 @@ def _verifier_tree(directory: Path, files: Mapping[str, str]) -> VerifierPaths:
         profile=root / VERIFIER_PROFILE_NAME,
         log_directory=root / "logs",
         application_profile=root / APPLICATION_PROFILE_NAME,
+        probe_source=probe_path,
+        probe_profile=(root / "sandbox-probe.json" if probe_path is not None else None),
     )

@@ -16,6 +16,7 @@ interface:
     - "127.0.0.1"
     - "--port"
     - "{port}"
+  probe: application_probe.py
 sandbox:
   hardware: local-gpu
   network: loopback-only

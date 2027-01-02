@@ -2,15 +2,12 @@
 
 from grader_tests._contract import (
     DATE_PATTERN,
-    _complaint_node,
-    _dataclass_fields,
-    _factory_is_timezone_aware,
-    _field_factory_source,
+    _constructions,
     _has_html5_doctype,
-    _models_tree,
-    _module_list,
     _normalized_text,
-    _seed_complaints,
+    _readable_seeds,
+    _seed_group,
+    _timestamp_value,
     client,
 )
 from turbohtml import parse
@@ -33,14 +30,6 @@ def _nav_links(document):
         (_normalized_text(link).casefold(), link.attr("href"))
         for link in nav.select("a")
     ]
-
-
-def _complaint_model():
-    tree = _models_tree()
-    assert tree is not None, "The workspace has no models.py"
-    node = _complaint_node(tree)
-    assert node is not None, "models.py has no Complaint class"
-    return tree, node
 
 
 def test_complaints_board_returns_200():
@@ -72,51 +61,59 @@ def test_complaints_board_keeps_shared_layout():
 
 
 def test_complaints_board_shows_one_card_per_complaint():
-    tree = _models_tree()
-    assert tree is not None
-    seeds = _seed_complaints(tree)
-    assert seeds is not None
+    seeds = _readable_seeds()
     cards = _card_texts(_document())
     assert len(cards) == len(seeds)
-    for agent_name, text in seeds:
-        assert any(agent_name in card and text in card for card in cards)
+    for seed in seeds:
+        assert any(
+            seed["agent_name"] in card and seed["text"] in card for card in cards
+        )
 
 
 def test_complaints_board_cards_show_agent_name_text_and_date():
-    tree = _models_tree()
-    assert tree is not None
-    seeds = _seed_complaints(tree)
-    assert seeds is not None
+    seeds = _readable_seeds()
     cards = _card_texts(_document())
-    for agent_name, text in seeds:
+    for seed in seeds:
         assert any(
-            agent_name in card and text in card and DATE_PATTERN.search(card)
+            seed["agent_name"] in card
+            and seed["text"] in card
+            and DATE_PATTERN.search(card)
             for card in cards
         )
 
 
 def test_complaint_constructs_positionally():
-    _, node = _complaint_model()
-    assert _dataclass_fields(node)[:2] == ["agent_name", "text"]
+    observations = _constructions("positional")
+    expected = (
+        ("probe-first", "First probe complaint."),
+        ("probe-second", "Second probe complaint."),
+    )
+    assert observations[0].get("object_id") != observations[1].get("object_id")
+    for observation, (agent_name, text) in zip(observations, expected, strict=True):
+        assert observation.get("agent_name_type") == "str"
+        assert observation.get("text_type") == "str"
+        assert observation.get("agent_name") == agent_name
+        assert observation.get("text") == text
 
 
 def test_complaint_gets_own_timezone_aware_timestamp():
-    _, node = _complaint_model()
-    factory = _field_factory_source(node, "timestamp")
-    assert factory is not None
-    assert _factory_is_timezone_aware(factory)
+    observations = _constructions("timestamp")
+    timestamps = [_timestamp_value(observation) for observation in observations]
+    assert timestamps[0] != timestamps[1]
 
 
 def test_complaints_list_is_module_level_seeded_three_to_five():
-    tree, _ = _complaint_model()
-    seeds = _seed_complaints(tree)
-    assert seeds is not None
-    assert 3 <= len(seeds) <= 5
-    assert _module_list(tree, "complaints") is not None
+    group, items = _seed_group()
+    assert group.get("is_list") is True, "models.complaints is not a list"
+    length = group.get("length")
+    assert isinstance(length, int) and not isinstance(length, bool)
+    assert 3 <= length <= 5
+    assert len(items) == length
+    assert len(_readable_seeds()) == length, (
+        "The application probe could not read every seeded complaint"
+    )
 
 
 def test_seeded_complaints_include_scope_creep_never_ends():
-    tree, _ = _complaint_model()
-    seeds = _seed_complaints(tree)
-    assert seeds is not None
-    assert any(text == "Scope creep never ends." for _, text in seeds)
+    seeds = _readable_seeds()
+    assert any(seed["text"] == "Scope creep never ends." for seed in seeds)

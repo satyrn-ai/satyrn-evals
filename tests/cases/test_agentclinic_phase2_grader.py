@@ -1,4 +1,4 @@
-"""Reproduce the static Phase 2 model and seed grading errors."""
+"""Exercise the runtime Phase 2 model and seed grading contracts."""
 
 from __future__ import annotations
 
@@ -23,6 +23,8 @@ from tests.cases.agentclinic_phase2_fixtures import (
     TWO_SEEDS_MODELS,
 )
 from tests.cases.agentclinic_phase2_helpers import (
+    CARD_COUNT_CHECK,
+    CARD_DETAIL_CHECK,
     POSITIONAL_CHECK,
     SCOPE_CHECK,
     SEED_COUNT_CHECK,
@@ -31,9 +33,56 @@ from tests.cases.agentclinic_phase2_helpers import (
     _build_case_python,
     _good,
     _grader_failures,
+    _grader_outcome,
     _loaded,
     _models,
 )
+
+NULL_UTC_OFFSET_MODELS: str = """\
+from dataclasses import dataclass, field
+from datetime import datetime, tzinfo
+
+
+class NullUtcOffset(tzinfo):
+    def utcoffset(self, dt):
+        return None
+
+    def dst(self, dt):
+        return None
+
+
+@dataclass
+class Complaint:
+    agent_name: str
+    text: str
+    timestamp: datetime = field(
+        default_factory=lambda: datetime.now().replace(tzinfo=NullUtcOffset())
+    )
+
+
+complaints = [
+    Complaint("Bolt", "Scope creep never ends."),
+    Complaint("Cleo", "Nobody tells me what done looks like."),
+    Complaint("Dex", "The feedback changes every time I fix the last round."),
+]
+"""
+"""A timestamp whose non-null timezone supplies a null UTC offset."""
+
+PROBE_DEPENDENT_CHECKS: tuple[str, ...] = (
+    CARD_COUNT_CHECK,
+    CARD_DETAIL_CHECK,
+    POSITIONAL_CHECK,
+    TIMEZONE_CHECK,
+    SEED_COUNT_CHECK,
+    SCOPE_CHECK,
+)
+
+MALFORMED_PROBE: str = """\
+import os
+from pathlib import Path
+
+Path(os.environ["SATYRN_PROBE_RESULT"]).write_text("{not-json", encoding="utf-8")
+"""
 
 
 @pytest.fixture(scope="module")
@@ -42,10 +91,42 @@ def case_python(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return _build_case_python(tmp_path_factory)
 
 
+@pytest.mark.parametrize(
+    "probe_source",
+    [
+        pytest.param("", id="absent-result"),
+        pytest.param(MALFORMED_PROBE, id="malformed-result"),
+        pytest.param("import os\nos._exit(0)\n", id="early-exit"),
+    ],
+)
+def test_phase2_grader_fails_dependent_checks_without_a_usable_probe_result(
+    case_python: Path, tmp_path: Path, probe_source: str
+) -> None:
+    """Absent, malformed, and lost results fail checks, not collection."""
+    outcome = _grader_outcome(
+        tmp_path,
+        case_python,
+        _good(_loaded()),
+        probe_source=probe_source,
+    )
+
+    assert set(PROBE_DEPENDENT_CHECKS) <= set(outcome.failures)
+    for check in PROBE_DEPENDENT_CHECKS:
+        assert "application probe" in outcome.messages[check].casefold()
+
+
+def test_phase2_grader_rejects_a_non_null_tzinfo_with_a_null_utc_offset(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A non-null timezone object must supply a non-null UTC offset."""
+    files = _models(_good(_loaded()), NULL_UTC_OFFSET_MODELS)
+    assert _grader_failures(tmp_path, case_python, files) == (TIMEZONE_CHECK,)
+
+
 def test_phase2_grader_accepts_the_known_good_baseline(
     case_python: Path, tmp_path: Path
 ) -> None:
-    """The imported static grader passes the original known-good files."""
+    """The runtime grader passes the original known-good files."""
     failures = _grader_failures(tmp_path, case_python, _good(_loaded()))
     assert failures == ()
 
@@ -104,8 +185,7 @@ def test_phase2_grader_rejects_kw_only_dataclass_construction(
     """A keyword-only constructor fails the required positional check."""
     kw_only_files = _models(_good(_loaded()), KW_ONLY_MODELS)
     failures = _grader_failures(tmp_path, case_python, kw_only_files)
-    assert POSITIONAL_CHECK in failures
-    assert set(failures) <= {POSITIONAL_CHECK, TIMEZONE_CHECK}
+    assert failures == (POSITIONAL_CHECK,)
 
 
 def test_phase2_grader_rejects_an_extra_required_argument(
