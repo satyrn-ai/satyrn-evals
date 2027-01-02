@@ -15,6 +15,7 @@ from unittest.mock import patch
 import pytest
 
 from satyrn_evals.cases.fixture import prove_fixture
+from satyrn_evals.runtime import verifier as verifier_runtime
 from satyrn_evals.runtime.grade import (
     COLLECTION_EXIT_CODE,
     FAILED_EXIT_CODE,
@@ -31,7 +32,7 @@ from satyrn_evals.runtime.verifier import (
     run_with_application,
 )
 from satyrn_evals.runtime.verifier import verifier_paths as real_verifier_paths
-from satyrn_evals.sandbox.contract import load_host_profile
+from satyrn_evals.sandbox.contract import HostProfile, load_host_profile
 from satyrn_evals.sandbox.process import CommandRequest, CommandResult
 from tests import attempt_helpers
 from tests.attempt_helpers import DOCTYPE_CHECK
@@ -404,6 +405,89 @@ def _build_verifier_paths(
         probe_source=probe_source,
         probe_profile=probe_profile,
     )
+
+
+def _request_host(root: Path) -> HostProfile:
+    return HostProfile(
+        providers={},
+        inference_executable=root / "llama-server",
+        inference_package_revision="test",
+        toolchain_paths={"python": (root / "python",)},
+        source_path=root / "host.json",
+    )
+
+
+def test_the_probe_request_is_separate_from_the_http_application(
+    tmp_path: Path,
+) -> None:
+    grader, workspace = _verifier_sources(tmp_path)
+    probe_source = grader / "application_probe.py"
+    probe_source.write_text("print('probe')\n")
+    paths = _build_verifier_paths(
+        tmp_path,
+        grader,
+        workspace,
+        probe_source=probe_source,
+        probe_profile=tmp_path / "sandbox-probe.json",
+    )
+    host = _request_host(tmp_path)
+    python = tmp_path / "python"
+
+    probe_request = verifier_runtime.application_probe_request(
+        paths, 2, host, python, 9932
+    )
+    http_application = verifier_runtime.application_request(
+        paths, ("{python}", "-m", "app"), 2, host, python, 9932
+    )
+
+    assert paths.probe_result is not None
+    assert probe_request.env[verifier_runtime.PROBE_RESULT_ENV] == str(
+        paths.probe_result
+    )
+    assert verifier_runtime.PROBE_RESULT_ENV not in http_application.env
+    assert probe_request.profile_path != http_application.profile_path
+    assert paths.probe_script is not None
+    assert probe_request.argv == (str(python), "-P", str(paths.probe_script))
+    assert probe_request.cwd == paths.application_workspace
+    assert probe_request.stdout_path == paths.log_directory / "probe-2.stdout.log"
+    assert probe_request.stderr_path == paths.log_directory / "probe-2.stderr.log"
+
+
+@pytest.mark.parametrize("with_probe", [False, True])
+def test_the_verifier_receives_the_probe_result_only_for_a_probe_case(
+    tmp_path: Path, with_probe: bool
+) -> None:
+    grader, workspace = _verifier_sources(tmp_path)
+    (grader / "test_probe.py").write_text("def test_probe():\n    pass\n")
+    probe_source = grader / "application_probe.py"
+    probe_profile = tmp_path / "sandbox-probe.json"
+    if with_probe:
+        probe_source.write_text("print('probe')\n")
+    else:
+        probe_source = None
+        probe_profile = None
+    paths = _build_verifier_paths(
+        tmp_path,
+        grader,
+        workspace,
+        probe_source=probe_source,
+        probe_profile=probe_profile,
+    )
+
+    request = verifier_runtime.verifier_request(
+        paths,
+        "grader_tests/test_probe.py::test_probe",
+        1,
+        _request_host(tmp_path),
+        tmp_path / "python",
+        9932,
+    )
+
+    if with_probe:
+        assert paths.probe_result is not None
+        assert request.env[verifier_runtime.PROBE_RESULT_ENV] == str(paths.probe_result)
+    else:
+        assert verifier_runtime.PROBE_RESULT_ENV not in request.env
 
 
 def test_the_probe_tree_copies_only_the_declared_source(tmp_path: Path) -> None:

@@ -38,6 +38,7 @@ class ProfileRequest:
     inference-engine profile, such as the fixture proof, omits them.
     """
     application_port: int | None = None
+    probe_script: Path | None = None
 
 
 def require_toolchains(

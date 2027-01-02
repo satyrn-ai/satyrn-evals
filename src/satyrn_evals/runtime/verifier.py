@@ -51,6 +51,9 @@ APPLICATION_TMP_NAME: str = "application-tmp"
 APPLICATION_URL_ENV: str = "SATYRN_APPLICATION_URL"
 """The verifier environment variable that names the application URL."""
 
+PROBE_RESULT_ENV: str = "SATYRN_PROBE_RESULT"
+"""The environment variable that names the latest application probe result."""
+
 
 class VerifierRequestError(ValueError):
     """The expected check names no grader file below the verifier root."""
@@ -171,6 +174,7 @@ def verifier_environment(
     root: Path,
     workspace: Path,
     application_port: int,
+    probe_result: Path | None = None,
 ) -> dict[str, str]:
     """Return the environment of one grader check.
 
@@ -178,7 +182,7 @@ def verifier_environment(
     the working directory stays off the import path. The same environment
     names the HTTP interface of the application sandbox.
     """
-    return {
+    environment = {
         "PATH": toolchain_path(host),
         "HOME": str(root / "tmp"),
         "TMPDIR": str(root / "tmp"),
@@ -190,6 +194,9 @@ def verifier_environment(
         "PYTHONDONTWRITEBYTECODE": "1",
         APPLICATION_URL_ENV: f"http://127.0.0.1:{application_port}",
     }
+    if probe_result is not None:
+        environment[PROBE_RESULT_ENV] = str(probe_result)
+    return environment
 
 
 def application_environment(host: HostProfile, paths: VerifierPaths) -> dict[str, str]:
@@ -238,6 +245,38 @@ def application_request(  # noqa: PLR0913, PLR0917 - one shared request builder
         profile_path=paths.application_profile,
         stdout_path=paths.log_directory / f"application-{index}.stdout.log",
         stderr_path=paths.log_directory / f"application-{index}.stderr.log",
+        timeout_seconds=GRADER_TIMEOUT_SECONDS,
+    )
+
+
+def application_probe_request(
+    paths: VerifierPaths,
+    index: int,
+    host: HostProfile,
+    python: Path,
+    application_port: int,
+) -> CommandRequest:
+    """Return the request that runs the copied application probe.
+
+    The probe profile owns the application loopback port rule. The probe runs
+    before the HTTP application starts, so its environment has no application
+    URL.
+    """
+    if (
+        paths.probe_script is None
+        or paths.probe_result is None
+        or paths.probe_profile is None
+    ):
+        raise VerifierRequestError("The application probe request requires probe paths")
+    environment = application_environment(host, paths)
+    environment[PROBE_RESULT_ENV] = str(paths.probe_result)
+    return CommandRequest(
+        argv=(str(python), "-P", str(paths.probe_script)),
+        cwd=paths.application_workspace,
+        env=environment,
+        profile_path=paths.probe_profile,
+        stdout_path=paths.log_directory / f"probe-{index}.stdout.log",
+        stderr_path=paths.log_directory / f"probe-{index}.stderr.log",
         timeout_seconds=GRADER_TIMEOUT_SECONDS,
     )
 
@@ -342,7 +381,13 @@ def verifier_request(  # noqa: PLR0913, PLR0917 - one shared request builder
             grader_target(paths.root, node_id),
         ),
         cwd=paths.workspace,
-        env=verifier_environment(host, paths.root, paths.workspace, application_port),
+        env=verifier_environment(
+            host,
+            paths.root,
+            paths.workspace,
+            application_port,
+            paths.probe_result,
+        ),
         profile_path=paths.profile,
         stdout_path=paths.log_directory / f"grader-{index}.stdout.log",
         stderr_path=paths.log_directory / f"grader-{index}.stderr.log",

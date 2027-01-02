@@ -258,6 +258,8 @@ def build_profile(  # noqa: PLR0912 - the phase branches are one ordered table
                 require_toolchains(request, ("python",), host.toolchain_paths),
             ),
         ]
+        if request.probe_script is not None:
+            filesystem.append(_grant(request.probe_script, "read", "file"))
         network = {
             "mode": "block_network",
             "loopback_ports": [request.application_port],

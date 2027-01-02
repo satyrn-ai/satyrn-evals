@@ -109,6 +109,18 @@ read grant, workspace snapshot read grant, writable log, result, and temporary
 directories, and Python toolchain. Its network adds the same loopback port so it
 can connect to the application.
 
+The optional application probe uses the `application` sandbox phase and a
+separate profile. Its scratch root is `probe-results/`. The profile grants read
+and write access to the application workspace copy and `probe-results/`. It
+grants read access to the copied probe file and the Python toolchain. It grants
+no verifier root or path below the hidden grader directory. Its network rule
+matches the HTTP application profile.
+
+The HTTP application profile keeps `application-tmp/` as its scratch root. It
+grants no access to the probe source or `probe-results/`. The probe and verifier
+environments contain `SATYRN_PROBE_RESULT`, which names the probe result. The
+HTTP application environment does not contain this variable.
+
 The shared verifier factory creates two workspace snapshots: the verifier
 snapshot for hidden test data reads and the application workspace copy for the
 running application. It also creates the application temporary directory. The

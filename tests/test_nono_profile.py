@@ -98,6 +98,32 @@ class NonoProfileTests(unittest.TestCase):
             {"mode": "block_network", "loopback_ports": [9932]},
         )
 
+    def test_probe_profile_separates_probe_and_http_application_grants(self) -> None:
+        probe_script = self.verifier / "probe" / "application_probe.py"
+        probe_results = self.verifier / "probe-results"
+        probe_request = replace(
+            self.request("application", application_port=9932),
+            scratch_root=probe_results,
+            probe_script=probe_script,
+        )
+
+        probe_profile = build_profile(probe_request, self.host)
+        http_profile = build_profile(
+            self.request("application", application_port=9932), self.host
+        )
+
+        grants = self.grants(probe_profile)
+        http_grants = self.grants(http_profile)
+        self.assertEqual(
+            grants[str(probe_script)],
+            {"path": str(probe_script), "kind": "file", "access": "read"},
+        )
+        self.assertEqual(grants[str(probe_results)]["access"], "read_write")
+        self.assertNotIn(str(self.verifier / "grader_tests"), grants)
+        self.assertNotIn(str(probe_script), http_grants)
+        self.assertNotIn(str(probe_results), http_grants)
+        self.assertNotEqual(probe_profile["scratch_root"], http_profile["scratch_root"])
+
     def test_verifier_requires_an_application_port(self) -> None:
         with self.assertRaisesRegex(ValueError, "application port"):
             build_profile(self.request("verifier"), self.host)
