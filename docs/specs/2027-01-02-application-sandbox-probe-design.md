@@ -1,6 +1,6 @@
 # Application sandbox probe and Phase 2 grader correction
 
-- Status: proposed
+- Status: implemented
 - Date: 2027-01-02
 - Issue: [satyrn-evals#100](https://github.com/satyrn-ai/satyrn-evals/issues/100)
 - Related: [verifier isolation design](2026-12-25-verifier-isolation-design.md),

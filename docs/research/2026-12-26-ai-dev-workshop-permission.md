@@ -30,6 +30,16 @@ for the three cases reference this record with `status: permission-granted`.
 
 ## Qualification
 
-On 2026-12-26, all six AgentClinic cases passed the model-free `qualify` proof
-with the local LP.3 PrismML host profile. The three workshop cases remain
-`local-only` in the manifest until a later publication decision.
+On 2026-12-26, the original six AgentClinic cases passed the model-free
+`qualify` proof with the local LP.3 PrismML host profile. This proof did not
+include `agentclinic-workshop-01-complaints-board-behavioral`.
+
+On 2027-01-02, the behavioral variant passed the model-free `qualify` proof
+with a schema version 3 host profile. The known-good baseline passed all 13
+checks. The known-broken baseline failed only
+`test_complaint_gets_own_timezone_aware_timestamp`. The final case content hash
+is
+`bdc108cfaa7ceedff1b08d1da1b6918a34695e5e0113909587a20354475873b0`.
+
+The three original workshop cases remain `local-only` in the integration-branch
+manifest until a later publication decision.

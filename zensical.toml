@@ -25,6 +25,7 @@ nav = [
   { "Contributing" = "contributing.md" },
   { "Architecture decisions" = [
     "adr/README.md",
+    "adr/0010-isolate-application-runtime-probes.md",
     "adr/0009-frontier-model-consultation.md",
     "adr/0008-store-raw-evidence-outside-git-with-a-hash-index.md",
     "adr/0007-accept-the-prismml-llama-cpp-server.md",
@@ -37,6 +38,7 @@ nav = [
     "adr/template.md",
   ] },
   { "Specifications" = [
+    "specs/2027-01-02-application-sandbox-probe-design.md",
     "specs/2026-12-30-vast-ai-automation-design.md",
     "specs/2026-12-29-nvidia-gpu-architectures-design.md",
     "specs/2026-12-27-nono-macos-supervisor-cleanup-design.md",
@@ -83,6 +85,7 @@ nav = [
   ] },
   { "Research" = [
     "research/2026-12-29-nvidia-gpu-architectures-build.md",
+    "research/2026-12-26-ai-dev-workshop-permission.md",
     "research/2026-12-13-eval-framework-verdict.md",
     "research/2026-12-13-m3.3-harness-verification.md",
     "research/2026-12-13-macos-metal-gate.md",
