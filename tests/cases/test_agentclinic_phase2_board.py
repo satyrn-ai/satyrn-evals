@@ -1,0 +1,137 @@
+"""Pin the Phase 2 HTTP board and workspace layout regressions."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from satyrn_evals.runtime.grade import layout_report, pristine_map
+from tests.cases.agentclinic_phase2_fixtures import (
+    NESTED_AND_EXTRA_CARDS,
+    UNRELATED_CARD,
+)
+from tests.cases.agentclinic_phase2_helpers import (
+    CARD_COUNT_CHECK,
+    CARD_DETAIL_CHECK,
+    RETURNS_200_CHECK,
+    _build_case_python,
+    _good,
+    _grader_failures,
+    _loaded,
+)
+
+DATE_RENDER: str = '{{ complaint.timestamp.strftime("%Y-%m-%d") }}'
+
+
+@pytest.fixture(scope="module")
+def case_python(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Build the case interpreter without changing the suite environment."""
+    return _build_case_python(tmp_path_factory)
+
+
+def test_phase2_grader_accepts_iso_datetime_card_dates(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """An ISO timestamp with a T separator supplies the full seed date."""
+    files = _good(_loaded())
+    template = files["templates/complaints.html"]
+    files["templates/complaints.html"] = template.replace(
+        DATE_RENDER,
+        "{{ complaint.timestamp.isoformat() }}",
+    )
+    assert "isoformat" in files["templates/complaints.html"]
+    assert _grader_failures(tmp_path, case_python, files) == ()
+
+
+def test_phase2_grader_ignores_nested_and_unrelated_cards(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """Only outermost cards that match seeds affect the complaint count."""
+    files = _good(_loaded())
+    template = files["templates/complaints.html"]
+    outer_card_end = "</p>\n  </div>\n</div>\n{% endfor %}"
+    replacement = "</p>\n  </div>\n" + NESTED_AND_EXTRA_CARDS + "</div>\n{% endfor %}"
+    assert outer_card_end in template
+    files["templates/complaints.html"] = template.replace(
+        outer_card_end, replacement, 1
+    ).replace("{% endfor %}", "{% endfor %}\n" + UNRELATED_CARD, 1)
+    assert _grader_failures(tmp_path, case_python, files) == ()
+
+
+def test_phase2_grader_rejects_a_complaints_redirect(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A redirect to a valid board does not satisfy the direct 200 contract."""
+    files = _good(_loaded())
+    app_source = (
+        files["app.py"]
+        .replace(
+            "from fastapi import FastAPI, Request\n",
+            "from fastapi import FastAPI, Request\n"
+            "from fastapi.responses import RedirectResponse\n",
+            1,
+        )
+        .replace('@app.get("/complaints")', '@app.get("/complaints-final")', 1)
+    )
+    main_guard = '\n\nif __name__ == "__main__":'
+    redirect_route = """
+
+@app.get("/complaints")
+def complaints_redirect():
+    return RedirectResponse("/complaints-final", status_code=302)
+"""
+    assert main_guard in app_source
+    files["app.py"] = app_source.replace(main_guard, redirect_route + main_guard, 1)
+    failures = _grader_failures(tmp_path, case_python, files)
+    assert RETURNS_200_CHECK in failures
+
+
+def test_phase2_grader_rejects_two_digit_card_years(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A two-digit year does not supply the four-digit seed year."""
+    files = _good(_loaded())
+    template = files["templates/complaints.html"]
+    files["templates/complaints.html"] = template.replace(
+        DATE_RENDER,
+        '{{ complaint.timestamp.strftime("%y-%m-%d") }}',
+    )
+    assert "%y-%m-%d" in files["templates/complaints.html"]
+    assert _grader_failures(tmp_path, case_python, files) == (CARD_DETAIL_CHECK,)
+
+
+def test_phase2_grader_rejects_a_board_without_complaint_context(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A board without its complaint context fails only the two card checks."""
+    files = _good(_loaded())
+    files["app.py"] = files["app.py"].replace(
+        "    return templates.TemplateResponse(\n"
+        '        request, "complaints.html", {"complaints": complaints}\n'
+        "    )\n",
+        '    return templates.TemplateResponse(request, "complaints.html")\n',
+    )
+    assert '"complaints": complaints' not in files["app.py"]
+    failures = _grader_failures(tmp_path, case_python, files)
+    assert failures == tuple(sorted((CARD_COUNT_CHECK, CARD_DETAIL_CHECK)))
+
+
+def test_phase2_layout_ignores_pydantic_ai_harness_spill(tmp_path: Path) -> None:
+    """A harness spill file does not count as a workspace change."""
+    case = _loaded()
+    workspace = tmp_path / "workspace"
+    for relative, content in _good(case).items():
+        target = workspace / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+    pristine = pristine_map(workspace)
+    spill = workspace / ".pydantic-ai-harness" / "spill.json"
+    spill.parent.mkdir()
+    spill.write_text("{}\n", encoding="utf-8")
+
+    report = layout_report(workspace, pristine, case.layout)
+
+    assert report.created == ()
+    assert report.modified == ()
+    assert report.out_of_layout == ()
