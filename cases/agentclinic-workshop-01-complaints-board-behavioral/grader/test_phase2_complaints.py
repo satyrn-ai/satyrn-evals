@@ -32,12 +32,36 @@ def _outermost_card_texts(document):
     return cards
 
 
-def _matching_card_texts(cards, seed):
-    return [
-        card
-        for card in cards
-        if seed["agent_name"] in card and seed["text"] in card
+def _unique_card_assignment(cards, seeds):
+    matches = [
+        [
+            index
+            for index, card in enumerate(cards)
+            if seed["agent_name"] in card and seed["text"] in card
+        ]
+        for seed in seeds
     ]
+    assignment = [-1] * len(seeds)
+    solutions = []
+
+    def assign(seed_index, used):
+        if len(solutions) > 1:
+            return
+        if seed_index == len(seeds):
+            solutions.append(tuple(assignment))
+            return
+        for card_index in matches[seed_index]:
+            if card_index in used:
+                continue
+            assignment[seed_index] = card_index
+            assign(seed_index + 1, used | {card_index})
+            if len(solutions) > 1:
+                return
+
+    assign(0, set())
+    if len(solutions) == 1:
+        return solutions[0]
+    return None
 
 
 def _nav_links(document):
@@ -80,30 +104,21 @@ def test_complaints_board_keeps_shared_layout():
 def test_complaints_board_shows_one_card_per_complaint():
     seeds = _readable_seeds()
     cards = _outermost_card_texts(_document())
-    matches = [
-        [
-            index
-            for index, card in enumerate(cards)
-            if seed["agent_name"] in card and seed["text"] in card
-        ]
-        for seed in seeds
-    ]
-    for match in matches:
-        assert len(match) == 1
-    assert len({match[0] for match in matches}) == len(matches), (
-        "Each complaint must match a distinct outermost card"
+    assert _unique_card_assignment(cards, seeds) is not None, (
+        "Each complaint must have one unique assignment to a distinct outermost card"
     )
 
 
 def test_complaints_board_cards_show_agent_name_text_and_date():
     seeds = _readable_seeds()
     cards = _outermost_card_texts(_document())
-    for seed in seeds:
+    assignment = _unique_card_assignment(cards, seeds)
+    assert assignment is not None, (
+        "Each complaint must have one unique assignment to a distinct outermost card"
+    )
+    for seed, card_index in zip(seeds, assignment, strict=True):
         timestamp = _observed_datetime(seed)
-        assert any(
-            _date_matches(card, timestamp)
-            for card in _matching_card_texts(cards, seed)
-        )
+        assert _date_matches(cards[card_index], timestamp)
 
 
 def test_complaint_constructs_positionally():

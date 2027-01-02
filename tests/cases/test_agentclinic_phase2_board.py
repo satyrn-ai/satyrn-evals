@@ -23,6 +23,48 @@ from tests.cases.agentclinic_phase2_helpers import (
 
 DATE_RENDER: str = '{{ complaint.timestamp.strftime("%Y-%m-%d") }}'
 
+PREFIX_NAMES_SHARED_TEXT_MODELS: str = """\
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+
+@dataclass
+class Complaint:
+    agent_name: str
+    text: str
+    timestamp: datetime = field(
+        default_factory=lambda: datetime.now(timezone.utc)
+    )
+
+
+complaints = [
+    Complaint("Ann", "Scope creep never ends."),
+    Complaint("Anna", "Scope creep never ends."),
+    Complaint("Cleo", "The feedback changes every time I fix the last round."),
+]
+"""
+
+OVERLAPPING_TEXT_MODELS: str = """\
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+
+@dataclass
+class Complaint:
+    agent_name: str
+    text: str
+    timestamp: datetime = field(
+        default_factory=lambda: datetime.now(timezone.utc)
+    )
+
+
+complaints = [
+    Complaint("Bolt", "Scope creep"),
+    Complaint("Bolt", "Scope creep never ends."),
+    Complaint("Cleo", "The feedback changes every time I fix the last round."),
+]
+"""
+
 
 @pytest.fixture(scope="module")
 def case_python(tmp_path_factory: pytest.TempPathFactory) -> Path:
@@ -44,10 +86,42 @@ def test_phase2_grader_accepts_iso_datetime_card_dates(
     assert _grader_failures(tmp_path, case_python, files) == ()
 
 
+def test_phase2_grader_accepts_prefix_names_with_shared_text(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A unique card assignment permits prefix names and repeated text."""
+    files = _good(_loaded())
+    files["models.py"] = PREFIX_NAMES_SHARED_TEXT_MODELS
+
+    assert _grader_failures(tmp_path, case_python, files) == ()
+
+
+def test_phase2_grader_accepts_overlapping_complaint_text(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A unique card assignment permits one complaint text to contain another."""
+    files = _good(_loaded())
+    files["models.py"] = OVERLAPPING_TEXT_MODELS
+
+    assert _grader_failures(tmp_path, case_python, files) == ()
+
+
+def test_phase2_grader_rejects_duplicate_ambiguous_cards(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """Duplicate matching cards do not have a unique full assignment."""
+    files = _good(_loaded())
+    files["models.py"] += "\ncomplaints.append(complaints[1])\n"
+
+    failures = _grader_failures(tmp_path, case_python, files)
+
+    assert failures == tuple(sorted((CARD_COUNT_CHECK, CARD_DETAIL_CHECK)))
+
+
 def test_phase2_grader_rejects_one_outer_card_for_every_complaint(
     case_python: Path, tmp_path: Path
 ) -> None:
-    """Each readable seed must match a distinct outermost card."""
+    """One shared outer card cannot supply a unique full assignment."""
     files = _good(_loaded())
     template = files["templates/complaints.html"]
     files["templates/complaints.html"] = template.replace(
@@ -57,7 +131,8 @@ def test_phase2_grader_rejects_one_outer_card_for_every_complaint(
     ).replace("{% endfor %}", "{% endfor %}\n</div>", 1)
     assert 'id="complaint-wrapper"' in files["templates/complaints.html"]
 
-    assert _grader_failures(tmp_path, case_python, files) == (CARD_COUNT_CHECK,)
+    failures = _grader_failures(tmp_path, case_python, files)
+    assert failures == tuple(sorted((CARD_COUNT_CHECK, CARD_DETAIL_CHECK)))
 
 
 def test_phase2_grader_ignores_nested_and_unrelated_cards(
