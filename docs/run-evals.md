@@ -276,12 +276,13 @@ its `lifecycle` directory, and a hardware agent receives a write grant for
 ## Application probes
 
 A case can declare `interface.probe` as one regular Python file below `grader/`.
-The harness copies this file to `verifier/probe/` and creates
-`verifier/probe-results/result.json` for its observations. The probe operates in
-the application sandbox before the HTTP application starts. Trusted pytest code
-reads the observations and owns every grading decision. The HTTP application
-receives neither the probe result environment variable nor a grant for the probe
-source or result directory.
+The harness copies this file to `verifier/probe/`, creates
+`verifier/probe-results/`, and removes stale results before each probe starts.
+The probe writes `result.json` in that directory for its observations. The probe
+operates in the application sandbox before the HTTP application starts. Trusted
+pytest code reads the observations and owns every grading decision. The HTTP
+application receives neither the probe result environment variable nor a grant
+for the probe source or result directory.
 
 Before each expected check, the verifier removes the old regular result file or
 symbolic link. It refuses a directory or special file at that path. A normal

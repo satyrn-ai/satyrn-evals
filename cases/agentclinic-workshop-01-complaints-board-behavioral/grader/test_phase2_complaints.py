@@ -80,8 +80,19 @@ def test_complaints_board_keeps_shared_layout():
 def test_complaints_board_shows_one_card_per_complaint():
     seeds = _readable_seeds()
     cards = _outermost_card_texts(_document())
-    for seed in seeds:
-        assert len(_matching_card_texts(cards, seed)) == 1
+    matches = [
+        [
+            index
+            for index, card in enumerate(cards)
+            if seed["agent_name"] in card and seed["text"] in card
+        ]
+        for seed in seeds
+    ]
+    for match in matches:
+        assert len(match) == 1
+    assert len({match[0] for match in matches}) == len(matches), (
+        "Each complaint must match a distinct outermost card"
+    )
 
 
 def test_complaints_board_cards_show_agent_name_text_and_date():

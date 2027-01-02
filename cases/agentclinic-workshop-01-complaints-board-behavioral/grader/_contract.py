@@ -112,6 +112,25 @@ def _error_text(error):
     return str(error)
 
 
+def _validate_seed_group(result):
+    group = result.get("seeds")
+    assert isinstance(group, dict), "The application probe has no seed observations"
+    if group.get("error") is not None:
+        return
+    assert isinstance(group.get("is_list"), bool), (
+        "The application probe supplied an invalid seed is_list observation"
+    )
+    length = group.get("length")
+    assert (
+        isinstance(length, int) and not isinstance(length, bool) and length >= 0
+    ), "The application probe supplied an invalid seed length observation"
+    items = group.get("items")
+    assert isinstance(items, list), "The application probe supplied invalid seed items"
+    assert len(items) == length, (
+        "The application probe seed length does not match its items"
+    )
+
+
 def _probe_observations():
     result_path = os.environ.get("SATYRN_PROBE_RESULT")
     assert result_path, "The application probe result path is absent"
@@ -131,6 +150,7 @@ def _probe_observations():
         "The application probe could not import models.py: "
         + _error_text(result.get("import_error"))
     )
+    _validate_seed_group(result)
     return result
 
 

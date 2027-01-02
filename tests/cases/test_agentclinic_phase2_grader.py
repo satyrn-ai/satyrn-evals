@@ -85,6 +85,57 @@ Path(os.environ["SATYRN_PROBE_RESULT"]).write_text("{not-json", encoding="utf-8"
 """
 
 
+def _probe_with_seed_group(group: object) -> str:
+    """Return a probe that writes one supplied seed observation group."""
+    observations = [
+        {
+            "object_id": 1,
+            "error": None,
+            "agent_name_type": "str",
+            "text_type": "str",
+            "agent_name": "probe-first",
+            "text": "First probe complaint.",
+            "timestamp": {
+                "errors": [],
+                "module": "datetime",
+                "type": "datetime",
+                "utc_offset_seconds": 0,
+                "iso": "2026-01-02T00:00:00+00:00",
+            },
+        },
+        {
+            "object_id": 2,
+            "error": None,
+            "agent_name_type": "str",
+            "text_type": "str",
+            "agent_name": "probe-second",
+            "text": "Second probe complaint.",
+            "timestamp": {
+                "errors": [],
+                "module": "datetime",
+                "type": "datetime",
+                "utc_offset_seconds": 0,
+                "iso": "2026-01-02T00:00:01+00:00",
+            },
+        },
+    ]
+    result = {
+        "schema_version": 1,
+        "positional": {"error": None, "observations": observations},
+        "timestamp": {"error": None, "observations": observations},
+        "seeds": group,
+    }
+    return (
+        "import json\n"
+        "import os\n"
+        "from pathlib import Path\n"
+        f"result = {result!r}\n"
+        'Path(os.environ["SATYRN_PROBE_RESULT"]).write_text(\n'
+        '    json.dumps(result), encoding="utf-8"\n'
+        ")\n"
+    )
+
+
 @pytest.fixture(scope="module")
 def case_python(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Build the case interpreter without changing the suite environment."""
@@ -113,6 +164,74 @@ def test_phase2_grader_fails_dependent_checks_without_a_usable_probe_result(
     assert set(PROBE_DEPENDENT_CHECKS) <= set(outcome.failures)
     for check in PROBE_DEPENDENT_CHECKS:
         assert "application probe" in outcome.messages[check].casefold()
+
+
+@pytest.mark.parametrize(
+    "seed_group",
+    [
+        pytest.param({"error": None, "items": []}, id="missing-list-and-length"),
+        pytest.param(
+            {"error": None, "is_list": "yes", "length": 0, "items": []},
+            id="invalid-is-list",
+        ),
+        pytest.param(
+            {"error": None, "is_list": True, "length": "0", "items": []},
+            id="invalid-length",
+        ),
+        pytest.param(
+            {"error": None, "is_list": True, "length": True, "items": [{}]},
+            id="boolean-length",
+        ),
+        pytest.param(
+            {"error": None, "is_list": True, "length": 0, "items": {}},
+            id="invalid-items",
+        ),
+        pytest.param(
+            {"error": None, "is_list": True, "length": 1, "items": []},
+            id="length-disagrees-with-items",
+        ),
+    ],
+)
+def test_phase2_grader_rejects_an_incomplete_seed_group(
+    case_python: Path, tmp_path: Path, seed_group: object
+) -> None:
+    """Malformed seed observations fail every dependent check."""
+    outcome = _grader_outcome(
+        tmp_path,
+        case_python,
+        _good(_loaded()),
+        probe_source=_probe_with_seed_group(seed_group),
+    )
+
+    assert set(outcome.failures) == set(PROBE_DEPENDENT_CHECKS)
+    for check in PROBE_DEPENDENT_CHECKS:
+        assert "application probe" in outcome.messages[check].casefold()
+
+
+def test_phase2_grader_preserves_unreadable_seed_attribution(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """A complete group with an unreadable item fails only the seed count."""
+    case = _loaded()
+    probe = case.spec.interface.probe
+    assert probe is not None
+    probe_source = (case.grader / probe).read_text(encoding="utf-8")
+    probe_source += """\
+result_path = Path(os.environ["SATYRN_PROBE_RESULT"])
+result = json.loads(result_path.read_text(encoding="utf-8"))
+result["seeds"]["items"][0] = {
+    "error": {"type": "RuntimeError", "message": "unreadable seed"}
+}
+result_path.write_text(json.dumps(result), encoding="utf-8")
+"""
+    outcome = _grader_outcome(
+        tmp_path,
+        case_python,
+        _good(case),
+        probe_source=probe_source,
+    )
+
+    assert outcome.failures == (SEED_COUNT_CHECK,)
 
 
 def test_phase2_grader_rejects_a_non_null_tzinfo_with_a_null_utc_offset(

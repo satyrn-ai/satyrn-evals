@@ -44,6 +44,22 @@ def test_phase2_grader_accepts_iso_datetime_card_dates(
     assert _grader_failures(tmp_path, case_python, files) == ()
 
 
+def test_phase2_grader_rejects_one_outer_card_for_every_complaint(
+    case_python: Path, tmp_path: Path
+) -> None:
+    """Each readable seed must match a distinct outermost card."""
+    files = _good(_loaded())
+    template = files["templates/complaints.html"]
+    files["templates/complaints.html"] = template.replace(
+        "{% for complaint in complaints %}",
+        '<div class="card" id="complaint-wrapper">\n{% for complaint in complaints %}',
+        1,
+    ).replace("{% endfor %}", "{% endfor %}\n</div>", 1)
+    assert 'id="complaint-wrapper"' in files["templates/complaints.html"]
+
+    assert _grader_failures(tmp_path, case_python, files) == (CARD_COUNT_CHECK,)
+
+
 def test_phase2_grader_ignores_nested_and_unrelated_cards(
     case_python: Path, tmp_path: Path
 ) -> None:
